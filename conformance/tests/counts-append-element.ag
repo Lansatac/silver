@@ -1,0 +1,27 @@
+// `~=` to an array that is an element, or a field of one, leaves it held once when it was, as
+// `xs ~= ys` and `p.xs ~= ys` do, so the element assignments after it still write in place. Each
+// line ends with how many assignments have copied.
+import std.internal
+
+type Player(hole: [Int], name: String)
+type Game(rows: [[Int]], players: [Player])
+
+def main(): Unit {
+    val start = elementCopies()
+
+    mutable val lists: [[Int]] = [[0], [0]]
+    for n in 1..6 {
+        lists[n % 2] ~= [n]
+        lists[n % 2][0] += n
+    }
+    printl("{lists} {elementCopies() - start}")
+
+    mutable val game = Game([[0], [0]], [Player([0], "a"), Player([0], "b")])
+    for n in 1..6 {
+        game.rows[n % 2] ~= [n]
+        game.rows[n % 2][0] += n
+        game.players[n % 2].hole ~= [n]
+        game.players[n % 2].hole[0] += n
+    }
+    printl("{game} {elementCopies() - start}")
+}
