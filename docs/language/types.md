@@ -109,7 +109,7 @@ Candidates for `T` come in three groups, tried in this order:
 2. What the expected type gives, when there is one. It's matched against the result, so against `[Int?]` a result of `[T]` gives `Int?`. When the result is only `T`, it gives two: the expected type without its outer option and error-union layers, and then the expected type itself.
 3. What every part is with nothing expected, and two types made from those. Where a part can't be one of them, that type as an option is offered. Where parts are error unions, the union of their errors is offered, around the success type they share: a part that isn't an error union counts as one with no errors, and a bare `Error(e)` adds its error. The option goes on the success type and the errors outside it.
 
-`T` is the least candidate that every part [accepts](#where-a-type-is-expected), in the first group that has one. It must satisfy `T`'s [bounds](interfaces.md#bounds), and the result must fit what's expected. Least means it fits each of the others that would do.
+`T` is the least candidate that every part [accepts](#where-a-type-is-expected), in the first group that has one. It must satisfy `T`'s [bounds](interfaces.md#bounds), and the result must fit what's expected. Least means it fits each of the others that would do, or is one of them without the option that group 3 added: with `n: Int`, `same(n, Error(e))` is an `[Int ! E]` and not an `[Int? ! E]`, though both would do and an `Int ! E` isn't an `Int? ! E`.
 
 ```silver
 val xs: [Int?] = [n, n]               // group 1's Int would make an [Int], which isn't an [Int?]; group 2 gives Int?
