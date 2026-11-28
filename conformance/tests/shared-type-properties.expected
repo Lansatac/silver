@@ -1,4 +1,4 @@
-wrapped where a type is expected: 740
-wrapped with nothing expected: 156
+wrapped where a type is expected: 744
+wrapped with nothing expected: 168
 in either order: 134
-fits where a type is expected as it does by itself: 118
+fits where a type is expected as it does by itself: 119

@@ -111,7 +111,7 @@ private struct Floored
 
 private final class TypeChecker
 {
-    this(const Resolution resolutions, Collector collector, NodeIds ids)
+    this(const Resolution resolutions, Collector collector, NodeIds ids, bool lambdaPartsFirst)
     {
         _types = new TypeTable();
         _typing.types = _types;
@@ -120,14 +120,13 @@ private final class TypeChecker
         _ids = ids;
         _declarer = new Declarer(_types, &_typing, resolutions, collector);
         foreach (test; resolutions.tests.byKey) _testsByBranch[resolutions.tests[test].branch] = test;
-        // Only for the test that both orders give the same (conformance/tools/shared_type_suite.d).
-        import std.process : environment;
-        _lambdaPartsFirst = environment.get("SILVER_LAMBDA_PARTS_FIRST") !is null;
+        _lambdaPartsFirst = lambdaPartsFirst;
     }
 
     private TypeTable _types;
     /// Whether, among the parts of a shared type, those that hold a lambda are asked for their
-    /// own types first rather than last. Either order gives the same answers.
+    /// own types first rather than last. Either order gives the same answers, which a test
+    /// checks by asking them first.
     private bool _lambdaPartsFirst;
     /// Whether each expression is a lambda or has one among its parts, as far as that's been asked.
     private bool[Id!Expr] _holdsLambda;
@@ -727,15 +726,24 @@ private final class TypeChecker
                     if (!around.seen.canFind!(s => s.symbol == one.symbol)) around.seen ~= one;
                 }
             }
-            if (erred && !around.erred && _trying == around.trying)
+            if (erred && _trying > around.trying)
             {
+                // It failed in an attempt begun inside the check around, which is taken back, so
+                // all that check can learn is that it failed.
                 read(beforeError);
-                around.erred = true;
-                around.beforeError = around.seen.dup;
-                around.looked = _collector.diagnostics.length;
             }
-            else noteErrors(around);
-            read(seen);
+            else
+            {
+                if (erred && !around.erred && _trying == around.trying)
+                {
+                    read(beforeError);
+                    around.erred = true;
+                    around.beforeError = around.seen.dup;
+                    around.looked = _collector.diagnostics.length;
+                }
+                else noteErrors(around);
+                read(seen);
+            }
         }
         if (leaves && ctx.leaves !is null) *ctx.leaves = true;
     }
@@ -6806,6 +6814,10 @@ private final class TypeChecker
             auto most = all.length.iota.filter!(k => counts[k] == counts.maxElement).array;
             auto best = most.filter!(k => from[k] == from[most[0]]).array;
             if (best.length == 1 || trial) return all[best[0]];
+            // Alike, and one fits the others, as the expected type without its option and the
+            // whole of it do: the least is the one to report against.
+            auto smallest = best.find!(k => best.all!(other => isAssignable(all[k], all[other])));
+            if (!smallest.empty) return all[smallest.front];
             _collector.reportError(DiagnosticCode.TypeMismatch, at,
                 "`%s` has to be one type, and the arguments for it are %-(`%s`%| and %), which share none"
                     .format(param.name, best.map!(k => _types.describe(all[k]))));
@@ -7104,6 +7116,17 @@ private final class TypeChecker
             return _types.error;
         }
 
+        // An argument whose parameter mentions no type parameter is checked first: nothing the
+        // binding finds changes it, and what's wrong with it is then found before what the
+        // binding reads, which is what a failed check is remembered by.
+        auto first = new Fitted*[args.length];
+        foreach (i, arg; args)
+        {
+            if (typed[i] != Type.init || call.isMutable(i) || signature.isMutable(i) || mentionsAny(signature.params[i], params)) continue;
+            auto fit = checkArgument(arg, signature.params[i], ctx);
+            first[i] = new Fitted(fit.type, fit.steps);
+        }
+
         Binding binding;
         binding.typed = typed;
         if (g.writes) bindWritten(g, binding.bound);
@@ -7130,9 +7153,8 @@ private final class TypeChecker
         {
             auto names = params.filter!(p => binding.waiting.canFind(p.id)).map!(p => "`" ~ p.name ~ "`").array;
             _collector.reportError(DiagnosticCode.CannotInferTypeArgument, expr.span,
-                "Nothing in this call says what %s %s: %s for a lambda that needs another first; write the type arguments, as in `%s`"
-                    .format(names.join(" and "), names.length == 1 ? "is" : "are", names.length == 1 ? "it waits" : "each waits",
-                        _declarer.example(g.spelled, g.writable, "(...)")));
+                "Nothing in this call says what %s %s: %s for a lambda that needs another first; write the type arguments"
+                    .format(names.join(" and "), names.length == 1 ? "is" : "are", names.length == 1 ? "it waits" : "each waits"));
             foreach (p; params) binding.bound.require(p.id, _types.error);
         }
         reportUnbound(expr, g, params, sum, signature, args, typed, hasReceiver, binding.bound, expected, ctx);
@@ -7155,6 +7177,11 @@ private final class TypeChecker
                 {
                     _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
                         "This parameter is `mutable`, so the call can change the argument; write `mutable` before it");
+                }
+                if (first[i] !is null)
+                {
+                    worst = worst.and(*first[i]);
+                    continue;
                 }
                 auto fit = typed[i] != Type.init ? coerced(arg, typed[i], paramTypes[i], ctx.site)
                     : checkArgument(arg, paramTypes[i], ctx);
@@ -9295,9 +9322,10 @@ private final class TypeChecker
 
 }
 
-package Typing checkTypes(const ref Program program, const ref Resolution resolution, Collector collector, NodeIds ids)
+package Typing checkTypes(const ref Program program, const ref Resolution resolution, Collector collector, NodeIds ids,
+    bool lambdaPartsFirst = false)
 {
-    auto typeChecker = new TypeChecker(resolution, collector, ids);
+    auto typeChecker = new TypeChecker(resolution, collector, ids, lambdaPartsFirst);
     return typeChecker.checkProgram(program);
 }
 

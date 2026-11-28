@@ -370,7 +370,7 @@ unittest
     // The slot's type is the type parameter, and a value is promoted to it, whichever is written first.
     analyzedGeneric("    val v: Int8 = 1\n    mutable val o: Int8? = None\n    setTo(v, mutable o)").shouldHaveNoDiagnostics();
     analyzedGeneric("    val o: Int8? = None\n    mutable val v: Int8 = 1\n    setTo(o, mutable v)")
-        .shouldReport(DiagnosticCode.TypeMismatch, At("setTo", 2));
+        .shouldReport(DiagnosticCode.TypeMismatch, At("o", 2));
     analyzedGeneric("    mutable val v: Int8 = 1\n    setTo(None, mutable v)").shouldReport(DiagnosticCode.TypeMismatch, At("None", 2));
     analyzedGeneric("    mutable val r = [1]\n    _ = length(mutable r)").shouldReport(DiagnosticCode.NoMatchingOverload, At("length(mutable r)", 1));
 }

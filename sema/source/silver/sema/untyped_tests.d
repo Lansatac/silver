@@ -575,11 +575,8 @@ unittest
     // Each level could take its lambda as taking an `Int` or a `Float`, and the array in the
     // innermost body fails unless every parameter is a `Float`, so a remembered check is found
     // again only under the same types for all of them. The `2.5` is asked before the lambda part.
-    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x
-def eq<T>(a: T, b: T): Bool => true
-"
-        ~ "def seeAll<T>(xs: [T]): Bool => true
-";
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n"
+        ~ "def seeAll<T>(xs: [T]): Bool => true\n";
     string nested(size_t depth, string delegate(string) innermost)
     {
         string params;
@@ -596,11 +593,9 @@ def eq<T>(a: T, b: T): Bool => true
         a.shouldHaveNoDiagnostics();
     }
 
-    // A wrong program whose failing expression reads only its own parameter: a failed body is
-    // remembered by what was read before its error.
+    // A wrong program whose error is in a statement, which is typed apart from the tests around it.
     auto timer = StopWatch(AutoStart.yes);
-    auto a = analyzedUntyped(nested(12, ps => "{ val bad: String = x11
- seeAll([" ~ ps ~ "]) }"), more);
+    auto a = analyzedUntyped(nested(12, ps => "{ val bad: String = x11\n seeAll([" ~ ps ~ "]) }"), more);
     assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
     a.shouldReport(DiagnosticCode.TypeMismatch, At("x11", 2));
 
