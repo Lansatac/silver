@@ -178,6 +178,18 @@ private struct Printer
                 output ~= "intrinsic %s".format(call.intrinsic);
                 arguments(call.args);
             },
+            (const Dup dup) {
+                output ~= "dup";
+                arguments([*dup.value]);
+            },
+            (const Move move) {
+                output ~= "move";
+                arguments([*move.place]);
+            },
+            (const Share share) {
+                output ~= "share";
+                arguments([*share.value]);
+            },
             (const If if_) {
                 output ~= "if (";
                 expr(*if_.condition);
@@ -226,6 +238,10 @@ private struct Printer
                 expr(assign.value);
             },
             (const Eval eval) { expr(eval.expr); },
+            (const Drop drop) {
+                output ~= "drop";
+                arguments([drop.value]);
+            },
         );
     }
 

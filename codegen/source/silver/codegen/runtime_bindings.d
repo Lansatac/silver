@@ -27,7 +27,13 @@ static immutable RuntimeFunction[string] runtime = [
     // What lets LLVM drop an allocation nothing reads, and know a new object aliases nothing.
     "silver_alloc":       RuntimeFunction("ptr",  ["i64"],
         `allockind("alloc,uninitialized") allocsize(0) "alloc-family"="silver"`, "noalias "),
-    "silver_array_append": RuntimeFunction("void", ["ptr", "i64", "ptr", "i64", "i64", "i1 zeroext", "ptr", "ptr"]),
+    "silver_array_append": RuntimeFunction("i1", ["ptr", "i64", "ptr", "i64", "i64", "i32", "ptr", "ptr"]),
+    "silver_array_dup":    RuntimeFunction("void", ["ptr"]),
+    "silver_array_drop":   RuntimeFunction("void", ["ptr"]),
+    "silver_array_unique": RuntimeFunction("i1", ["ptr"]),
+    "silver_array_share":  RuntimeFunction("void", ["ptr"]),
+    "silver_array_writable": RuntimeFunction("ptr", ["ptr", "i64", "i64"]),
+    "silver_element_copies": RuntimeFunction("i64", []),
     "silver_array_format": RuntimeFunction("void", ["ptr", "i64", "ptr", "ptr"]),
 
     "silver_string_compare": RuntimeFunction("i32", ["ptr", "i64", "ptr", "i64"]),

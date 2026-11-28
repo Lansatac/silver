@@ -1,0 +1,91 @@
+// What a boxed field, a sum's payload, a closure and a Ref hold is held by them for good: an
+// array read out of one is another holder's, so an element assigned through a local never shows
+// in them. Each line ends with how many assignments have copied.
+import std.internal
+import std.ref
+
+type Node(items: [Int], next: Node?)
+type Shape = Dots(points: [Int]) | Line(from: Int, to: Int)
+
+def total(xs: [Int]): Int {
+    mutable val sum = 0
+    for x in xs {
+        sum += x
+    }
+    sum
+}
+
+def main(): Unit {
+    val start = elementCopies()
+
+    // A boxed field: `next` is held through a pointer, and what's in the box stays there.
+    mutable val items = [1, 2]
+    val tail = Node(items, None)
+    val list = Node(items, Some(tail))
+    items[0] = 10
+    printl("{items} {list} {elementCopies() - start}")
+    if val second = list.next {
+        mutable val held = second.items
+        held[1] = 20
+        held[0] = 21
+        printl("{held} {list} {elementCopies() - start}")
+    }
+    mutable val changing = list
+    changing.items[0] = 30
+    printl("{changing.items} {list.items} {elementCopies() - start}")
+
+    // A sum's payload.
+    mutable val points = [1, 2, 3]
+    val shape: Shape = Dots(points)
+    points[0] = 100
+    printl("{points} {shape} {elementCopies() - start}")
+    match shape {
+        Dots(inside) => {
+            mutable val mine = inside
+            mine[1] = 200
+            mine[2] = 300
+            printl("{mine} {shape} {elementCopies() - start}")
+        }
+        Line(_, _) => printl("a line")
+    }
+
+    // A capture: a closure holds what it captured.
+    mutable val seen = [1, 2, 3]
+    val captured = seen
+    val sum = () => total(captured)
+    seen[0] = 50
+    seen[1] = 60
+    printl("{seen} {sum()} {elementCopies() - start}")
+    val grow = (n: Int) => {
+        mutable val more = captured
+        more[0] = n
+        more[1] = n
+        more
+    }
+    printl("{grow(7)} {grow(8)} {captured} {elementCopies() - start}")
+
+    // A Ref: what `get` gives is its own, `set` stores one more holder, and `update` hands the
+    // contents to its function, which borrows them.
+    mutable val kept = [1, 2]
+    val cell = Ref(kept)
+    kept[0] = 9
+    printl("{kept} {cell.get()} {elementCopies() - start}")
+    mutable val out = cell.get()
+    out[1] = 8
+    out[0] = 7
+    printl("{out} {cell.get()} {elementCopies() - start}")
+    cell.set(out)
+    out[0] = 6
+    printl("{out} {cell.get()} {elementCopies() - start}")
+    cell.update(held => {
+        mutable val changed = held
+        changed[1] = 5
+        changed
+    })
+    cell.update(held => held ~ [4])
+    printl("{out} {cell.get()} {elementCopies() - start}")
+    val cells = [Ref([1]), Ref([2])]
+    mutable val one = cells[0].get()
+    one[0] = 11
+    printl("{one} {cells[0].get()} {cells[1].get()} {elementCopies() - start}")
+}

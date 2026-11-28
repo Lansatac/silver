@@ -56,6 +56,7 @@ void numberLocals(ref Program program)
                                 visit(assign.value);
                             },
                             (ref Eval eval) => visit(eval.expr),
+                            (ref Drop drop) => visit(drop.value),
                         );
                     }
                     if (block.result !is null) visit(*block.result);
@@ -87,6 +88,9 @@ void numberLocals(ref Program program)
                 (ref Cell cell) => all(cell.args),
                 (ref Capture capture) => visit(*capture.closure),
                 (ref TestFailure failure) => visit(*failure.message),
+                (ref Dup dup) => visit(*dup.value),
+                (ref Move move) => visit(*move.place),
+                (ref Share share) => visit(*share.value),
                 (ref UnitLit _) {},
                 (ref BoolLit _) {},
                 (ref IntLit _) {},

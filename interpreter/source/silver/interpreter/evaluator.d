@@ -9,6 +9,7 @@ import std.traits : isSigned;
 import silver.ast : Diagnostic, DiagnosticCode, DiagnosticException, Span;
 import silver.sema;
 import silver.core;
+import silver.core.layout : ValueLayout;
 import silver.interpreter.errors;
 import silver.interpreter.frames : FrameStack;
 import silver.interpreter.stack : runOnLargeStack, stackNearlyFull, stackOverflow;
@@ -58,6 +59,11 @@ final class Evaluator
     /// Every running call's locals.
     private FrameStack _frames;
     private Type _int;
+    /// What each type holds by value, which is what `Dup` and `Drop` count.
+    private ValueLayout _layout;
+    private Counted[Type] _counted;
+    /// How many times an element assignment has copied its array.
+    private long _elementCopies;
     /// Each integer type and `Char`, with how a Value holds it, so that asking needs no call.
     private IntegerLayout[9] _integerLayouts;
 
@@ -94,6 +100,7 @@ final class Evaluator
         _arguments = arguments;
         _directory = directory;
         _libraryFiles = libraryFiles;
+        _layout = new ValueLayout(program);
         auto types = program.types;
         _int = types.int_;
         foreach (i, type; [types.int8, types.int16, types.int32, types.int_, types.uint8, types.uint16, types.uint32,
@@ -314,6 +321,12 @@ final class Evaluator
             case tagOf!(K, Cell): return evaluate(e, e.kind.member!Cell, frame);
             case tagOf!(K, ForeignCall): return evaluate(e, e.kind.member!ForeignCall, frame);
             case tagOf!(K, IntrinsicCall): return evaluate(e, e.kind.member!IntrinsicCall, frame);
+            case tagOf!(K, Dup): return evaluate(e, e.kind.member!Dup, frame);
+            case tagOf!(K, Move): return evaluate(e, e.kind.member!Move, frame);
+            case tagOf!(K, Share):
+                auto shared_ = evaluate(*e.kind.member!Share.value, frame);
+                if (shared_.has!BytesValue && shared_.as!BytesValue.buffer !is null) shared_.as!BytesValue.buffer.count = 0;
+                return shared_;
             default: assert(0, "an Expr is one of these");
         }
     }
@@ -540,7 +553,122 @@ final class Evaluator
         auto array = evaluate(*length.array, frame);
         if (array.has!Jump) return array;
         if (array.has!string) return Value(cast(long) array.as!string.length);
-        return Value(cast(long) array.as!ArrayValue.elements.length);
+        if (array.has!BytesValue) return Value(cast(long) array.as!BytesValue.length);
+        return Value(cast(long) array.as!ArrayValue.length);
+    }
+
+    // Counts. An array's buffer counts the places holding it, as the runtime's does, and `Dup`,
+    // `Drop` and `Move` are run as compiled code runs them, so both copy at the same assignments.
+
+    /// Where a value of some type holds counted arrays by value.
+    private static final class Counted
+    {
+        enum Kind
+        {
+            array,
+            record,
+            option,
+            errorUnion,
+        }
+
+        Kind kind;
+        /// For a record, the fields that hold some, and for each what it holds. For an option, what
+        /// its payload holds, and for an error union what each side holds, by tag, either null.
+        size_t[] fields;
+        Counted[] parts;
+    }
+
+    /// What a value of `type` holds that's counted, or null when nothing is.
+    private Counted countedIn(Type type)
+    {
+        if (auto known = type in _counted) return *known;
+        Counted counted;
+        auto types = _program.types;
+        if (_layout.holdsArrays(type))
+        {
+            counted = new Counted;
+            if (types.isArray(type)) counted.kind = Counted.Kind.array;
+            else if (types.isOption(type))
+            {
+                counted.kind = Counted.Kind.option;
+                counted.parts = [countedIn(types.optionInner(type))];
+            }
+            else if (types.isErrorUnion(type))
+            {
+                counted.kind = Counted.Kind.errorUnion;
+                counted.parts = [countedIn(types.errorOf(type)), countedIn(types.successOf(type))];
+            }
+            else
+            {
+                counted.kind = Counted.Kind.record;
+                foreach (i, field; _layout.fieldTypes(type))
+                {
+                    if (_layout.isBoxedField(type, i) || !_layout.holdsArrays(field)) continue;
+                    counted.fields ~= i;
+                    counted.parts ~= countedIn(field);
+                }
+            }
+        }
+        _counted[type] = counted;
+        return counted;
+    }
+
+    /// Raises or lowers by one the count of every array `value` holds by value.
+    private static void count(Value value, Counted counted, int change)
+    {
+        if (counted is null) return;
+        final switch (counted.kind)
+        {
+            case Counted.Kind.array:
+                if (value.has!BytesValue)
+                {
+                    auto buffer = value.as!BytesValue.buffer;
+                    if (buffer !is null && buffer.count > 0) buffer.count += change;
+                }
+                else if (value.has!ArrayValue)
+                {
+                    auto buffer = value.as!ArrayValue.buffer;
+                    if (buffer !is null && buffer.count > 0) buffer.count += change;
+                }
+                return;
+            case Counted.Kind.record:
+                auto fields = value.as!Record.fields;
+                foreach (i, field; counted.fields) count(fields[field], counted.parts[i], change);
+                return;
+            case Counted.Kind.option:
+                auto option = value.as!Record;
+                if (option.tag == 1) count(option.fields[0], counted.parts[0], change);
+                return;
+            case Counted.Kind.errorUnion:
+                auto either = value.as!Record;
+                count(either.fields[0], counted.parts[either.tag], change);
+                return;
+        }
+    }
+
+    pragma(inline, false)
+    private Value evaluate(ref const Expr e, ref const Dup dup, Value[] frame)
+    {
+        auto value = evaluate(*dup.value, frame);
+        if (value.has!Jump) return value;
+        count(value, countedIn(e.type), 1);
+        return value;
+    }
+
+    /// What's at a place, which then no longer holds it. An element is only taken out of a buffer
+    /// that nothing else holds, and stays in it with its counts raised otherwise.
+    pragma(inline, false)
+    private Value evaluate(ref const Expr e, ref const Move move, Value[] frame)
+    {
+        if (move.place.kind.typeIndex != tagOf!(ExprKind, Index)) return evaluate(*move.place, frame);
+        auto index = &move.place.kind.member!Index();
+        auto array = evaluate(*index.array, frame);
+        if (array.has!Jump) return array;
+        auto element = evaluate(*move.place, frame);
+        if (element.has!Jump) return element;
+        auto counted = countedIn(e.type);
+        if (counted !is null && array.has!ArrayValue && array.as!ArrayValue.buffer.count != 1) count(element, counted, 1);
+        return element;
     }
 
     /// An index of any integer type, as unsigned, so a negative one is too large.
@@ -563,27 +691,38 @@ final class Evaluator
             if (at >= bytes.length) throw panicAt(e.span, DiagnosticCode.IndexOutOfRange, "Index is out of range");
             return Value(long(cast(ubyte) bytes[cast(size_t) at]));
         }
-        auto elements = array.as!ArrayValue.elements;
+        if (array.has!BytesValue)
+        {
+            auto bytes = array.as!BytesValue;
+            if (at >= bytes.length) throw panicAt(e.span, DiagnosticCode.IndexOutOfRange, "Index is out of range");
+            return Value(long(cast(ubyte) bytes.buffer.bytes[bytes.start + cast(size_t) at]));
+        }
+        auto elements = array.as!ArrayValue;
         if (at >= elements.length) throw panicAt(e.span, DiagnosticCode.IndexOutOfRange, "Index is out of range");
-        return elements[cast(size_t) at];
+        return elements.buffer.items[elements.start + cast(size_t) at];
     }
 
-    /// An array of `type` holding `elements`. A `[UInt8]` is held as a D string, the way a String
-    /// is, so `bytes` and the conversion back share the buffer instead of copying it.
+    /// A new array of `type` holding `elements`. A `[UInt8]`'s buffer holds bytes, the way a String
+    /// does, so `bytes` and the conversion back share them instead of copying.
     private Value arrayOf(Value[] elements, Type type)
     {
         import std.algorithm : map;
         import std.array : array;
 
-        auto types = _program.types;
-        if (!types.isArray(type) || types.arrayElement(type) != types.uint8) return Value(ArrayValue(elements));
-        return Value(cast(string) elements.map!(e => cast(char) e.as!long).array);
+        if (!isBytes(type)) return Value(ArrayValue.of(elements));
+        return Value(BytesValue.of(elements.map!(e => cast(char) e.as!long).array));
     }
 
-    /// The bytes of a `[UInt8]`, which is an ArrayValue only when it was written `[]`.
-    private static string byteString(Value array)
+    private bool isBytes(Type type)
     {
-        return array.has!string ? array.as!string : null;
+        auto types = _program.types;
+        return types.isArray(type) && same(types.arrayElement(type), types.uint8);
+    }
+
+    /// The bytes of a String or a `[UInt8]`, which is an ArrayValue only when it was written `[]`.
+    private static const(char)[] byteString(Value array)
+    {
+        return array.has!string ? array.as!string : array.has!BytesValue ? array.as!BytesValue.bytes : null;
     }
 
     pragma(inline, false)
@@ -597,13 +736,21 @@ final class Evaluator
         if (to.has!Jump) return to;
         auto start = position(from);
         auto end = position(to);
-        auto length = array.has!string ? array.as!string.length : array.as!ArrayValue.elements.length;
+        auto length = array.has!string ? array.as!string.length
+            : array.has!BytesValue ? array.as!BytesValue.length : array.as!ArrayValue.length;
         if (start > end || end > length)
         {
             throw panicAt(e.span, DiagnosticCode.IndexOutOfRange, "Slice is out of range");
         }
+        auto count = cast(size_t)(end - start);
         if (array.has!string) return Value(array.as!string[cast(size_t) start .. cast(size_t) end]);
-        return Value(ArrayValue(array.as!ArrayValue.elements[cast(size_t) start .. cast(size_t) end]));
+        if (array.has!BytesValue)
+        {
+            auto bytes = array.as!BytesValue;
+            return Value(BytesValue(bytes.buffer, bytes.start + cast(size_t) start, count));
+        }
+        auto elements = array.as!ArrayValue;
+        return Value(ArrayValue(elements.buffer, elements.start + cast(size_t) start, count));
     }
 
     pragma(inline, false)
@@ -648,10 +795,10 @@ final class Evaluator
     pragma(inline, false)
     private Value evaluate(ref const Expr e, ref const Prim prim, Value[] frame)
     {
-        if (prim.op == PrimOp.Concat) return concat(prim, frame);
+        if (prim.op == PrimOp.Concat) return concat(e, prim, frame);
         if (prim.op == PrimOp.Append && prim.args[1].kind.typeIndex == tagOf!(ExprKind, ArrayLit))
         {
-            return appendLiteral(prim, prim.args[1].kind.member!ArrayLit, frame);
+            return appendLiteral(e, prim, prim.args[1].kind.member!ArrayLit, frame);
         }
         auto lhs = evaluate(prim.args[0], frame);
         if (lhs.has!Jump) return lhs;
@@ -670,7 +817,7 @@ final class Evaluator
     /// compiled code does, `lhs` is evaluated first and then every element, so one that leaves
     /// (`?`, `break`, `return`) appends nothing, and `xs ~= [xs[0]]` reads `xs` before it grows.
     pragma(inline, false)
-    private Value appendLiteral(ref const Prim prim, ref const ArrayLit literal, Value[] frame)
+    private Value appendLiteral(ref const Expr e, ref const Prim prim, ref const ArrayLit literal, Value[] frame)
     {
         auto lhs = evaluate(prim.args[0], frame);
         if (lhs.has!Jump) return lhs;
@@ -687,17 +834,68 @@ final class Evaluator
             auto jump = all(literal.elements, frame, elements);
             if (jump.has!Jump) return jump;
         }
+        // The literal's elements are the buffer's from the start, so nothing more holds them.
+        return appended(e.type, lhs, elements, null, false);
+    }
 
-        auto types = _program.types;
-        if (lhs.has!string || lhs.as!ArrayValue.elements.length == 0 && types.arrayElement(prim.args[0].type) == types.uint8)
+    /// `lhs` followed by `elements`, or for bytes by `bytes`, of the array or String type `type`. A
+    /// value that ends where its buffer does is extended in place, as the frontier rule has it, and
+    /// anything else gets a buffer of its own. The result takes over what held `lhs`. `counts` is
+    /// for elements that something else still holds, which the result's buffer then holds too.
+    private Value appended(Type type, Value lhs, Value[] elements, const(char)[] bytes, bool counts)
+    {
+        // An array that has a buffer isn't one of bytes, which saves asking about the type.
+        if (lhs.has!ArrayValue && (lhs.as!ArrayValue.buffer !is null || !isBytes(type)))
         {
-            auto text = byteString(lhs);
-            foreach (element; elements) text ~= cast(char) element.as!long;
+            auto held = lhs.as!ArrayValue;
+            if (elements.length == 0) return Value(held);
+            auto buffer = held.buffer;
+            auto fits = held.length > 0 && held.start + held.length == buffer.items.length;
+            if (counts || !fits)
+            {
+                auto element = countedIn(_program.types.arrayElement(type));
+                if (counts && element !is null)
+                {
+                    foreach (added; elements) count(added, element, 1);
+                }
+                // With no other holder its elements only move; otherwise the old buffer keeps them too.
+                if (!fits && held.length > 0 && buffer.count != 1 && element !is null)
+                {
+                    foreach (kept; held.elements) count(kept, element, 1);
+                }
+            }
+            if (fits)
+            {
+                buffer.items ~= elements;
+                return Value(ArrayValue(buffer, held.start, held.length + elements.length));
+            }
+            if (held.length > 0 && buffer.count > 0) buffer.count--;
+            return Value(ArrayValue.of(held.elements ~ elements));
+        }
+        if (lhs.has!string)
+        {
+            auto text = lhs.as!string;
+            text ~= bytes;
             return Value(text);
         }
-        auto held = lhs.as!ArrayValue.elements;
-        held ~= elements;
-        return Value(ArrayValue(held));
+
+        const(char)[] added = bytes;
+        if (elements.length > 0)
+        {
+            auto each = new char[elements.length];
+            foreach (i, element; elements) each[i] = cast(char) element.as!long;
+            added = each;
+        }
+        auto held = lhs.has!BytesValue ? lhs.as!BytesValue : BytesValue.init;
+        if (added.length == 0) return Value(held);
+        auto buffer = held.buffer;
+        if (held.length > 0 && held.start + held.length == buffer.bytes.length)
+        {
+            buffer.bytes ~= added;
+            return Value(BytesValue(buffer, held.start, held.length + added.length));
+        }
+        if (held.length > 0 && buffer.count > 0) buffer.count--;
+        return Value(BytesValue.of(held.bytes ~ added));
     }
 
     /// Whether `op` is arithmetic or a comparison, which `integerPrim` computes for an integer.
@@ -716,12 +914,25 @@ final class Evaluator
         return a.tupleof == b.tupleof;
     }
 
+    /// Two or more Strings or arrays joined into a buffer of their own, which holds each element
+    /// along with whatever held it before.
     pragma(inline, false)
-    private Value concat(ref const Prim prim, Value[] frame)
+    private Value concat(ref const Expr e, ref const Prim prim, Value[] frame)
     {
+        import std.algorithm : map;
+        import std.array : join;
+
         Value[] parts;
         auto jump = all(prim.args, frame, parts);
-        return jump.has!Jump ? jump : concat(parts);
+        if (jump.has!Jump) return jump;
+        if (same(e.type, _program.types.string_)) return Value(cast(string) parts.map!(p => byteString(p)).join);
+        if (isBytes(e.type)) return Value(BytesValue.of(cast(char[]) parts.map!(p => byteString(p)).join));
+        auto joined = parts.map!(p => p.as!ArrayValue.elements).join;
+        if (auto element = _program.types.isArray(e.type) ? countedIn(_program.types.arrayElement(e.type)) : null)
+        {
+            foreach (held; joined) count(held, element, 1);
+        }
+        return Value(ArrayValue.of(joined));
     }
 
     /// `prim` of `lhs` and, if it has a second operand, `rhs`.
@@ -731,7 +942,8 @@ final class Evaluator
         switch (prim.op)
         {
             case PrimOp.Append:
-                return append(lhs, rhs);
+                if (rhs.has!ArrayValue) return appended(e.type, lhs, rhs.as!ArrayValue.elements, null, true);
+                return appended(e.type, lhs, null, byteString(rhs), true);
             case PrimOp.Not:
                 return Value(!lhs.as!bool);
             case PrimOp.Format:
@@ -810,32 +1022,6 @@ final class Evaluator
         auto captures = _program.functions[closure.target].captureHash;
         auto hash = captures == noFunction ? 0 : cast(ulong) invoke(captures, [value], null).as!long;
         return mixHash(closure.target ^ hash);
-    }
-
-    private static Value concat(Value[] parts)
-    {
-        import std.algorithm : map;
-        import std.array : join;
-
-        import std.algorithm : any;
-
-        if (parts.any!(p => p.has!string)) return Value(parts.map!(p => byteString(p)).join);
-        return Value(ArrayValue(parts.map!(p => p.as!ArrayValue.elements).join));
-    }
-
-    /// D's `~=` extends the buffer in place when `lhs` ends at its used part, as the frontier
-    /// rule does.
-    private static Value append(Value lhs, Value rhs)
-    {
-        if (lhs.has!string || rhs.has!string)
-        {
-            auto text = byteString(lhs);
-            text ~= byteString(rhs);
-            return Value(text);
-        }
-        auto elements = lhs.as!ArrayValue.elements;
-        elements ~= rhs.as!ArrayValue.elements;
-        return Value(ArrayValue(elements));
     }
 
     private static Value floatPrim(PrimOp op, double lhs, Value second)
@@ -1189,11 +1375,19 @@ final class Evaluator
             case Intrinsic.programArguments:
                 Value[] each;
                 foreach (argument; _arguments) each ~= Value(argument);
-                return Value(ArrayValue(each));
-            case Intrinsic.bytes, Intrinsic.uncheckedString:
-                return Value(byteString(args[0]));
+                return Value(ArrayValue.of(each));
+            case Intrinsic.bytes:
+                // The String's own bytes, which nothing may write: a count of zero says so.
+                auto text = args[0].as!string;
+                return Value(text.length == 0 ? BytesValue.init : BytesValue(new ByteBuffer(cast(char[]) text, 0), 0, text.length));
+            case Intrinsic.uncheckedString:
+                // A `Share` has marked the buffer, unless it was a String's all along.
+                if (!args[0].has!BytesValue) return Value("");
+                return Value(cast(string) args[0].as!BytesValue.bytes);
+            case Intrinsic.elementCopies:
+                return Value(_elementCopies);
             case Intrinsic.toCString:
-                return Value(Handle(toCString(byteString(args[0]))));
+                return Value(Handle(toCString(args[0].as!string)));
             case Intrinsic.fromCString:
                 auto text = fromCString(args[0].as!Handle.address);
                 return text is null ? Value(Record(0, null)) : Value(Record(1, [Value(text)]));
@@ -1465,6 +1659,12 @@ final class Evaluator
             case tagOf!(K, Eval):
                 auto value = evaluate(s.kind.member!Eval.expr, frame);
                 return value.has!Jump ? value : Value(Unit());
+            case tagOf!(K, Drop):
+                auto dropped = &s.kind.member!Drop().value;
+                auto held = evaluate(*dropped, frame);
+                if (held.has!Jump) return held;
+                count(held, countedIn(dropped.type), -1);
+                return Value(Unit());
             default:
                 assert(0, "a Stmt is one of these");
         }
@@ -1489,20 +1689,39 @@ final class Evaluator
         auto slot = assign.local.slot;
         // A statement has no expression around it of its own to give the panic its place.
         RuntimeError outOfRange() => new RuntimeError(Diagnostic(DiagnosticCode.IndexOutOfRange, s.span, "Index is out of range"));
-        if (frame[slot].has!string)
+        if (frame[slot].has!BytesValue)
         {
-            auto bytes = frame[slot].as!string;
+            auto bytes = frame[slot].as!BytesValue;
             if (at >= bytes.length) throw outOfRange();
-            auto changed = bytes.dup;
-            changed[cast(size_t) at] = cast(char) value.as!long;
-            frame[slot] = Value(cast(string) changed);
+            if (bytes.buffer.count != 1)
+            {
+                if (bytes.buffer.count > 0) bytes.buffer.count--;
+                bytes = BytesValue.of(bytes.bytes.dup);
+                _elementCopies++;
+                frame[slot] = Value(bytes);
+            }
+            bytes.buffer.bytes[bytes.start + cast(size_t) at] = cast(char) value.as!long;
             return Value(Unit());
         }
-        auto elements = frame[slot].as!ArrayValue.elements;
+        auto elements = frame[slot].as!ArrayValue;
         if (at >= elements.length) throw outOfRange();
-        auto replaced = elements.dup;
-        replaced[cast(size_t) at] = value;
-        frame[slot] = Value(ArrayValue(replaced));
+        auto type = _program.types.arrayElement(assign.local.type);
+        // Elements made of nothing aren't stored when compiled, so there nothing is ever copied.
+        if (elements.buffer.count != 1 && !_layout.isEmpty(type))
+        {
+            if (auto element = countedIn(type))
+            {
+                foreach (i, kept; elements.elements)
+                {
+                    if (i != at) count(kept, element, 1);
+                }
+            }
+            if (elements.buffer.count > 0) elements.buffer.count--;
+            elements = ArrayValue.of(elements.elements.dup);
+            _elementCopies++;
+            frame[slot] = Value(elements);
+        }
+        elements.buffer.items[elements.start + cast(size_t) at] = value;
         return Value(Unit());
     }
 

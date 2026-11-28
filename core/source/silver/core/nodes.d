@@ -127,7 +127,7 @@ struct Expr
 
 alias ExprKind = SumType!(UnitLit, BoolLit, IntLit, FloatLit, StringLit, LocalRef, Call, CallClosure, MakeClosure,
     ForeignCall, IntrinsicCall, Prim, Convert, If, Block, Loop, Break, Continue, Return, Construct, Field, Update,
-    Inject, IsMember, Payload, ArrayLit, Index, Slice, Length, Cell, Capture, TestFailure);
+    Inject, IsMember, Payload, ArrayLit, Index, Slice, Length, Cell, Capture, TestFailure, Dup, Move, Share);
 
 /// `()`.
 struct UnitLit
@@ -413,6 +413,33 @@ struct TestFailure
     bool ends;
 }
 
+/// `value`, with the count of every array buffer its type holds by value raised by one
+/// (`ValueLayout.holdsArrays`): the copy this makes of it is another holder of each. Lowering makes
+/// none; `insertCounts` puts them in.
+struct Dup
+{
+    Expr* value;
+}
+
+/// What is at `place`, taken out of it without a count raised, so the place no longer holds it and
+/// has to be written again before it's next read, or never read again. `place` is a `LocalRef`, a
+/// `Field` of a place, or an `Index` of a `LocalRef`. An element can only be taken out of a buffer
+/// nothing else holds: when the array's buffer has another holder, the element stays and its
+/// arrays' counts are raised instead, as a `Dup` of it would. Lowering makes these, where it knows
+/// the write back follows with nothing run in between.
+struct Move
+{
+    Expr* place;
+}
+
+/// `value`, a `[UInt8]`, whose buffer is from now on one a String can see: it's never written in
+/// place again, and its count means nothing. A String isn't counted, so nothing could say when it
+/// had gone. `insertCounts` puts one around what `uncheckedString` is given.
+struct Share
+{
+    Expr* value;
+}
+
 struct Block
 {
     Stmt[] statements;
@@ -426,7 +453,7 @@ struct Stmt
     StmtKind kind;
 }
 
-alias StmtKind = SumType!(Let, Assign, AssignElement, Eval);
+alias StmtKind = SumType!(Let, Assign, AssignElement, Eval, Drop);
 
 struct Let
 {
@@ -443,8 +470,10 @@ struct Assign
 
 /// Gives a mutable `Local`, an array, its array with element `index` replaced by `value`,
 /// panicking if there's no such element. `index`, of any integer type, is evaluated first, then
-/// `value`, then the local is read. No other value holding the old array sees the change; both
-/// backends copy the array for now, since nothing yet says when it's held only by the local.
+/// `value`, then the local is read. No other value holding the old array sees the change: the
+/// element is written in place when the buffer's count is one, and into a copy the local then
+/// holds otherwise. The copy's elements each have their arrays' counts raised, except the one
+/// replaced, and the element replaced keeps its counts either way.
 struct AssignElement
 {
     Local local;
@@ -452,8 +481,15 @@ struct AssignElement
     Expr value;
 }
 
-/// Evaluates `expr` and drops its value.
+/// Evaluates `expr` and discards its value.
 struct Eval
 {
     Expr expr;
+}
+
+/// Lowers by one the count of every array buffer `value`'s type holds by value: what held it no
+/// longer does. `value` reads a place.
+struct Drop
+{
+    Expr value;
 }
