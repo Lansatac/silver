@@ -303,7 +303,7 @@ A function value prints as the function it comes from, without anything it captu
   - `~` and `??` have a type of their own, and so have `x!`, `x?` and `x?.f()` whatever `x` is. So `id([1] ~ [2])` isn't a `[UInt8]` where one is expected, `Some(1) ?? small` with `small: UInt8` is an error, and so is `val v: UInt8 = id(opt(1, None)!)`.
   - `n == None` with `n: Int` is a type error.
 - An overloaded function's call is still chosen with the expected type saying what a chosen function's type parameters are, and it has a type of its own unless only one of the functions takes as many arguments.
-- No call of a generic function has been found in which two candidates would do and neither is less than the other, so that error (`T0058`) has nothing to report it yet. When no candidate does, the error is at the argument that refuses the one most arguments accept, or at the call when they accept two alike.
+- No call of a generic function has been found in which two candidates would do and neither is less than the other, so that error (`T0058`) has nothing to report it yet. When no candidate does, the error is at the argument that refuses the one most arguments accept, or at the call when they accept two alike and neither fits the other.
 - A tuple is ordered up to eight elements. `lang` writes the conformance once for each length, since no one declaration covers them all.
 - `compare` on an integer is written once for each integer type, since a bound can't ask for an integer yet, so an error about a call of it lists them all.
 - `derivedCompare` can only be called. It isn't a function value, so `val f = derivedCompare` is an error.

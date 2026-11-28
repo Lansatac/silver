@@ -13,10 +13,8 @@
 /// A case that breaks one is listed and nothing is written. The generated program compiles only
 /// while the cases still type, and prints any whose values differ.
 ///
-/// Every case is also checked, and the generated program run, with the parts that hold a lambda
-/// asked for their own types first (`SILVER_LAMBDA_PARTS_FIRST`) rather than last, as the
-/// compiler does: an order of trying that mustn't change a type, a value or a diagnostic. A case
-/// that it changes is listed and nothing is written.
+/// sema's analysis.d checks the generated program with the parts that hold a lambda asked for
+/// their own types first rather than last, which mustn't change a type or a diagnostic.
 module shared_type_suite;
 
 import std.algorithm : canFind, map;
@@ -54,6 +52,7 @@ immutable expressions = [
     "folded(ints, 0, (a, x) => a + x)", "folded(ints, 0, (a, x) => lookup(x))",
     "id(opt(1, None))", "two(opt(1, None), n)", "head(two(n, n))",
     "two(ap(1, y => y + 1), 2.5)", "two(ap(1, y => y + 1), None)", "two(ap(n, y => y), o)", "pick(ap(1, y => y), [2.5])",
+    `two(ap(n, y => y), Error("x"))`, "two([ap(1, y => y)], [2.5])", "two(ap(1, y => y), id(2.5))",
 ];
 
 immutable types = [
@@ -69,22 +68,6 @@ immutable arguments = [
     "ap(small, y => y)",
 ];
 
-/// What the compiler said, where asking the parts that hold a lambda first differs from asking
-/// them last.
-string[] reordered;
-
-/// Runs `silverc` on `path` both ways, noting a difference in `reordered`, and gives the usual run.
-auto bothOrders(string silverc, string path, string what)
-{
-    auto run = execute([silverc, path]);
-    auto other = execute([silverc, path], ["SILVER_LAMBDA_PARTS_FIRST": "1"]);
-    if (other.status != run.status || other.output != run.output)
-    {
-        reordered ~= format("%s, asking the parts that hold a lambda last:\n%s\nand first:\n%s", what, run.output, other.output);
-    }
-    return run;
-}
-
 /// Whether each of `bodies` types, each as the body of a function of its own, by one run of the
 /// compiler: a body is on one line, so an error's line says whose it is.
 bool[] typed(string silverc, string[] bodies)
@@ -97,7 +80,7 @@ bool[] typed(string silverc, string[] bodies)
     mkdirRecurse(directory);
     auto path = buildPath(directory, "cases.ag");
     write(path, source);
-    auto run = bothOrders(silverc, path, format("the cases from `%s`", bodies.length > 0 ? bodies[0] : ""));
+    auto run = execute([silverc, path]);
     auto fine = new bool[bodies.length];
     fine[] = true;
     foreach (found; run.output.matchAll(regex(`\((\d+),\d+\): Error`)))
@@ -209,19 +192,6 @@ int main(string[] args)
         else never ~= format("{ %s; checked = checked + 1 }", body);
     }
 
-    if (broken.length == 0 && reordered.length == 0)
-    {
-        // The generated program's values, both ways.
-        auto path = buildPath(tempDir, "silver-shared-type-suite", "generated.ag");
-        write(path, generated(wrapping, alone, order, never));
-        bothOrders(silverc, path, "the generated program");
-    }
-    if (reordered.length > 0)
-    {
-        foreach (line; reordered) stderr.writeln(line);
-        stderr.writefln("%s runs differ with the parts that hold a lambda asked first; nothing was written", reordered.length);
-        return 1;
-    }
     if (broken.length > 0)
     {
         foreach (line; broken) stderr.writeln(line);

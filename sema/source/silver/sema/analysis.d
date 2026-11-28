@@ -596,8 +596,10 @@ final class Analysis
 }
 
 /// Analyzes every module in `program`, reporting problems to `collector`. With `testing`, the
-/// program is run for its tests, so it needn't have a `main`.
-Analysis analyze(const ref Program program, Collector collector, Target target = Target.host, bool testing = false)
+/// program is run for its tests, so it needn't have a `main`. `lambdaPartsFirst` is only for the
+/// test that the order a shared type's parts are asked in changes nothing.
+Analysis analyze(const ref Program program, Collector collector, Target target = Target.host, bool testing = false,
+    bool lambdaPartsFirst = false)
 {
     import silver.sema.entry : checkEntryPoint, checkEntryPointSignature;
     import silver.sema.resolve : resolveNames;
@@ -607,7 +609,7 @@ Analysis analyze(const ref Program program, Collector collector, Target target =
     // programs, so nothing is added to them.
     auto made = new NodeIds(ModuleKey.analysis);
     auto resolution = resolveNames(program, collector, target, made);
-    auto typing = checkTypes(program, resolution, collector, made);
+    auto typing = checkTypes(program, resolution, collector, made, lambdaPartsFirst);
     checkEntryPointSignature(entryPoint, resolution, typing, collector);
     return new Analysis(resolution, typing, entryPoint);
 }
@@ -697,4 +699,38 @@ unittest
 {
     auto collector = analyzeSource("def main(): Unit => ()");
     collector.diagnostics.length.should.equal(0);
+}
+
+@("asking a shared type's parts that hold a lambda first rather than last changes no type and no diagnostic in the generated property cases")
+unittest
+{
+    import std.algorithm : sort;
+    import std.file : readText;
+    import std.format : format;
+    import std.path : buildNormalizedPath, dirName;
+    import silver.loader : load, Packages, standardPrelude, withStandardLibrary;
+
+    auto path = buildNormalizedPath(dirName(__FILE_FULL_PATH__), "..", "..", "..", "..", "conformance", "tests", "shared-type-properties.ag");
+    auto source = readText(path);
+    string[] found(bool lambdaPartsFirst)
+    {
+        auto context = new SourceContext;
+        auto program = load(source, "main.ag", Packages(withStandardLibrary([])), standardPrelude, context);
+        assert(!context.collector.hasErrors, "The properties failed to load");
+        auto analysis = analyze(program, context.collector, Target.host, false, lambdaPartsFirst);
+        string[] lines;
+        foreach (d; context.collector.diagnostics) lines ~= format("%s %s %s", d.code, d.span, d.message);
+        foreach (id; analysis._typing.exprTypes.byKey)
+        {
+            lines ~= format("%s %s", id, analysis.types.describe(analysis._typing.exprTypes[id]));
+        }
+        return lines.sort.release;
+    }
+    auto last = found(false), first = found(true);
+    assert(last.length > 1000, "too few types: %s".format(last.length));
+    foreach (i; 0 .. last.length < first.length ? last.length : first.length)
+    {
+        assert(last[i] == first[i], format("asked last: %s\nasked first: %s", last[i], first[i]));
+    }
+    assert(last.length == first.length, format("%s types and diagnostics against %s", last.length, first.length));
 }
