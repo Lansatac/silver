@@ -1,0 +1,25 @@
+// A boxed field of a type that holds no array by value: `Parent` holds its `Child` through a
+// pointer, and the `Child` holds an array. What's assigned to the field is held by the box as well
+// as by whatever it was read from, so an element assigned through that never shows in the box.
+type Parent(child: Child, id: Int)
+type Child(parent: Parent?, items: [Int])
+type Family(head: Parent, size: Int)
+
+def main(): Unit {
+    mutable val parent = Parent(Child(None, [1, 2, 3]), 0)
+    mutable val child = Child(None, [4, 5, 6])
+    parent.child = child
+    child.items[1] = 50
+    printl("{parent} {child}")
+
+    mutable val items = [7, 8, 9]
+    parent.child = Child(None, items)
+    items[0] = 70
+    printl("{parent} {items}")
+
+    mutable val family = Family(parent, 1)
+    mutable val other = Child(None, [1, 1, 1])
+    family.head.child = other
+    other.items[2] = 30
+    printl("{family} {other}")
+}
