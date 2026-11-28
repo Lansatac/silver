@@ -6726,9 +6726,9 @@ private final class TypeChecker
         // doesn't depend on, so it's that or nothing, which asking for it for certain says (`bad`).
         auto itself = new Type[args.length];
         auto provisional = new bool[args.length], bad = new bool[args.length];
-        Type aloneAt(size_t i)
+        Type aloneAt(size_t i, bool lazily = true)
         {
-            if (itself[i] == Type.init) itself[i] = provisionally(args[i], ctx, provisional[i]);
+            if (itself[i] == Type.init) itself[i] = lazily ? provisionally(args[i], ctx, provisional[i]) : alone(args[i], ctx);
             return itself[i];
         }
         Type certainAt(size_t i)
@@ -7028,7 +7028,9 @@ private final class TypeChecker
                 }
                 else
                 {
-                    found = aloneAt(i);
+                    // When no other part could give another candidate, what this one is by
+                    // itself is found for certain: its body would be typed with that anyway.
+                    found = aloneAt(i, args.length.iota.count!(j => reaches(j, param) && !isLambda(args[j])) > 1);
                     // The errors that candidates take on are found from what's certain.
                     if (provisional[i] && (_types.isFailure(found) || gives(found)
                         && _types.isErrorUnion(givenBy(signature.params[i], found, param)))) found = certainAt(i);
