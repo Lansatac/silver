@@ -95,6 +95,9 @@ private struct Counting
     Scope[] scopes;
     /// The locals that aren't mutable and name a permanent value.
     bool[const(Local)] permanent;
+    /// The locals a `Move` took out of the ones dropped, which a list of drops made before the
+    /// `Move` was reached still names.
+    bool[const(Local)] taken;
 
     /// A function's body, giving back an owned result.
     Expr result(Expr body)
@@ -226,6 +229,7 @@ private struct Counting
             {
                 if (owned !is local) continue;
                 scope_.owned = scope_.owned[0 .. i] ~ scope_.owned[i + 1 .. $];
+                taken[local] = true;
                 return true;
             }
         }
@@ -268,7 +272,13 @@ private struct Counting
 
         auto value = plain(e);
         if (value.held == Held.permanent) held = Held.permanent;
-        Stmt[] drops = leave.drops.dup;
+        // What `e` took out of a local with a `Move` is no longer the local's to drop.
+        Stmt[] drops;
+        foreach (ref s; leave.drops)
+        {
+            auto dropped = s.kind.match!((ref Drop d) => localOf(d.value), (ref _) => cast(const(Local)) null);
+            if (dropped is null || dropped !in taken) drops ~= s;
+        }
         // A local dropped as soon as its value has been read hands the value on instead.
         if (auto local = localOf(value.expr))
         {
