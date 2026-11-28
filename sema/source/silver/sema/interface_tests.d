@@ -521,7 +521,7 @@ unittest
     analyzedModule(ranges ~ "def f(xs: [Int]): Range<Int> & Sized => Box(xs)")
         .shouldReport(DiagnosticCode.UnsatisfiedBound, At("Range", 2));
     analyzedModule(ranges ~ "def f(c: Bool, xs: [Int]): Range<Int> => if c => xs else Box(xs)")
-        .shouldReport(DiagnosticCode.TypeMismatch, At("if", 1));
+        .shouldReport(DiagnosticCode.TypeMismatch, At("Box", 2));
     analyzedModule(ranges ~ "def f(): Range<Int> => panic(\"no\")").shouldReport(DiagnosticCode.TypeMismatch, At("panic", 1));
 }
 

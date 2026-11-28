@@ -102,7 +102,7 @@ unittest
     a.shouldDeclareType(At("qb", 1), "Box<Int>");
     a.shouldDeclareType(At("r", 1), "Result<Int, String>");
     a.shouldDeclareType(At("l", 1), "List<Bool>");
-    analyzedGeneric(`    val b: Box<Int> = Box("s")`).shouldReport(DiagnosticCode.TypeMismatch, At("Box", 3));
+    analyzedGeneric(`    val b: Box<Int> = Box("s")`).shouldReport(DiagnosticCode.TypeMismatch, At(`"s"`, 1));
 }
 
 @("an inline member takes the parameters of its sum that it mentions")

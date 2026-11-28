@@ -1,0 +1,9 @@
+// No part's type is made from pieces of two: neither tuple's type suits both.
+def main(): Unit {
+    val n = 3
+    val f = 2.5
+    val small: UInt8 = 4
+    val c = n > 2
+    val a = [(1, 2.5), (2.5, 3)]
+    printl(a)
+}

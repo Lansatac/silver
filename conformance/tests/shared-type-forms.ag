@@ -1,0 +1,145 @@
+// An array, a dictionary, a tuple, the arms of an `if` or a `match`, what a lambda returns, a
+// range's bounds, a block, `Some` and `Ok` share a type as the arguments of a generic function
+// do: each is typed as the call beside it in docs/language/types.md, "Forms are calls".
+type A1
+type B1
+type Oops
+type W = :Int | :String
+type Held = :[Int] | :String
+
+def fa(): Int ! A1 => 1
+def fb(): Int ! B1 => 2
+def mk2<T>(x: T): T? => Some(x)
+def half(x: Int): Int ! Oops => if x % 2 == 0 => x / 2 else Error(Oops)
+def lookup(x: Int): Int? => if x > 1 => Some(x) else None
+
+def kind(x: Int): String => "Int"
+def kind(x: UInt8): String => "UInt8"
+def kind(x: Float): String => "Float"
+def kind(x: Int?): String => "Int?"
+def kind(x: UInt8?): String => "UInt8?"
+def kind(x: [Int]): String => "[Int]"
+def kind(x: [UInt8]): String => "[UInt8]"
+def kind(x: [Float]): String => "[Float]"
+def kind(x: [Int?]): String => "[Int?]"
+def kind(x: [UInt8?]): String => "[UInt8?]"
+def kind(x: [Float?]): String => "[Float?]"
+def kind(x: [[Float]]): String => "[[Float]]"
+def kind(x: [[Int?]]): String => "[[Int?]]"
+def kind(x: [(String, Float)]): String => "[(String, Float)]"
+def kind(x: [(Float, Int)]): String => "[(Float, Int)]"
+def kind(x: (Int, Float)): String => "(Int, Float)"
+def kind(x: (UInt8, Int?)): String => "(UInt8, Int?)"
+def kind(x: [String: Float]): String => "[String: Float]"
+def kind(x: [UInt8: Int?]): String => "[UInt8: Int?]"
+def kind(x: Int ! A1 | B1): String => "Int ! A1 | B1"
+def kind(x: Int ! String): String => "Int ! String"
+def kind(x: Int? ! String): String => "Int? ! String"
+def kind(x: [Int ! String]): String => "[Int ! String]"
+def kind(x: [Int? ! String]): String => "[Int? ! String]"
+def kind(x: Interval<Int>): String => "Interval<Int>"
+def kind(x: Interval<UInt8>): String => "Interval<UInt8>"
+def kind(x: Int ! Oops): String => "Int ! Oops"
+def kind(x: Int? ! Oops): String => "Int? ! Oops"
+
+def ov(xs: [Int?]): String => "ov([Int?])"
+def ov(s: String): String => "ov(String)"
+
+def classify(n: Int): Int? ! String => if n == 0 => None else if n < 0 => Error("neg") else n
+def classified(n: Int): Int? ! String => if n < 0 => Error("neg") else if n == 0 => None else n
+
+// A part that can't finish isn't an argument.
+def leaving(c: Bool): Float {
+    val v = if c { return 1 } else { 2.5 }
+    val w = match c {
+        true => 4
+        false => return 2
+    }
+    v + Float(w)
+}
+
+def unwrapped(): UInt8? {
+    val x: UInt8 = mk2(1)?
+    Some(x)
+}
+
+def main(): Unit {
+    val n = 3
+    val small: UInt8 = 4
+    val c = n > 2
+    val ys: [Int?] = [Some(1)]
+
+    // What the parts with a type of their own give, which the others take.
+    printl(kind([small, 1, 2]))
+    printl(kind(if c => 1 else small))
+    printl(kind([small: None, 1: Some(n)]))
+    printl(kind((small, lookup(n))))
+
+    // What's expected.
+    val xs: [Int?] = [n, n]
+    printl("{kind(xs)} {xs}")
+    val w: (Int?)? = (None)
+    val v: (Int?)? = if c => None else n
+    val b: (Int?)? = { None }
+    val s: (Int?)? = Some(None)
+    printl("{w} {v} {b} {s}")
+    val q: UInt8? = Some(1)
+    val t: (UInt8, Int?) = (1, 2)
+    val held: Held = [1, 2]
+    val word: W? = if c => "w" else 2
+    printl("{kind(q)} {kind(t)} {held} {word}")
+    val ok: Int? ! String = Ok(n)
+    val oks: [Int? ! String] = [Ok(1), n, None, Error("e")]
+    printl("{ok} {oks}")
+
+    // What every part is by itself, as an option or with the errors together where needed.
+    printl(kind([n, Some(n)]))
+    printl(kind([Some(n), n]))
+    printl(kind([small, Some(1)]))
+    printl(kind([1, 2.5]))
+    printl(kind(if c => 1 else 2.5))
+    printl(kind(["a": 1, "b": 2.5]))
+    printl(kind([[1], [2.5]]))
+    printl(kind([1, 2.5, None]))
+    printl(kind([("a", 1), ("b", 2.5)]))
+    printl(kind([(1, 2), (2.5, 3)]))
+    printl(kind([[n], ys]))
+    printl(kind((1, 2.5)))
+    printl(kind(if c => fa() else fb()))
+    printl(kind(if c => fa() else Error(B1)))
+    printl(kind(if n == 0 => None else if n < 0 => Error("neg") else n))
+    printl(kind(if n < 0 => Error("neg") else if n == 0 => None else n))
+    printl(kind([n, Error("x")]))
+    printl(kind([n, None, Error("x")]))
+    printl(kind([Error("x"), None, n]))
+    printl("{classify(0)} {classify(-1)} {classify(2)} {classified(0)} {classified(-1)} {classified(2)}")
+    val m = match n {
+        0 => None
+        1 => 1
+        _ => 2.5
+    }
+    printl(m)
+
+    // What a lambda returns: its value and its `return`s, with a `?` counting as a bare `None`
+    // or `Error`.
+    val f = (x: Int) => { if x > 2 { return 1 }; 2.5 }
+    val g = (x: Int) => { if x > 2 { return None }; x }
+    val h = (x: Int) => { val y = half(x)?; if y > 5 { return None }; y }
+    val j = (x: Int) => { val y = lookup(x)?; y + 1 }
+    printl("{kind(f(1))} {f(3)} {kind(g(1))} {g(3)} {kind(h(4))} {h(3)} {h(20)} {kind(j(1))} {j(1)} {j(5)}")
+
+    // A range's bounds are one integer type.
+    printl(kind(1..small))
+    printl(kind(1..2))
+    val r: Interval<UInt8>? = 1..2
+    printl(r)
+
+    // `x!` and `x?` pass what's expected into `x`.
+    val u: UInt8 = mk2(1)!
+    printl("{kind(u)} {unwrapped()}")
+
+    // A form takes its type where functions of one name are chosen between, too.
+    printl(ov([n, n]))
+    printl(leaving(true))
+    printl(leaving(false))
+}

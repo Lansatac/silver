@@ -9,6 +9,8 @@ import std.array : replicate;
 import std.datetime.stopwatch : AutoStart, StopWatch;
 import std.format : format;
 
+import fluent.asserts;
+
 import silver.ast : DiagnosticCode;
 import silver.sema.check_tests : shouldDeclareType, shouldHaveType;
 import silver.sema.resolution_tests;
@@ -687,4 +689,56 @@ unittest
     auto a = analyzedUntyped("    val r = eq(cm(1, xv => { val s: String = xv\n        true }), cm(2.5, z => true))", more);
     a.shouldReport(DiagnosticCode.TypeMismatch, At("xv", 2));
     assert(a.collector.diagnostics[0].message.canFind("Float"), a.collector.diagnostics[0].message);
+}
+
+@("a form that doesn't type is reported at the part that refuses what the others share, or at the form when they tie")
+unittest
+{
+    enum more = "def chk<T>(x: T, f: (T) -> Bool): T => x\ndef onlyInt(x: Int): Bool => true\n"
+        ~ "def pair<T>(a: T, b: T): [T] => [a, b]\n";
+    string inMain(string line) => "    val n = 3\n    val small: UInt8 = 4\n    val c = n > 2\n    val half = 2.5\n    " ~ line;
+    analyzedUntyped(inMain("val a: [Float] = [1, 2, n, 4]")).shouldReport(DiagnosticCode.TypeMismatch, At("n", 4));
+    analyzedUntyped(inMain("val a = [1, 300, small]")).shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
+    analyzedUntyped(inMain("val a: Int ! String = if c => 1 else Error(5)")).shouldReport(DiagnosticCode.TypeMismatch, At("5", 2));
+    analyzedUntyped(inMain("val a: Int? = Some(\"s\")")).shouldReport(DiagnosticCode.TypeMismatch, At("\"s\"", 1));
+    analyzedUntyped(inMain("val a = [n, half]")).onlyMessage(DiagnosticCode.TypeMismatch)
+        .should.equal("Array elements have different types `Int` and `Float`");
+    analyzedUntyped(inMain("val a = [n, half]")).shouldReport(DiagnosticCode.TypeMismatch, At("[n, half]", 1));
+    analyzedUntyped(inMain("val a = [n: 1, half: 2]")).onlyMessage(DiagnosticCode.TypeMismatch)
+        .should.equal("Dictionary keys have different types `Int` and `Float`");
+    analyzedUntyped(inMain("val a = [(1, 2.5), (2.5, 3)]")).onlyMessage(DiagnosticCode.TypeMismatch)
+        .should.equal("Array elements have different types `(Int, Float)` and `(Float, Int)`");
+    analyzedUntyped(inMain("val a = pair(n, \"s\")"), more).onlyMessage(DiagnosticCode.TypeMismatch)
+        .should.equal("`T` has to be one type, and the arguments for it are `Int` and `String`, which share none");
+    analyzedUntyped(inMain("val a = n..None")).onlyMessage(DiagnosticCode.InvalidOperand)
+        .should.equal("`a..b` needs integer bounds, got `Int?`");
+    // A lambda's body is reported once, as typed with what the other parts chose.
+    analyzedUntyped(inMain("val a = [chk(2.5, x => onlyInt(x)), chk(1.5, z => true)]"), more)
+        .shouldReport(DiagnosticCode.TypeMismatch, At("x)), chk(1.5", 1));
+    // What a lambda returns is reported at the value that isn't what a `return` with a type gives.
+    analyzedUntyped(inMain("val a = (x: Int) => { if x > 1 { return \"a\" }; n }")).shouldReport(DiagnosticCode.TypeMismatch, At("n }", 1));
+}
+
+@("checking stays linear in how deep lambdas nest when the calls that hold them are inside forms")
+unittest
+{
+    // What `[h(1, x => ...)]` is by itself is found without typing the body, as what the call
+    // inside it is, and so through an `if`, a block, `Some`, a tuple and a call around the call.
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n"
+        ~ "def seeAll<T>(xs: [T]): Bool => true\ndef same1<T>(x: T): T => x\n";
+    enum depth = 12;
+    string params;
+    foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
+    foreach (shape; ["eq([h(1, x%s => %s)], [h(2.5, z => true)])", "eq(if true => h(1, x%s => %s) else h(1, y => true), h(2.5, z => true))",
+        "eq({ h(1, x%s => %s) }, { h(2.5, z => true) })", "eq(Some(h(1, x%s => %s)), Some(h(2.5, z => true)))",
+        "eq((h(1, x%s => %s), 1), (h(2.5, z => true), 2))", "eq(same1(h(1, x%s => %s)), same1(h(2.5, z => true)))",
+        "eq([[h(1, x%s => %s)]], [[h(2.5, z => true)]])", "eq(h(1, x%s => { if true { return %s }; false }), h(2.5, z => true))"])
+    {
+        string value = "seeAll([" ~ params ~ "])";
+        foreach_reverse (i; 0 .. depth) value = format(shape, i, value);
+        auto timer = StopWatch(AutoStart.yes);
+        auto a = analyzedUntyped("    val r = " ~ value, more);
+        assert(timer.peek.total!"seconds" < 10, format("%s took %s", shape, timer.peek));
+        a.shouldHaveNoDiagnostics();
+    }
 }

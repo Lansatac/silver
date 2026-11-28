@@ -9,6 +9,10 @@
 /// - Order: `two(a, b)` types exactly when `two(b, a)` does, with the same two values.
 /// - An expected type never refuses what fits by itself: where `val t = e` and then `val v: X = t`
 ///   type, so does `val v: X = e`.
+/// - A form is its call: `[a, b]` types exactly when `two(a, b)` does, with the same value, and
+///   likewise `if c => a else b` and a lambda's `return a` beside its value `b` against
+///   `choose(c, a, b)`, `["k": a, "j": b]` against `dict2("k", a, "j", b)` and `(a, b)` against
+///   `tuple2(a, b)`, with nothing expected and where a type is.
 ///
 /// A case that breaks one is listed and nothing is written. The generated program compiles only
 /// while the cases still type, and prints any whose values differ.
@@ -40,10 +44,14 @@ def ap<T>(x: T, f: (T) -> T): T => f(x)
 def folded<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => xs.fold(seed, f)
 def lookup(x: Int): Int? => if x > 1 => Some(x) else None
 def chk<T>(x: T, f: (T) -> Bool): T => x
+def choose<T>(c: Bool, a: T, b: T): T => if c => a else b
+def dict2<K, V>(k1: K, v1: V, k2: K, v2: V): [K: V] => [k1: v1, k2: v2]
+def tuple2<A, B>(a: A, b: B): (A, B) => (a, b)
 `;
 
 /// What every case can name.
-immutable locals = ["val n = 5", "val o: Int? = Some(6)", "val small: UInt8 = 7", "val half = 2.5", "val ints = [1, 2]"];
+immutable locals = ["val n = 5", "val o: Int? = Some(6)", "val small: UInt8 = 7", "val half = 2.5", "val ints = [1, 2]",
+    "val yes = n > 0", "val no = n < 0"];
 
 immutable expressions = [
     "1", "2.5", "None", "n", "o", "small", "Some(1)", "Some(n)", "[1, 2]", "[]",
@@ -59,6 +67,10 @@ immutable expressions = [
     "chk(1, y => y > 0)", "chk(n, y => true)", "two(chk(1, y => y > 0), 2.5)", "two(chk(1, y => true), chk(2.5, z => true))",
     "two(chk(n, y => y > 0), None)", "two(chk(o, y => true), n)", "pick(chk(1, y => true), [2.5])",
     `two(chk(n, y => true), Error("x"))`, "two(chk(1, y => (y ?? 0) > 0), o)",
+    "[1, 2.5]", "[n, None]", "[n, Some(1)]", "[small, 1]", `[n, Error("x")]`, "[[1], [2.5]]", "[ap(1, y => y), 2.5]",
+    "if yes => 1 else 2.5", "if yes => n else None", "if yes => None else 1", `if yes => n else Error("x")`,
+    "if yes => opt(1, None) else n", "if yes => chk(1, y => y > 0) else 2.5", "{ val k = n; if yes => k else None }",
+    "Some(None)", "Some(id(1))", "(() => { if yes { return 1 }; 2.5 })()", "(() => { if yes { return None }; n })()",
 ];
 
 immutable types = [
@@ -66,7 +78,25 @@ immutable types = [
     "[Int]", "[UInt8]", "[Float]", "[Int?]", "[Int]?", "[Int?]?",
 ];
 
-immutable wrappers = ["id(%s)", "id(id(%s))", "(%s)", "{ %s }"];
+immutable wrappers = ["id(%s)", "id(id(%s))", "(%s)", "{ %s }", "if yes => %1$s else %1$s"];
+
+/// A form and the call it's typed as, each of two parts, and the types each is tried against.
+struct Form
+{
+    string name, form, call;
+    string[] types;
+}
+
+immutable forms = [
+    Form("array", "[%s, %s]", "two(%s, %s)", ["[Int?]", "[Float]", "[UInt8]", "[Int? ! String]"]),
+    Form("arms", "if yes => %s else %s", "choose(yes, %s, %s)", ["Int?", "Float", "UInt8", "(Int?)?", "Int ! String"]),
+    Form("returns", "(() => { if yes { return %s }; %s })()", "choose(yes, %s, %s)", []),
+    Form("dictionary", `["k": %s, "j": %s]`, `dict2("k", %s, "j", %s)`, ["[String: Float]", "[String: Int?]"]),
+    Form("tuple", "(%s, %s)", "tuple2(%s, %s)", ["(Int?, Float)", "(UInt8, Int?)"]),
+];
+
+/// What the parts of a form are tried as, beside `arguments`.
+immutable others = [`Error("x")`, "[1]", "[2.5]", "(1, 2.5)", "(2.5, 3)"];
 
 immutable arguments = [
     "1", "2.5", "None", "n", "o", "small", "half", "Some(1)", "Some(n)", "id(1)", "id(n)", "id(None)",
@@ -79,6 +109,9 @@ immutable arguments = [
 /// compiler: a body is on one line, so an error's line says whose it is.
 bool[] typed(string silverc, string[] bodies)
 {
+    // A few at a time, so no one program is too long to check.
+    enum most = 1500;
+    if (bodies.length > most) return typed(silverc, bodies[0 .. most]) ~ typed(silverc, bodies[most .. $]);
     auto source = declarations ~ "\n";
     auto head = source.count('\n') + 1;
     foreach (i, body; bodies) source ~= format("def case%s(): Unit { %s; %s }\n", i, locals.join("; "), body);
@@ -119,7 +152,7 @@ int main(string[] args)
     }
     auto silverc = args[1];
     string[] broken;
-    string[] wrapping, alone, order, never;
+    string[] wrapping, alone, order, never, formed;
 
     // Wrapping, where a type is expected.
     string[] bodies;
@@ -183,6 +216,52 @@ int main(string[] args)
             a, b, b, a, a, b);
     }
 
+    // Order, in an array and between arms.
+    bodies = null;
+    foreach (i, a; arguments) foreach (b; arguments[i + 1 .. $])
+    {
+        bodies ~= [format("val v = [%s, %s]", a, b), format("val v = [%s, %s]", b, a),
+            format("val v = if yes => %s else %s", a, b), format("val v = if no => %s else %s", b, a)];
+    }
+    holds = typed(silverc, bodies);
+    at = 0;
+    foreach (i, a; arguments) foreach (b; arguments[i + 1 .. $])
+    {
+        auto forward = holds[at++], backward = holds[at++];
+        if (forward != backward) broken ~= format("order: `[%s, %s]` %s and `[%s, %s]` %s", a, b,
+            forward ? "types" : "doesn't type", b, a, backward ? "types" : "doesn't");
+        else if (forward) order ~= format("{ val v = [%s, %s]; val w = [%s, %s]; checked = checked + same(\"[%s, %s]\", \"{v[0]} {v[1]}\", \"{w[1]} {w[0]}\") }",
+            a, b, b, a, label(a), label(b));
+        forward = holds[at++], backward = holds[at++];
+        if (forward != backward) broken ~= format("order: `if yes => %s else %s` %s and with the arms the other way it %s", a, b,
+            forward ? "types" : "doesn't type", backward ? "types" : "doesn't");
+        else if (forward) order ~= format("{ val v = if yes => %s else %s; val w = if no => %s else %s; checked = checked + same(\"if yes => %s else %s\", \"{v}\", \"{w}\") }",
+            a, b, b, a, label(a), label(b));
+    }
+
+    // A form is its call.
+    auto parts = arguments ~ others;
+    bodies = null;
+    foreach (f; forms) foreach (type; "" ~ f.types) foreach (i, a; parts) foreach (b; parts[i + 1 .. $])
+    {
+        auto binding = type.length == 0 ? "val v" : "val v: " ~ type;
+        bodies ~= [format("%s = %s", binding, format(f.call, a, b)), format("%s = %s", binding, format(f.form, a, b))];
+    }
+    holds = typed(silverc, bodies);
+    at = 0;
+    foreach (f; forms) foreach (type; "" ~ f.types) foreach (i, a; parts) foreach (j, b; parts[i + 1 .. $])
+    {
+        auto binding = type.length == 0 ? "" : ": " ~ type;
+        auto call = format(f.call, a, b), form = format(f.form, a, b);
+        auto asCall = holds[at++], asForm = holds[at++];
+        if (asCall != asForm) broken ~= format("a form is its call: `val v%s = %s` %s and `val v%s = %s` %s", binding, call,
+            asCall ? "types" : "doesn't type", binding, form, asForm ? "types" : "doesn't");
+        // Every pair with nothing expected is in the program, and a few of those where a type is.
+        else if (asCall && (type.length == 0 || i < 6 && j < 6))
+            formed ~= format("{ val v%s = %s; val w%s = %s; checked = checked + same(\"%s%s\", \"{v}\", \"{w}\") }",
+                binding, call, binding, form, label(form), type.length == 0 ? "" : " as " ~ type);
+    }
+
     // An expected type never refuses what fits by itself.
     bodies = null;
     foreach (type; types) foreach (e; expressions) bodies ~= format("val t = %s; val v: %s = t", e, type);
@@ -207,17 +286,18 @@ int main(string[] args)
     }
 
     auto tests = buildNormalizedPath(dirName(__FILE_FULL_PATH__), "..", "tests");
-    write(buildPath(tests, "shared-type-properties.ag"), generated(wrapping, alone, order, never));
+    write(buildPath(tests, "shared-type-properties.ag"), generated(wrapping, alone, order, never, formed));
     write(buildPath(tests, "shared-type-properties.expected", ), format(
         "wrapped where a type is expected: %s\nwrapped with nothing expected: %s\nin either order: %s\n"
-        ~ "fits where a type is expected as it does by itself: %s\n", wrapping.length, alone.length, order.length, never.length));
-    writeln(format("%s wrapped where a type is expected, %s with nothing expected, %s in either order, %s that fit by themselves",
-        wrapping.length, alone.length, order.length, never.length));
+        ~ "fits where a type is expected as it does by itself: %s\na form as its call: %s\n", wrapping.length, alone.length,
+        order.length, never.length, formed.length));
+    writeln(format("%s wrapped where a type is expected, %s with nothing expected, %s in either order, %s that fit by themselves, "
+        ~ "%s forms as their calls", wrapping.length, alone.length, order.length, never.length, formed.length));
     return 0;
 }
 
 /// The program that checks the cases' values.
-string generated(string[] wrapping, string[] alone, string[] order, string[] never)
+string generated(string[] wrapping, string[] alone, string[] order, string[] never, string[] formed)
 {
     auto source = "// Generated by conformance/tools/shared_type_suite.d, which says what each part checks. Don't edit it:\n"
         ~ "// change the cases there and run it again.\n" ~ declarations ~ `
@@ -245,6 +325,7 @@ def same(what: String, value: String, wrapped: String): Int {
     part("alone", "wrapped with nothing expected", alone);
     part("order", "in either order", order);
     part("never", "fits where a type is expected as it does by itself", never);
-    source ~= "\ndef main(): Unit {\n    wrapping()\n    alone()\n    order()\n    never()\n}\n";
+    part("formed", "a form as its call", formed);
+    source ~= "\ndef main(): Unit {\n    wrapping()\n    alone()\n    order()\n    never()\n    formed()\n}\n";
     return source;
 }

@@ -1,0 +1,10 @@
+// An array's elements share a type as a generic function's arguments do: two values of
+// different types share none, since numbers don't widen.
+def main(): Unit {
+    val n = 3
+    val f = 2.5
+    val small: UInt8 = 4
+    val c = n > 2
+    val a = [n, f]
+    printl(a)
+}

@@ -1,0 +1,12 @@
+// A lambda's body inside a form is reported once, as typed with what the other parts chose.
+def chk<T>(x: T, f: (T) -> Bool): T => x
+def onlyInt(x: Int): Bool => true
+
+def main(): Unit {
+    val n = 3
+    val f = 2.5
+    val small: UInt8 = 4
+    val c = n > 2
+    val a = [chk(2.5, x => onlyInt(x)), chk(1.5, z => true)]
+    printl(a)
+}

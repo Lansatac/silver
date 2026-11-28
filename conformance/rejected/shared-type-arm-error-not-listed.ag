@@ -1,0 +1,9 @@
+// An arm that's an error is checked against the errors written, and reported there.
+def main(): Unit {
+    val n = 3
+    val f = 2.5
+    val small: UInt8 = 4
+    val c = n > 2
+    val a: Int ! String = if c => 1 else Error(5)
+    printl(a)
+}

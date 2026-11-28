@@ -69,6 +69,9 @@ private struct BodyContext
     /// are, as for the operand of `!` and `?`, which isn't converted to it. It's for that
     /// expression alone, not its parts.
     bool toward;
+    /// Set when a `return` here doesn't fit what its lambda is being asked to return, for a block
+    /// to learn that of its statements, whose problems don't fail a check by themselves, or null.
+    bool* refused;
 }
 
 /// A use of a generic function from a body, with the witnesses checking found for it.
@@ -147,6 +150,11 @@ private final class TypeChecker
     private Id!Expr _provisional;
     /// Whether finding a call's type by itself that way left a lambda's body untyped.
     private bool[Id!Expr] _leavesBodies;
+    /// The type parameters of the functions that forms are typed as, by what their parts are called.
+    private TypeParam[string] _formParams;
+    /// What a function or lambda returns, by the errors written after its result type when the
+    /// success side is left to its body: an `Ok` or `Error` there takes those errors.
+    private Type[Id!Expr] _besides;
     /// Whether each expression is a lambda or has one among its parts, as far as that's been asked.
     private bool[Id!Expr] _holdsLambda;
 
@@ -488,6 +496,8 @@ private final class TypeChecker
         bool leaves;
         Type returnType;
         size_t workedOut;
+        /// Whether a `return` among them didn't fit what its lambda was being asked to return.
+        bool refused;
 
         bool holds(const Around now) const
         {
@@ -1540,55 +1550,135 @@ private final class TypeChecker
         return _types.function_(params, ret, mutables);
     }
 
-    /// The common type of everything `body` can return, each promoted to it as needed. With
+    /// The type everything `body` can return shares, each promoted to it as needed: its value and
+    /// its `return`s are the parts of a `choose<T>(a: T, b: T): T`, with a postfix `?` on an
+    /// option counting as a bare `None` and one on an error union as a bare `Error`. With
     /// `optional`, that type is an option, so a body that returns `(a, b)` returns `(a, b)?`.
     /// With `floored`, it's the type written there, with its floors as what the body returns.
     private Type inferReturn(const Expr body, Site site, bool optional = false, const Floored floored = Floored.init)
     {
         InferredReturn inferred;
+        auto fallible = floored.floors.length > 0 && _types.isErrorUnion(floored.written);
         if (isFallible(floored)) inferred.beside = _types.errorOf(floored.written);
-        auto bodyType = synthesizeBeside(body, inferred.beside, BodyContext(site, _types.error, false, &inferred));
-        inferred.values ~= body;
-        inferred.types ~= bodyType;
-        if (floored.floors.length > 0 && _types.isErrorUnion(floored.written)) return settleFallible(floored, inferred, site, body.span);
+        auto ctx = BodyContext(site, _types.error, false, &inferred);
+        if (inferred.beside != Type.init) besideErrors(body, inferred.beside);
 
-        auto joined = _types.never;
-        foreach (i, type; inferred.types)
+        // What the `return`s are by themselves and what the `?`s pass on is known once the body
+        // has been typed with nothing expected, which is how its own part in this is found too.
+        InferredReturn seen;
+        if (leavesIn(body))
         {
-            joined = join(joined, type, inferred.values[i].span, "Return values");
+            tried(Asked(body.id, Type.init, false), ctx, () {
+                auto found = Fitted(synthesize(body, ctx), 0);
+                seen = inferred;
+                return found;
+            });
         }
-        foreach (span; inferred.nones)
+        const(Expr)[] parts = [body];
+        Type[] typed = [Type.init];
+        bool[] offers = [false];
+        foreach (i, value; seen.values)
         {
-            joined = join(joined, _types.none, span, "Return values");
+            if (seen.types[i] == _types.never || _types.mentionsError(seen.types[i])) continue;
+            parts ~= placeholder(value.span);
+            typed ~= seen.types[i];
+            offers ~= !hasOwnType(value);
         }
-        if (inferred.errors.length > 0 && joined != _types.error)
+        if (seen.nones.length > 0 && !fallible)
         {
-            if (floored.floors.length > 0)
-            {
-                auto passed = _types.describe(inferred.errors[0]);
-                _collector.reportError(DiagnosticCode.InvalidPropagation, inferred.errorSpans[0],
-                    ("This `?` passes on `%s`, so the function returns an error union; write the errors after the "
-                        ~ "result type, as in `%s ! %s`").format(passed, _types.describe(floored.written), passed));
-                return _types.error;
-            }
-            joined = withPassedErrors(joined, inferred, body.span);
+            parts ~= placeholder(seen.nones[0]);
+            typed ~= _types.none;
+            offers ~= false;
         }
-        if (floored.floors.length > 0) joined = settleFloors(floored, joined, site, body.span, inferred.values);
+        if (seen.errors.length > 0 && !fallible)
+        {
+            parts ~= placeholder(seen.errorSpans[0]);
+            typed ~= _types.failure(seen.errors.fold!((a, b) => mergedErrors(a, b)));
+            offers ~= false;
+        }
+
+        auto param = formParam("Return values");
+        auto type = _declarer.parameterType(param);
+        auto taking = inferred.beside == Type.init ? type : _types.errorUnion(type, inferred.beside);
+        auto form = Form(parts, taking.repeat(parts.length).array, taking, [param], typed, offers, true, floored.floors.length > 0);
+        if (fallible)
+        {
+            form.onlyErrorsCode = DiagnosticCode.TypeMismatch;
+            form.onlyErrors = "%s only errors, so nothing gives the type `%s` stands for; write the type out"
+                .format(floored.subject, floored.floors[0].name);
+        }
         else
         {
-            joined = _declarer.requireTyped(joined, body.span);
-            if (optional && joined != _types.error && joined != _types.never && !_types.isOption(joined))
+            form.onlyErrorsCode = DiagnosticCode.UntypedErrorUnion;
+            form.onlyErrors = "Nothing this lambda returns says what its value is; write its return type";
+        }
+        auto reported = _collector.diagnostics.length;
+        if (!fallible && seen.errors.length > 0 && (floored.floors.length > 0 || seen.nones.length > 0))
+        {
+            // Reported for the body as it's typed by itself, which is all that's then known of it.
+            foreach (part; parts) if (part.id.isValid) synthesize(part, ctx);
+            if (_collector.diagnostics.length > reported) return _types.error;
+            if (floored.floors.length > 0)
             {
-                joined = _declarer.optionOf(joined, body.span);
+                auto passed = _types.describe(seen.errors[0]);
+                _collector.reportError(DiagnosticCode.InvalidPropagation, seen.errorSpans[0],
+                    ("This `?` passes on `%s`, so the function returns an error union; write the errors after the "
+                        ~ "result type, as in `%s ! %s`").format(passed, _types.describe(floored.written), passed));
             }
+            else
+            {
+                _collector.reportError(DiagnosticCode.InvalidPropagation, seen.nones[0],
+                    "This `?` returns `None`, where another one here passes on an error; write the lambda's return type");
+            }
+            return _types.error;
+        }
+
+        auto joined = formed(Id!Expr.init, body.span, form, Type.init, ctx);
+        const(Expr)[] values = body ~ seen.values;
+        if (fallible)
+        {
+            if (inferred.beside == Type.init) return _types.error;
+            auto failed = false;
+            foreach (i, error; inferred.errors)
+            {
+                if (errorFits(error, inferred.beside)) continue;
+                _collector.reportError(DiagnosticCode.InvalidPropagation, inferred.errorSpans[i],
+                    "`?` passes on `%s`, which this function's errors, `%s`, don't include"
+                        .format(_types.describe(error), _types.describe(inferred.beside)));
+                failed = true;
+            }
+            foreach (none; inferred.nones)
+            {
+                _collector.reportError(DiagnosticCode.InvalidPropagation, none,
+                    "`?` would return `None`, but this function returns `%s`, so it needs a reason; write `?? { return Error(...) }`"
+                        .format(_types.describe(floored.written)));
+                failed = true;
+            }
+            if (joined == _types.error) return joined;
+            auto settled = settleFloors(Floored(_types.successOf(floored.written), floored.floors, floored.subject),
+                _types.successOf(joined), site, body.span, values);
+            if (settled == _types.error) return settled;
+            auto result = _types.errorUnion(settled, inferred.beside);
+            promoteParts(values, result);
+            return failed ? _types.error : result;
         }
         if (joined == _types.error) return joined;
 
-        foreach (i, type; inferred.types)
+        auto result = joined;
+        if (floored.floors.length > 0) result = settleFloors(floored, joined, site, body.span, values);
+        else if (optional && joined != _types.never && !_types.isOption(joined)) result = _declarer.optionOf(joined, body.span);
+        if (result != _types.error) promoteParts(values, result);
+        return result;
+    }
+
+    /// Promotes each of `parts`, which are typed, to `type`, the one they were found to share.
+    private void promoteParts(const(Expr)[] parts, Type type)
+    {
+        foreach (part; parts)
         {
-            if (type != _types.never && type != joined) coerce(inferred.values[i], type, joined);
+            auto own = _typing.exprTypes.get(part.id, _types.error);
+            if (own != _types.never && own != type && !_types.mentionsError(own) && isAssignable(own, type)) coerce(part, own, type);
         }
-        return joined;
     }
 
     /// Whether `floored` is an error union with floors on its success side, whose errors are passed
@@ -1598,129 +1688,27 @@ private final class TypeChecker
         return floored.floors.length > 0 && _types.isErrorUnion(floored.written) && !_types.mentionsError(floored.written);
     }
 
-    /// What a body returns whose result type is written `floored.written`, an error union with
-    /// floors on its success side. Its values were typed beside the errors as written, which is
-    /// where what its `?`s pass on has to fit too.
-    private Type settleFallible(const Floored floored, const InferredReturn inferred, Site site, Span span)
+    /// Notes that `expr` is what a body returns whose result is an error union with `errors`
+    /// written and its success side left to the body: an `Ok` or `Error` there takes those
+    /// errors, through branches and a block's value.
+    private void besideErrors(const Expr expr, Type errors)
     {
-        if (!isFallible(floored)) return _types.error;
-        auto declared = _types.errorOf(floored.written);
-        auto failed = false;
-        foreach (i, error; inferred.errors)
-        {
-            if (errorFits(error, declared)) continue;
-            _collector.reportError(DiagnosticCode.InvalidPropagation, inferred.errorSpans[i],
-                "`?` passes on `%s`, which this function's errors, `%s`, don't include"
-                    .format(_types.describe(error), _types.describe(declared)));
-            failed = true;
-        }
-        foreach (none; inferred.nones)
-        {
-            _collector.reportError(DiagnosticCode.InvalidPropagation, none,
-                "`?` would return `None`, but this function returns `%s`, so it needs a reason; write `?? { return Error(...) }`"
-                    .format(_types.describe(floored.written)));
-            failed = true;
-        }
-        auto result = settleBeside(floored, inferred.types, inferred.values, site, span);
-        return failed ? _types.error : result;
-    }
-
-    /// The error union written `floored.written` once the floors on its success side are settled
-    /// from `values`, whose `types` came from `synthesizeBeside` with its errors.
-    private Type settleBeside(const Floored floored, const(Type)[] types, const(Expr)[] values, Site site, Span span)
-    {
-        auto success = _types.never;
-        foreach (i, type; types)
-        {
-            auto part = _types.isFailure(type) ? _types.never : _types.isErrorUnion(type) ? _types.successOf(type) : type;
-            success = join(success, part, values[i].span, "Return values");
-        }
-        if (success == _types.error) return success;
-        if (success == _types.never && types.any!(t => _types.isFailure(t)))
-        {
-            _collector.reportError(DiagnosticCode.TypeMismatch, span,
-                "%s only errors, so nothing gives the type `%s` stands for; write the type out"
-                    .format(floored.subject, floored.floors[0].name));
-            return _types.error;
-        }
-        auto settled = settleFloors(Floored(_types.successOf(floored.written), floored.floors, floored.subject), success,
-            site, span, values);
-        if (settled == _types.error) return settled;
-
-        auto result = _types.errorUnion(settled, _types.errorOf(floored.written));
-        foreach (i, type; types)
-        {
-            if (type != _types.never && type != result) coerce(values[i], type, result);
-        }
-        return result;
-    }
-
-    /// The type of `expr` where an error union is expected whose errors are `errors` and whose
-    /// success side is whatever `expr` gives: an `Ok` or `Error` takes those errors, and so does a
-    /// value that can be some of them, through branches and a block's value. With no `errors`,
-    /// nothing is expected.
-    private Type synthesizeBeside(const Expr expr, Type errors, BodyContext ctx)
-    {
-        if (errors == Type.init) return synthesize(expr, ctx);
-        auto written = expr.kind.match!(
-            (const OkExpr ok) {
-                auto value = _declarer.requireTyped(synthesize(*ok.value, ctx), ok.value.span);
-                return value == _types.error ? value : _types.errorUnion(value, errors);
+        if (expr.id in _besides) return;
+        _besides[expr.id] = errors;
+        expr.kind.match!(
+            (const IfExpr if_) {
+                if (if_.falseBody is null) return;
+                besideErrors(*if_.trueBody, errors);
+                besideErrors(*if_.falseBody, errors);
             },
-            (const ErrorExpr error) {
-                auto reported = _collector.diagnostics.length;
-                check(*error.value, errors, ctx);
-                return _collector.diagnostics.length > reported ? _types.error : _types.failure(errors);
+            (const MatchExpr match_) {
+                foreach (arm; match_.arms) besideErrors(arm.body, errors);
             },
-            (const IfExpr if_) => if_.falseBody is null ? Type.init : synthesizeIf(if_, expr.span, ctx, errors),
-            (const BlockExpr block) => synthesizeBlock(expr.id, block, ctx, errors),
-            (const MatchExpr match_) => match_.origin == MatchOrigin.IfVal ? Type.init
-                : synthesizeMatch(match_, expr.span, ctx, errors),
-            _ => Type.init,
+            (const BlockExpr block) {
+                if (block.value !is null) besideErrors(*block.value, errors);
+            },
+            (const _) {},
         );
-        if (written != Type.init)
-        {
-            _typing.exprTypes[expr.id] = written;
-            return written;
-        }
-
-        auto type = synthesize(expr, ctx);
-        if (!_types.isErrorUnion(type) || _types.errorOf(type) == errors) return type;
-        if (!errorFits(_types.errorOf(type), errors))
-        {
-            _collector.reportError(DiagnosticCode.TypeMismatch, expr.span,
-                "This can be the error `%s`, which the errors written here, `%s`, don't include"
-                    .format(_types.describe(_types.errorOf(type)), _types.describe(errors)));
-            return _types.error;
-        }
-        return coerce(expr, type, _types.errorUnion(_types.successOf(type), errors));
-    }
-
-    /// The error union a lambda returns when its `?`s pass on errors and its values join to
-    /// `joined`, listing the errors of each.
-    private Type withPassedErrors(Type joined, const InferredReturn inferred, Span span)
-    {
-        if (inferred.nones.length > 0)
-        {
-            _collector.reportError(DiagnosticCode.InvalidPropagation, inferred.nones[0],
-                "This `?` returns `None`, where another one here passes on an error; write the lambda's return type");
-            return _types.error;
-        }
-        auto success = joined;
-        Type reason = inferred.errors[0];
-        if (_types.isErrorUnion(joined) || _types.isFailure(joined))
-        {
-            success = _types.isErrorUnion(joined) ? _types.successOf(joined) : _types.never;
-            reason = _types.errorOf(joined);
-        }
-        foreach (error; inferred.errors) reason = mergedErrors(reason, error);
-        if (success == _types.never)
-        {
-            _collector.reportError(DiagnosticCode.UntypedErrorUnion, span,
-                "Nothing this lambda returns says what its value is; write its return type");
-            return _types.error;
-        }
-        return _types.errorUnion(_declarer.requireTyped(success, span), reason);
     }
 
     /// Checks a function or lambda body in a fresh context, against its return type.
@@ -1818,9 +1806,19 @@ private final class TypeChecker
             if (!returnsErrorToNowhere(*ret.value, ctx)) check(*ret.value, ctx.returnType, ctx);
             return _types.never;
         }
-        auto type = synthesizeBeside(*ret.value, ctx.inferred.beside, ctx);
-        ctx.inferred.values ~= *ret.value;
-        ctx.inferred.types ~= type;
+        // It's one of the parts the result is found from: typed by itself while what the parts
+        // are is being found, and checked against a type when the body is.
+        if (ctx.inferred.beside != Type.init) besideErrors(*ret.value, ctx.inferred.beside);
+        if (ctx.returnType == _types.error)
+        {
+            auto type = synthesize(*ret.value, ctx);
+            ctx.inferred.values ~= *ret.value;
+            ctx.inferred.types ~= type;
+            return _types.never;
+        }
+        auto begun = _collector.diagnostics.length;
+        check(*ret.value, ctx.returnType, ctx);
+        if (ctx.refused !is null && _collector.diagnostics[begun .. $].any!(d => d.severity == Severity.Error)) *ctx.refused = true;
         return _types.never;
     }
 
@@ -1879,16 +1877,31 @@ private final class TypeChecker
         if (statements.length == 0) return;
         auto around = Around(_lambdaTypings.length == 0 ? 0 : _lambdaTypings[$ - 1], false, ctx.returnType,
             ctx.inferred is null || _resultsWorkedOut.length == 0 ? 0 : _resultsWorkedOut[$ - 1]);
+        // A `return` among them that doesn't fit fails the check around the block, where one is
+        // being tried, though what's reported of statements otherwise never does.
+        void refuse(bool refused)
+        {
+            if (!refused) return;
+            if (ctx.refused !is null) *ctx.refused = true;
+            if (_trying > 0) foreach (problem; _statementProblems.get(block, null)) _collector.report(problem);
+        }
         if (auto typed = block in _statementsTyped)
         {
-            if (typed.holds(around)) return standStatements(_statementProblems.get(block, null));
+            if (typed.holds(around))
+            {
+                standStatements(_statementProblems.get(block, null));
+                if (typed.leaves && ctx.leaves !is null) *ctx.leaves = true;
+                return refuse(typed.refused);
+            }
         }
         auto inside = ctx;
         inside.leaves = &around.leaves;
+        inside.refused = &around.refused;
         scope (exit)
         {
             _statementsTyped[block] = around;
             if (around.leaves && ctx.leaves !is null) *ctx.leaves = true;
+            refuse(around.refused);
         }
         // What's reported is kept for the block, and stands only as the check that typed it does.
         auto asideBefore = _aside.diagnostics.length;
@@ -2500,8 +2513,30 @@ private final class TypeChecker
     /// `within`, when it's given, is set to how a generic call's worst-fitting argument fitted.
     private Type synthesizeExact(const Expr expr, BodyContext ctx, Type expected = Type.init, Fitted* within = null)
     {
+        return inBranch(expr.id, () => synthesizeInBranch(expr, ctx, expected, within));
+    }
+
+    /// What `work` gives when it types the expression `id`, inside which what an `if type` asks
+    /// holds for its type when the expression is that `if`'s true branch.
+    private T inBranch(T)(Id!Expr id, scope T delegate() work)
+    {
+        auto test = id in _testsByBranch;
+        if (test is null || _activeTests.canFind(*test)) return work();
+        _activeTests ~= *test;
+        scope (exit) _activeTests = _activeTests[0 .. $ - 1];
+        return work();
+    }
+
+    private Type synthesizeInBranch(const Expr expr, BodyContext ctx, Type expected, Fitted* within)
+    {
         // "what type is this?"
         _typing.constructedMembers.remove(expr.id);
+        auto form = synthesizeForm(expr, ctx, expected, within);
+        if (form != Type.init)
+        {
+            _typing.exprTypes[expr.id] = form;
+            return form;
+        }
 
         auto type = expr.kind.match!(
             (const BoolLiteral _) => _types.bool_,
@@ -2533,22 +2568,23 @@ private final class TypeChecker
             (const BlockExpr block) => synthesizeBlock(expr.id, block, ctx),
             (const UnitLiteral _) => _types.unit,
             (const Identifier _) => synthesizeIdentifier(expr, expected, ctx.site),
-            (const SomeExpr some) {
-                auto inner = synthesize(*some.value, ctx);
-                // A `[]?` or a `[:]?` fits no array's or dictionary's option, so nothing could use it.
-                if (inner == _types.emptyArray || inner == _types.emptyDictionary)
-                {
-                    inner = _declarer.requireTyped(inner, some.value.span);
-                }
-                return _declarer.optionOf(inner, some.value.span);
-            },
+            (const SomeExpr _) => assert(0, "typed as a form"),
             (const NoneLiteral _) => _types.none,
             (const PropagateExpr propagate) => synthesizePropagate(propagate, expr.span, ctx, expected),
             (const OkExpr ok) {
-                synthesize(*ok.value, ctx);
-                return _declarer.reportUntypedErrorUnion("Ok", expr.span);
+                auto value = synthesize(*ok.value, ctx);
+                auto errors = expr.id in _besides;
+                if (errors is null) return _declarer.reportUntypedErrorUnion("Ok", expr.span);
+                value = _declarer.requireTyped(value, ok.value.span);
+                return value == _types.error ? value : _types.errorUnion(value, *errors);
             },
             (const ErrorExpr error) {
+                if (auto errors = expr.id in _besides)
+                {
+                    auto reported = _collector.diagnostics.length;
+                    check(*error.value, *errors, ctx);
+                    return _collector.diagnostics.length > reported ? _types.error : _types.failure(*errors);
+                }
                 auto reason = _declarer.requireTyped(synthesize(*error.value, ctx), error.value.span);
                 return reason == _types.error ? reason : _types.failure(reason);
             },
@@ -2563,11 +2599,11 @@ private final class TypeChecker
                 return _types.never;
             },
             (const SafeMemberAccess access) => synthesizeSafeMember(expr, access, ctx, expected),
-            (const ArrayLiteral literal) => synthesizeArrayLiteral(literal, ctx),
-            (const MapLiteral literal) => synthesizeDictionaryLiteral(expr, literal, ctx),
+            (const ArrayLiteral _) => _types.emptyArray,
+            (const MapLiteral _) => emptyDictionary(expr),
             (const IndexExpr index) => synthesizeIndex(expr, index, ctx),
-            (const RangeExpr range) => synthesizeBareRange(expr, range, ctx),
-            (const TupleLiteral literal) => _declarer.tupleOf(literal.elements.map!(e => _declarer.requireTyped(synthesize(e, ctx), e.span)).array),
+            (const RangeExpr _) => assert(0, "a range with a bound left out is only an index"),
+            (const TupleLiteral _) => assert(0, "typed as a form"),
             (const MatchExpr match_) => synthesizeMatch(match_, expr.span, ctx),
             (const Lambda lambda) => typeLambda(expr, lambda, null, ctx.site),
         );
@@ -2575,93 +2611,213 @@ private final class TypeChecker
         return type;
     }
 
-    /// The types of `parts`, which share one type that nothing outside them says. Those with a
-    /// type of their own decide it, and one with none is checked against what they make where it
-    /// can be, as the `1` in `[1, small]` is a `UInt8`. Where it can't, and where none has a type
-    /// of its own, each is typed with nothing expected, and `join` brings them together as it does
-    /// a `None` beside a value. `around` is what typing each part is done inside, and `errors`
-    /// is as for `synthesizeBeside`.
-    private Type[] synthesizeTogether(const(Expr)[] parts, BodyContext ctx, Type errors = Type.init,
-        scope Type delegate(size_t, scope Type delegate()) around = null)
+    /// A form as the call of the generic function it's typed as (docs/language/types.md, "Forms
+    /// are calls"): each of `parts` is passed for a parameter of the type beside it in `taking`,
+    /// and the call's result is `result`, both in terms of `params`.
+    private struct Form
     {
-        Type typed(size_t i, scope Type delegate() work) => around is null ? work() : around(i, work);
-        auto types = new Type[parts.length];
-        auto own = parts.map!(part => hasOwnType(part)).array;
-        Type decided;
-        auto decides = errors == Type.init && own.canFind(true) && own.canFind(false);
-        foreach (i, part; parts)
+        const(Expr)[] parts;
+        Type[] taking;
+        Type result;
+        const(TypeParam)[] params;
+        /// The type of each part that's typed already, or `Type.init`.
+        Type[] typed;
+        /// Whether each part only offers its type as a candidate, being asked whether it accepts
+        /// one through another part, as a `return` is through the body it's in.
+        bool[] offers;
+        /// Whether the parts are a body and what it returns, so a part is checked against a type
+        /// with that as what its `return`s are checked against.
+        bool returns;
+        /// Whether a bare `None`, `[]`, `[:]` or `Error(e)` that nothing gives a type is left as it is.
+        bool keepsBare;
+        /// What's reported when every part is an error, so nothing says what the value is.
+        DiagnosticCode onlyErrorsCode;
+        string onlyErrors;
+    }
+
+    /// A type parameter of the function a form is typed as. `what` is what the parts that share
+    /// it are called in an error.
+    private const(TypeParam) formParam(string what)
+    {
+        if (auto known = what in _formParams) return *known;
+        auto param = TypeParam(_ids.next!TypeParam, what);
+        _formParams[what] = param;
+        return param;
+    }
+
+    /// The type of the form at `at` typed as the call `form` describes, where `expected` is
+    /// expected of it: its type parameters are found as a generic call's are, and each part is
+    /// checked against what its parameter then is. `id` is the form's, when it's an expression.
+    /// `within` is as for `synthesizeExact`.
+    private Type formed(Id!Expr id, Span at, Form form, Type expected, BodyContext ctx, Fitted* within = null)
+    {
+        auto provisional = id.isValid && id == _provisional && _trials == 0;
+        if (provisional) _provisional = Id!Expr.init;
+        auto signature = FunctionData(form.taking.idup, form.result);
+        Binding binding;
+        binding.typed = form.typed.length > 0 ? form.typed.dup : new Type[form.parts.length];
+        binding.offers = form.offers;
+        binding.returns = form.returns;
+        binding.lazily = provisional;
+        const call = CallExpr(null, cast(Expr[]) form.parts);
+        bindCall(binding, signature, form.result, form.params, Id!FunctionDecl.init, call, expected, ctx, at, true);
+        auto typed = binding.typed;
+        foreach (param; form.params)
         {
-            if (!own[i]) continue;
-            types[i] = typed(i, () => synthesizeBeside(part, errors, ctx));
-            auto type = types[i];
-            if (!decides || type == _types.never) continue;
-            if (decided == Type.init || isAssignable(decided, type)) decided = type;
-            else if (!isAssignable(type, decided)) decides = false;
+            if (param.id !in binding.bound) binding.bound[param.id] = unsaid(param, form, typed, at, ctx);
         }
-        decides = decides && decided != Type.init && gives(decided);
-        foreach (i, part; parts)
+
+        ctx.toward = false;
+        Fitted worst;
+        auto left = false;
+        // A form that's one of its parts, all of which can't finish, can't either.
+        auto unfinished = _types.isParameter(form.result) && form.parts.length > 0;
+        foreach (i, part; form.parts)
         {
-            if (own[i]) continue;
-            if (decides)
+            if (!part.id.isValid) continue;
+            auto type = _types.substitute(form.taking[i], binding.bound);
+            if (typed[i] != Type.init)
             {
-                auto begun = beginAttempt(ctx);
-                types[i] = typed(i, () => check(part, decided, ctx));
-                if (!failed(begun))
-                {
-                    keep(begun);
-                    continue;
-                }
-                takeBack(begun);
+                worst = worst.and(coerced(part, typed[i], type, ctx.site));
+                unfinished = unfinished && typed[i] == _types.never;
+                continue;
             }
-            types[i] = typed(i, () => synthesizeBeside(part, errors, ctx));
+            // What it is by itself was found without its lambdas' bodies, which are typed when
+            // this is asked to accept a type.
+            if (provisional && binding.leaves(i, type))
+            {
+                left = true;
+                continue;
+            }
+            auto inside = ctx;
+            if (form.returns) inside.returnType = type;
+            worst = worst.and(checkArgument(part, type, inside));
+            unfinished = unfinished && _typing.exprTypes.get(part.id, _types.error) == _types.never;
         }
-        return types;
+        if (provisional) _leavesBodies[id] = left;
+        if (within !is null) *within = worst;
+        auto result = unfinished && !left ? _types.never : _types.substitute(form.result, binding.bound);
+        return _types.mentionsError(result) ? _types.error : result;
     }
 
-    private Type synthesizeArrayLiteral(const ArrayLiteral literal, BodyContext ctx)
+    /// What `param` of `form` is when nothing says: each of its parts is typed as it would be
+    /// anywhere, which reports one that needs a type, as the `None` of `[None]` does.
+    private Type unsaid(const TypeParam param, const Form form, Type[] typed, Span at, BodyContext ctx)
     {
-        if (literal.elements.length == 0) return _types.emptyArray;
-
-        auto types = synthesizeTogether(literal.elements, ctx);
-        auto joined = types[0];
-        foreach (i, type; types[1 .. $])
+        auto reported = _collector.diagnostics.length;
+        auto found = _types.never;
+        auto fails = false;
+        foreach (i, part; form.parts)
         {
-            joined = join(joined, type, literal.elements[i + 1].span, "Array elements");
+            if (!_types.mentionsParameter(form.taking[i], param.id)) continue;
+            if (typed[i] == Type.init) typed[i] = synthesize(part, ctx);
+            auto type = typed[i];
+            if (form.onlyErrors.length > 0 && _types.isFailure(type))
+            {
+                fails = true;
+                continue;
+            }
+            if (_collector.diagnostics.length > reported || type == _types.never || found != _types.never) continue;
+            found = form.keepsBare && (isBareLiteralType(type) || _types.isFailure(type)) ? type
+                : _declarer.requireTyped(type, part.span);
         }
-        joined = _declarer.requireTyped(joined, literal.elements[0].span);
-        if (joined == _types.error) return joined;
-
-        foreach (i, element; literal.elements)
+        if (_collector.diagnostics.length > reported) return _types.error;
+        if (fails && found == _types.never)
         {
-            coerce(element, types[i], joined);
-        }
-        return _declarer.arrayOf(joined);
-    }
-
-    /// `[k: v]` with nothing saying what it's a dictionary of: its keys are joined as an array's
-    /// elements are, and so are its values.
-    private Type synthesizeDictionaryLiteral(const Expr expr, const MapLiteral literal, BodyContext ctx)
-    {
-        if (literal.keys.length == 0)
-        {
-            _typing.emptyDictionary = dictionaryFunction("empty");
-            if (_typing.emptyDictionary.isValid) return _types.emptyDictionary;
-            _collector.reportError(DiagnosticCode.InternalError, expr.span, "`lang.dictionary` has no `empty` to make a `[:]` with");
+            _collector.reportError(form.onlyErrorsCode, at, form.onlyErrors);
             return _types.error;
         }
-        Type joined(const(Expr)[] parts, string what)
+        return found;
+    }
+
+    /// The type of `expr` when it's a form, typed as the call beside it in
+    /// docs/language/types.md, "Forms are calls", or `Type.init` when it isn't one. `expected`
+    /// and `within` are as for a generic call.
+    private Type synthesizeForm(const Expr expr, BodyContext ctx, Type expected, Fitted* within)
+    {
+        Type typeOf(string what) => _declarer.parameterType(formParam(what));
+        // `choose<T>(a: T, b: T): T`.
+        Type chosen(string what, const(Expr)[] parts)
         {
-            auto types = synthesizeTogether(parts, ctx);
-            auto whole = types[0];
-            foreach (i, type; types[1 .. $]) whole = join(whole, type, parts[i + 1].span, what);
-            whole = _declarer.requireTyped(whole, parts[0].span);
-            if (whole == _types.error) return whole;
-            foreach (i, part; parts) coerce(part, types[i], whole);
-            return whole;
+            auto type = typeOf(what);
+            auto form = Form(parts, type.repeat(parts.length).array, type, [formParam(what)]);
+            // A bare `None`, `[]`, `[:]` or `Error(e)` that it's one of is what it is, until it
+            // lands somewhere.
+            form.keepsBare = true;
+            if (!ctx.toward) return formed(expr.id, expr.span, form, expected, ctx, within);
+            // The operand of `!` or `?` isn't converted, so each part is typed toward what's
+            // expected and they share what that makes them.
+            form.typed = parts.map!(part => synthesizeToward(part, expected, ctx)).array;
+            auto plain = ctx;
+            plain.toward = false;
+            return formed(expr.id, expr.span, form, Type.init, plain, within);
         }
-        auto key = joined(literal.keys, "Dictionary keys");
-        auto value = joined(literal.values, "Dictionary values");
-        return builtDictionary(expr, literal, _declarer.dictionaryOf(key, value, expr.span), ctx);
+        return expr.kind.match!(
+            (const IfExpr if_) {
+                if (if_.falseBody is null) return Type.init;
+                checkIfHead(if_, ctx);
+                return chosen("Branches", [*if_.trueBody, *if_.falseBody]);
+            },
+            (const MatchExpr match_) {
+                if (match_.origin == MatchOrigin.IfVal) return Type.init;
+                checkMatchHead(match_, expr.span, ctx);
+                return chosen("Match arms", match_.arms.map!(arm => arm.body).array);
+            },
+            (const BlockExpr block) {
+                if (block.value is null) return Type.init;
+                checkBlockStatements(expr.id, block.statements, ctx);
+                return chosen("Block values", [*block.value]);
+            },
+            (const SomeExpr some) {
+                auto type = typeOf("Option values");
+                return formed(expr.id, expr.span, Form([*some.value], [type], _types.option(type),
+                    [formParam("Option values")]), expected, ctx, within);
+            },
+            (const ArrayLiteral literal) {
+                if (literal.elements.length == 0) return Type.init;
+                auto type = typeOf("Array elements");
+                return formed(expr.id, expr.span, Form(literal.elements, type.repeat(literal.elements.length).array,
+                    _types.array(type), [formParam("Array elements")]), expected, ctx, within);
+            },
+            (const MapLiteral literal) {
+                if (literal.keys.length == 0) return Type.init;
+                auto key = typeOf("Dictionary keys"), value = typeOf("Dictionary values");
+                const(Expr)[] parts;
+                Type[] taking;
+                foreach (i, k; literal.keys)
+                {
+                    parts ~= [k, literal.values[i]];
+                    taking ~= [key, value];
+                }
+                auto whole = _declarer.dictionaryOf(key, value, expr.span);
+                if (whole == _types.error)
+                {
+                    foreach (part; parts) synthesize(part, ctx);
+                    return whole;
+                }
+                auto type = formed(expr.id, expr.span, Form(parts, taking, whole,
+                    [formParam("Dictionary keys"), formParam("Dictionary values")]), expected, ctx, within);
+                return builtDictionary(expr, literal, type, ctx);
+            },
+            (const TupleLiteral literal) {
+                auto params = literal.elements.length.iota.map!(i => formParam("Tuple element %s".format(i + 1))).array;
+                auto types = params.map!(p => _declarer.parameterType(p)).array;
+                return formed(expr.id, expr.span, Form(literal.elements, types, _types.tuple(types), params),
+                    expected, ctx, within);
+            },
+            (const RangeExpr range) => range.start is null || range.end is null ? Type.init
+                : rangeBounds(expr, range, "`a..b` needs integer bounds", ctx, true, expected, within),
+            _ => Type.init,
+        );
+    }
+
+    /// `[:]`, which is built with `lang.dictionary`'s `empty`.
+    private Type emptyDictionary(const Expr expr)
+    {
+        _typing.emptyDictionary = dictionaryFunction("empty");
+        if (_typing.emptyDictionary.isValid) return _types.emptyDictionary;
+        _collector.reportError(DiagnosticCode.InternalError, expr.span, "`lang.dictionary` has no `empty` to make a `[:]` with");
+        return _types.error;
     }
 
     /// Whether `type` is what a bare `None`, `[]` or `[:]` has until it lands somewhere.
@@ -2903,15 +3059,16 @@ private final class TypeChecker
     /// The `Interval` that `x[a..]` or `x[..b]` passes, with bounds of types `start` and `end`.
     private Type openInterval(Type start, Type end, Span span)
     {
-        auto type = join(start, end, span, "Range bounds");
-        if (type == _types.error || type == _types.never) return type;
-        if (!_types.isInteger(type))
+        if (start == _types.error || end == _types.error) return _types.error;
+        foreach (type; [start, end])
         {
+            if (type == _types.never || _types.isInteger(type)) continue;
             _collector.reportError(DiagnosticCode.InvalidOperand, span,
                 "`a..b` needs integer bounds, got `%s`".format(_types.describe(type)));
             return _types.error;
         }
-        return intervalOf(type, span);
+        auto type = start == _types.never ? end : start;
+        return type == _types.never ? type : intervalOf(type, span);
     }
 
     /// `xs[i]` on an array: built in for an `Int`, and otherwise `opIndex(xs, i)` when one takes
@@ -2970,25 +3127,6 @@ private final class TypeChecker
     private static Expr placeholder(Span span)
     {
         return Expr(Id!Expr.init, span, ExprKind(Identifier(discardName)));
-    }
-
-    /// `a..b` outside a slice or a `for`, which builds an `Interval` of its bounds' type.
-    private Type synthesizeBareRange(const Expr expr, const RangeExpr range, BodyContext ctx)
-    {
-        auto element = rangeBounds(expr, range, "`a..b` needs integer bounds", ctx);
-        return element == _types.error || element == _types.never ? element : intervalOf(element, expr.span);
-    }
-
-    /// `a..b` checked against `expected`, an `Interval` of an integer type, which the bounds are
-    /// checked against so that literals adapt to it.
-    private Fitted checkBareRange(const Expr expr, const RangeExpr range, Type expected, BodyContext ctx)
-    {
-        auto element = _types.nominalArgs(expected)[0];
-        auto start = fitted(*range.start, element, ctx);
-        auto end = fitted(*range.end, element, ctx);
-        rangeEnd(*range.end, end.type);
-        _typing.exprTypes[expr.id] = expected;
-        return start.and(end).then(expected, 0);
     }
 
     /// `lang`'s `Range`, which `for` loops over, or an invalid ID when `lang` isn't loaded.
@@ -3478,50 +3616,14 @@ private final class TypeChecker
     }
 
     /// The type of `expr`, toward `expected`, an option or error union that `!` or `?` will unwrap.
-    /// It only binds type arguments, through branches and a block's value; nothing is coerced to it.
+    /// It only says what type arguments are, through branches and a block's value; nothing is
+    /// converted to it.
     private Type synthesizeToward(const Expr expr, Type expected, BodyContext ctx)
     {
-        Type joinedOf(const(Expr)[] bodies, const(Type)[] types, Span span, string what)
-        {
-            auto joined = _types.never;
-            foreach (i, type; types) joined = join(joined, type, bodies[i].span, what, ctx.site);
-            if (joined != _types.error)
-            {
-                foreach (i, body; bodies) coerce(body, types[i], joined);
-            }
-            _typing.exprTypes[expr.id] = joined;
-            return joined;
-        }
-
-        auto branched = expr.kind.match!(
-            (const IfExpr if_) {
-                if (if_.falseBody is null) return Type.init;
-                checkIfHead(if_, ctx);
-                const(Expr)[] bodies = [*if_.trueBody, *if_.falseBody];
-                auto thenType = trueBranch(if_, () => synthesizeToward(*if_.trueBody, expected, ctx));
-                return joinedOf(bodies, [thenType, synthesizeToward(*if_.falseBody, expected, ctx)], expr.span, "Branches");
-            },
-            (const MatchExpr match_) {
-                if (match_.origin == MatchOrigin.IfVal) return Type.init;
-                checkMatchHead(match_, expr.span, ctx);
-                auto bodies = match_.arms.map!(arm => arm.body).array;
-                return joinedOf(bodies, bodies.map!(b => synthesizeToward(b, expected, ctx)).array, expr.span, "Match arms");
-            },
-            (const BlockExpr block) {
-                if (block.value is null) return Type.init;
-                checkBlockStatements(expr.id, block.statements, ctx);
-                auto type = synthesizeToward(*block.value, expected, ctx);
-                _typing.exprTypes[expr.id] = type;
-                return type;
-            },
-            _ => Type.init,
-        );
-        if (branched != Type.init) return branched;
-
         auto isMethod = expr.kind.match!((const CallExpr call) => isMethodCall(expr.id, *call.callee),
             (const SafeMemberAccess _) => true, _ => false);
         auto unwraps = expr.kind.match!((const AssertExpr _) => true, (const PropagateExpr _) => true, _ => false);
-        if (isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
+        if (isForm(expr) || isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
         {
             auto unconverted = ctx;
             unconverted.toward = true;
@@ -5391,10 +5493,13 @@ private final class TypeChecker
         if (entry in _cycledConformances) return;
         _cycledConformances[entry] = true;
         auto conforming = _typing.conformances[entry.decl][entry.index];
-        _collector.reportError(DiagnosticCode.UnmetConformance, conforming.span,
-            ("`%s` can't be %s: a function it would use works out its result type from its body, which needs this "
-                ~ "conformance already; write that function's result type").format(_types.describe(conforming.self),
-                withArticle(_declarer.describe(conforming.bound))));
+        // It's found once, whatever check came upon it, so it stands if that check is taken back.
+        apart(() {
+            _collector.reportError(DiagnosticCode.UnmetConformance, conforming.span,
+                ("`%s` can't be %s: a function it would use works out its result type from its body, which needs this "
+                    ~ "conformance already; write that function's result type").format(_types.describe(conforming.self),
+                    withArticle(_declarer.describe(conforming.bound))));
+        });
     }
 
     /// Checks, once every body has been, that each conformance has one for what its interface
@@ -6461,6 +6566,14 @@ private final class TypeChecker
             auto member = _declarer.membersOf(expected).find!(m => declOf(m) == decl);
             if (!member.empty) expected = member.front;
         }
+        // An array, option or tuple is the one member of a sum that's written as it is.
+        else if (!bare && !decl.isValid && _declarer.isSum(expected))
+        {
+            auto alike = _declarer.membersOf(expected).filter!(m => _types.isArray(result) && _types.isArray(m)
+                || _types.isOption(result) && _types.isOption(m) || _types.isTuple(result) && _types.isTuple(m)
+                    && _types.tupleElements(result).length == _types.tupleElements(m).length).array;
+            if (alike.length == 1) expected = alike[0];
+        }
         bindParams(result, expected, params, bound);
     }
 
@@ -6513,16 +6626,10 @@ private final class TypeChecker
 
     private bool decidesOwnType(const Expr expr)
     {
-        if (expr.id in _resolutions.overloads || isIntLiteral(expr) || isFloatLiteral(expr)) return false;
+        if (expr.id in _resolutions.overloads || isIntLiteral(expr) || isFloatLiteral(expr) || isForm(expr)) return false;
         bool named(const(TypeExpr)[] typeArgs)
         {
             return typeArgs.length > 0 || expr.id in _resolutions.aliasedInstances || !genericNamed(expr).found;
-        }
-        // The values an `if` or `match` can have are those of the arms that finish.
-        bool anyArm(const(Expr)[] arms)
-        {
-            auto values = arms.filter!(arm => !leaves(arm));
-            return values.empty || values.any!(arm => hasOwnType(arm));
         }
         return expr.kind.match!(
             (const Identifier id) => named(id.typeArgs),
@@ -6530,37 +6637,14 @@ private final class TypeChecker
             (const NoneLiteral _) => false,
             (const OkExpr _) => false,
             (const ErrorExpr _) => false,
-            (const SomeExpr some) => hasOwnType(*some.value),
-            (const ArrayLiteral literal) => literal.elements.any!(e => hasOwnType(e)),
-            (const MapLiteral literal) => literal.keys.any!(e => hasOwnType(e)) && literal.values.any!(e => hasOwnType(e)),
-            (const TupleLiteral literal) => literal.elements.all!(e => hasOwnType(e)),
-            (const RangeExpr range) => range.start is null && range.end is null
-                || range.start !is null && hasOwnType(*range.start) || range.end !is null && hasOwnType(*range.end),
-            (const IfExpr if_) => if_.falseBody is null || anyArm([*if_.trueBody, *if_.falseBody]),
-            (const MatchExpr match_) => anyArm(match_.arms.map!(arm => arm.body).array),
-            (const BlockExpr block) => block.value is null || hasOwnType(*block.value),
+            (const ArrayLiteral _) => false,
+            (const MapLiteral _) => false,
+            (const AssertExpr assertion) => hasOwnType(*assertion.operand),
+            (const PropagateExpr propagate) => hasOwnType(*propagate.operand),
             (const Lambda lambda) => lambda.params.all!(p => p.annotated)
                 && (lambda.returnType !is null || hasOwnType(*lambda.body)),
             (const CallExpr call) => callHasOwnType(expr, call),
             _ => true,
-        );
-    }
-
-    /// Whether `expr` ends in `return`, `break` or `continue`, so it has no value to count.
-    private static bool leaves(const Expr expr)
-    {
-        return expr.kind.match!(
-            (const ReturnExpr _) => true,
-            (const BreakExpr _) => true,
-            (const ContinueExpr _) => true,
-            (const BlockExpr block) {
-                if (block.value !is null) return leaves(*block.value);
-                return block.statements.length > 0 && block.statements[$ - 1].kind.match!(
-                    (const ExprStmt last) => leaves(last.expr),
-                    _ => false,
-                );
-            },
-            _ => false,
         );
     }
 
@@ -6608,7 +6692,7 @@ private final class TypeChecker
     /// finds; when one was, it's what `alone` finds unless that's an error.
     private Type provisionally(const Expr expr, BodyContext ctx, out bool left)
     {
-        auto lambdas = expr.kind.match!((const CallExpr call) => call.args.any!(a => isLambda(a)), _ => false);
+        auto lambdas = (isForm(expr) || expr.kind.match!((const CallExpr _) => true, _ => false)) && holdsLambda(expr);
         if (_eager || _trials > 0 || !lambdas || !_leavesBodies.get(expr.id, true)) return alone(expr, ctx);
         auto asked = Asked(expr.id, Type.init, false, 0, true);
         auto found = tried(asked, ctx, () => remembering(asked, expr, ctx, (inside) {
@@ -6667,6 +6751,20 @@ private final class TypeChecker
         Id!TypeParam[] undecided;
         /// Those left waiting for a lambda that needs another of them first.
         Id!TypeParam[] waiting;
+        /// The parts that only offer a candidate, a form's `offers`.
+        bool[] offers;
+        /// A form's `returns`.
+        bool returns;
+        /// Whether what each part is by itself is found without the bodies of lambdas its type
+        /// doesn't depend on, also where it's the only part, since the call's own type is being
+        /// found that way.
+        bool lazily;
+        /// What each part was found to be by itself with such bodies left untyped, or `Type.init`.
+        Type[] provisional;
+
+        bool offered(size_t i) const => i < offers.length && offers[i];
+        /// Whether the part at `i` is `type` by itself as far as was found without its lambdas' bodies.
+        bool leaves(size_t i, Type type) const => i < provisional.length && provisional[i] != Type.init && provisional[i] == type;
     }
 
     /// What `declared` gives the type parameter `param` when it's `actual`, or `Type.init`.
@@ -6710,11 +6808,12 @@ private final class TypeChecker
         return expr.kind.match!(
             (const IfExpr if_) => if_.falseBody !is null,
             (const MatchExpr match_) => match_.origin != MatchOrigin.IfVal,
-            (const BlockExpr _) => true,
+            (const BlockExpr block) => block.value !is null,
             (const SomeExpr _) => true,
-            (const ArrayLiteral _) => true,
-            (const MapLiteral _) => true,
+            (const ArrayLiteral literal) => literal.elements.length > 0,
+            (const MapLiteral literal) => literal.keys.length > 0,
             (const TupleLiteral _) => true,
+            (const RangeExpr range) => range.start !is null && range.end !is null,
             _ => false,
         );
     }
@@ -6752,7 +6851,7 @@ private final class TypeChecker
     /// back, a lambda's body isn't looked at, and what only its result would decide is undecided.
     /// An ambiguity is reported at `at`.
     private void bindCall(ref Binding b, const FunctionData signature, Type result, const(TypeParam)[] params,
-        Id!FunctionDecl func, const CallExpr call, Type expected, BodyContext ctx, Span at)
+        Id!FunctionDecl func, const CallExpr call, Type expected, BodyContext ctx, Span at, bool form = false)
     {
         auto trial = _trials > 0;
         auto args = call.args;
@@ -6782,9 +6881,11 @@ private final class TypeChecker
         foreach (i, arg; args)
         {
             if (b.typed[i] != Type.init || !arg.id.isValid || isLambda(arg)) continue;
-            // One that reaches no type parameter is checked against its parameter like any argument,
-            // and so is a form, which a type is passed into whatever its parts are.
-            auto part = hasOwnType(arg) && !isForm(arg) && !isBound(signature.params[i], params, b.bound);
+            // One that reaches no type parameter is checked against its parameter like any argument.
+            // A body is asked, so that its `return`s are, and a constructor of a member that a
+            // sum owns builds the member or the sum by what's expected.
+            auto part = hasOwnType(arg) && !isBound(signature.params[i], params, b.bound) && !b.returns
+                && _declarer.ownerOf(constructedDecl(arg)) is null;
             if (part || call.isMutable(i)) b.typed[i] = synthesize(arg, ctx);
         }
 
@@ -6795,7 +6896,7 @@ private final class TypeChecker
         auto provisional = new bool[args.length], bad = new bool[args.length];
         Type aloneAt(size_t i, bool lazily = true)
         {
-            if (itself[i] == Type.init) itself[i] = lazily ? provisionally(args[i], ctx, provisional[i]) : alone(args[i], ctx);
+            if (itself[i] == Type.init) itself[i] = lazily || b.lazily ? provisionally(args[i], ctx, provisional[i]) : alone(args[i], ctx);
             return itself[i];
         }
         Type certainAt(size_t i)
@@ -6834,6 +6935,9 @@ private final class TypeChecker
             auto arg = args[i];
             auto type = _types.substitute(signature.params[i], chosen);
             auto whole = isBound(signature.params[i], params, chosen);
+            if (b.offered(i)) return true;
+            auto inside = ctx;
+            if (b.returns) inside.returnType = type;
             if (b.typed[i] != Type.init)
             {
                 return typedFit(b.typed[i], type, params, call.isMutable(i) || signature.isMutable(i)) != Fit.none;
@@ -6853,7 +6957,7 @@ private final class TypeChecker
                 if (!whole) return opened(i, expectation) != _types.error;
                 // It accepts what its body made it.
                 if (openType[i] == type) return true;
-                return !tried(Asked(arg.id, type, false), ctx, () => checkArgument(arg, type, ctx)).failed;
+                return !tried(Asked(arg.id, type, false), inside, () => checkArgument(arg, type, inside)).failed;
             }
             // One that reaches a type parameter that isn't found yet is checked once they all are.
             if (!whole)
@@ -6864,10 +6968,12 @@ private final class TypeChecker
                 found = certainAt(i);
                 return !gives(found) || couldBe(type, found, params);
             }
-            // It accepts what it is with nothing expected, and a call what that fits, when that's certain.
+            // It accepts what it is with nothing expected, and a call what that fits, when that's
+            // certain. A body is asked, since its `return`s are then checked against the type.
             auto found = itself[i];
-            if (found != Type.init && gives(found) && !provisional[i] && (found == type || fallsBack(arg) && isAssignable(found, type))) return true;
-            return !tried(Asked(arg.id, type, trial), ctx, () => checkArgument(arg, type, ctx)).failed;
+            if (!b.returns && found != Type.init && gives(found) && (!provisional[i] || b.lazily && found == type)
+                && (found == type || fallsBack(arg) && isAssignable(found, type))) return true;
+            return !tried(Asked(arg.id, type, trial), inside, () => checkArgument(arg, type, inside)).failed;
         }
 
         // Whether the argument at `i` would accept `type` without a check, as what it is by itself
@@ -6897,7 +7003,8 @@ private final class TypeChecker
         bool sure(Type candidate)
         {
             auto parts = candidate in madeFrom;
-            if (parts is null || (*parts).any!(j => !provisional[j] && !bad[j])) return true;
+            // Where the call's own type is being found that way too, it's that or nothing.
+            if (b.lazily || parts is null || (*parts).any!(j => !provisional[j] && !bad[j])) return true;
             foreach (j; *parts)
             {
                 if (!provisional[j]) continue;
@@ -6968,14 +7075,26 @@ private final class TypeChecker
             }
             auto counts = all.map!(candidate => agreeing(candidate)).array;
             auto most = all.length.iota.filter!(k => counts[k] == counts.maxElement).array;
-            auto best = most.filter!(k => from[k] == from[most[0]]).array;
+            // What's expected comes first, so the part that refuses it is what's reported, and
+            // then what the parts with a type of their own give.
+            auto preferred = [1, 0, 2].find!(g => most.any!(k => from[k] == g)).front;
+            auto best = most.filter!(k => from[k] == preferred).array;
             if (best.length == 1 || trial) return all[best[0]];
-            // Alike, and one fits the others, as the expected type without its option and the
-            // whole of it do: the least is the one to report against.
-            auto smallest = best.find!(k => best.all!(other => isAssignable(all[k], all[other])));
+            // Alike, and one fits the others: the least is the one to report against, except
+            // among what the expected type gives, where it's the whole of it, the type written.
+            auto smallest = best.find!(k => best.all!(other => from[k] == 1 ? isAssignable(all[other], all[k])
+                : isAssignable(all[k], all[other])));
             if (!smallest.empty) return all[smallest.front];
-            _collector.reportError(DiagnosticCode.TypeMismatch, at,
-                "`%s` has to be one type, and the arguments for it are %-(`%s`%| and %), which share none"
+            auto erase = "";
+            if (form && best.length == 2 && ctx.site.module_ !is null)
+            {
+                auto item = rangeItem(all[best[0]], ctx.site);
+                if (item != Type.init && item == rangeItem(all[best[1]], ctx.site))
+                    erase = "; `.seq()` on each makes both a `Seq<%s>`".format(_types.describe(item));
+            }
+            _collector.reportError(DiagnosticCode.TypeMismatch, at, form
+                ? "%s have different types %-(`%s`%| and %)%s".format(param.name, best.map!(k => _types.describe(all[k])), erase)
+                : "`%s` has to be one type, and the arguments for it are %-(`%s`%| and %), which share none"
                     .format(param.name, best.map!(k => _types.describe(all[k]))));
             return _types.error;
         }
@@ -7006,13 +7125,21 @@ private final class TypeChecker
                     auto earliest = all.filter!(t => reading(t) == first).array;
                     if (earliest.length == 1) return earliest[0];
                 }
-                _collector.reportError(DiagnosticCode.NoSharedType, at,
-                    "`%s` could be %-(`%s`%| or %) here, and neither fits the other; write the type arguments, or the type of an argument"
+                _collector.reportError(DiagnosticCode.NoSharedType, at, form
+                    ? "%s could be %-(`%s`%| or %) here, and neither fits the other; write the type of one"
+                        .format(param.name, all.map!(t => _types.describe(t)))
+                    : "`%s` could be %-(`%s`%| or %) here, and neither fits the other; write the type arguments, or the type of an argument"
                         .format(param.name, all.map!(t => _types.describe(t))));
                 return _types.error;
             }
             return Type.init;
         }
+
+        // Whether a part of type `type` says what a type parameter is: one that can't finish isn't
+        // an argument, and what stands for a `?` counts as a bare `None` or `Error`.
+        bool says(Type type) => type != _types.never && gives(type) && !_types.isFailure(type);
+        // Whether a part that can't finish reaches the type parameter being found.
+        bool unfinished;
 
         // What the parts with a type of their own give `param`: an argument's type, and what a
         // lambda writes for its parameters and its result.
@@ -7024,7 +7151,7 @@ private final class TypeChecker
                 if (!reaches(i, param)) continue;
                 if (b.typed[i] != Type.init)
                 {
-                    candidates ~= givenBy(signature.params[i], b.typed[i], param);
+                    if (says(b.typed[i]) && !b.offered(i)) candidates ~= givenBy(signature.params[i], b.typed[i], param);
                     continue;
                 }
                 auto f = functionAt(i);
@@ -7052,6 +7179,21 @@ private final class TypeChecker
             // A result that isn't converted has to be the whole of it.
             if (!_types.isParameter(result) || _types.mentionsError(*whole) || ctx.toward) return [*whole];
             return [layerCore(*whole), *whole];
+        }
+
+        // Whether `candidates`, which the expected type gives `param`, are the one type it can be:
+        // the result holds it in an array, a tuple or a declared type, which fit nothing but
+        // themselves, or is the type parameter alone where what's expected has no option, error
+        // union or sum for another type to fit.
+        bool decided(const TypeParam param, Type[] candidates)
+        {
+            if (candidates.length == 0 || candidates.any!(c => c != candidates[0]) || _types.mentionsError(candidates[0])) return false;
+            if (ctx.toward || _types.mentionsError(expected)) return false;
+            if (_types.isParameter(result))
+            {
+                return !_types.isOption(expected) && !_types.isErrorUnion(expected) && !_declarer.isSum(expected);
+            }
+            return !_types.isOption(result) && !_types.isErrorUnion(result);
         }
 
         // Whether the argument at `i`, which has no type of its own, is one whose type by itself
@@ -7104,10 +7246,12 @@ private final class TypeChecker
                 }
                 if (_types.isFailure(found))
                 {
-                    fails(_types.errorOf(found));
+                    // Where the errors are written, they're the parameter's, and nothing is added.
+                    if (!_types.isErrorUnion(signature.params[i])) fails(_types.errorOf(found));
                     continue;
                 }
-                if (!gives(found)) continue;
+                if (found == _types.never) unfinished = true;
+                if (!says(found)) continue;
                 auto base = givenBy(signature.params[i], found, param);
                 if (base == Type.init) continue;
                 bases ~= base;
@@ -7198,12 +7342,20 @@ private final class TypeChecker
         {
             unbounded = Type.init;
             madeFrom = null;
+            unfinished = false;
+            Type[] fromResult = wanted(param), alone;
+            // Where the result fits what's expected only with the one type the expected type
+            // gives, that's what it is or nothing is, and the parts are checked against it.
+            if (decided(param, fromResult))
+            {
+                b.bound[param.id] = fromResult[0];
+                b.fromExpected ~= param.id;
+                return true;
+            }
             auto fromParts = given(param);
             auto found = least(param, fromParts, false);
-            Type[] fromResult, alone;
             if (found == Type.init)
             {
-                fromResult = wanted(param);
                 if (patient && fromResult.length > 0 && defers(param)) return false;
                 found = least(param, fromResult, true);
                 if (found != Type.init) b.fromExpected ~= param.id;
@@ -7245,6 +7397,10 @@ private final class TypeChecker
             if (found == Type.init && unbounded != Type.init) found = unbounded;
             if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
             if (found == Type.init && failed) found = _types.error;
+            if (found == Type.init && (unfinished || args.length.iota.any!(i => reaches(i, param) && b.typed[i] == _types.never)))
+            {
+                found = _types.never;
+            }
             if (found != Type.init) b.bound[param.id] = found;
             return true;
         }
@@ -7270,6 +7426,7 @@ private final class TypeChecker
             if (found < 0) decide(ready[found = 0], false);
             asked[ready[found].id] = true;
         }
+        b.provisional = args.length.iota.map!(i => provisional[i] && gives(itself[i]) ? itself[i] : Type.init).array;
     }
 
     /// Whether `arg` is a lambda that offers no candidate for any of `params` when it's passed for
@@ -7344,6 +7501,7 @@ private final class TypeChecker
 
         Binding binding;
         binding.typed = typed;
+        binding.lazily = provisional;
         if (g.writes) bindWritten(g, binding.bound);
         auto bounded = sum ? Id!FunctionDecl.init : g.func;
         bindCall(binding, signature, signature.ret, params, bounded, call, expected, ctx, g.span);
@@ -7384,7 +7542,11 @@ private final class TypeChecker
         // The call fits where it goes as its worst-fitting argument fitted its parameter.
         Fitted worst;
         scope (exit) if (within !is null) *within = worst;
-        if (provisional) _leavesBodies[expr.id] = args.length.iota.any!(i => leftUntyped(i));
+        // A part whose own type was found without its lambdas' bodies, and is that here, is
+        // left until this is asked to accept a type too.
+        bool leftPart(size_t i) => provisional && typed[i] == Type.init && !call.isMutable(i) && !signature.isMutable(i)
+            && binding.leaves(i, paramTypes[i]);
+        if (provisional) _leavesBodies[expr.id] = args.length.iota.any!(i => leftUntyped(i) || leftPart(i));
         foreach (i, arg; args)
         {
             if (!call.isMutable(i))
@@ -7394,7 +7556,7 @@ private final class TypeChecker
                     _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
                         "This parameter is `mutable`, so the call can change the argument; write `mutable` before it");
                 }
-                if (leftUntyped(i)) continue;
+                if (leftUntyped(i) || leftPart(i)) continue;
                 if (first[i] !is null)
                 {
                     worst = worst.and(*first[i]);
@@ -8276,27 +8438,36 @@ private final class TypeChecker
         return type;
     }
 
-    /// The one integer type of the bounds of `a..b`, where a literal takes the type of the number
-    /// beside it. `problem` begins the error for bounds that aren't integers.
-    private Type rangeBounds(const Expr expr, const RangeExpr range, string problem, BodyContext ctx)
+    /// The bounds of `a..b`, typed as `interval<T: integer>(a: T, b: T)`: the one integer type
+    /// they share, or with `interval` the `Interval` of it, which is what `expected` is expected
+    /// of. `problem` begins the error for bounds that aren't integers, and `within` is as for
+    /// `synthesizeExact`.
+    private Type rangeBounds(const Expr expr, const RangeExpr range, string problem, BodyContext ctx,
+        bool interval = false, Type expected = Type.init, Fitted* within = null)
     {
-        auto startType = synthesize(*range.start, ctx);
-        auto endType = rangeEnd(*range.end, synthesize(*range.end, ctx));
-        if (_types.isInteger(startType) && isIntLiteral(*range.end) && !isIntLiteral(*range.start))
+        auto param = formParam("Range bounds");
+        auto bound = _declarer.parameterType(param);
+        auto result = interval ? intervalOf(bound, expr.span) : bound;
+        if (result == _types.error)
         {
-            endType = adaptLiteral(*range.end, startType);
+            synthesize(*range.start, ctx);
+            synthesize(*range.end, ctx);
+            return result;
         }
-        else if (_types.isInteger(endType) && isIntLiteral(*range.start) && !isIntLiteral(*range.end))
-        {
-            startType = adaptLiteral(*range.start, endType);
-        }
-
-        auto type = join(startType, endType, expr.span, "Range bounds");
-        if (type != _types.error && type != _types.never && !_types.isInteger(type))
+        auto form = Form([*range.start, *range.end], [bound, bound], result, [param]);
+        // An end with a type of its own is typed first, so that what's wrong with a method call
+        // there is reported as that, and not again as a bound.
+        if (hasOwnType(*range.end)) form.typed = [Type.init, rangeEnd(*range.end, synthesize(*range.end, ctx))];
+        auto type = rangeEnd(*range.end, formed(expr.id, expr.span, form, expected, ctx, within));
+        if (form.typed.length > 0 && form.typed[1] == _types.error) return _types.error;
+        if (type == _types.error || type == _types.never) return type;
+        auto element = interval ? _types.nominalArgs(type)[0] : type;
+        if (element == _types.never) return element;
+        if (!_types.isInteger(element))
         {
             _collector.reportError(DiagnosticCode.InvalidOperand, expr.span,
-                "%s, got `%s`".format(problem, _types.describe(type)));
-            type = _types.error;
+                "%s, got `%s`".format(problem, _types.describe(element)));
+            return _types.error;
         }
         return type;
     }
@@ -8425,76 +8596,18 @@ private final class TypeChecker
         _typing.symbolTypes[SymbolId(binding.id)] = payload;
     }
 
-    private Type synthesizeIf(const IfExpr if_, Span span, BodyContext ctx, Type errors = Type.init)
+    /// An `if` with no `else`, which has no value.
+    private Type synthesizeIf(const IfExpr if_, Span span, BodyContext ctx)
     {
         checkIfHead(if_, ctx);
-        if (if_.falseBody is null)
-        {
-            trueBranch(if_, () => checkDiscarded(*if_.trueBody, ctx));
-            return _types.unit;
-        }
-
-        auto types = synthesizeTogether([*if_.trueBody, *if_.falseBody], ctx, errors,
-            (i, work) => i == 0 ? trueBranch(if_, work) : work());
-        auto thenType = types[0], elseType = types[1];
-        auto joined = join(thenType, elseType, span, "Branches", ctx.site);
-        if (joined != _types.error)
-        {
-            coerce(*if_.trueBody, thenType, joined);
-            coerce(*if_.falseBody, elseType, joined);
-        }
-        return joined;
+        trueBranch(if_, () => checkDiscarded(*if_.trueBody, ctx));
+        return _types.unit;
     }
 
-    /// The type that both `a` and `b` fit, or `error` (reported at `span`) if there isn't one.
-    /// `what` names the things that have these types, for the error.
-    private Type join(Type a, Type b, Span span, string what, Site site = Site.init)
-    {
-        if (a == _types.error || b == _types.error) return _types.error;
-        if (a == _types.never) return b;
-        if (b == _types.never) return a;
-        if (isAssignable(a, b)) return b;
-        if (isAssignable(b, a)) return a;
-        if (a == _types.none) return _declarer.optionOf(b, span);
-        if (b == _types.none) return _declarer.optionOf(a, span);
-        // A bare `Error(e)` beside a value that isn't an error union makes one.
-        auto valued = (Type t) => !_types.isFailure(t) && !_types.isErrorUnion(t) && t != _types.emptyArray && t != _types.emptyDictionary;
-        if (_types.isFailure(a) && valued(b)) return _types.errorUnion(b, _types.errorOf(a));
-        if (_types.isFailure(b) && valued(a)) return _types.errorUnion(a, _types.errorOf(b));
-        // Errors that meet are listed together, when the values are the same.
-        auto fallible = (Type t) => _types.isFailure(t) || _types.isErrorUnion(t);
-        if (fallible(a) && fallible(b))
-        {
-            auto value = (Type t) => _types.isFailure(t) ? _types.never : _types.successOf(t);
-            auto x = value(a), y = value(b);
-            if (x == y || x == _types.never || y == _types.never)
-            {
-                auto success = x == _types.never ? y : x;
-                auto errors = mergedErrors(_types.errorOf(a), _types.errorOf(b));
-                return success == _types.never ? _types.failure(errors) : _types.errorUnion(success, errors);
-            }
-        }
-
-        if (_types.sameApartFromError(a, b)) return _types.error;
-        auto erase = "";
-        if (site.module_ !is null)
-        {
-            auto item = rangeItem(a, site);
-            if (item != Type.init && item == rangeItem(b, site))
-                erase = "; `.seq()` on each makes both a `Seq<%s>`".format(_types.describe(item));
-        }
-        _collector.reportError(DiagnosticCode.TypeMismatch, span,
-            "%s have different types `%s` and `%s`%s".format(what, _types.describe(a), _types.describe(b), erase));
-        return _types.error;
-    }
-
-    private Type synthesizeBlock(Id!Expr id, const BlockExpr block, BodyContext ctx, Type errors = Type.init)
+    /// A block with no value.
+    private Type synthesizeBlock(Id!Expr id, const BlockExpr block, BodyContext ctx)
     {
         checkBlockStatements(id, block.statements, ctx);
-        if (block.value !is null)
-        {
-            return synthesizeBeside(*block.value, errors, ctx);
-        }
         return valuelessBlockType(block);
     }
 
@@ -8593,7 +8706,9 @@ private final class TypeChecker
     /// expected as what it is with nothing expected, when it isn't by having the type passed in.
     private bool fallsBack(const Expr expr)
     {
-        return expr.kind.match!((const CallExpr _) => !hasOwnType(expr), _ => false);
+        auto takes = isForm(expr) || expr.kind.match!((const CallExpr _) => true, (const AssertExpr _) => true,
+            (const PropagateExpr _) => true, _ => false);
+        return takes && !hasOwnType(expr);
     }
 
     /// Checks the call `expr`, which has no type of its own, against `expected`: the type is
@@ -8644,6 +8759,11 @@ private final class TypeChecker
 
     private Fitted fittedTo(const Expr expr, Type expected, BodyContext ctx)
     {
+        return inBranch(expr.id, () => fittedInBranch(expr, expected, ctx));
+    }
+
+    private Fitted fittedInBranch(const Expr expr, Type expected, BodyContext ctx)
+    {
         Fitted promoted(Fitted inner)
         {
             _typing.promotions[expr.id] = expected;
@@ -8665,26 +8785,11 @@ private final class TypeChecker
         auto isMethod = expr.kind.match!((const CallExpr call) => isMethodCall(expr.id, *call.callee),
             (const SafeMemberAccess _) => true, _ => false);
         auto unwraps = expr.kind.match!((const AssertExpr _) => true, (const PropagateExpr _) => true, _ => false);
-        if (isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
+        if (isForm(expr) || isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
         {
             Fitted within;
             auto type = synthesizeExact(expr, ctx, expected, &within);
             return coerced(expr, type, expected, ctx.site).after(within);
-        }
-        if (auto range = asRange(&expr))
-        {
-            // Also through `?` and `!`, as a number literal adapts through them.
-            auto inner = expected;
-            while (_types.isOption(inner) || _types.isErrorUnion(inner))
-            {
-                inner = _types.isOption(inner) ? _types.optionInner(inner) : _types.successOf(inner);
-            }
-            if (isInterval(inner) && _types.isInteger(_types.nominalArgs(inner)[0]))
-            {
-                auto bounds = checkBareRange(expr, *range, inner, ctx);
-                if (inner != expected) _typing.promotions[expr.id] = expected;
-                return bounds.then(expected, max(0, fitSteps(inner, expected)));
-            }
         }
         auto constructed = constructedDecl(expr);
         if (auto owner = _declarer.ownerOf(constructed))
@@ -8717,71 +8822,37 @@ private final class TypeChecker
             }
         }
 
-        // A number, option, array or tuple is passed down, so that a literal adapts, and a value is
-        // promoted, in an `if` arm or as a block's value too.
         auto isOption = _types.isOption(expected);
         auto isArray = _types.isArray(expected);
-        auto isTuple = _types.isTuple(expected);
         // An array or tuple written out against an option is checked against what it holds, then promoted.
         if (isOption && (isArraySyntax(expr) || isTupleLiteral(expr) || isLambda(expr) || isDictionaryLiteral(expr)))
         {
             return promoted(fitted(expr, _types.optionInner(expected), ctx));
         }
         auto asDictionary = isDictionary(expected) && isDictionaryLiteral(expr);
-        if (isNumeric(expected) || isOption || isArray || isTuple || _declarer.isSum(expected) || _declarer.isOwnedMember(expected)
-            || _types.isFunction(expected) || _types.isErrorUnion(expected) || asDictionary)
+        // An empty array or dictionary is what's expected, and `~` is passed down, so that its
+        // sides are.
+        if (isArray || asDictionary)
         {
             auto passedDown = expr.kind.match!(
-                (const IfExpr if_) => if_.falseBody !is null,
-                (const BlockExpr _) => true,
-                (const SomeExpr _) => isOption,
                 (const ArrayLiteral _) => isArray,
                 (const MapLiteral _) => asDictionary,
                 (const BinaryExpr _) => isArray && isArraySyntax(expr),
-                (const TupleLiteral literal) => isTuple && literal.elements.length == _types.tupleElements(expected).length,
-                (const MatchExpr match_) => match_.origin != MatchOrigin.IfVal,
                 _ => false,
             );
             if (passedDown)
             {
                 // The whole fits as its worst-fitting part does.
                 auto worst = Fitted(expected);
-                void part(const Expr inner, Type wanted)
-                {
-                    worst = worst.and(fitted(inner, wanted, ctx));
-                }
                 auto whole = expr.kind.match!(
-                    (const IfExpr if_) => checkIf(if_, expected, ctx),
-                    (const BlockExpr block) => checkBlock(expr, block, expected, ctx),
-                    (const SomeExpr some) {
-                        part(*some.value, _types.optionInner(expected));
-                        return worst;
-                    },
-                    (const ArrayLiteral literal) {
-                        foreach (element; literal.elements) part(element, _types.arrayElement(expected));
-                        return worst;
-                    },
-                    (const MapLiteral literal) {
-                        auto entry = _types.nominalArgs(expected);
-                        foreach (i, key; literal.keys)
-                        {
-                            part(key, entry[0]);
-                            part(literal.values[i], entry[1]);
-                        }
-                        return worst.then(builtDictionary(expr, literal, expected, ctx), 0);
-                    },
+                    (const ArrayLiteral _) => worst,
+                    (const MapLiteral literal) => worst.then(builtDictionary(expr, literal, expected, ctx), 0),
                     (const BinaryExpr binary) {
                         recordConcat(expr, binary);
-                        part(*binary.left, expected);
-                        part(*binary.right, expected);
-                        return worst;
+                        worst = worst.and(fitted(*binary.left, expected, ctx));
+                        return worst.and(fitted(*binary.right, expected, ctx));
                     },
-                    (const TupleLiteral literal) {
-                        foreach (i, element; literal.elements) part(element, _types.tupleElements(expected)[i]);
-                        return worst;
-                    },
-                    (const MatchExpr match_) => checkMatch(match_, expected, expr.span, ctx),
-                    (_) => assert(0, "only ifs, blocks, matches, Some, arrays and tuples are passed down"),
+                    (_) => assert(0, "only an empty array or dictionary and `~` are passed down"),
                 );
                 _typing.exprTypes[expr.id] = whole.type;
                 return whole;
@@ -8811,6 +8882,8 @@ private final class TypeChecker
     /// step, as are going into a sum and becoming other than its default type.
     private Fitted coercedLiteral(const Expr expr, Type type, Type expected, Site site)
     {
+        // What it became where it was checked before, as a statement typed again is, doesn't stand.
+        if (expr.id in _typing.promotions) _typing.promotions.remove(expr.id);
         if ((_types.isOption(expected) || _types.isErrorUnion(expected)) && isBothSides(expr, type, expected))
         {
             return Fitted(_types.error, 0);
@@ -8933,6 +9006,9 @@ private final class TypeChecker
 
     private Type fitTo(const Expr expr, Type type, Type expected, Site site)
     {
+        // What it was promoted to where it was checked before, as a statement typed again is,
+        // doesn't stand.
+        if (expr.id in _typing.promotions) _typing.promotions.remove(expr.id);
         auto hasValue = type != _types.error && type != _types.never;
         if (_declarer.isSum(expected) || _types.isOption(expected) || _types.isErrorUnion(expected))
         {
@@ -9000,35 +9076,11 @@ private final class TypeChecker
         checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
     }
 
-    private Type synthesizeMatch(const MatchExpr match_, Span span, BodyContext ctx, Type errors = Type.init)
+    /// An `if val` with no `else`, which has no value.
+    private Type synthesizeMatch(const MatchExpr match_, Span span, BodyContext ctx)
     {
-        if (match_.origin == MatchOrigin.IfVal)
-        {
-            checkDiscardedMatch(match_, span, ctx);
-            return _types.unit;
-        }
-        checkMatchHead(match_, span, ctx);
-        auto types = synthesizeTogether(match_.arms.map!(arm => arm.body).array, ctx, errors);
-        auto joined = _types.never;
-        foreach (i, type; types)
-        {
-            joined = join(joined, type, match_.arms[i].body.span, "Match arms", ctx.site);
-        }
-        if (joined == _types.error) return joined;
-        foreach (i, arm; match_.arms)
-        {
-            coerce(arm.body, types[i], joined);
-        }
-        return joined;
-    }
-
-    private Fitted checkMatch(const MatchExpr match_, Type expected, Span span, BodyContext ctx)
-    {
-        checkMatchHead(match_, span, ctx);
-        auto arms = match_.arms.map!(arm => fitted(arm.body, expected, ctx)).array;
-        auto whole = Fitted(arms.all!(arm => arm.type == _types.never) ? _types.never : expected);
-        foreach (arm; arms) whole = whole.and(arm);
-        return whole;
+        checkDiscardedMatch(match_, span, ctx);
+        return _types.unit;
     }
 
     private Type checkDiscardedMatch(const MatchExpr match_, Span span, BodyContext ctx)
@@ -9394,28 +9446,6 @@ private final class TypeChecker
         return CoveragePattern(key, args);
     }
 
-    private Fitted checkIf(const IfExpr if_, Type expected, BodyContext ctx)
-    {
-        checkIfHead(if_, ctx);
-        auto then = trueBranch(if_, () => fitted(*if_.trueBody, expected, ctx));
-        auto otherwise = fitted(*if_.falseBody, expected, ctx);
-        auto never = then.type == _types.never && otherwise.type == _types.never;
-        return then.and(otherwise).then(never ? _types.never : expected, 0);
-    }
-
-    private Fitted checkBlock(const Expr expr, const BlockExpr block, Type expected, BodyContext ctx)
-    {
-        checkBlockStatements(expr.id, block.statements, ctx);
-        if (block.value !is null)
-        {
-            auto value = fitted(*block.value, expected, ctx);
-            return value.then(value.type == _types.never ? value.type : expected, 0);
-        }
-        // A Unit block expected to be a `Unit?` is promoted, so its own type stays Unit.
-        auto type = valuelessBlockType(block);
-        return Fitted(type, coerced(expr, type, expected).steps);
-    }
-
     /// An integer literal, possibly signed: the only integer that takes the type expected of it.
     /// Number values never convert implicitly; only literals adapt to where they're used.
     private bool isLambda(const Expr expr)
@@ -9503,7 +9533,9 @@ private final class TypeChecker
         if (isAssignable(from, to)) return;
         // An error in a type has been reported. In a trial it's a part that's still open, and the
         // rest has to fit around it.
-        if ((_types.mentionsError(from) || _types.mentionsError(to)) && (_trials == 0 || couldBe(to, from, null, false))) return;
+        if (_types.mentionsError(to) && _trials == 0) return;
+        // An unknown part of the value is no reason to pass over a difference outside it.
+        if ((_types.mentionsError(from) || _types.mentionsError(to)) && couldBe(to, from, null, _trials == 0)) return;
         auto opaque = _types.isParameter(to)
             ? ", which could be any type; only a value of type `%s` is one".format(_types.describe(to)) : "";
         auto collect = "";
@@ -9545,6 +9577,35 @@ package Typing checkTypes(const ref Program program, const ref Resolution resolu
 {
     auto typeChecker = new TypeChecker(resolution, collector, ids, inference);
     return typeChecker.checkProgram(program);
+}
+
+/// Whether `expr` has a `return` or a postfix `?` that leaves the function or lambda it's the
+/// body of.
+private bool leavesIn(T)(ref const T node)
+{
+    import std.traits : isArray, isPointer, isSomeString, Unqual;
+
+    alias U = Unqual!T;
+    static if (is(U == Expr)) return node.kind.match!(
+        (ref const Lambda _) => false,
+        (ref const ReturnExpr _) => true,
+        (ref const PropagateExpr _) => true,
+        (ref const kind) => leavesIn(kind),
+    );
+    else static if (is(U == TypeExpr) || isSomeString!U) return false;
+    else static if (isPointer!U) return node !is null && leavesIn(*node);
+    else static if (isArray!U)
+    {
+        foreach (ref element; node) if (leavesIn(element)) return true;
+        return false;
+    }
+    else static if (isSumType!U) return node.match!((ref const kind) => leavesIn(kind));
+    else static if (is(U == struct))
+    {
+        foreach (ref field; node.tupleof) if (leavesIn(field)) return true;
+        return false;
+    }
+    else return false;
 }
 
 /// Whether `expr` is a lambda or has one among its parts.
