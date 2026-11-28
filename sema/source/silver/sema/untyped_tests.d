@@ -489,12 +489,20 @@ unittest
     enum more = "def conv<T, U>(x: T, f: (T) -> U, g: (U) -> T): U => f(x)\n"
         ~ "def vnoc<U, T>(x: T, f: (T) -> U, g: (U) -> T): U => f(x)\n"
         ~ "def round<T, U>(f: (T) -> U, g: (U) -> T): Unit {}\n";
-    // Each lambda waits for the other's result, and the `1` says what `T` is without them.
-    auto a = analyzedUntyped("    val forward = conv(1, x => \"s\", y => 2)\n    val backward = vnoc(1, x => \"s\", y => 2)", more);
-    a.shouldHaveNoDiagnostics();
-    a.shouldDeclareType(At("forward", 1), "String");
-    a.shouldDeclareType(At("backward", 1), "String");
+    // Each lambda waits for the other's result, and a literal can't say what `T` is without them,
+    // since `g`'s result is one of its parts: each needs another first, which is an error.
+    analyzedUntyped("    val forward = conv(1, x => \"s\", y => 2)", more)
+        .shouldReport(DiagnosticCode.CannotInferTypeArgument, At("conv(1, x => \"s\", y => 2)", 1));
+    analyzedUntyped("    val backward = vnoc(1, x => \"s\", y => 2)", more)
+        .shouldReport(DiagnosticCode.CannotInferTypeArgument, At("vnoc(1, x => \"s\", y => 2)", 1));
     analyzedUntyped("    round(x => 1, y => 2)", more).shouldReport(DiagnosticCode.CannotInferTypeArgument, At("round(x => 1, y => 2)", 1));
+    // Written out, or with a value that gives `T` (a lambda refuses only what's expected), it works.
+    auto a = analyzedUntyped("    val n = 1\n    val written = conv<Int, String>(1, x => \"s\", y => 2)\n"
+        ~ "    val given = conv(n, x => \"s\", y => 2)\n    val annotated = conv(1, (x: Int) => \"s\", y => 2)", more);
+    a.shouldHaveNoDiagnostics();
+    a.shouldDeclareType(At("written", 1), "String");
+    a.shouldDeclareType(At("given", 1), "String");
+    a.shouldDeclareType(At("annotated", 1), "String");
 }
 
 @("checking stays linear in how deep generic calls nest against a nested option")
@@ -548,6 +556,35 @@ unittest
     auto a = analyzedUntyped("    val r = " ~ value, more);
     assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
     a.shouldReport(DiagnosticCode.TypeMismatch, At("77", 1));
+}
+
+@("checking stays linear in how deep lambdas nest when each level's first candidate is wrong and the innermost body reads every parameter")
+unittest
+{
+    // Each level tries its lambda as taking an `Int` and then a `Float`, and the array in the
+    // innermost body fails unless every parameter is a `Float`, so a remembered check is found
+    // again only under the same types for all of them.
+    enum depth = 7;
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n"
+        ~ "def seeAll<T>(xs: [T]): Bool => true\n";
+    string params;
+    foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
+    string nested(string innermost)
+    {
+        string value = innermost;
+        foreach_reverse (i; 0 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
+        return value;
+    }
+    auto timer = StopWatch(AutoStart.yes);
+    auto a = analyzedUntyped("    val r = " ~ nested("seeAll([" ~ params ~ "])"), more);
+    assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
+    a.shouldHaveNoDiagnostics();
+
+    // And a wrong program whose error reads every parameter.
+    timer.reset();
+    a = analyzedUntyped("    val r = " ~ nested("seeAll([" ~ params ~ ", \"wrong\"])"), more);
+    assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
+    a.shouldReport(DiagnosticCode.TypeMismatch, At("\"wrong\"", 1));
 }
 
 private void shouldEqual(size_t actual, size_t expected, string file = __FILE__, size_t line = __LINE__)
