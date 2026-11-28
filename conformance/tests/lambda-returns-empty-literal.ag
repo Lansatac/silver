@@ -1,0 +1,18 @@
+// A bare `[]` or `[:]` that a lambda returns from a statement is built as the type its returns
+// were found to share, also when a candidate tried before that one was refused.
+def small(): UInt8 => UInt8(7)
+
+def main(): Unit {
+    val f = (y: Int) => { if y > 2 { return [1] }; if y > 1 { return [] }; [small()] }
+    printl(f(3))
+    printl(f(2))
+    printl(f(1))
+    val g = (y: Int) => { if y > 2 { return [1] }; if y > 1 { return [] }; [2.5] }
+    printl(g(3))
+    printl(g(2))
+    printl(g(1))
+    val h = (y: Int) => { if y > 2 { return ["a": 1] }; if y > 1 { return [:] }; ["a": small()] }
+    printl(h(3))
+    printl(h(2))
+    printl(h(1))
+}
