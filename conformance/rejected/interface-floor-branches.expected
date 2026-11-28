@@ -1,1 +1,1 @@
-T0001: Branches have different types `[Int]` and `Filtered<[Int], Int>`; `.seq()` on each makes both a `Seq<Int>`
+T0001: Type `Filtered<[Int], Int>` is not assignable to type `[Int]`; `.array()` collects it into one

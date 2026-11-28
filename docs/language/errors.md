@@ -310,6 +310,5 @@ Two proposals build on this: [checked operations](../proposals/checked-operation
 
 The implementation matches this description, except:
 
-- Where a `None` and an error meet, the result follows how the arms are nested: `if n == 0 => None else if n < 0 => Error("neg") else n` is an `(Int ! String)?`, where the arms in the other order give an `Int? ! String`. Errors meet between the branches of an `if` or `match`, a lambda's results and `?.` only, not between the arguments that reach one type parameter.
 - Refusing a written list that names a type beside a sum holding it (and leaving it out of a list that type arguments make) is provisional, pending a decision: the alternative is leaving the member out of a written list too, as of a list made by substitution.
 - `Ok` and `Error` can't be passed as function values, as `Some` can't.

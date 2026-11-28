@@ -1,1 +1,1 @@
-T0001: Branches have different types `[Int]` and `[:]`
+T0001: Type `[:]` is not assignable to type `[Int]`

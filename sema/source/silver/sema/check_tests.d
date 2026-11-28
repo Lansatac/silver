@@ -798,7 +798,7 @@ unittest
     analyzed("def main(): Unit {\n    return 1\n}").shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
     analyzed(`def main(): Unit {
     val x: Unit = { 1 }
-}`).shouldReport(DiagnosticCode.TypeMismatch, At("{ 1 }", 1));
+}`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
 }
 
 // If, while, blocks, and Never
@@ -823,7 +823,11 @@ unittest
 @("type checking reports an if whose branches have different types, at the if")
 unittest
 {
-    analyzedMain(`printl(if true => 1 else "a")`).shouldReport(DiagnosticCode.TypeMismatch, At("if", 1));
+    analyzedMain(`printl(if true => false else "a")`).onlyMessage(DiagnosticCode.TypeMismatch)
+        .should.equal("Branches have different types `Bool` and `String`");
+    analyzedMain(`printl(if true => false else "a")`).shouldReport(DiagnosticCode.TypeMismatch, At("if", 1));
+    // A literal takes the type of the branch that has one, so it's what's reported.
+    analyzedMain(`printl(if true => 1 else "a")`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
 }
 
 @("type checking reports a condition that isn't a Bool")
@@ -1866,7 +1870,7 @@ unittest
     analyzedMain(`val f = (x: Int) => {
         if x > 0 { return "a" }
         x
-    }`).shouldReport(DiagnosticCode.TypeMismatch, At("{\n        if", 1));
+    }`).shouldReport(DiagnosticCode.TypeMismatch, At("x", 3));
     analyzedMain(`val f = () => None`).shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain(`val f = (x: Int): String => x`).shouldReport(DiagnosticCode.TypeMismatch, At("x", 2));
     analyzedMain(`val f = (x: Int?): Int => x?`).shouldReport(DiagnosticCode.InvalidPropagation, At("x?", 1));
@@ -2088,14 +2092,15 @@ unittest
     val some = [Some(1), None]
     val nested = [[], [1]]
     val wrapped: [UInt8]? = [1]
-    val branch: [UInt8] = if true => [1] else []`);
+    val branch: [UInt8] = if true => [1] else []
+    val mixed = [1, 2.0]`);
     a.shouldHaveNoDiagnostics();
+    a.shouldDeclareType(At("mixed", 1), "[Float]");
     a.shouldDeclareType(At("bytes", 1), "[UInt8]");
     a.shouldDeclareType(At("some", 1), "[Int?]");
     a.shouldDeclareType(At("nested", 1), "[[Int]]");
     a.shouldDeclareType(At("wrapped", 1), "[UInt8]?");
 
-    analyzedMain(`val x = [1, 2.0]`).shouldReport(DiagnosticCode.TypeMismatch, At("2.0", 1));
     analyzedMain(`val x: [UInt8] = [256]`).shouldReport(DiagnosticCode.LiteralOutOfRange, At("256", 1));
 }
 
@@ -2404,10 +2409,13 @@ unittest
         .should.equal("Type `Mapped<[Int], Int, Int>` is not assignable to type `[String]`");
     analyzed(inMain("val ys: [Int] = 5")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Type `Int` is not assignable to type `[Int]`");
-    analyzed(inMain("val ys = if true => xs else 0..2")).onlyMessage(DiagnosticCode.TypeMismatch)
+    analyzed(inMain("val r = 0..2\n    val ys = if true => xs else r")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Branches have different types `[Int]` and `Interval<Int>`; `.seq()` on each makes both a `Seq<Int>`");
-    analyzed(inMain("val ys = if true => xs else [\"a\"].map(s => s)")).onlyMessage(DiagnosticCode.TypeMismatch)
+    analyzed(inMain("val m = [\"a\"].map(s => s)\n    val ys = if true => xs else m")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Branches have different types `[Int]` and `Mapped<[String], String, String>`");
+    // A branch that takes its type is reported against the one that has a type.
+    analyzed(inMain("val ys = if true => xs else 0..2")).onlyMessage(DiagnosticCode.TypeMismatch)
+        .should.equal("Type `Interval<Int>` is not assignable to type `[Int]`; `.array()` collects it into one");
     analyzed("type A(x: Int)\ndef length(a: A): Int => 1\ndef opIndex(a: A, index: Int): Int => 1\n"
         ~ "def main(): Unit {\n    for x in A(1) { }\n}").onlyMessage(DiagnosticCode.InvalidOperand)
         .should.equal("`for` loops over a `Range` or an `Iterable`, and `A` is neither: no conformance says so; it has a `length` "

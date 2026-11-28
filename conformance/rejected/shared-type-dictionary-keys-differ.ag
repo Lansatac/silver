@@ -1,0 +1,9 @@
+// A dictionary's keys share a type, apart from its values.
+def main(): Unit {
+    val n = 3
+    val f = 2.5
+    val small: UInt8 = 4
+    val c = n > 2
+    val a = [n: 1, f: 2]
+    printl(a)
+}

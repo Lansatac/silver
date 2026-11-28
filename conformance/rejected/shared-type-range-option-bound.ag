@@ -1,0 +1,10 @@
+// A range's bounds share a type, an `Int?` here by the option that's offered, which isn't an
+// integer.
+def main(): Unit {
+    val n = 3
+    val f = 2.5
+    val small: UInt8 = 4
+    val c = n > 2
+    val a = n..None
+    printl(a)
+}

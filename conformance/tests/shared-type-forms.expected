@@ -1,0 +1,37 @@
+[UInt8]
+UInt8
+[UInt8: Int?]
+(UInt8, Int?)
+[Int?] [Some(3), Some(3)]
+None None None Some(None)
+UInt8? (UInt8, Int?) [1, 2] Some(w)
+Ok(Some(3)) [Ok(Some(1)), Ok(Some(3)), Ok(None), Error(e)]
+[Int?]
+[Int?]
+[UInt8?]
+[Float]
+Float
+[String: Float]
+[[Float]]
+[Float?]
+[(String, Float)]
+[(Float, Int)]
+[[Int?]]
+(Int, Float)
+Int ! A1 | B1
+Int ! A1 | B1
+Int? ! String
+Int? ! String
+[Int ! String]
+[Int? ! String]
+[Int? ! String]
+Ok(None) Error(neg) Ok(Some(2)) Ok(None) Error(neg) Ok(Some(2))
+Some(2.5)
+Float 1.0 Int? None Int? ! Oops Error(Oops) Ok(None) Int? None Some(6)
+Interval<UInt8>
+Interval<Int>
+Some(Interval(1, 2))
+UInt8 Some(1)
+ov([Int?])
+1.0
+2.0

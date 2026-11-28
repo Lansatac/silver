@@ -1,0 +1,12 @@
+// The arms of a `match` share a type.
+def main(): Unit {
+    val n = 3
+    val f = 2.5
+    val small: UInt8 = 4
+    val c = n > 2
+    val a = match n {
+        0 => n
+        _ => "s"
+    }
+    printl(a)
+}

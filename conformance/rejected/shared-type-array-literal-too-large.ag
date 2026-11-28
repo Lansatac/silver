@@ -1,0 +1,9 @@
+// A literal takes the type a value beside it gives, and is reported when it doesn't fit.
+def main(): Unit {
+    val n = 3
+    val f = 2.5
+    val small: UInt8 = 4
+    val c = n > 2
+    val a = [1, 300, small]
+    printl(a)
+}
