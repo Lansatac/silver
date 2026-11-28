@@ -90,7 +90,8 @@ def main(): Unit {
     printl("{kind(q)} {kind(t)} {held} {word}")
     val ok: Int? ! String = Ok(n)
     val oks: [Int? ! String] = [Ok(1), n, None, Error("e")]
-    printl("{ok} {oks}")
+    val inside: (Int ! String)? = Ok(1)
+    printl("{ok} {oks} {inside}")
 
     // What every part is by itself, as an option or with the errors together where needed.
     printl(kind([n, Some(n)]))

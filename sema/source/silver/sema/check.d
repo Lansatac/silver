@@ -2807,6 +2807,18 @@ private final class TypeChecker
             },
             (const RangeExpr range) => range.start is null || range.end is null ? Type.init
                 : rangeBounds(expr, range, "`a..b` needs integer bounds", ctx, true, expected, within),
+            (const OkExpr ok) {
+                // `ok<T, E>(x: T): T ! E`, where only what's expected says what `E` is. With
+                // nothing to say it, it's reported as an `Ok` that has no error union to be.
+                if (expr.id in _besides) return Type.init;
+                auto errors = formParam("Ok errors");
+                auto whole = _types.errorUnion(typeOf("Ok values"), _declarer.parameterType(errors));
+                Substitution said;
+                bindExpected(whole, expected, (&errors)[0 .. 1], said);
+                if (errors.id !in said || _types.mentionsError(said[errors.id])) return Type.init;
+                return formed(expr.id, expr.span, Form([*ok.value], [typeOf("Ok values")], whole,
+                    [formParam("Ok values"), errors]), expected, ctx, within);
+            },
             _ => Type.init,
         );
     }
@@ -8785,7 +8797,8 @@ private final class TypeChecker
         auto isMethod = expr.kind.match!((const CallExpr call) => isMethodCall(expr.id, *call.callee),
             (const SafeMemberAccess _) => true, _ => false);
         auto unwraps = expr.kind.match!((const AssertExpr _) => true, (const PropagateExpr _) => true, _ => false);
-        if (isForm(expr) || isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
+        auto ok = expr.kind.match!((const OkExpr _) => (expr.id in _besides) is null, _ => false);
+        if (isForm(expr) || ok || isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
         {
             Fitted within;
             auto type = synthesizeExact(expr, ctx, expected, &within);

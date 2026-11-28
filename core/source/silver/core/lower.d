@@ -3608,18 +3608,18 @@ def plusOne(xs: [Int]): Int? {
 }
 `, "plusOne");
     print(result.program).should.equal(
-`def plusOne(xs: [Int]): Int? {
+`def plusOne(xs: [Int]): Int? Int?#1({
     let x: Int = {
         let option: Int? = first(xs)
         if (is#1(option)) payload#1(option) else return Int?#0
     }
-    Int?#1(Add(x, 1))
-}
+    Add(x, 1)
+})
 
 def first(xs: [Int]): Int? if (Greater(length(xs), 0)) Int?#1(xs[0]) else Int?#0`);
 }
 
-@("a block promoted to an option as a whole still runs before its None")
+@("a lambda that returns Some from a statement and None as its value returns an option, each built where it's written")
 unittest
 {
     auto result = loweredFunction(`
@@ -3641,12 +3641,9 @@ def f(): Int {
 }
 
 def lambda(x: Int): Int? {
-    {
-        if (Greater(x, 0)) {
-            return Int?#1(x)
-        } else ()
-        ()
-    }
+    if (Greater(x, 0)) {
+        return Int?#1(x)
+    } else ()
     Int?#0
 }`);
 }
