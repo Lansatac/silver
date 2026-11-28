@@ -120,9 +120,24 @@ private final class TypeChecker
         _ids = ids;
         _declarer = new Declarer(_types, &_typing, resolutions, collector);
         foreach (test; resolutions.tests.byKey) _testsByBranch[resolutions.tests[test].branch] = test;
+        // Only for the test that both orders give the same (conformance/tools/shared_type_suite.d).
+        import std.process : environment;
+        _lambdaPartsFirst = environment.get("SILVER_LAMBDA_PARTS_FIRST") !is null;
     }
 
     private TypeTable _types;
+    /// Whether, among the parts of a shared type, those that hold a lambda are asked for their
+    /// own types first rather than last. Either order gives the same answers.
+    private bool _lambdaPartsFirst;
+    /// Whether each expression is a lambda or has one among its parts, as far as that's been asked.
+    private bool[Id!Expr] _holdsLambda;
+
+    private bool holdsLambda(const Expr expr)
+    {
+        if (!expr.id.isValid) return holdsLambdaIn(expr);
+        if (auto known = expr.id in _holdsLambda) return *known;
+        return _holdsLambda[expr.id] = holdsLambdaIn(expr);
+    }
     private Collector _collector;
     /// Whether a pattern of the match being checked names a type that name resolution couldn't,
     /// which it reported before checking began.
@@ -602,6 +617,30 @@ private final class TypeChecker
     {
         Seen[] seen;
         bool leaves;
+        /// How many diagnostics have been looked at for an error, and how many attempts it began
+        /// inside: an error in an attempt begun inside it is taken back, unless the attempt
+        /// passes, which it then doesn't.
+        size_t looked, trying;
+        /// Whether an error has been reported in it, and what it had read by then. Everything
+        /// a check does before its first error depends only on what it read before it, so a
+        /// check that fails fails again while those are as they were.
+        bool erred;
+        Seen[] beforeError;
+    }
+
+    /// Notes in `reading` whether an error has been reported since it began.
+    private void noteErrors(Reading* reading)
+    {
+        if (reading.erred || _trying != reading.trying) return;
+        if (reading.looked > _collector.diagnostics.length) reading.looked = _collector.diagnostics.length;
+        foreach (d; _collector.diagnostics[reading.looked .. $])
+        {
+            if (d.severity != Severity.Error) continue;
+            reading.erred = true;
+            reading.beforeError = reading.seen.dup;
+            break;
+        }
+        reading.looked = _collector.diagnostics.length;
     }
 
     /// What a check found, with what it read from around its expression, which has to be as it
@@ -654,6 +693,7 @@ private final class TypeChecker
         if (_reading.length == 0 || _lambdaTypings.length == 0) return;
         if (!symbol.match!((const Id!Param _) => true, (const Id!VarDecl _) => true, _ => false)) return;
         auto reading = _reading[$ - 1];
+        noteErrors(reading);
         if (!reading.seen.canFind!(s => s.symbol == symbol)) reading.seen ~= Seen(symbol, type);
     }
 
@@ -673,16 +713,29 @@ private final class TypeChecker
         return at.file == span.file && at.start >= span.start && at.end <= span.end;
     }
 
-    /// What `found` read is read by the check around it too.
-    private void readAround(const(Seen)[] seen, bool leaves, BodyContext ctx)
+    /// What `found` read is read by the check around it too. When it had an error, what it read
+    /// before that is `beforeError`, which the check around it read before the error too.
+    private void readAround(const(Seen)[] seen, bool leaves, BodyContext ctx, const(Seen)[] beforeError = null, bool erred = false)
     {
         if (_reading.length > 0)
         {
             auto around = _reading[$ - 1];
-            foreach (one; seen)
+            void read(const(Seen)[] these)
             {
-                if (!around.seen.canFind!(s => s.symbol == one.symbol)) around.seen ~= one;
+                foreach (one; these)
+                {
+                    if (!around.seen.canFind!(s => s.symbol == one.symbol)) around.seen ~= one;
+                }
             }
+            if (erred && !around.erred && _trying == around.trying)
+            {
+                read(beforeError);
+                around.erred = true;
+                around.beforeError = around.seen.dup;
+                around.looked = _collector.diagnostics.length;
+            }
+            else noteErrors(around);
+            read(seen);
         }
         if (leaves && ctx.leaves !is null) *ctx.leaves = true;
     }
@@ -690,7 +743,7 @@ private final class TypeChecker
     /// Remembers that the check `asked` of `expr` found `found`, having read `reading`.
     private void remember(Asked asked, const Expr expr, BodyContext ctx, const Reading reading, Remembered found)
     {
-        found.seen = reading.seen.dup;
+        found.seen = (found.failed && reading.erred ? reading.beforeError : reading.seen).dup;
         found.leaves = reading.leaves;
         found.returnType = ctx.returnType;
         found.workedOut = resultWorkedOut(ctx);
@@ -702,20 +755,24 @@ private final class TypeChecker
     /// Ends `reading`, the innermost: what `expr` declares itself isn't read from around it.
     private void endReading(ref Reading reading, const Expr expr, BodyContext ctx)
     {
+        noteErrors(&reading);
         _reading.length--;
         _reading.assumeSafeAppend();
         reading.seen = reading.seen.filter!(s => !declaredIn(s.symbol, expr.span)).array;
-        readAround(reading.seen, reading.leaves, ctx);
+        reading.beforeError = reading.beforeError.filter!(s => !declaredIn(s.symbol, expr.span)).array;
+        readAround(reading.seen, reading.leaves, ctx, reading.beforeError, reading.erred);
     }
 
     /// Does `work`, the check `asked` of `expr`, and remembers what it found.
     private Fitted remembering(Asked asked, const Expr expr, BodyContext ctx, scope Fitted delegate(BodyContext) work)
     {
+        auto reported = _collector.diagnostics.length;
         Reading reading;
+        reading.looked = reported;
+        reading.trying = _trying;
         _reading ~= &reading;
         auto inside = ctx;
         inside.leaves = &reading.leaves;
-        auto reported = _collector.diagnostics.length;
         auto fitted = work(inside);
         auto problems = _collector.diagnostics[reported .. $].dup;
         endReading(reading, expr, ctx);
@@ -728,8 +785,9 @@ private final class TypeChecker
     /// and what it read is read, but of what it recorded, only the expression's own type is.
     private Fitted again(const Remembered known, const Expr expr, BodyContext ctx)
     {
-        foreach (problem; known.problems) _collector.report(cast() problem);
+        // What it read before its first error is read before that error is reported again.
         readAround(known.seen, known.leaves, ctx);
+        foreach (problem; known.problems) _collector.report(cast() problem);
         if (known.type != Type.init) _typing.exprTypes[expr.id] = known.type;
         if (known.promotion != Type.init) _typing.promotions[expr.id] = known.promotion;
         else if (expr.id in _typing.promotions) _typing.promotions.remove(expr.id);
@@ -6754,10 +6812,12 @@ private final class TypeChecker
             return _types.error;
         }
 
-        // The least of `candidates` that suits `param`, or `Type.init` when none does. Two that
-        // suit, neither fitting the other, is an error, unless they're number types, where an
-        // integer comes before `Float` and `Float` before `Float32`.
-        Type least(const TypeParam param, Type[] candidates, bool fromExpected)
+        // The least of `candidates` that suits `param`, or `Type.init` when none does: one that
+        // fits each of the others that suit, or is one of them without the option that group 3
+        // added, which `added` maps back to it. Two that suit, neither less than the other, is an
+        // error, unless they're number types, where an integer comes before `Float` and `Float`
+        // before `Float32`.
+        Type least(const TypeParam param, Type[] candidates, bool fromExpected, const Type[Type] added = null)
         {
             Type[] distinct;
             foreach (candidate; candidates)
@@ -6769,7 +6829,7 @@ private final class TypeChecker
             {
                 if (!suits(param, candidate, fromExpected)) continue;
                 auto rivals = distinct[k + 1 .. $].filter!(other => !isAssignable(candidate, other)
-                    && suits(param, other, fromExpected)).array;
+                    && added.get(other, Type.init) != candidate && suits(param, other, fromExpected)).array;
                 if (rivals.length == 0) return candidate;
                 auto all = candidate ~ rivals;
                 if (all.all!(t => isNumeric(t)))
@@ -6826,10 +6886,18 @@ private final class TypeChecker
             return [layerCore(*whole), *whole];
         }
 
+        // Whether the argument at `i`, which has no type of its own, is one whose type by itself
+        // is asked only when the other parts' candidates fail: one that holds a lambda, whose
+        // body would be typed to find it. A lambda itself is asked as group 2 says.
+        bool later(size_t i) => b.typed[i] == Type.init && functionAt(i) is null && !isLambda(args[i])
+            && holdsLambda(args[i]) != _lambdaPartsFirst;
+
         // What every part is with nothing expected, then each of those as an option, then, when
         // parts are error unions or a bare `Error`, each with all their errors together.
-        // `failed` says a lambda's body was wrong, which is then the report.
-        Type[] byThemselves(const TypeParam param, out Type[] bases, out bool failed)
+        // `failed` says a lambda's body was wrong, which is then the report. With `first`, the
+        // parts that `later` says are left out, and `skipped` says whether there were any.
+        Type[] byThemselves(const TypeParam param, out Type[] bases, out bool failed, out Type[Type] added,
+            bool first = false, bool* skipped = null)
         {
             Type errors;
             void fails(Type error)
@@ -6842,6 +6910,11 @@ private final class TypeChecker
                 Type found;
                 if (b.typed[i] != Type.init) found = b.typed[i];
                 else if (!arg.id.isValid) continue;
+                else if (first && later(i))
+                {
+                    *skipped = true;
+                    continue;
+                }
                 else if (auto f = functionAt(i))
                 {
                     if (trial || takes(f, param)) continue;
@@ -6872,11 +6945,20 @@ private final class TypeChecker
                 return order.any!(i => reaches(i, param) && !accepts(i, param, chosen, false));
             }
             auto optional = bases.filter!(base => refused(base)).array;
-            auto candidates = bases ~ optional.map!(base => beside(base, _types.option(success(base)))).array;
+            auto candidates = bases.dup;
+            void offer(Type without, Type optioned)
+            {
+                added[optioned] = without;
+                candidates ~= optioned;
+            }
+            foreach (base; optional) offer(base, beside(base, _types.option(success(base))));
             if (errors != Type.init && !_types.mentionsError(errors))
             {
                 candidates ~= bases.map!(base => _types.errorUnion(success(base), errors)).array;
-                candidates ~= optional.map!(base => _types.errorUnion(_types.option(success(base)), errors)).array;
+                foreach (base; optional)
+                {
+                    offer(_types.errorUnion(success(base), errors), _types.errorUnion(_types.option(success(base)), errors));
+                }
             }
             return candidates;
         }
@@ -6942,7 +7024,18 @@ private final class TypeChecker
                 return true;
             }
             bool failed;
-            if (found == Type.init) found = least(param, byThemselves(param, alone, failed), false);
+            Type[Type] added;
+            // What a part that holds a lambda is by itself is asked only when the other parts'
+            // candidates fail. This is only an order of trying: a part accepts a type other than
+            // its own only when its own fits it or its number literals adapt, so the lambda
+            // part's own type can't be less than one of theirs that every part accepts.
+            bool skipped;
+            if (found == Type.init) found = least(param, byThemselves(param, alone, failed, added, true, &skipped), false, added);
+            if (found == Type.init && skipped)
+            {
+                auto candidates = byThemselves(param, alone, failed, added);
+                found = least(param, candidates, false, added);
+            }
             if (found == Type.init && unbounded != Type.init) found = unbounded;
             if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
             if (found == Type.init && failed) found = _types.error;
@@ -8274,6 +8367,8 @@ private final class TypeChecker
         if (known !is null) return known.own ? asItself() : fittedTo(expr, expected, ctx);
 
         Reading reading;
+        reading.looked = _collector.diagnostics.length;
+        reading.trying = _trying;
         _reading ~= &reading;
         auto inside = ctx;
         inside.leaves = &reading.leaves;
@@ -9204,4 +9299,35 @@ package Typing checkTypes(const ref Program program, const ref Resolution resolu
 {
     auto typeChecker = new TypeChecker(resolution, collector, ids);
     return typeChecker.checkProgram(program);
+}
+
+/// Whether `expr` is a lambda or has one among its parts.
+private bool holdsLambdaIn(const Expr expr)
+{
+    return expr.kind.match!(
+        (const Lambda _) => true,
+        (ref const kind) => anyLambdaIn(kind),
+    );
+}
+
+private bool anyLambdaIn(T)(ref const T node)
+{
+    import std.traits : isArray, isPointer, isSomeString, Unqual;
+
+    alias U = Unqual!T;
+    static if (is(U == Expr)) return holdsLambdaIn(node);
+    else static if (is(U == TypeExpr) || isSomeString!U) return false;
+    else static if (isPointer!U) return node !is null && anyLambdaIn(*node);
+    else static if (isArray!U)
+    {
+        foreach (ref element; node) if (anyLambdaIn(element)) return true;
+        return false;
+    }
+    else static if (isSumType!U) return node.match!((ref const kind) => anyLambdaIn(kind));
+    else static if (is(U == struct))
+    {
+        foreach (ref field; node.tupleof) if (anyLambdaIn(field)) return true;
+        return false;
+    }
+    else return false;
 }

@@ -474,6 +474,17 @@ unittest
     a.shouldHaveType("id((x: Int) => n)", "(Int) -> Int?");
 }
 
+@("the least candidate is the one without the option that was added, though an error union of it isn't one of the other")
+unittest
+{
+    enum more = "type Oops(why: String)\ndef half(x: Int): Int ! Oops => if x % 2 == 0 => x / 2 else Error(Oops(\"odd\"))\n";
+    auto a = analyzedUntyped("    val n = 3\n    val e = two(n, Error(Oops(\"x\")))\n    val f = two(Error(Oops(\"x\")), n)", more);
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType(`two(n, Error(Oops("x")))`, "[Int ! Oops]");
+    a.shouldHaveType(`two(Error(Oops("x")), n)`, "[Int ! Oops]");
+    analyzedUntyped("    val q: Int? ! Oops = half(4)", more).shouldReport(DiagnosticCode.TypeMismatch, At("half(4)", 1));
+}
+
 @("a lambda's written parameter type is the only one it takes for the type parameter there")
 unittest
 {
@@ -561,28 +572,42 @@ unittest
 @("checking stays linear in how deep lambdas nest when each level's first candidate is wrong and the innermost body reads every parameter")
 unittest
 {
-    // Each level tries its lambda as taking an `Int` and then a `Float`, and the array in the
+    // Each level could take its lambda as taking an `Int` or a `Float`, and the array in the
     // innermost body fails unless every parameter is a `Float`, so a remembered check is found
-    // again only under the same types for all of them.
-    enum depth = 7;
-    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n"
-        ~ "def seeAll<T>(xs: [T]): Bool => true\n";
-    string params;
-    foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
-    string nested(string innermost)
+    // again only under the same types for all of them. The `2.5` is asked before the lambda part.
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x
+def eq<T>(a: T, b: T): Bool => true
+"
+        ~ "def seeAll<T>(xs: [T]): Bool => true
+";
+    string nested(size_t depth, string delegate(string) innermost)
     {
-        string value = innermost;
+        string params;
+        foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
+        string value = innermost(params);
         foreach_reverse (i; 0 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
-        return value;
+        return "    val r = " ~ value;
     }
-    auto timer = StopWatch(AutoStart.yes);
-    auto a = analyzedUntyped("    val r = " ~ nested("seeAll([" ~ params ~ "])"), more);
-    assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
-    a.shouldHaveNoDiagnostics();
+    foreach (depth; [7, 12])
+    {
+        auto timer = StopWatch(AutoStart.yes);
+        auto a = analyzedUntyped(nested(depth, ps => "seeAll([" ~ ps ~ "])"), more);
+        assert(timer.peek.total!"seconds" < 10, format("%s deep took %s", depth, timer.peek));
+        a.shouldHaveNoDiagnostics();
+    }
 
-    // And a wrong program whose error reads every parameter.
+    // A wrong program whose failing expression reads only its own parameter: a failed body is
+    // remembered by what was read before its error.
+    auto timer = StopWatch(AutoStart.yes);
+    auto a = analyzedUntyped(nested(12, ps => "{ val bad: String = x11
+ seeAll([" ~ ps ~ "]) }"), more);
+    assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
+    a.shouldReport(DiagnosticCode.TypeMismatch, At("x11", 2));
+
+    // One whose failing expression reads every parameter is slow, each level typing its lambda's
+    // body with both candidates under every choice for the ones around it, so it's only shallow.
     timer.reset();
-    a = analyzedUntyped("    val r = " ~ nested("seeAll([" ~ params ~ ", \"wrong\"])"), more);
+    a = analyzedUntyped(nested(5, ps => "seeAll([" ~ ps ~ ", \"wrong\"])"), more);
     assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
     a.shouldReport(DiagnosticCode.TypeMismatch, At("\"wrong\"", 1));
 }
