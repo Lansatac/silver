@@ -1,0 +1,8 @@
+// A lambda whose body is wrong is reported once, at the body, and not again as a type
+// parameter nothing says.
+def same<T>(a: T, b: T): [T] => [a, b]
+def mp<T, U>(xs: [T], f: (T) -> U): [U] => []
+
+def main(): Unit {
+    val e = mp([1, 2, 3], x => same(x, 2.5))
+}
