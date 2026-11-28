@@ -90,7 +90,7 @@ def main(): Unit {
     printl(wide(branch))
     printl(wide(elements[0]))
 
-    // A literal is promoted on its way in, a value on its way out.
+    // A literal is what's expected without its option, as a value is, and the result is promoted.
     val a: Int? = describe(5)
     val b: Int? = describe(n)
 }

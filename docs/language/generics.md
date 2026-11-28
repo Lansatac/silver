@@ -203,15 +203,14 @@ type Grow<T> = More(rest: Grow<(T, T)>, head: T) | Stop    // error: `Grow<T>`, 
 - Default type arguments, as in `def make<R: Seedable = Xoshiro256>(seed: UInt64): R` or `type Pair<A, B = A>`: what a parameter is when nothing else decides it.
 - Value parameters, as in `def pow<n: Int>(x: Float)`, with compile-time evaluation.
 - Whether `Option` becomes an ordinary generic sum in the prelude, with `T?` as its spelling.
-- What the expected type says when it's a sum with more than one member of the generic type a call builds. With `type Held = :Box<Int> | :Box<String> | :Box<[Int]>`, `val h: Held = Box([2, 3])` is an error today, because the first such member gives the type argument and the literals have no type of their own to say otherwise, so the order the members are written in matters.
+- What the expected type says when it's a sum with more than one member of the generic type a call builds. With `type Held = :Box<Int> | :Box<String> | :Box<[Int]>`, `val h: Held = Box([])` is an error today, because the first such member gives the type argument and the `[]` has no type of its own to say otherwise. So the order the members are written in matters: with `:Box<UInt8> | :Box<Int>`, `Box(1)` is a `Box<UInt8>`.
 - Inferring a common type that none of the arguments gave, as a wider number for `pair(n, 2.5)`, which waits on the same decision for integers widening.
 
 ## Current implementation
 
 - Type arguments that don't grow without end can still nest only 64 deep. Past that the program doesn't compile, and the error shows the instances, or the type, that led there.
-- Type parameters aren't found as [Inference](#inference) describes, but by an earlier procedure in a fixed order: the arguments with a type of their own left to right, then the bounds, then the expected type, then the remaining arguments left to right. [Types](types.md#current-implementation) lists where the results differ. Beyond those:
+- Type parameters are found as [Inference](#inference) describes, except:
   - `map(xs, dbl)` with an overloaded or generic `dbl` is an error; only a lambda is checked before its result type is known.
-  - `val v: Int? = xs.fold(0, (a, x) => lookup(x))` with `lookup` giving an `Int?` works, but because the whole option is tried first, not because the lambda refuses an `Int`.
   - A type that conforms to an interface more than once isn't chosen between by the other arguments.
-  - Among arguments with no type of their own, an integer literal waits for a float literal among the arguments, alone or inside an array, tuple, `Some` or dictionary literal made only of literals, so `pick(11, [2.5])` is a `[Float]`. Nothing else waits, so `same(id(1), 2.5)` is an error.
-- Where the expected type is a sum with more than one member of the generic type a call builds, as `type Held = :Box<Int> | :Box<String> | :Box<[Int]>`, the first of them gives the type arguments. So `val h: Held = Box([2, 3])` is an error, the literals having no type of their own to say otherwise, and `Box<[Int]>([2, 3])` is how to write it.
+  - What isn't built for the forms, which [Types](types.md#current-implementation) lists, shows in an argument that is one: `id([1, 2.5])` is an error, since `[1, 2.5]` is one by itself.
+- Where the expected type is a sum with more than one member of the generic type a call builds, as `type Held = :Box<Int> | :Box<String> | :Box<[Int]>`, the first of them gives the type arguments, and what the arguments are by themselves comes after. So `val h: Held = Box([2, 3])` is a `Box<[Int]>`, but `val h: Held = Box([])` is an error, the `[]` having no type of its own to say otherwise, and `Box<[Int]>([])` is how to write it.

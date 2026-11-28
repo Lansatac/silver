@@ -1,5 +1,6 @@
-// A result that is only a type parameter takes the expected type whole; any other result is matched
-// inside the option or error union it can't be itself.
+// A result that is only a type parameter takes the expected type without its option and error-union
+// layers when every argument accepts that, and the whole of it otherwise; any other result is
+// matched inside the option or error union it can't be itself.
 type Box<T>(items: [T])
 
 def id<T>(x: T): T => x
@@ -14,6 +15,11 @@ def firstOr(o: Int?): Int? {
     val v: Int = id(o)?
     Some(v + 1)
 }
+
+interface Zero { def zero(of: Of<Self>): Self }
+def zero(of: Of<Int>): Int => 0
+def zeroOf<T: Zero>(): T => zero(Of<T>)
+conform Int: Zero
 
 def nothing(): Int? {
     val v: Int = id(None)?
@@ -40,4 +46,8 @@ def main(): Unit {
     printl(firstOr(Some(1)))
     printl(firstOr(None))
     printl(nothing())
+
+    // A bound is met by the `Int`, which the option isn't.
+    val z: Int? = zeroOf()
+    printl(z)
 }

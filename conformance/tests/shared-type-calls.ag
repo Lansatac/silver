@@ -1,0 +1,116 @@
+// A generic call's type parameters are each the type its arguments share: what the arguments with
+// a type of their own give, then what's expected, then what the rest would be by themselves, and
+// the least of those that every argument accepts, in whatever order they're written.
+type W = :Int | :String
+type Node<K, V> = Leaf(key: K, value: V) | Branch(count: Int, children: [Node<K, V>])
+type Table<K, V>(root: Node<K, V>, size: Int)
+
+def same<T>(a: T, b: T): [T] => [a, b]
+def two<T>(a: T, b: T): T => a
+def opt<T>(x: T, fallback: T?): T? => Some(x)
+def pick<T>(x: T, xs: [T]): [T] => [x] ~ xs
+def id<T>(x: T): T => x
+def head<T>(xs: [T]): T? => if xs.length() > 0 => Some(xs[0]) else None
+def ap<T>(x: T, f: (T) -> T): T => f(x)
+def smaller<T: Ord>(a: T, b: T): T => if a < b => a else b
+def larger<T>(a: T, b: T, less: (T, T) -> Bool): T => if less(a, b) => b else a
+def apply<T, U>(f: (T) -> U, x: T): U => f(x)
+def mapped<T, U>(xs: [T], f: (T) -> U): [U] => xs.map(f).array()
+def folded<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => xs.fold(seed, f)
+def dedlof<A, T>(xs: [T], seed: A, f: (A, T) -> A): A => xs.fold(seed, f)
+def lookup(x: Int): Int? => if x > 1 => Some(x) else None
+def setg<T>(mutable x: T, v: T): Unit { x = v }
+
+def describe<T>(x: T): T {
+    printl("saw {x}")
+    x
+}
+
+def kind(x: Int): String => "Int"
+def kind(x: UInt8): String => "UInt8"
+def kind(x: Float): String => "Float"
+def kind(x: Int?): String => "Int?"
+def kind(x: (Int?)?): String => "(Int?)?"
+def kind(x: [Int]): String => "[Int]"
+def kind(x: [UInt8]): String => "[UInt8]"
+def kind(x: [Float]): String => "[Float]"
+def kind(x: [Int?]): String => "[Int?]"
+def kind(x: [UInt8?]): String => "[UInt8?]"
+def kind(x: W): String => "W"
+
+def main(): Unit {
+    val n = 2
+    val small: UInt8 = 3
+    val xs = [1, 2, 3]
+
+    // What a value gives comes first, and a value promotes to what another gives.
+    val a = same(n, Some(n))
+    val b = same(Some(n), n)
+    val c = same(small, 1)
+    val d = same(1, small)
+    printl("{kind(a)} {a} {kind(b)} {b} {kind(c)} {c} {kind(d)} {d}")
+
+    // With no value to say, what each argument would be by itself, and an option where one needs it.
+    val e = same(1, 2.5)
+    val f = same(2.5, 1)
+    val g = pick(1.5, [2])
+    val h = pick(11, [2.5])
+    val i = same(opt(1, None), n)
+    val j = same(n, opt(1, None))
+    val k = same(1, Some(2))
+    val l = same(Some(2), 1)
+    val m = same(n, None)
+    val o = same(None, n)
+    val p = two(opt(1, None), n)
+    val q = two(n, opt(1, None))
+    printl("{kind(e)} {e} {kind(f)} {f} {kind(g)} {g} {kind(h)} {h}")
+    printl("{kind(i)} {i} {kind(j)} {j} {kind(k)} {k} {kind(l)} {l}")
+    printl("{kind(m)} {m} {kind(o)} {o} {kind(p)} {p} {kind(q)} {q}")
+
+    // What's expected comes after what values give, and before what literals would be by themselves.
+    val r: [UInt8] = same(1, 2)
+    val s: [Int?] = same(n, n)
+    val t: [UInt8?] = same(1, None)
+    val u: UInt8 = id(id(1))
+    printl("{kind(r)} {r} {kind(s)} {s} {kind(t)} {t} {kind(u)} {u}")
+
+    // A result that is only a type parameter takes the expected type without its options first.
+    val v: Int? = describe(5)
+    val w: Int? = describe(n)
+    val x: Int ! String = describe(6)
+    val y: Int? = id(None)
+    val z: (Int?)? = id(None)
+    val aa: (Int?)? = head(xs)
+    val ab: Int ! String = id(Error("x"))
+    printl("{v} {w} {x} {y} {if z == None => "outer" else "inner"} {aa} {ab}")
+
+    // A value decides before the expected type, which the result then only has to fit.
+    val ac: W = smaller(n, 4)
+    val ad: W = smaller(10, 9)
+    val ae: Int? = ap(1, each => each + 1)
+    printl("{kind(ac)} {ac} {ad} {ae}")
+
+    // A lambda is asked once its own parameter types are found, and can refuse only what's expected.
+    val af = mapped(xs, each => each + 1)
+    val ag = folded(xs, 0, (total, each) => total + each)
+    val ah: Int? = folded(xs, 0, (last, each) => lookup(each))
+    val ai: Int? = dedlof(xs, 0, (last, each) => lookup(each))
+    val aj: Int? = xs.fold(0, (last, each) => lookup(each))
+    val ak = apply((each: Int) => each + 1, n)
+    val al = larger(1, small, (left, right) => left < right)
+    printl("{kind(af)} {af} {kind(ag)} {ag} {ah} {ai} {aj} {kind(ak)} {ak} {kind(al)} {al}")
+
+    // The empty array is a `[Node<String, Int>]`, through the constructors.
+    val am: Table<String, Int> = Table(Branch(0, []), 0)
+    printl(am)
+
+    // A mutable argument's type is the type parameter, and a value beside it promotes.
+    mutable val slot: Int? = Some(1)
+    setg(mutable slot, 7)
+    printl(slot)
+    setg(mutable slot, None)
+    printl(slot)
+
+    // A bound gives the element type, and the literal takes it.
+    printl([1, 2, small].contains(small))
+}

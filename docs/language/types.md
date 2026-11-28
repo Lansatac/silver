@@ -296,16 +296,14 @@ A function value prints as the function it comes from, without anything it captu
 
 ## Current implementation
 
-- [A type of its own](#a-type-of-its-own), where a type is expected, the shared type and forms as calls aren't built as described. What's built is an earlier set of rules that gives the same answers in most programs, and differs in these:
-  - A form or generic call whose parts all have types has a type of its own, so `val v: [Int?] = same(n, n)` is an error where `val v: [Int?] = [n, n]` works.
-  - Where an option is expected of a result that is only a type parameter, the whole option is taken first: `val a: Int? = describe(5)` passes `Some(5)`, and `val r: Int? = ap(1, y => y + 1)` with `ap<T>(x: T, f: (T) -> T): T` is an error.
-  - The first argument to reach a type parameter decides it, so `same(Some(n), n)` is an `[Int?]` and `same(n, Some(n))` an error; `two(opt(1, None), n)` and `same(n, None)` are errors in either order.
-  - An array's elements, an `if`'s arms and a dictionary's entries share a type by a rule of their own: `[n, Some(n)]` and `[n, None]` work, and `[small, Some(1)]`, `[1, 2.5]`, `if c => 1 else 2.5` and `[(1, 2), (2.5, 3)]` are errors.
+- [A type of its own](#a-type-of-its-own), where a type is expected and the shared type are built as described for calls of generic functions and their arguments. The forms aren't typed as calls yet. For them what's built is an earlier set of rules that gives the same answers in most programs, and differs in these:
+  - An array's elements, an `if`'s or `match`'s arms, a dictionary's entries, a range's bounds and what a lambda returns share a type by a rule of their own: `[n, Some(n)]` and `[n, None]` work, and `[small, Some(1)]`, `[1, 2.5]`, `if c => 1 else 2.5` and `[(1, 2), (2.5, 3)]` are errors.
+  - A form whose parts all have types has a type of its own where functions of one name are chosen between, and so has a lambda that writes every parameter's type and whose body has one. So with `ov(xs: [Int?])` and `ov(s: String)`, `ov([n, n])` is an error, where `val v: [Int?] = [n, n]` and `val v: [Int?] = id([n, n])` work.
   - Arithmetic made only of literals has a type of its own, an `Int`, as [Numbers](numbers.md#current-implementation) describes, so `id(1 + 2)` is an `Int` wherever it goes, and `val x: UInt8? = 1 + 2` is an error.
-  - `~` and `??` have a type of their own, so `id([1] ~ [2])` isn't a `[UInt8]` where one is expected, and `Some(1) ?? small` with `small: UInt8` is an error.
+  - `~` and `??` have a type of their own, and so have `x!`, `x?` and `x?.f()` whatever `x` is. So `id([1] ~ [2])` isn't a `[UInt8]` where one is expected, `Some(1) ?? small` with `small: UInt8` is an error, and so is `val v: UInt8 = id(opt(1, None)!)`.
   - `n == None` with `n: Int` is a type error.
-  - A program with nested lambdas isn't checked in the order described, though the results agree.
-- A lambda that writes every parameter's type but not its result has no type of its own when its body has none, so `val f: (Int) -> UInt8 = id((x: Int) => 1)` works as it does without the `id`.
+- An overloaded function's call is still chosen with the expected type saying what a chosen function's type parameters are, and it has a type of its own unless only one of the functions takes as many arguments.
+- The error for two candidates that would both do, neither fitting the other (`T0058`), can't arise from a generic call's arguments yet: it waits on the forms, and on a sum with several members of one generic type. When no candidate does, the error is at the argument that refuses the one most arguments accept, or at the call when they accept two alike.
 - A tuple is ordered up to eight elements. `lang` writes the conformance once for each length, since no one declaration covers them all.
 - `compare` on an integer is written once for each integer type, since a bound can't ask for an integer yet, so an error about a call of it lists them all.
 - `derivedCompare` can only be called. It isn't a function value, so `val f = derivedCompare` is an error.

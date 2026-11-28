@@ -11,8 +11,6 @@ interface Change
 {
     /// Puts the key back as it was, without the journal noting it.
     void undo();
-    /// Puts the key back as it was by writing to the table, which the journal notes like any write.
-    void revert();
 }
 
 /// The writes made to side tables while something is being tried, so they can be taken back.
@@ -70,12 +68,6 @@ struct SideTable(K, V)
             auto home = moduleOf(key);
             if (had) table.byModule[home][key] = was;
             else if (auto entries = home in table.byModule) (*entries).remove(key);
-        }
-
-        void revert()
-        {
-            if (had) (*table)[key] = was;
-            else table.remove(key);
         }
     }
 
@@ -176,17 +168,7 @@ unittest
     table[added] = [4];
     table.require(kept) ~= 5;
     table.remove(changed);
-    auto made = journal.changes[mark .. $].dup;
-    journal.rollBack(mark);
-    assert(table[kept] == [1] && table[changed] == [2] && added !in table);
-
-    // A revert is a write like any other, so it can be taken back too.
-    table[added] = [4];
-    table[kept] = [6];
-    mark = journal.changes.length;
-    foreach_reverse (change; made) change.revert();
-    assert(table[kept] == [1] && added !in table);
     journal.rollBack(mark);
     journal.recording = false;
-    assert(table[kept] == [6] && table[added] == [4]);
+    assert(table[kept] == [1] && table[changed] == [2] && added !in table);
 }

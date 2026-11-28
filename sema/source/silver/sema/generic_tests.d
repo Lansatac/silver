@@ -237,14 +237,17 @@ unittest
     a.shouldDeclareType(At("nested", 1), "Int?");
 }
 
-@("the first thing that determines a type parameter decides it, with no search for a common type")
+@("arguments that share no type are reported: the one that refuses what a value gives, or the call when neither comes first")
 unittest
 {
     analyzedGeneric(`    val p = pair(1.5, "a")`).shouldReport(DiagnosticCode.TypeMismatch, At("1.5", 1));
-    // `Box(true)` has a type of its own and `Box(1)` hasn't, so it decides, and the `1` is what doesn't fit.
-    analyzedGeneric(`    val p = pair(Box(1), Box(true))`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
-    analyzedGeneric(`    val one = 1
-    val p = pair(Box(one), Box(true))`).shouldReport(DiagnosticCode.TypeMismatch, At("Box", 3));
+    analyzedGeneric(`    val p = pair(Box(1), Box(true))`).shouldReport(DiagnosticCode.TypeMismatch, At("pair", 2));
+    auto a = analyzedGeneric(`    val one = 1
+    val half = 0.5
+    val p = pair(one, half)`);
+    a.shouldReport(DiagnosticCode.TypeMismatch, At("pair", 2));
+    assert(a.collector.diagnostics[0].message == "`T` has to be one type, and the arguments for it are `Int` and `Float`, which share none",
+        a.collector.diagnostics[0].message);
 }
 
 @("a type parameter nothing determines asks for the type arguments")
@@ -364,8 +367,11 @@ unittest
 unittest
 {
     analyzedGeneric("    mutable val s: Int8 = 1\n    _ = exchange(mutable s, 2)").shouldHaveNoDiagnostics();
-    analyzedGeneric("    val v: Int8 = 1\n    mutable val o: Int8? = None\n    setTo(v, mutable o)")
-        .shouldReport(DiagnosticCode.TypeMismatch, At("o", 2));
+    // The slot's type is the type parameter, and a value is promoted to it, whichever is written first.
+    analyzedGeneric("    val v: Int8 = 1\n    mutable val o: Int8? = None\n    setTo(v, mutable o)").shouldHaveNoDiagnostics();
+    analyzedGeneric("    val o: Int8? = None\n    mutable val v: Int8 = 1\n    setTo(o, mutable v)")
+        .shouldReport(DiagnosticCode.TypeMismatch, At("setTo", 2));
+    analyzedGeneric("    mutable val v: Int8 = 1\n    setTo(None, mutable v)").shouldReport(DiagnosticCode.TypeMismatch, At("None", 2));
     analyzedGeneric("    mutable val r = [1]\n    _ = length(mutable r)").shouldReport(DiagnosticCode.NoMatchingOverload, At("length(mutable r)", 1));
 }
 

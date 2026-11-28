@@ -166,6 +166,9 @@ enum DiagnosticCode : string
     InvalidOperatorFunction = "T0056",
     /// Two natives that bind one C symbol with signatures C passes differently.
     NativeSymbolMismatch = "T0057",
+    /// Things that have to share a type, as the arguments for one type parameter do, when two
+    /// types would do and neither fits the other.
+    NoSharedType = "T0058",
 
     /// A runtime failure nothing has classified yet.
     RuntimeError = "R0001",
