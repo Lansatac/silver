@@ -612,6 +612,25 @@ def eq<T>(a: T, b: T): Bool => true
     a.shouldReport(DiagnosticCode.TypeMismatch, At("\"wrong\"", 1));
 }
 
+@("a lambda body that fails in a test is remembered by what it read before its error, also by the check around the test")
+unittest
+{
+    // The innermost body's error, in `eq(x11, "s")`, reads only `x11`, and the array after it
+    // reads every parameter. A statement's error wouldn't show this: a block's statements are
+    // typed apart from the test, so they don't fail it.
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n"
+        ~ "def seeAll2<T>(b: Bool, xs: [T]): Bool => true\n";
+    enum depth = 12;
+    string params;
+    foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
+    string value = format("seeAll2(eq(x%s, \"s\"), [%s])", depth - 1, params);
+    foreach_reverse (i; 0 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
+    auto timer = StopWatch(AutoStart.yes);
+    auto a = analyzedUntyped("    val r = " ~ value, more);
+    assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
+    a.shouldReport(DiagnosticCode.TypeMismatch, At(format("eq(x%s, \"s\")", depth - 1), 1));
+}
+
 private void shouldEqual(size_t actual, size_t expected, string file = __FILE__, size_t line = __LINE__)
 {
     import core.exception : AssertError;
