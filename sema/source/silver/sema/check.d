@@ -754,6 +754,19 @@ private final class TypeChecker
         return Tried(fitted, wrong);
     }
 
+    /// What `work` does in a trial: a test in which a lambda's body isn't looked at.
+    private T asTrial(T)(scope T delegate() work)
+    {
+        _trials++;
+        _testing++;
+        scope (exit)
+        {
+            _trials--;
+            _testing--;
+        }
+        return work();
+    }
+
     /// Notes a use of the generic `func` from `site`, for `rejectGrowingCalls`.
     private void noteUse(Site site, Span span, Id!FunctionDecl func, const(Type)[] typeArgs, const(Witness)[] witnesses)
     {
@@ -4184,14 +4197,7 @@ private final class TypeChecker
         if (param == _types.error) return Fit.exact;
         auto begun = beginAttempt(ctx);
         scope (exit) takeBack(begun);
-        _trials++;
-        _testing++;
-        scope (exit)
-        {
-            _trials--;
-            _testing--;
-        }
-        auto fit = checkArgument(arg, param, ctx);
+        auto fit = asTrial(() => checkArgument(arg, param, ctx));
         reading = fit.reading;
         return failed(begun) || fit.misfit ? Fit.none : Fit.promoted(fit.steps);
     }
@@ -4228,32 +4234,27 @@ private final class TypeChecker
             found.readings = new int[call.args.length];
             auto begun = beginAttempt(ctx);
             scope (exit) takeBack(begun);
-            _trials++;
-            _testing++;
-            scope (exit)
-            {
-                _trials--;
-                _testing--;
-            }
-            // A nested def isn't generic, so there's nothing to bind.
-            if (func.isValid)
-            {
-                // A trial records nothing, so it doesn't work out a result from the body. A result written
-                // as an interface name then says nothing the expected type could bind, whether or not
-                // it's been worked out elsewhere, so the choice doesn't depend on the order of checking.
-                if ((func in _resolutions.resultFloors) !is null) against = Type.init;
-                bindCall(found.binding, signature, signature.ret, params, func, call, against, ctx, Span.init);
-                // Bounds don't rule a function out, but one that holds binds what its interface says.
-                conformanceOf(func, found.binding.bound, ctx.site);
-            }
-            // A type parameter nothing has decided could be anything, so what's passed for it fits.
-            auto open = found.binding.bound.dup;
-            foreach (param; params) open.require(param.id, _types.error);
-            foreach (i, arg; call.args)
-            {
-                if (!tried(i) || call.isMutable(i) != signature.isMutable(i)) continue;
-                found.fits[i] = fitOf(arg, _types.substitute(signature.params[i], open), ctx, found.readings[i]);
-            }
+            asTrial(() {
+                // A nested def isn't generic, so there's nothing to bind.
+                if (func.isValid)
+                {
+                    // A trial records nothing, so it doesn't work out a result from the body. A result written
+                    // as an interface name then says nothing the expected type could bind, whether or not
+                    // it's been worked out elsewhere, so the choice doesn't depend on the order of checking.
+                    if ((func in _resolutions.resultFloors) !is null) against = Type.init;
+                    bindCall(found.binding, signature, signature.ret, params, func, call, against, ctx, Span.init);
+                    // Bounds don't rule a function out, but one that holds binds what its interface says.
+                    conformanceOf(func, found.binding.bound, ctx.site);
+                }
+                // A type parameter nothing has decided could be anything, so what's passed for it fits.
+                auto open = found.binding.bound.dup;
+                foreach (param; params) open.require(param.id, _types.error);
+                foreach (i, arg; call.args)
+                {
+                    if (!tried(i) || call.isMutable(i) != signature.isMutable(i)) continue;
+                    found.fits[i] = fitOf(arg, _types.substitute(signature.params[i], open), ctx, found.readings[i]);
+                }
+            });
             return found;
         }
 
@@ -6490,6 +6491,8 @@ private final class TypeChecker
         Id!TypeParam[] fromExpected;
         /// In a trial, the type parameters only a lambda's result would decide, which stay unbound.
         Id!TypeParam[] undecided;
+        /// Those left waiting for a lambda that needs another of them first.
+        Id!TypeParam[] waiting;
     }
 
     /// What `declared` gives the type parameter `param` when it's `actual`, or `Type.init`.
@@ -6825,7 +6828,8 @@ private final class TypeChecker
 
         // What every part is with nothing expected, then each of those as an option, then, when
         // parts are error unions or a bare `Error`, each with all their errors together.
-        Type[] byThemselves(const TypeParam param, out Type[] bases)
+        // `failed` says a lambda's body was wrong, which is then the report.
+        Type[] byThemselves(const TypeParam param, out Type[] bases, out bool failed)
         {
             Type errors;
             void fails(Type error)
@@ -6844,6 +6848,7 @@ private final class TypeChecker
                     auto expectation = lambdaExpectation(*lambdaAt(i), signature.params[i], params, b.bound);
                     if (expectation is null) continue;
                     found = opened(i, expectation);
+                    if (found == _types.error) failed = true;
                 }
                 else found = aloneAt(i);
                 if (_types.isFailure(found))
@@ -6859,19 +6864,29 @@ private final class TypeChecker
             }
             Type success(Type base) => _types.isErrorUnion(base) ? _types.successOf(base) : base;
             Type beside(Type base, Type inner) => _types.isErrorUnion(base) ? _types.errorUnion(inner, _types.errorOf(base)) : inner;
-            auto candidates = bases ~ bases.map!(base => beside(base, _types.option(success(base)))).array;
+            // An option is offered for a type that a part can't be.
+            bool refused(Type base)
+            {
+                auto chosen = b.bound.dup;
+                chosen[param.id] = base;
+                return order.any!(i => reaches(i, param) && !accepts(i, param, chosen, false));
+            }
+            auto optional = bases.filter!(base => refused(base)).array;
+            auto candidates = bases ~ optional.map!(base => beside(base, _types.option(success(base)))).array;
             if (errors != Type.init && !_types.mentionsError(errors))
             {
                 candidates ~= bases.map!(base => _types.errorUnion(success(base), errors)).array;
-                candidates ~= bases.map!(base => _types.errorUnion(_types.option(success(base)), errors)).array;
+                candidates ~= optional.map!(base => _types.errorUnion(_types.option(success(base)), errors)).array;
             }
             return candidates;
         }
 
         // Whether `param` waits for a lambda whose result gives it, and whose own parameter
-        // types aren't found yet.
+        // types aren't found yet. A part with a type of its own decides before the lambda,
+        // which can refuse only what the expected type gives.
         bool waits(const TypeParam param)
         {
+            if (given(param).any!(t => t != Type.init)) return false;
             foreach (i; 0 .. args.length)
             {
                 auto f = functionAt(i);
@@ -6926,8 +6941,11 @@ private final class TypeChecker
                 b.undecided ~= param.id;
                 return true;
             }
-            if (found == Type.init) found = least(param, byThemselves(param, alone), false);
-            if (found == Type.init) found = unbounded != Type.init ? unbounded : nearest(param, [fromParts, fromResult, alone]);
+            bool failed;
+            if (found == Type.init) found = least(param, byThemselves(param, alone, failed), false);
+            if (found == Type.init && unbounded != Type.init) found = unbounded;
+            if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
+            if (found == Type.init && failed) found = _types.error;
             if (found != Type.init) b.bound[param.id] = found;
             return true;
         }
@@ -6941,19 +6959,17 @@ private final class TypeChecker
                 conformanceOf(func, b.bound, ctx.site);
                 foreach (param; b.undecided) b.bound.remove(param);
             }
+            // Each that's left waiting for a lambda that needs another first is an error.
             auto open = params.filter!(p => pending(p) && !givenByBound(func, params, p)).array;
             auto ready = open.filter!(p => !waits(p)).array;
-            auto found = ready.countUntil!(p => decide(p, true));
-            if (found < 0 && ready.length > 0) decide(ready[found = 0], false);
-            if (found >= 0)
+            if (ready.empty)
             {
-                asked[ready[found].id] = true;
-                continue;
+                b.waiting = open.map!(p => cast() p.id).array;
+                break;
             }
-            // Each waits for a lambda that needs another first, so the first that its other
-            // arguments can say is found without the lambda, which is checked once it is.
-            bool settled(const TypeParam param) => param.id in b.bound || b.undecided.canFind(param.id);
-            if (!open.any!(p => decide(p, false) && settled(p))) break;
+            auto found = ready.countUntil!(p => decide(p, true));
+            if (found < 0) decide(ready[found = 0], false);
+            asked[ready[found].id] = true;
         }
     }
 
@@ -7016,6 +7032,15 @@ private final class TypeChecker
                 reportUnsatisfied(g.span, g.spelled, early, binding.fromExpected);
                 foreach (p; params) if (p.id !in binding.bound) binding.bound[p.id] = _types.error;
             }
+        }
+        if (binding.waiting.length > 0)
+        {
+            auto names = params.filter!(p => binding.waiting.canFind(p.id)).map!(p => "`" ~ p.name ~ "`").array;
+            _collector.reportError(DiagnosticCode.CannotInferTypeArgument, expr.span,
+                "Nothing in this call says what %s %s: %s for a lambda that needs another first; write the type arguments, as in `%s`"
+                    .format(names.join(" and "), names.length == 1 ? "is" : "are", names.length == 1 ? "it waits" : "each waits",
+                        _declarer.example(g.spelled, g.writable, "(...)")));
+            foreach (p; params) binding.bound.require(p.id, _types.error);
         }
         reportUnbound(expr, g, params, sum, signature, args, typed, hasReceiver, binding.bound, expected, ctx);
         auto bound = binding.bound;
