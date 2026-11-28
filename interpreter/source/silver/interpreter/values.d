@@ -6,8 +6,8 @@ module silver.interpreter.values;
 /// - Every integer type is a `long` holding the value's 64-bit two's complement, as `IntLit`
 ///   stores it. The `Expr`'s type says which width and signedness the bits mean.
 /// - Tuples, user types and sums, options among them, are all a `Record`.
-/// - A `[UInt8]` is a `string`, as a String is, so that one can be viewed as the other without
-///   copying. Written `[]` it can still arrive as an empty `ArrayValue`.
+/// - A `[UInt8]` is a `BytesValue`, whose buffer holds bytes as a String does, so that one can be
+///   viewed as the other without copying. Written `[]` it can still arrive as an empty `ArrayValue`.
 /// - A `Ref` is a `CellValue`, the one value that changes after it's built.
 /// - A value of a native type is a `Handle`, the real pointer the C function gave.
 /// - A `Jump` isn't a Silver value. It's what evaluating a `Break`, `Continue` or `Return` gives,
@@ -25,6 +25,7 @@ struct Value
         floating,
         text,
         array,
+        bytes,
         record,
         closure,
         cell,
@@ -42,8 +43,10 @@ struct Value
         long _integer;
         double _floating;
         string _text;
-        /// An array's elements, a record's fields or a closure's captures.
+        /// A record's fields or a closure's captures.
         Value[] _values;
+        /// An array: its buffer and how many elements, with where it starts in `_small`.
+        Counted _counted;
         CellValue _cell;
         void* _address;
         Jump.Kind _jumpKind;
@@ -77,10 +80,24 @@ struct Value
         _text = value;
     }
 
+    private static struct Counted
+    {
+        Object buffer;
+        size_t length;
+    }
+
     this(ArrayValue value)
     {
         _kind = Kind.array;
-        _values = value.elements;
+        _small = small(value.start);
+        _counted = Counted(value.buffer, value.length);
+    }
+
+    this(BytesValue value)
+    {
+        _kind = Kind.bytes;
+        _small = small(value.start);
+        _counted = Counted(value.buffer, value.length);
     }
 
     this(Record value)
@@ -131,7 +148,8 @@ struct Value
         else static if (is(T == long)) return _integer;
         else static if (is(T == double)) return _floating;
         else static if (is(T == string)) return _text;
-        else static if (is(T == ArrayValue)) return ArrayValue(_values);
+        else static if (is(T == ArrayValue)) return ArrayValue(cast(Buffer) cast(void*) _counted.buffer, _small, _counted.length);
+        else static if (is(T == BytesValue)) return BytesValue(cast(ByteBuffer) cast(void*) _counted.buffer, _small, _counted.length);
         else static if (is(T == Record)) return Record(_small, _values);
         else static if (is(T == Closure)) return Closure(_small, _values);
         else static if (is(T == CellValue)) return _cell;
@@ -142,7 +160,7 @@ struct Value
 
     private static uint small(size_t n)
     {
-        assert(n <= uint.max, "a tag, function index or label fits 32 bits");
+        assert(n <= uint.max, "a tag, function index, label or array's start fits 32 bits");
         return cast(uint) n;
     }
 
@@ -154,6 +172,7 @@ struct Value
         else static if (is(T == double)) enum kindOf = Kind.floating;
         else static if (is(T == string)) enum kindOf = Kind.text;
         else static if (is(T == ArrayValue)) enum kindOf = Kind.array;
+        else static if (is(T == BytesValue)) enum kindOf = Kind.bytes;
         else static if (is(T == Record)) enum kindOf = Kind.record;
         else static if (is(T == Closure)) enum kindOf = Kind.closure;
         else static if (is(T == CellValue)) enum kindOf = Kind.cell;
@@ -168,11 +187,71 @@ struct Unit
 {
 }
 
-/// `[T]`. D's slices already behave like the frontier rule: appending to a value that ends
-/// where its buffer's used part does extends it in place, and anything else copies.
+/// What an array is a slice of: every element written so far, and how many places hold a pointer
+/// into it, as the runtime's buffers count them. Zero marks one that is never written in place
+/// again, which raising and lowering leave alone.
+final class Buffer
+{
+    Value[] items;
+    long count = 1;
+
+    this(Value[] items)
+    {
+        this.items = items;
+    }
+}
+
+/// `[T]`: `length` elements of `buffer` from `start`, or no buffer for an empty one. Appending
+/// to a value that ends where its buffer does extends the buffer, which is the frontier rule;
+/// anything else copies.
 struct ArrayValue
 {
-    Value[] elements;
+    Buffer buffer;
+    size_t start;
+    size_t length;
+
+    /// A new array holding `elements`, which nothing else has.
+    static ArrayValue of(Value[] elements)
+    {
+        return elements.length == 0 ? ArrayValue.init : ArrayValue(new Buffer(elements), 0, elements.length);
+    }
+
+    Value[] elements()
+    {
+        return buffer is null ? null : buffer.items[start .. start + length];
+    }
+}
+
+/// What a `[UInt8]` is a slice of, counted as a `Buffer` is. One a String can see is marked with
+/// a count of zero, since the String is immutable to D as well.
+final class ByteBuffer
+{
+    char[] bytes;
+    long count = 1;
+
+    this(char[] bytes, long count = 1)
+    {
+        this.bytes = bytes;
+        this.count = count;
+    }
+}
+
+/// `[UInt8]`, as an `ArrayValue` is of anything else.
+struct BytesValue
+{
+    ByteBuffer buffer;
+    size_t start;
+    size_t length;
+
+    static BytesValue of(char[] bytes)
+    {
+        return bytes.length == 0 ? BytesValue.init : BytesValue(new ByteBuffer(bytes), 0, bytes.length);
+    }
+
+    char[] bytes()
+    {
+        return buffer is null ? null : buffer.bytes[start .. start + length];
+    }
 }
 
 /// A tuple, an instance of a user type, or a value of a sum. For a sum or option, `tag` is which
@@ -232,7 +311,7 @@ unittest
 {
     static assert(Value.sizeof == 24);
     auto point = Value(Record(0, [Value(1L), Value(2L)]));
-    auto numbers = Value(ArrayValue([Value(3L), point]));
+    auto numbers = Value(ArrayValue.of([Value(3L), point]));
     assert(numbers.as!ArrayValue.elements[1].as!Record.fields[1].as!long == 2);
     assert(Value(true).as!bool);
     assert(Value(Unit()).has!Unit);

@@ -1,0 +1,51 @@
+// A String isn't counted, so the bytes one shares with a `[UInt8]` are never written in place: the
+// first assignment to the array copies, and the String keeps its text. Each line ends with how
+// many assignments have copied.
+import std.internal
+import std.string
+
+def main(): Unit {
+    val start = elementCopies()
+
+    // A literal's bytes.
+    val hello = "hello"
+    mutable val raw = bytes(hello)
+    raw[0] = 72
+    raw[1] = 69
+    printl("{hello} {raw} {elementCopies() - start}")
+
+    // A String made while the program runs.
+    val built = "ab" ~ "cd" ~ "{length(raw)}"
+    mutable val seen = bytes(built)
+    val also = bytes(built)
+    seen[0] = 65
+    seen[1] = 66
+    printl("{built} {seen} {also} {elementCopies() - start}")
+
+    // Bytes that become a String are that String's from then on.
+    mutable val data: [UInt8] = [104, 105]
+    data[0] = 72
+    printl("{data} {elementCopies() - start}")
+    val text = decode(data) ?? "not text"
+    data[1] = 73
+    data[0] = 104
+    printl("{text} {data} {elementCopies() - start}")
+
+    // A slice of a String's bytes, and bytes appended to.
+    mutable val part = bytes("abcdef")[1..4]
+    part[0] = 66
+    printl("{part} {elementCopies() - start}")
+    mutable val more = bytes(built)
+    more ~= [33]
+    printl("{built} {more} {elementCopies() - start}")
+
+    // Bytes of their own are written in place like any array.
+    mutable val own: [UInt8] = [1, 2, 3]
+    own[0] = 10
+    own ~= [4]
+    own[3] = 40
+    val held = own
+    own[1] = 20
+    own[2] = 30
+    printl("{own} {held} {elementCopies() - start}")
+}

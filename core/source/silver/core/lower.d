@@ -10,6 +10,9 @@ import std.typecons : Rebindable, rebindable;
 import ast = silver.ast;
 import silver.ast : discardName, Id, Span;
 import silver.core.abi : crossesAlike, hostConvention;
+import silver.core.counts : insertCounts;
+import silver.core.layout : ValueLayout;
+import silver.core.walk : writesAny;
 import silver.core.nodes;
 import silver.core.slots : numberLocals;
 import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, ConstChar, ConstFloat32, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
@@ -45,6 +48,7 @@ Program lowerFrom(Id!(ast.FunctionDecl) root, const Analysis analysis, const ast
     program.natives = lowering.natives;
     lowering.describeTypes(program);
     checkNatives(program);
+    insertCounts(program);
     numberLocals(program);
     return program;
 }
@@ -75,6 +79,7 @@ Program lowerTests(const ref ast.Program program, const Analysis analysis)
     lowered.tests = tests;
     lowering.describeTypes(lowered);
     checkNatives(lowered);
+    insertCounts(lowered);
     numberLocals(lowered);
     return lowered;
 }
@@ -280,6 +285,21 @@ private final class Lowering
     private Span _span;
     /// Expressions already lowered to these, as the index of `xs[i] += v` is.
     private Expr[Id!(ast.Expr)] _lowered;
+    private ValueLayout _layout;
+
+    /// What a value holds by value, which says what can be taken out of a place.
+    private ValueLayout layout()
+    {
+        if (_layout is null)
+        {
+            _layout = new ValueLayout(types,
+                (Type type) => types[type].match!(
+                    (const NominalData _) => !isCellType(type) && !isNativeType(type) && !isSum(type),
+                    (_) => false),
+                (Type type) => fieldTypes(type));
+        }
+        return _layout;
+    }
 
     /// What becomes `Program.functions`. A function gets its slot when a call first names it,
     /// and is lowered later from `_pending`, so recursion never lowers a function twice. A
@@ -677,6 +697,7 @@ private final class Lowering
                                 visitExpr(assign.value);
                             },
                             (const Eval eval) => visitExpr(eval.expr),
+                            (const Drop drop) => visitExpr(drop.value),
                         );
                     }
                     if (block.result !is null) visitExpr(*block.result);
@@ -707,6 +728,9 @@ private final class Lowering
                 (const Length length) => visitExpr(*length.array),
                 (const Cell cell) => all(cell.args),
                 (const Capture capture) => visitExpr(*capture.closure),
+                (const Dup dup) => visitExpr(*dup.value),
+                (const Move move) => visitExpr(*move.place),
+                (const Share share) => visitExpr(*share.value),
                 (_) {},
             );
         }
@@ -1371,7 +1395,15 @@ private final class Lowering
         foreach (i, path; _analysis.updatePathsOf(e.id))
         {
             auto value = lowerExpr(with_.updates[i].value);
-            statements ~= assign(result, rebuild(use(result, span), stepsOf(type, path), value));
+            auto steps = stepsOf(type, path);
+            if (!replacesHeld(type, steps))
+            {
+                statements ~= assign(result, rebuild(use(result, span), steps, value));
+                continue;
+            }
+            auto held = temp("value", value.type);
+            statements ~= [let(held, value), dropOf(read(result, steps, span)),
+                assign(result, rebuild(use(result, span), steps, moved(use(held, span))))];
         }
         return Expr(type, span, ExprKind(Block(statements, boxed(use(result, span)))));
     }
@@ -1588,11 +1620,51 @@ private final class Lowering
         Id!(ast.Expr)[] held;
         scope (exit) foreach (id; held) _lowered.remove(id);
         holdIndices(assign.target, statements, held);
-        if (assign.compound) holdReads(assign.target, readOf(assign.value), statements, held);
+        Read[] reads;
+        if (assign.compound) holdReads(assign.target, readOf(assign.value), statements, held, reads);
         auto value = lowerExpr(assign.value);
+        // A field or an array's element on the way is read where the value reads it, and again by
+        // the write, which is the same thing unless the value can write the place's local: then what
+        // was there is held first, and the write goes through what's held.
+        if (reads.length > 0 && writesAny(value, [rootOf(assign.target)], (const Expr _, size_t i) => true))
+        {
+            foreach (read; reads)
+            {
+                auto kept = temp("held", read.value.type);
+                statements ~= let(kept, read.value);
+                _lowered[read.object] = _lowered[read.reread] = use(kept, span);
+            }
+        }
+        else
+        {
+            foreach (read; reads)
+            {
+                _lowered.remove(read.object);
+                _lowered.remove(read.reread);
+            }
+        }
         auto written = temp("value", value.type);
         statements ~= let(written, value);
-        return statements ~ writePlace(assign.target, use(written, span), span);
+        return statements ~ writePlace(assign.target, moved(use(written, span)), span);
+    }
+
+    /// The local a place starts at.
+    private Local rootOf(const ast.Expr place)
+    {
+        return place.kind.match!(
+            (const ast.MemberAccess access) => rootOf(*access.object),
+            (const ast.IndexExpr index) => rootOf(*index.object),
+            (_) => localOf(place),
+        );
+    }
+
+    /// A field or an array's element that a compound assignment reads on the way to its place:
+    /// the place and the read of it, and what reading it is.
+    private struct Read
+    {
+        Id!(ast.Expr) object;
+        Id!(ast.Expr) reread;
+        Expr value;
     }
 
     /// `xs[i] = v` for an array in a local. In `xs[i] += v`, the value's read of `xs[i]` uses the
@@ -1625,7 +1697,72 @@ private final class Lowering
 
     private Assign lowerAssignPlace(const ast.AssignStmt assign)
     {
-        return assignPlace(assign.target, lowerExpr(assign.value));
+        auto value = lowerExpr(assign.value);
+        if (!assign.compound) return assignPlace(assign.target, value);
+        // `p.xs ~= ys` gives the place what it held, extended, so the left side is taken out of it,
+        // which nothing on the right may see: it stays in the place when the right side can write that.
+        Step[] steps;
+        auto root = placeOf(assign.target, steps);
+        auto taken = value.kind.match!(
+            (ref Prim prim) {
+                if (prim.op != PrimOp.Append || !layout.holdsArrays(value.type) || !isRead(prim.args[0], root, steps)) return false;
+                if (isBoxedPath(root.type, steps)) return false;
+                if (writesAny(prim.args[1], [root], (const Expr _, size_t i) => true)) return false;
+                prim.args = [moved(prim.args[0]), prim.args[1]];
+                return true;
+            },
+            (ref _) => false,
+        );
+        return assignPlace(assign.target, value, taken);
+    }
+
+    /// Whether `e` reads `root`, or its field at the end of `steps`.
+    private static bool isRead(const Expr e, const Local root, const Step[] steps)
+    {
+        return e.kind.match!(
+            (const LocalRef use) => steps.length == 0 && use.local is root,
+            (const Field field) => steps.length > 0 && field.index == steps[$ - 1].index && isRead(*field.object, root, steps[0 .. $ - 1]),
+            (_) => false,
+        );
+    }
+
+    /// Whether a field on the way from a value of `type` through `steps` is boxed, so what's past
+    /// it is held by the box and not by the value.
+    private bool isBoxedPath(Type type, const Step[] steps)
+    {
+        foreach (step; steps)
+        {
+            if (layout.isBoxedField(type, step.index)) return true;
+            type = step.type;
+        }
+        return false;
+    }
+
+    /// Whether replacing the field at the end of `steps` in a local of `type` leaves counted arrays
+    /// that the local held and no longer does.
+    private bool replacesHeld(Type type, const Step[] steps)
+    {
+        return steps.length > 0 && layout.holdsArrays(steps[$ - 1].type) && !isBoxedPath(type, steps);
+    }
+
+    /// The field of `root` at the end of `steps`.
+    private Expr read(Local root, const Step[] steps, Span span)
+    {
+        auto value = use(root, span);
+        foreach (step; steps) value = field(value, step.index, step.type);
+        return value;
+    }
+
+    /// `place` taken out of where it is, which matters only for what holds a counted array.
+    private Expr moved(Expr place)
+    {
+        if (!layout.holdsArrays(place.type)) return place;
+        return Expr(place.type, place.span, ExprKind(Move(boxed(place))));
+    }
+
+    private static Stmt dropOf(Expr value)
+    {
+        return Stmt(value.span, StmtKind(Drop(value)));
     }
 
     /// Whether `place` has an element on its path, as `xs[i]`, `xs[i].x` and `p.xs[i]` do.
@@ -1660,9 +1797,11 @@ private final class Lowering
     }
 
     /// For a compound assignment, makes `read`, its read of `place`, use the indices held for
-    /// `place`, and evaluates once, from the root out, each value on the way that's both read and
-    /// written back into, so `g[y][x] += 1` reads `g[y]` once.
-    private void holdReads(const ast.Expr place, const ast.Expr read, ref Stmt[] statements, ref Id!(ast.Expr)[] held)
+    /// `place`, and makes each value on the way that's both read and written back into the same
+    /// in both: what an `opIndex` gives is evaluated once, into a local, so `g[y][x] += 1` calls
+    /// `opIndex(g, y)` once, and a field or an array's element is added to `reads`.
+    private void holdReads(const ast.Expr place, const ast.Expr read, ref Stmt[] statements, ref Id!(ast.Expr)[] held,
+        ref Read[] reads)
     {
         const(ast.Expr)* object;
         const(ast.Expr)* reread;
@@ -1681,44 +1820,119 @@ private final class Lowering
             (_) {},
         );
         if (object is null) return;
-        holdReads(*object, *reread, statements, held);
+        holdReads(*object, *reread, statements, held, reads);
         if (object.kind.match!((const ast.Identifier _) => true, _ => false)) return;
         auto value = lowerExpr(*object);
+        held ~= [object.id, reread.id];
+        auto called = object.kind.match!((const ast.IndexExpr _) => _analysis.indexingOf(object.id) !is null, _ => false);
+        if (!called)
+        {
+            _lowered[object.id] = _lowered[reread.id] = value;
+            reads ~= Read(object.id, reread.id, value);
+            return;
+        }
         auto local = temp("held", value.type);
         statements ~= let(local, value);
         _lowered[object.id] = _lowered[reread.id] = use(local, object.span);
-        held ~= [object.id, reread.id];
     }
 
-    /// Writes `value`, which can be used as often as needed, to `place`, whose indices are held.
-    /// Each step is written back into what holds it, from the inside out: a field by rebuilding
-    /// its owner, an array's element in place, and anything else's with `opIndexAssign`.
+    /// A local, or the field of one at the end of `path`.
+    private struct Opened
+    {
+        Local local;
+        Step[] path;
+    }
+
+    /// Writes `value`, used once, to `place`, whose indices are held. Each element on the way is
+    /// taken out of what holds it into a local of its own, from the root out, the last one is
+    /// written, and each is put back, from the inside out: an array's element with `AssignElement`
+    /// and anything else's with `opIndexAssign`. Taking an element out leaves its array held once
+    /// when it was, so each write on the way back is in place.
     private Stmt[] writePlace(const ast.Expr place, Expr value, Span span)
     {
-        return place.kind.match!(
-            (const ast.Identifier _) => [Stmt(span, StmtKind(Assign(localOf(place), value)))],
+        Stmt[] before;
+        Stmt[] after;
+        auto last = place.kind.match!(
+            (const ast.Identifier _) => Stmt(span, StmtKind(Assign(localOf(place), value))),
             (const ast.MemberAccess access) {
+                auto outer = open(*access.object, before, after, span);
                 auto step = Step(_analysis.fieldIndexOf(place.id), _analysis.typeOf(place.id));
-                return writePlace(*access.object, rebuild(lowerExpr(*access.object), [step], value), span);
+                return assignTo(Opened(outer.local, outer.path ~ step), value, span);
             },
             (const ast.IndexExpr index) {
                 auto at = lowerExpr(*index.index);
+                auto functions = _analysis.indexingOf(place.id);
+                auto outer = open(*index.object, before, after, span);
+                if (functions !is null)
+                {
+                    return assignTo(outer, callUse(functions.write, [read(outer.local, outer.path, span), at, value], span), span);
+                }
+                return Stmt(span, StmtKind(AssignElement(arrayOf(outer, before, after, span), at, value)));
+            },
+            (_) => notLowered!Stmt("assigning to that kind of place"),
+        );
+        return before ~ last ~ after;
+    }
+
+    /// `place` as a local or a field of one, with whatever takes its elements out added to `before`
+    /// and whatever puts them back at the start of `after`. What a compound assignment holds of the
+    /// way there is what's written to and put back.
+    private Opened open(const ast.Expr place, ref Stmt[] before, ref Stmt[] after, Span span)
+    {
+        /// `value` in a local of its own, which `back` makes the statement putting back.
+        Opened element(Expr value, Stmt delegate(Local) back)
+        {
+            auto local = temp("element", value.type, true);
+            before ~= let(local, value);
+            after = back(local) ~ after;
+            return Opened(local, null);
+        }
+
+        auto held = place.id in _lowered;
+        return place.kind.match!(
+            (const ast.Identifier _) => Opened(localOf(place), null),
+            (const ast.MemberAccess access) {
+                auto outer = open(*access.object, before, after, span);
+                auto inside = Opened(outer.local, outer.path ~ Step(_analysis.fieldIndexOf(place.id), _analysis.typeOf(place.id)));
+                if (held is null) return inside;
+                return element(moved(*held), local => assignTo(inside, moved(use(local, span)), span));
+            },
+            (const ast.IndexExpr index) {
+                auto at = lowerExpr(*index.index);
+                auto outer = open(*index.object, before, after, span);
                 if (auto functions = _analysis.indexingOf(place.id))
                 {
-                    auto updated = callUse(functions.write, [lowerExpr(*index.object), at, value], span);
-                    return writePlace(*index.object, updated, span);
+                    // What `opIndex` gives, which a compound assignment has already read once.
+                    auto given = held !is null ? moved(*held)
+                        : callUse(functions.read, [read(outer.local, outer.path, span), at], span);
+                    return element(given, local => assignTo(outer,
+                        callUse(functions.write, [read(outer.local, outer.path, span), at, use(local, span)], span), span));
                 }
-                if (index.object.kind.match!((const ast.Identifier _) => true, _ => false))
-                {
-                    return [Stmt(span, StmtKind(AssignElement(localOf(*index.object), at, value)))];
-                }
-                auto array = lowerExpr(*index.object);
-                auto elements = temp("elements", array.type, true);
-                return [let(elements, array), Stmt(span, StmtKind(AssignElement(elements, at, value)))]
-                    ~ writePlace(*index.object, use(elements, span), span);
+                auto array = arrayOf(outer, before, after, span);
+                auto taken = held !is null ? moved(*held)
+                    : moved(Expr(types.arrayElement(array.type), span, ExprKind(Index(boxed(use(array, span)), boxed(at)))));
+                return element(taken, local => Stmt(span, StmtKind(AssignElement(array, at, moved(use(local, span))))));
             },
-            (_) => notLowered!(Stmt[])("assigning to that kind of place"),
+            (_) => notLowered!Opened("assigning to that kind of place"),
         );
+    }
+
+    /// A mutable local holding the array at `place`: the local itself, or one the field is taken out
+    /// into and put back from.
+    private Local arrayOf(Opened place, ref Stmt[] before, ref Stmt[] after, Span span)
+    {
+        if (place.path.length == 0) return place.local;
+        auto held = read(place.local, place.path, span);
+        auto elements = temp("elements", held.type, true);
+        // A box keeps what it holds, so nothing is taken out of one.
+        before ~= let(elements, isBoxedPath(place.local.type, place.path) ? held : moved(held));
+        after = assignTo(place, moved(use(elements, span)), span) ~ after;
+        return elements;
+    }
+
+    private Stmt assignTo(Opened place, Expr value, Span span)
+    {
+        return Stmt(span, StmtKind(Assign(place.local, rebuild(use(place.local, span), place.path, value))));
     }
 
     /// `(a, xs[i], _) = value`. Each target's indices are evaluated, left to right, then every
@@ -1793,7 +2007,8 @@ private final class Lowering
     }
 
     /// `target = value` for a name or a chain of fields rooted at one.
-    private Assign assignPlace(const ast.Expr target, Expr value)
+    /// With `taken`, `value` took what the place held out of it, so there's nothing left to drop.
+    private Assign assignPlace(const ast.Expr target, Expr value, bool taken = false)
     {
         Step[] steps;
         auto root = placeOf(target, steps);
@@ -1801,8 +2016,10 @@ private final class Lowering
         // `p.x = v` gives `p` a copy of itself with `x` replaced, after `v` is evaluated.
         auto span = target.span;
         auto held = temp("value", value.type);
-        auto rebuilt = rebuild(use(root, span), steps, use(held, span));
-        return Assign(root, Expr(root.type, span, ExprKind(Block([let(held, value)], boxed(rebuilt)))));
+        auto before = [let(held, value)];
+        if (!taken && replacesHeld(root.type, steps)) before ~= dropOf(read(root, steps, span));
+        auto rebuilt = rebuild(use(root, span), steps, moved(use(held, span)));
+        return Assign(root, Expr(root.type, span, ExprKind(Block(before, boxed(rebuilt)))));
     }
 
     /// `while c { body }` is `loop { if (!c) break; body }`, so `continue` re-checks `c`. A jump in
@@ -2426,6 +2643,7 @@ private final class Lowering
             case Intrinsic.readLine, Intrinsic.panic, Intrinsic.panics:
             case Intrinsic.readWhole, Intrinsic.writeWhole, Intrinsic.exists, Intrinsic.readEnvironment:
             case Intrinsic.bytes, Intrinsic.uncheckedString, Intrinsic.toCString, Intrinsic.fromCString:
+            case Intrinsic.elementCopies:
                 break;
         }
         return Expr(signature.ret, span, ExprKind(IntrinsicCall(intrinsic, args)));
@@ -2489,10 +2707,12 @@ private final class Lowering
                 continue;
             }
             auto place = temp("place", steps[$ - 1].type, true);
-            Expr read = use(root, arg.span);
-            foreach (step; steps) read = field(read, step.index, step.type);
-            before ~= let(place, read);
-            after ~= assign(root, rebuild(use(root, arg.span), steps, use(place, arg.span)));
+            auto held = read(root, steps, arg.span);
+            // Taken out for the call and put back after it, so the callee finds it held once. A
+            // box keeps what it holds.
+            auto takes = !isBoxedPath(root.type, steps);
+            before ~= let(place, takes ? moved(held) : held);
+            after ~= assign(root, rebuild(use(root, arg.span), steps, takes ? moved(use(place, arg.span)) : use(place, arg.span)));
             args[i] = use(place, arg.span);
         }
 
@@ -3118,7 +3338,7 @@ version (unittest)
 
     /// The function `name` in `source` and everything it calls, lowered, with the analysis it
     /// was lowered from.
-    private Lowered loweredFunction(string source, string name)
+    package Lowered loweredFunction(string source, string name)
     {
         auto context = new SourceContext;
         auto program = load(source ~ "\ndef main(): () { }", "test", Packages(withStandardLibrary([])), standardPrelude, context);
@@ -3399,21 +3619,24 @@ def f(mutable xs: [[Int]], mutable g: G, i: Int): Unit {
     let index: Int = i
     let index.1: Int = 0
     let value: Int = 1
-    let mutable elements: [Int] = xs[index]
-    elements[index.1] = value
-    xs[index] = elements
+    let mutable element: [Int] = move(xs[index])
+    element[index.1] = value
+    xs[index] = move(element)
     let index.2: Int = i
     let index.3: Int = 0
     let held: [Int] = opIndex(g, index.2)
     let value.1: Int = Add(held[index.3], 2)
-    let mutable elements.1: [Int] = held
-    elements.1[index.3] = value.1
-    g = opIndexAssign(g, index.2, elements.1)
+    let mutable element.1: [Int] = move(held)
+    element.1[index.3] = value.1
+    let next: G = opIndexAssign(g, index.2, element.1)
+    drop(g)
+    g = next
+    drop(element.1)
 }
 
-def opIndex(g: G, row: Int): [Int] g.0[row]
+def opIndex(g: G, row: Int): [Int] dup(g.0[row])
 
-def opIndexAssign(g: G, row: Int, value: [Int]): G g`);
+def opIndexAssign(g: G, row: Int, value: [Int]): G dup(g)`);
 }
 
 @("a call names its target, which is lowered once even when it recurses")
@@ -3893,7 +4116,7 @@ def boxAll<UInt8>(values: [UInt8]): [Box<UInt8>?] {
             let value: UInt8 = array[next]
             next = Add(next, 1)
             let make: (UInt8) -> Box<UInt8> = closure lambda
-            out = Append(out, [Box<UInt8>?#1(call make(value))])
+            out = Append(move(out), [Box<UInt8>?#1(call make(value))])
         }
     }
     out

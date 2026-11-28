@@ -1,0 +1,65 @@
+// An element is assigned in place while only its local holds the array, through a field of a
+// local and through an array of arrays too. Each line ends with how many assignments copied.
+import std.internal
+
+type Game(board: [Int], score: Int, moves: [String])
+type Player(name: String, hole: [Int])
+
+def main(): Unit {
+    val start = elementCopies()
+
+    mutable val xs = [1, 2, 3]
+    xs[0] = 10
+    xs[1] += 5
+    printl("{xs} {elementCopies() - start}")
+
+    // Another local holds it now, so the next assignment copies, and the ones after don't.
+    val ys = xs
+    xs[2] = 30
+    xs[0] = 11
+    xs[1] = 12
+    printl("{xs} {ys} {elementCopies() - start}")
+
+    mutable val game = Game([0, 0, 0], 0, ["start"])
+    game.board[1] = 5
+    game.score = 2
+    game.board[2] = 6
+    game.moves[0] = "first"
+    game.board[0] += 1
+    printl("{game} {elementCopies() - start}")
+
+    mutable val grid = [[1, 2], [3, 4]]
+    grid[1][0] = 9
+    grid[0][1] += 5
+    grid[1][1] = 8
+    printl("{grid} {elementCopies() - start}")
+
+    mutable val players = [Player("a", [1, 2]), Player("b", [3, 4])]
+    players[0].hole[1] = 20
+    players[1].name = "c"
+    players[1].hole[0] += 30
+    printl("{players} {elementCopies() - start}")
+
+    mutable val cube = [[[1], [2]], [[3], [4]]]
+    cube[1][0][0] = 30
+    cube[0][1][0] += 20
+    printl("{cube} {elementCopies() - start}")
+
+    // A sieve writes every element in place.
+    mutable val composite: [Bool] = []
+    for _ in 0..50 {
+        composite ~= [false]
+    }
+    mutable val primes: [Int] = []
+    for i in 2..50 {
+        if !composite[i] {
+            primes ~= [i]
+            mutable val j = i * i
+            while j < 50 {
+                composite[j] = true
+                j += i
+            }
+        }
+    }
+    printl("{primes} {elementCopies() - start}")
+}

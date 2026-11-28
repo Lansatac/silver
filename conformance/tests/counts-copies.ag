@@ -1,0 +1,77 @@
+// Copying a buffer whose elements hold arrays gives each of them another holder: an element
+// assignment that copies, `~`, and `~=`. Each line ends with how many assignments have copied.
+import std.internal
+
+type Row(cells: [Int], label: String)
+
+def main(): Unit {
+    val start = elementCopies()
+
+    // An array of arrays copied by an element assignment: the rows it didn't replace are shared.
+    mutable val grid = [[1, 2], [3, 4], [5, 6]]
+    val old = grid
+    grid[0] = [9, 9]
+    printl("{grid} {old} {elementCopies() - start}")
+    grid[1][0] = 30
+    grid[1][1] = 40
+    grid[0][0] = 90
+    printl("{grid} {old} {elementCopies() - start}")
+    mutable val other = old
+    other[2][1] = 60
+    other[2][0] = 50
+    printl("{grid} {old} {other} {elementCopies() - start}")
+
+    // The same with a product in between.
+    mutable val rows = [Row([1], "a"), Row([2], "b")]
+    val kept = rows
+    rows[0].label = "c"
+    rows[1].cells[0] = 20
+    rows[1].cells[0] += 1
+    printl("{rows} {kept} {elementCopies() - start}")
+
+    // `~` makes a buffer of its own, holding what its parts hold.
+    mutable val left = [[1], [2]]
+    mutable val joined = left ~ [[3]] ~ left
+    joined[0][0] = 10
+    joined[3][0] = 40
+    left[1][0] = 20
+    joined[4][0] = 50
+    printl("{left} {joined} {elementCopies() - start}")
+    mutable val flat = [1, 2] ~ [3]
+    flat[0] = 10
+    printl("{flat} {elementCopies() - start}")
+
+    // `~=` on an array nothing else holds keeps it that way however it grows.
+    mutable val grown: [Int] = []
+    for i in 0..40 {
+        grown ~= [i]
+    }
+    grown[0] = 100
+    grown[39] = 139
+    printl("{grown[0]} {grown[39]} {length(grown)} {elementCopies() - start}")
+    mutable val lists: [[Int]] = []
+    for i in 0..20 {
+        lists ~= [[i]]
+    }
+    for i in 0..20 {
+        lists[i][0] += 100
+    }
+    printl("{lists[0]} {lists[19]} {elementCopies() - start}")
+    mutable val buckets: [[Int]] = [[], [], []]
+    for i in 0..12 {
+        buckets[i % 3] ~= [i]
+    }
+    printl("{buckets} {elementCopies() - start}")
+
+    // Appending to an array something else holds leaves that as it was.
+    mutable val base = [1, 2]
+    val seen = base
+    base ~= [3]
+    base ~= seen
+    printl("{base} {seen} {elementCopies() - start}")
+    mutable val pile = [[1], [2]]
+    val under = pile
+    pile ~= [[3]]
+    pile ~= under
+    printl("{pile} {under} {elementCopies() - start}")
+}

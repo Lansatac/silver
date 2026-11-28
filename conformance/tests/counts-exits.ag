@@ -1,0 +1,99 @@
+// Leaving a scope early, by `break`, `continue`, `return` or `?`, lets go of what its locals held,
+// and never of anything something still holds. Each line ends with how many assignments have copied.
+import std.internal
+
+def firstBig(rows: [[Int]], limit: Int): [Int]? {
+    for row in rows {
+        val copy = row
+        if copy[0] > limit {
+            return Some(copy)
+        }
+    }
+    None
+}
+
+def doubled(xs: [Int]?): [Int]? {
+    val held = xs?
+    mutable val out = held
+    out[0] *= 2
+    Some(out)
+}
+
+def lastKept(rows: [[Int]]): [Int] {
+    mutable val kept: [Int] = []
+    for row in rows {
+        mutable val mine = row
+        if mine[0] == 0 {
+            continue
+        }
+        mine[0] += 1
+        if mine[0] > 100 {
+            break
+        }
+        kept = mine
+    }
+    kept
+}
+
+def pick(xs: [Int], ys: [Int], which: Bool): [Int] {
+    val a = xs
+    val b = ys
+    if which {
+        return a
+    }
+    b
+}
+
+def main(): Unit {
+    val start = elementCopies()
+
+    mutable val rows = [[1, 1], [5, 5], [9, 9]]
+    // Every local that held a row has let go of it, so the rows are still written in place.
+    mutable val found = firstBig(rows, 3) ?? []
+    rows[0][0] = 10
+    rows[2][0] = 90
+    printl("{rows} {found} {elementCopies() - start}")
+    // What was returned is held by `found` as well as by `rows`.
+    found[0] = 50
+    rows[1][1] = 55
+    printl("{rows} {found} {elementCopies() - start}")
+
+    mutable val twice = doubled(Some(rows[0])) ?? []
+    twice[1] = 0
+    printl("{rows[0]} {twice} {doubled(None)} {elementCopies() - start}")
+
+    mutable val counted = [[0, 1], [2, 3], [0, 4], [200, 5], [6, 7]]
+    mutable val last = lastKept(counted)
+    last[1] = 30
+    for i in 0..5 {
+        counted[i][1] = 0
+    }
+    printl("{counted} {last} {elementCopies() - start}")
+
+    mutable val one = [1]
+    mutable val two = [2]
+    mutable val picked = pick(one, two, true)
+    picked[0] = 10
+    one[0] = 11
+    two[0] = 12
+    picked = pick(one, two, false)
+    two[0] = 13
+    one[0] = 14
+    printl("{one} {two} {picked} {elementCopies() - start}")
+
+    // A loop left and entered many times leaves the array held once.
+    mutable val busy = [0, 0, 0]
+    for round in 0..30 {
+        for i in 0..3 {
+            val view = busy
+            if view[i] > round {
+                break
+            }
+            if i == 1 {
+                continue
+            }
+        }
+        busy[round % 3] += 1
+    }
+    printl("{busy} {elementCopies() - start}")
+}

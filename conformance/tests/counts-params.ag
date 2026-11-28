@@ -1,0 +1,96 @@
+// A param is borrowed from the caller, so a function that keeps or returns one has a holder of
+// its own, and one given the same array twice, once to write, doesn't see its own writes through
+// the other. Each line ends with how many assignments have copied.
+import std.internal
+
+type Box(items: [Int])
+
+def same(xs: [Int]): [Int] => xs
+def keep(xs: [Int]): Box => Box(xs)
+def put(xs: [Int], i: Int, v: Int): [Int] {
+    mutable val ys = xs
+    ys[i] = v
+    ys
+}
+def fresh(n: Int): [Int] {
+    mutable val made = [0, 0, 0]
+    made[0] = n
+    made
+}
+def bump(mutable xs: [Int], by: Int): Unit {
+    xs[0] += by
+}
+// `seen` is read after `xs` is written, and has to be what was passed.
+def writeAndSee(seen: [Int], mutable xs: [Int]): Int {
+    xs[0] = 99
+    seen[0]
+}
+def first(xs: [Int], _: Int): Int => xs[0]
+def firstOf(rows: [[Int]], mutable all: [[Int]]): Int {
+    all[0][0] = 77
+    rows[0][0]
+}
+
+def main(): Unit {
+    val start = elementCopies()
+
+    mutable val xs = [1, 2, 3]
+    mutable val again = same(xs)
+    again[0] = 10
+    again[1] = 20
+    printl("{xs} {again} {elementCopies() - start}")
+
+    val box = keep(xs)
+    xs[0] = 5
+    printl("{xs} {box} {elementCopies() - start}")
+
+    // A function that changes a copy of its param copies once each call.
+    mutable val ys = [1, 2, 3]
+    ys = put(ys, 0, 7)
+    ys = put(ys, 1, 8)
+    val zs = put(ys, 2, 9)
+    printl("{ys} {zs} {elementCopies() - start}")
+
+    // What a function made is the caller's alone.
+    mutable val made = fresh(4)
+    made[1] = 5
+    made[2] = 6
+    printl("{made} {elementCopies() - start}")
+
+    // A mutable param is the caller's own local.
+    bump(mutable made, 10)
+    bump(mutable made, 10)
+    printl("{made} {elementCopies() - start}")
+    val before = made
+    bump(mutable made, 1)
+    bump(mutable made, 1)
+    printl("{made} {before} {elementCopies() - start}")
+
+    // The same array as a param and as the local being written.
+    mutable val shared = [1, 2]
+    printl("{writeAndSee(shared, mutable shared)} {shared} {elementCopies() - start}")
+    mutable val nested = [[1], [2]]
+    printl("{firstOf(nested, mutable nested)} {nested} {elementCopies() - start}")
+
+    // An argument that's evaluated before another one writes the local it came from.
+    mutable val args = [1, 2]
+    printl("{first(args, { args[0] = 50; 0 })} {args} {elementCopies() - start}")
+    val pair = (args, { args[1] = 60; 0 })
+    printl("{pair} {args} {elementCopies() - start}")
+    printl("{args[{ args[0] = 70; 0 }]} {args} {elementCopies() - start}")
+
+    // A `for` over an array holds it, so assigning to it inside doesn't change what's stepped through.
+    mutable val steps = [1, 2, 3]
+    mutable val seen: [Int] = []
+    for step in steps {
+        steps[2] = step * 10
+        seen ~= [step]
+    }
+    printl("{steps} {seen} {elementCopies() - start}")
+    // Nothing else holds it when the loop doesn't assign it.
+    for step in steps {
+        seen ~= [step]
+    }
+    steps[0] = 0
+    printl("{steps} {seen} {elementCopies() - start}")
+}

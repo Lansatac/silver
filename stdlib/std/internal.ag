@@ -1,0 +1,4 @@
+// What the compiler's own tests look at, which no program should depend on.
+module std.internal
+
+forward import lang.internal

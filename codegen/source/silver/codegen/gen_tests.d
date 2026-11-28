@@ -681,12 +681,13 @@ unittest
     auto swap = functionLines(ir, "define internal " ~ structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }") ~ " @\"main.swap\"");
     stores(swap).should.equal(14);
     copies(swap).should.equal(4);
-    // The appended element and the assigned one, besides the array that assigning copies. Neither
-    // is stored a scalar at a time, as the parameter is.
+    // The appended element and the assigned one, which the runtime says where to write. Neither is
+    // stored a scalar at a time, as the parameter is.
     auto keep = functionLines(ir, "define internal " ~ structNamed(ir, "{ ptr, i64 }") ~ " @\"main.keep\"");
     stores(keep).should.be.lessThan(24);
-    copies(keep).should.equal(3);
-    keep.count!(text => text.canFind("@silver_array_append")).should.equal(2);
+    copies(keep).should.equal(2);
+    keep.count!(text => text.canFind("@silver_array_append")).should.equal(1);
+    keep.count!(text => text.canFind("@silver_array_writable")).should.equal(1);
     // `copy`, the sum's payload and the lambda's capture.
     copies(functionLines(ir, "define internal void @\"main.main\"")).should.equal(3);
 

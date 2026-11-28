@@ -115,6 +115,11 @@ Dictionaries share the bracket syntax, with `:` between key and value, as in `["
 
 ## Current implementation
 
-- `xs[i] = v` copies the whole array every time, even when nothing else holds it.
+- `xs[i] = v` writes in place when only the local holds the array, as do `game.board[i] = v` and `grid[y][x] = v` when nothing else holds what's on the way. After something else has held the array, the next assignment copies it once. Some assignments still copy though nothing else can see the array:
+  - to an array that came from a parameter, so `def put(xs: [Int], i: Int, v: Int): [Int] { mutable val ys = xs; ys[i] = v; ys }` copies on every call, as `r.update(xs => ...)` does for what a `Ref` holds. A `mutable` parameter is written in place;
+  - to a copy of another local, as in `mutable val ys = xs; ys[0] = 1`, even when `xs` is never used again;
+  - through a `Ref`, a variant's payload, or a field of a type that holds itself, as in `tree.left.items[i] = v`;
+  - to the bytes of a String, the first time, and to bytes a String has been made from.
+- `~=` is unaffected: it extends an array in place whenever there is room after it, whoever else holds the array.
 - An `Interval`'s `length`, `opIndex`, `next`, `nextBack` and `contains` are written once per integer type, since a bound can't ask for an integer yet. So an error about one of those calls lists every integer type's, and each name is overloaded, so using one as a value needs a function type, as in `val f: ([Int]) -> Int = length`.
 - A panic in an `Interval`'s `opIndex`, or in slicing an array with one, is reported inside `lang` rather than at the call.

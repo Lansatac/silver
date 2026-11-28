@@ -1,0 +1,81 @@
+// Whatever else holds an array keeps what it had when an element is assigned through a local: the
+// assignment copies once, and then the local's array is its own again. Each line ends with how
+// many assignments have copied.
+import std.internal
+
+type Pair(left: [Int], right: [Int])
+type Wrap(inner: Pair, tag: Int)
+
+def main(): Unit {
+    val start = elementCopies()
+
+    // Another local, read from a mutable one and from one that isn't.
+    mutable val a = [1, 2, 3]
+    mutable val b = a
+    a[0] = 10
+    b[1] = 20
+    a[2] = 30
+    b[2] = 31
+    printl("{a} {b} {elementCopies() - start}")
+    val fixed = [1, 2, 3]
+    mutable val c = fixed
+    c[0] = 9
+    c[1] = 8
+    printl("{fixed} {c} {elementCopies() - start}")
+
+    // A product and a tuple.
+    mutable val xs = [1, 2]
+    val pair = Pair(xs, xs)
+    val tuple = (xs, 5)
+    xs[0] = 7
+    xs[1] = 8
+    printl("{xs} {pair} {tuple} {elementCopies() - start}")
+    mutable val copy = pair
+    copy.left[0] = 100
+    copy.left[1] = 200
+    printl("{pair} {copy} {elementCopies() - start}")
+    mutable val wrap = Wrap(copy, 1)
+    wrap.inner.right[0] = 300
+    wrap.inner.right[1] = 400
+    printl("{copy} {wrap} {elementCopies() - start}")
+    mutable val (first, count) = tuple
+    first[0] = 55
+    printl("{tuple} {first} {count} {elementCopies() - start}")
+
+    // An element of another array.
+    mutable val row = [1, 2]
+    mutable val rows = [row, row, [9]]
+    row[0] = 50
+    printl("{row} {rows} {elementCopies() - start}")
+    rows[0][1] = 60
+    rows[1][0] = 70
+    rows[1][1] = 71
+    printl("{row} {rows} {elementCopies() - start}")
+    rows[2] = row
+    row[1] = 80
+    rows[2][0] = 90
+    printl("{row} {rows} {elementCopies() - start}")
+
+    // A slice holds the buffer it's a part of.
+    mutable val whole = [1, 2, 3, 4]
+    mutable val middle = whole[1..3]
+    whole[1] = 20
+    middle[0] = 200
+    whole[2] = 30
+    middle[1] = 300
+    printl("{whole} {middle} {elementCopies() - start}")
+    mutable val tail = [5, 6, 7][1..]
+    tail[0] = 60
+    printl("{tail} {elementCopies() - start}")
+
+    // An option and an error union hold theirs by value.
+    mutable val base = [1, 2]
+    val maybe: [Int]? = Some(base)
+    base[0] = 5
+    printl("{base} {maybe} {elementCopies() - start}")
+    if val inside = maybe {
+        mutable val taken = inside
+        taken[1] = 6
+        printl("{maybe} {taken} {elementCopies() - start}")
+    }
+}

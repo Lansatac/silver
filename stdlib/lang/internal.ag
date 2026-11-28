@@ -1,0 +1,5 @@
+// What the compiler's own tests look at, which no program should depend on.
+module lang.internal
+
+// How many times assigning an element has copied its array, since the program started.
+intrinsic def elementCopies(): Int
