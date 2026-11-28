@@ -1,0 +1,15 @@
+// A lambda whose body propagates an error gives an error union as what it returns, and with no
+// part refusing it, that's the only candidate: no option of it is offered.
+type Oops(why: String)
+def half(x: Int): Int ! Oops => if x % 2 == 0 => x / 2 else Error(Oops("odd"))
+def ap2<T, U>(x: T, f: (T) -> U): U => f(x)
+
+def halved(n: Int): Int ! Oops {
+    val r = ap2(n, x => half(x)?)
+    return r
+}
+
+def main(): Unit {
+    printl(halved(8))
+    printl(halved(3))
+}
