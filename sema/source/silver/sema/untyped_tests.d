@@ -742,3 +742,27 @@ unittest
         a.shouldHaveNoDiagnostics();
     }
 }
+
+@("checking stays linear in how deep lambdas with a `return` nest in one another")
+unittest
+{
+    // What a lambda returns is found from its `return`s, each typed by itself first and then
+    // against the type they share. A lambda with a `return` that's inside another one, in what it
+    // returns or in a statement of it, mustn't be typed afresh each time the outer one is.
+    enum more = "def opt(n: Int): Int? => Some(n)
+";
+    // The depths are as shallow as shows it, since each level multiplies the time while it isn't linear.
+    foreach (depth, shape; [15: "((x%s: Int) => { if x%s > 0 { return %s }; 2 })(1)",
+        14: "((x%s: Int) => { val k%s = %s; if k%2$s > 0 { return 1 }; 2 })(1)",
+        13: "((x%s: Int) => { val k%s = opt(%s)?; k%2$s })(1)!",
+        12: "((x%s: Int) => { if x%s > 0 { return %s }; 2.5 })(1)",
+        7: "((x%s: Int) => { val k%s = %s; if k%2$s > 0.5 { return 1 }; 2.5 })(1)"])
+    {
+        string value = "1";
+        foreach_reverse (i; 0 .. depth) value = format(shape, i, i, value);
+        auto timer = StopWatch(AutoStart.yes);
+        auto a = analyzedUntyped("    val r = " ~ value, more);
+        assert(timer.peek.total!"msecs" < 1000, format("%s took %s", shape, timer.peek));
+        a.shouldHaveNoDiagnostics();
+    }
+}
