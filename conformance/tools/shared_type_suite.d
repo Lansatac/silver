@@ -14,7 +14,9 @@
 /// while the cases still type, and prints any whose values differ.
 ///
 /// sema's analysis.d checks the generated program with the parts that hold a lambda asked for
-/// their own types first rather than last, which mustn't change a type or a diagnostic.
+/// their own types first rather than last, and with a call's type by itself found by typing its
+/// lambdas' bodies where it doesn't depend on them, neither of which may change a type or a
+/// diagnostic.
 module shared_type_suite;
 
 import std.algorithm : canFind, map;
@@ -37,6 +39,7 @@ def pick<T>(x: T, xs: [T]): [T] => [x] ~ xs
 def ap<T>(x: T, f: (T) -> T): T => f(x)
 def folded<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => xs.fold(seed, f)
 def lookup(x: Int): Int? => if x > 1 => Some(x) else None
+def chk<T>(x: T, f: (T) -> Bool): T => x
 `;
 
 /// What every case can name.
@@ -53,6 +56,9 @@ immutable expressions = [
     "id(opt(1, None))", "two(opt(1, None), n)", "head(two(n, n))",
     "two(ap(1, y => y + 1), 2.5)", "two(ap(1, y => y + 1), None)", "two(ap(n, y => y), o)", "pick(ap(1, y => y), [2.5])",
     `two(ap(n, y => y), Error("x"))`, "two([ap(1, y => y)], [2.5])", "two(ap(1, y => y), id(2.5))",
+    "chk(1, y => y > 0)", "chk(n, y => true)", "two(chk(1, y => y > 0), 2.5)", "two(chk(1, y => true), chk(2.5, z => true))",
+    "two(chk(n, y => y > 0), None)", "two(chk(o, y => true), n)", "pick(chk(1, y => true), [2.5])",
+    `two(chk(n, y => true), Error("x"))`, "two(chk(1, y => (y ?? 0) > 0), o)",
 ];
 
 immutable types = [
@@ -65,7 +71,8 @@ immutable wrappers = ["id(%s)", "id(id(%s))", "(%s)", "{ %s }"];
 immutable arguments = [
     "1", "2.5", "None", "n", "o", "small", "half", "Some(1)", "Some(n)", "id(1)", "id(n)", "id(None)",
     "opt(1, None)", "opt(n, None)", "head(ints)", "ap(1, y => y + 1)", "ap(2.5, y => y)", "ap(Some(1), y => y)",
-    "ap(small, y => y)",
+    "ap(small, y => y)", "chk(1, y => y > 0)", "chk(2.5, y => y > 0.0)", "chk(small, y => true)", "chk(Some(1), y => true)",
+    "chk(o, y => (y ?? 0) > 0)",
 ];
 
 /// Whether each of `bodies` types, each as the body of a function of its own, by one run of the

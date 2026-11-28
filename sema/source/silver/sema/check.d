@@ -109,9 +109,19 @@ private struct Floored
 }
 
 
+/// How a shared type's candidates are worked out, which changes no answer, only what's typed to
+/// find it: tests set these to check that. `lambdaPartsFirst` asks the parts that hold a lambda for
+/// their own types first rather than last, and `eager` types a lambda's body to find what a call
+/// is by itself even where the call's type doesn't depend on it.
+struct Inference
+{
+    bool lambdaPartsFirst;
+    bool eager;
+}
+
 private final class TypeChecker
 {
-    this(const Resolution resolutions, Collector collector, NodeIds ids, bool lambdaPartsFirst)
+    this(const Resolution resolutions, Collector collector, NodeIds ids, Inference inference)
     {
         _types = new TypeTable();
         _typing.types = _types;
@@ -120,7 +130,8 @@ private final class TypeChecker
         _ids = ids;
         _declarer = new Declarer(_types, &_typing, resolutions, collector);
         foreach (test; resolutions.tests.byKey) _testsByBranch[resolutions.tests[test].branch] = test;
-        _lambdaPartsFirst = lambdaPartsFirst;
+        _lambdaPartsFirst = inference.lambdaPartsFirst;
+        _eager = inference.eager;
     }
 
     private TypeTable _types;
@@ -128,6 +139,14 @@ private final class TypeChecker
     /// own types first rather than last. Either order gives the same answers, which a test
     /// checks by asking them first.
     private bool _lambdaPartsFirst;
+    /// Whether what a call is by itself is always found by typing its lambdas' bodies, which
+    /// gives the same answers as leaving them until it's asked to accept a type, as a test checks.
+    private bool _eager;
+    /// The call whose type by itself is being found without typing the bodies of the lambdas
+    /// passed to it that its type doesn't depend on.
+    private Id!Expr _provisional;
+    /// Whether finding a call's type by itself that way left a lambda's body untyped.
+    private bool[Id!Expr] _leavesBodies;
     /// Whether each expression is a lambda or has one among its parts, as far as that's been asked.
     private bool[Id!Expr] _holdsLambda;
 
@@ -601,6 +620,8 @@ private final class TypeChecker
         Type expected;
         bool trial;
         ubyte open;
+        /// Whether lambdas' bodies that the call's type doesn't depend on are left untyped.
+        bool provisional;
     }
 
     /// The type a check read a local as having.
@@ -6514,6 +6535,26 @@ private final class TypeChecker
         return found.failed ? _types.error : found.fitted.type;
     }
 
+    /// What `expr`, which has no type of its own, is with nothing expected, found without typing
+    /// the bodies of the lambdas passed to it that its type doesn't depend on, which only say
+    /// whether it's valid. `left` says whether one was left, and when none was, it's what `alone`
+    /// finds; when one was, it's what `alone` finds unless that's an error.
+    private Type provisionally(const Expr expr, BodyContext ctx, out bool left)
+    {
+        auto lambdas = expr.kind.match!((const CallExpr call) => call.args.any!(a => isLambda(a)), _ => false);
+        if (_eager || _trials > 0 || !lambdas || !_leavesBodies.get(expr.id, true)) return alone(expr, ctx);
+        auto asked = Asked(expr.id, Type.init, false, 0, true);
+        auto found = tried(asked, ctx, () => remembering(asked, expr, ctx, (inside) {
+            auto outer = _provisional;
+            _provisional = expr.id;
+            scope (exit) _provisional = outer;
+            inside.toward = false;
+            return Fitted(synthesizeNow(expr, inside), 0);
+        }));
+        left = _leavesBodies.get(expr.id, false);
+        return found.failed ? _types.error : found.fitted.type;
+    }
+
     /// What `expr`, which has no type of its own, is with nothing expected, or an error when
     /// that's nothing or a bare `None`, `[]` or `[:]`.
     private Type aloneType(const Expr expr, BodyContext ctx)
@@ -6681,11 +6722,23 @@ private final class TypeChecker
         }
 
         // What each argument with no type of its own is with nothing expected, found when asked.
+        // One that's `provisional` was found without typing the bodies of lambdas that its type
+        // doesn't depend on, so it's that or nothing, which asking for it for certain says (`bad`).
         auto itself = new Type[args.length];
+        auto provisional = new bool[args.length], bad = new bool[args.length];
         Type aloneAt(size_t i)
         {
-            if (itself[i] == Type.init) itself[i] = alone(args[i], ctx);
+            if (itself[i] == Type.init) itself[i] = provisionally(args[i], ctx, provisional[i]);
             return itself[i];
+        }
+        Type certainAt(size_t i)
+        {
+            if (itself[i] != Type.init && !provisional[i]) return itself[i];
+            auto found = alone(args[i], ctx);
+            assert(!gives(found) || !provisional[i] || found == itself[i], "a call's type by itself depended on a lambda's body");
+            bad[i] = !gives(found);
+            provisional[i] = false;
+            return itself[i] = found;
         }
         // A lambda's type with its parameters as `expectation` says and its result left to its
         // body, which is kept in `openType`.
@@ -6739,12 +6792,52 @@ private final class TypeChecker
             if (!whole)
             {
                 auto found = aloneAt(i);
+                if (!gives(found) || couldBe(type, found, params)) return true;
+                if (!provisional[i]) return false;
+                found = certainAt(i);
                 return !gives(found) || couldBe(type, found, params);
             }
-            // It accepts what it is with nothing expected, and a call what that fits.
+            // It accepts what it is with nothing expected, and a call what that fits, when that's certain.
             auto found = itself[i];
-            if (found != Type.init && gives(found) && (found == type || fallsBack(arg) && isAssignable(found, type))) return true;
+            if (found != Type.init && gives(found) && !provisional[i] && (found == type || fallsBack(arg) && isAssignable(found, type))) return true;
             return !tried(Asked(arg.id, type, trial), ctx, () => checkArgument(arg, type, ctx)).failed;
+        }
+
+        // Whether the argument at `i` would accept `type` without a check, as what it is by itself
+        // or what that fits, if that weren't provisional: accepting it means typing its lambdas' bodies.
+        bool lastly(size_t i, Type type) => provisional[i] && gives(itself[i])
+            && (itself[i] == type || fallsBack(args[i]) && isAssignable(itself[i], type));
+
+        // Whether every part accepts its parameter's type with `chosen` for the type parameters.
+        // One that `lastly` says of is asked after the others, so its lambdas' bodies are typed
+        // only when nothing else refuses.
+        bool partsAccept(const TypeParam param, const Substitution chosen, bool fromExpected)
+        {
+            size_t[] last;
+            foreach (i; order)
+            {
+                if (!reaches(i, param)) continue;
+                if (isBound(signature.params[i], params, chosen) && lastly(i, _types.substitute(signature.params[i], chosen)))
+                    last ~= i;
+                else if (!accepts(i, param, chosen, fromExpected)) return false;
+            }
+            return last.all!(i => accepts(i, param, chosen, fromExpected));
+        }
+
+        // The parts each candidate of group 3 was made from. One made only from parts whose
+        // types are provisional is a candidate only if one of them is that type for certain.
+        size_t[][Type] madeFrom;
+        bool sure(Type candidate)
+        {
+            auto parts = candidate in madeFrom;
+            if (parts is null || (*parts).any!(j => !provisional[j] && !bad[j])) return true;
+            foreach (j; *parts)
+            {
+                if (!provisional[j]) continue;
+                certainAt(j);
+                if (!bad[j]) return true;
+            }
+            return false;
         }
 
         // The first candidate that every part accepted and a bound refused, which is then
@@ -6768,17 +6861,13 @@ private final class TypeChecker
             if (candidate == _types.error) return true;
             auto chosen = b.bound.dup;
             chosen[param.id] = candidate;
-            if (!resultFits(param, chosen)) return false;
-            foreach (i; order)
-            {
-                if (reaches(i, param) && !accepts(i, param, chosen, fromExpected)) return false;
-            }
+            if (!resultFits(param, chosen) || !partsAccept(param, chosen, fromExpected)) return false;
             if (func.isValid && _typing.bounds.get(param.id, null).length > 0)
             {
                 auto met = conformanceOf(func, chosen, ctx.site);
                 if (met.failure !is null && met.failedParam == param.id)
                 {
-                    if (unbounded == Type.init) unbounded = candidate;
+                    if (unbounded == Type.init && sure(candidate)) unbounded = candidate;
                     return false;
                 }
             }
@@ -6839,9 +6928,9 @@ private final class TypeChecker
             distinct.sort!((x, y) => layersOf(x) < layersOf(y), SwapStrategy.stable);
             foreach (k, candidate; distinct)
             {
-                if (!suits(param, candidate, fromExpected)) continue;
+                if (!suits(param, candidate, fromExpected) || !sure(candidate)) continue;
                 auto rivals = distinct[k + 1 .. $].filter!(other => !isAssignable(candidate, other)
-                    && added.get(other, Type.init) != candidate && suits(param, other, fromExpected)).array;
+                    && added.get(other, Type.init) != candidate && suits(param, other, fromExpected) && sure(other)).array;
                 if (rivals.length == 0) return candidate;
                 auto all = candidate ~ rivals;
                 if (all.all!(t => isNumeric(t)))
@@ -6916,6 +7005,8 @@ private final class TypeChecker
             {
                 errors = errors == Type.init ? error : mergedErrors(errors, error);
             }
+            madeFrom = null;
+            size_t[][Type] basedOn;
             foreach (i, arg; args)
             {
                 if (!reaches(i, param)) continue;
@@ -6935,7 +7026,13 @@ private final class TypeChecker
                     found = opened(i, expectation);
                     if (found == _types.error) failed = true;
                 }
-                else found = aloneAt(i);
+                else
+                {
+                    found = aloneAt(i);
+                    // The errors that candidates take on are found from what's certain.
+                    if (provisional[i] && (_types.isFailure(found) || gives(found)
+                        && _types.isErrorUnion(givenBy(signature.params[i], found, param)))) found = certainAt(i);
+                }
                 if (_types.isFailure(found))
                 {
                     fails(_types.errorOf(found));
@@ -6945,6 +7042,7 @@ private final class TypeChecker
                 auto base = givenBy(signature.params[i], found, param);
                 if (base == Type.init) continue;
                 bases ~= base;
+                basedOn.require(base) ~= i;
                 if (_types.isErrorUnion(base)) fails(_types.errorOf(base));
             }
             Type success(Type base) => _types.isErrorUnion(base) ? _types.successOf(base) : base;
@@ -6954,22 +7052,32 @@ private final class TypeChecker
             {
                 auto chosen = b.bound.dup;
                 chosen[param.id] = base;
-                return order.any!(i => reaches(i, param) && !accepts(i, param, chosen, false));
+                return !partsAccept(param, chosen, false);
             }
             auto optional = bases.filter!(base => refused(base)).array;
             auto candidates = bases.dup;
-            void offer(Type without, Type optioned)
+            void made(Type candidate, Type base)
+            {
+                foreach (j; basedOn[base]) if (!madeFrom.require(candidate).canFind(j)) madeFrom[candidate] ~= j;
+            }
+            foreach (base; bases) made(base, base);
+            void offer(Type without, Type optioned, Type base)
             {
                 added[optioned] = without;
                 candidates ~= optioned;
+                made(optioned, base);
             }
-            foreach (base; optional) offer(base, beside(base, _types.option(success(base))));
+            foreach (base; optional) offer(base, beside(base, _types.option(success(base))), base);
             if (errors != Type.init && !_types.mentionsError(errors))
             {
-                candidates ~= bases.map!(base => _types.errorUnion(success(base), errors)).array;
+                foreach (base; bases)
+                {
+                    candidates ~= _types.errorUnion(success(base), errors);
+                    made(candidates[$ - 1], base);
+                }
                 foreach (base; optional)
                 {
-                    offer(_types.errorUnion(success(base), errors), _types.errorUnion(_types.option(success(base)), errors));
+                    offer(_types.errorUnion(success(base), errors), _types.errorUnion(_types.option(success(base)), errors), base);
                 }
             }
             return candidates;
@@ -7020,6 +7128,7 @@ private final class TypeChecker
         bool decide(const TypeParam param, bool patient)
         {
             unbounded = Type.init;
+            madeFrom = null;
             auto fromParts = given(param);
             auto found = least(param, fromParts, false);
             Type[] fromResult, alone;
@@ -7041,13 +7150,29 @@ private final class TypeChecker
             // candidates fail. This is only an order of trying: a part accepts a type other than
             // its own only when its own fits it or its number literals adapt, so the lambda
             // part's own type can't be less than one of theirs that every part accepts.
-            bool skipped;
-            if (found == Type.init) found = least(param, byThemselves(param, alone, failed, added, true, &skipped), false, added);
-            if (found == Type.init && skipped)
+            Type byParts()
             {
-                auto candidates = byThemselves(param, alone, failed, added);
-                found = least(param, candidates, false, added);
+                bool skipped;
+                auto chosen = least(param, byThemselves(param, alone, failed, added, true, &skipped), false, added);
+                if (chosen != Type.init || !skipped) return chosen;
+                return least(param, byThemselves(param, alone, failed, added), false, added);
             }
+            // The candidates are found again when a part whose type was provisional turns out to
+            // be nothing, and when nothing suits, from what each part is for certain, which is
+            // then what's reported.
+            auto beforeParts = unbounded;
+            auto wasBad = bad.count(true);
+            while (found == Type.init)
+            {
+                unbounded = beforeParts;
+                found = byParts();
+                auto unsure = args.length.iota.filter!(i => provisional[i] && reaches(i, param)).array;
+                if (bad.count(true) == wasBad && (found != Type.init || unsure.empty)) break;
+                if (found == Type.init) foreach (i; unsure) certainAt(i);
+                wasBad = bad.count(true);
+                found = Type.init;
+            }
+            madeFrom = null;
             if (found == Type.init && unbounded != Type.init) found = unbounded;
             if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
             if (found == Type.init && failed) found = _types.error;
@@ -7078,6 +7203,20 @@ private final class TypeChecker
         }
     }
 
+    /// Whether `arg` is a lambda that offers no candidate for any of `params` when it's passed for
+    /// a parameter of type `declared`: each of them in its result is among its parameter types,
+    /// so its body only says whether the call is valid.
+    private bool offersNothing(const Expr arg, Type declared, const(TypeParam)[] params)
+    {
+        if (!isLambda(arg)) return false;
+        auto arity = arg.kind.match!((const Lambda l) => l.params.length, (_) => 0);
+        return _types[declared].match!(
+            (const FunctionData f) => f.params.length == arity && params.all!(p => !_types.mentionsParameter(f.ret, p.id)
+                || f.params.any!(q => _types.mentionsParameter(q, p.id))),
+            _ => false,
+        );
+    }
+
     /// A call of `g` with `call`'s arguments, whose type arguments are written or inferred. With a
     /// `receiver`, the first argument is a method call's, already synthesized.
     /// `pretyped` is as for `applyCallee`. `hasReceiver` says the first argument is the `x` of `x.f()`,
@@ -7086,6 +7225,10 @@ private final class TypeChecker
         const(Type)[] pretyped = null, bool hasReceiver = false, bool overloaded = false, Fitted* within = null)
     {
         auto args = call.args;
+        // When what it is by itself is being found, a lambda's body that its type doesn't depend
+        // on is left until it's asked to accept a type.
+        auto provisional = expr.id.isValid && expr.id == _provisional && _trials == 0;
+        if (provisional) _provisional = Id!Expr.init;
         auto sum = g.owner != Type.init && !buildsMember(g, expected);
         auto params = sum ? g.ownerParams : g.params;
         auto shape = sum ? withResult(g.type, g.owner) : g.type;
@@ -7119,9 +7262,12 @@ private final class TypeChecker
         // An argument whose parameter mentions no type parameter is checked first: nothing the
         // binding finds changes it, and what's wrong with it is then found before what the
         // binding reads, which is what a failed check is remembered by.
+        bool leftUntyped(size_t i) => provisional && !call.isMutable(i) && !signature.isMutable(i)
+            && offersNothing(args[i], signature.params[i], params);
         auto first = new Fitted*[args.length];
         foreach (i, arg; args)
         {
+            if (leftUntyped(i)) continue;
             if (typed[i] != Type.init || call.isMutable(i) || signature.isMutable(i) || mentionsAny(signature.params[i], params)) continue;
             auto fit = checkArgument(arg, signature.params[i], ctx);
             first[i] = new Fitted(fit.type, fit.steps);
@@ -7169,6 +7315,7 @@ private final class TypeChecker
         // The call fits where it goes as its worst-fitting argument fitted its parameter.
         Fitted worst;
         scope (exit) if (within !is null) *within = worst;
+        if (provisional) _leavesBodies[expr.id] = args.length.iota.any!(i => leftUntyped(i));
         foreach (i, arg; args)
         {
             if (!call.isMutable(i))
@@ -7178,6 +7325,7 @@ private final class TypeChecker
                     _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
                         "This parameter is `mutable`, so the call can change the argument; write `mutable` before it");
                 }
+                if (leftUntyped(i)) continue;
                 if (first[i] !is null)
                 {
                     worst = worst.and(*first[i]);
@@ -9323,9 +9471,9 @@ private final class TypeChecker
 }
 
 package Typing checkTypes(const ref Program program, const ref Resolution resolution, Collector collector, NodeIds ids,
-    bool lambdaPartsFirst = false)
+    Inference inference = Inference.init)
 {
-    auto typeChecker = new TypeChecker(resolution, collector, ids, lambdaPartsFirst);
+    auto typeChecker = new TypeChecker(resolution, collector, ids, inference);
     return typeChecker.checkProgram(program);
 }
 
