@@ -202,6 +202,17 @@ private final class TypeChecker
     /// The blocks whose statements have been typed, which is done once however often the block's
     /// value is tried, each by what its statements read from around them.
     private Around[Id!Expr] _statementsTyped;
+    /// What was reported typing each block's statements as `_statementsTyped` has them.
+    private Diagnostic[][Id!Expr] _statementProblems;
+    /// The problems of the blocks whose statements were typed for what's being checked, which
+    /// stand with it: an attempt that's taken back takes them back, though they never fail it,
+    /// and when no attempt is open they're reported. So a lambda body's statements are reported
+    /// as typed under the candidate that stands, and not under one that was tried and refused.
+    private Diagnostic[][] _standing;
+    /// The statements' problems that have been reported, each once.
+    private bool[Diagnostic] _statementsReported;
+    /// How many `apart`s are holding what's reported for the attempt that set them off.
+    private size_t _apartDepth;
     /// The typings of the lambdas being checked, innermost last: a lambda has a new one whenever
     /// its parameters aren't the types they were, or the lambda around it has a new one, which
     /// the statements in its body depend on.
@@ -516,7 +527,7 @@ private final class TypeChecker
     /// Where an attempt began, which is everything `takeBack` needs to undo it.
     private struct Begun
     {
-        size_t written, diagnostics, references, kept;
+        size_t written, diagnostics, references, kept, standing;
         bool recording;
         InferredReturn* returns;
         InferredReturn returned;
@@ -526,7 +537,7 @@ private final class TypeChecker
     private Begun beginAttempt(BodyContext ctx)
     {
         auto begun = Begun(journal.changes.length, _collector.diagnostics.length, _references.length, _returned.length,
-            journal.recording, ctx.inferred);
+            _standing.length, journal.recording, ctx.inferred);
         if (ctx.inferred !is null) begun.returned = *ctx.inferred;
         journal.recording = true;
         _trying++;
@@ -543,6 +554,8 @@ private final class TypeChecker
     {
         journal.rollBack(begun.written);
         _collector.dropAfter(begun.diagnostics);
+        _standing.length = begun.standing;
+        _standing.assumeSafeAppend();
         _references.length = begun.references;
         _references.assumeSafeAppend();
         if (begun.returns !is null)
@@ -581,6 +594,28 @@ private final class TypeChecker
         _references ~= _aside.references;
         _aside = Found.init;
         _returned = null;
+        foreach (problems; _standing) reportStatements(problems);
+        _standing = null;
+    }
+
+    /// Reports `problems`, found typing a block's statements, as standing: now when no attempt
+    /// is open, and otherwise when the attempts around them are all let stand.
+    private void standStatements(Diagnostic[] problems)
+    {
+        if (problems.length == 0) return;
+        if (_trying > 0) _standing ~= problems;
+        else reportStatements(problems);
+    }
+
+    private void reportStatements(const(Diagnostic)[] problems)
+    {
+        foreach (problem; problems)
+        {
+            if (problem in _statementsReported) continue;
+            // What an `apart` holds is reported only if what set it off stands.
+            if (_apartDepth == 0) _statementsReported[problem] = true;
+            _collector.report(cast() problem);
+        }
     }
 
     /// Does `work`, which an attempt has set off but which stands whatever becomes of the attempt.
@@ -588,8 +623,10 @@ private final class TypeChecker
     {
         if (_trying == 0) return work();
         auto trying = _trying, trials = _trials, recording = journal.recording, aside = _aside, returned = _returned;
-        auto testing = _testing, reading = _reading;
+        auto testing = _testing, reading = _reading, standing = _standing;
         auto diagnostics = _collector.diagnostics.length, references = _references.length;
+        _standing = null;
+        _apartDepth++;
         _trying = 0;
         _trials = 0;
         _testing = 0;
@@ -608,6 +645,8 @@ private final class TypeChecker
         _reading = reading;
         _aside = aside;
         _returned = returned;
+        _standing = standing;
+        _apartDepth--;
         journal.recording = recording;
     }
 
@@ -646,6 +685,8 @@ private final class TypeChecker
         /// check that fails fails again while those are as they were.
         bool erred;
         Seen[] beforeError;
+        /// How many of `_standing` there were when it began.
+        size_t standing;
     }
 
     /// Notes in `reading` whether an error has been reported since it began.
@@ -672,6 +713,8 @@ private final class TypeChecker
         /// Whether the expression was accepted as what it is with nothing expected.
         bool own;
         Diagnostic[] problems;
+        /// The problems of the blocks whose statements stood with it.
+        Diagnostic[][] standing;
         Seen[] seen;
         bool leaves;
         Type returnType;
@@ -773,6 +816,7 @@ private final class TypeChecker
     private void remember(Asked asked, const Expr expr, BodyContext ctx, const Reading reading, Remembered found)
     {
         found.seen = (found.failed && reading.erred ? reading.beforeError : reading.seen).dup;
+        found.standing = _standing[min(reading.standing, _standing.length) .. $].dup;
         found.leaves = reading.leaves;
         found.returnType = ctx.returnType;
         found.workedOut = resultWorkedOut(ctx);
@@ -798,6 +842,7 @@ private final class TypeChecker
         auto reported = _collector.diagnostics.length;
         Reading reading;
         reading.looked = reported;
+        reading.standing = _standing.length;
         reading.trying = _trying;
         _reading ~= &reading;
         auto inside = ctx;
@@ -817,6 +862,7 @@ private final class TypeChecker
         // What it read before its first error is read before that error is reported again.
         readAround(known.seen, known.leaves, ctx);
         foreach (problem; known.problems) _collector.report(cast() problem);
+        foreach (problems; known.standing) standStatements(cast(Diagnostic[]) problems);
         if (known.type != Type.init) _typing.exprTypes[expr.id] = known.type;
         if (known.promotion != Type.init) _typing.promotions[expr.id] = known.promotion;
         else if (expr.id in _typing.promotions) _typing.promotions.remove(expr.id);
@@ -1835,7 +1881,7 @@ private final class TypeChecker
             ctx.inferred is null || _resultsWorkedOut.length == 0 ? 0 : _resultsWorkedOut[$ - 1]);
         if (auto typed = block in _statementsTyped)
         {
-            if (typed.holds(around)) return;
+            if (typed.holds(around)) return standStatements(_statementProblems.get(block, null));
         }
         auto inside = ctx;
         inside.leaves = &around.leaves;
@@ -1844,9 +1890,30 @@ private final class TypeChecker
             _statementsTyped[block] = around;
             if (around.leaves && ctx.leaves !is null) *ctx.leaves = true;
         }
-        if (_trying == 0 || ctx.inferred is null) return apart(() => checkStatements(statements, inside));
+        // What's reported is kept for the block, and stands only as the check that typed it does.
+        auto asideBefore = _aside.diagnostics.length;
+        void typeThem()
+        {
+            auto reported = _collector.diagnostics.length;
+            apart(() => checkStatements(statements, inside));
+            Diagnostic[] problems;
+            if (_trying == 0)
+            {
+                problems = _collector.diagnostics[reported .. $].dup;
+                if (_apartDepth == 0) foreach (problem; problems) _statementsReported[problem] = true;
+            }
+            else
+            {
+                problems = _aside.diagnostics[asideBefore .. $].dup;
+                _aside.diagnostics.length = asideBefore;
+                _aside.diagnostics.assumeSafeAppend();
+                standStatements(problems);
+            }
+            _statementProblems[block] = problems;
+        }
+        if (_trying == 0 || ctx.inferred is null) return typeThem();
         auto before = *ctx.inferred;
-        apart(() => checkStatements(statements, inside));
+        typeThem();
         auto after = *ctx.inferred;
         auto added = InferredReturn(after.values[before.values.length .. $], after.types[before.types.length .. $],
             after.nones[before.nones.length .. $], after.errors[before.errors.length .. $],
@@ -8545,6 +8612,7 @@ private final class TypeChecker
 
         Reading reading;
         reading.looked = _collector.diagnostics.length;
+        reading.standing = _standing.length;
         reading.trying = _trying;
         _reading ~= &reading;
         auto inside = ctx;
