@@ -10,6 +10,7 @@ def pick<T>(x: T, xs: [T]): [T] => [x] ~ xs
 def ap<T>(x: T, f: (T) -> T): T => f(x)
 def folded<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => xs.fold(seed, f)
 def lookup(x: Int): Int? => if x > 1 => Some(x) else None
+def chk<T>(x: T, f: (T) -> Bool): T => x
 
 def same(what: String, value: String, wrapped: String): Int {
     if value != wrapped { printl("{what}: {value}, but {wrapped}") }
@@ -51,18 +52,18 @@ def wrapping0(): Int {
     { val v: Int = folded(ints, 0, (a, x) => a + x); val w: Int = id(id(folded(ints, 0, (a, x) => a + x))); checked = checked + same("id(id(folded(ints, 0, (a, x) => a + x))) as Int", "{v}", "{w}") }
     { val v: Int = folded(ints, 0, (a, x) => a + x); val w: Int = (folded(ints, 0, (a, x) => a + x)); checked = checked + same("(folded(ints, 0, (a, x) => a + x)) as Int", "{v}", "{w}") }
     { val v: Int = folded(ints, 0, (a, x) => a + x); val w: Int = { folded(ints, 0, (a, x) => a + x) }; checked = checked + same("\{ folded(ints, 0, (a, x) => a + x) \} as Int", "{v}", "{w}") }
+    { val v: Int = chk(1, y => y > 0); val w: Int = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as Int", "{v}", "{w}") }
+    { val v: Int = chk(1, y => y > 0); val w: Int = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as Int", "{v}", "{w}") }
+    { val v: Int = chk(1, y => y > 0); val w: Int = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as Int", "{v}", "{w}") }
+    { val v: Int = chk(1, y => y > 0); val w: Int = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as Int", "{v}", "{w}") }
+    { val v: Int = chk(n, y => true); val w: Int = id(chk(n, y => true)); checked = checked + same("id(chk(n, y => true)) as Int", "{v}", "{w}") }
+    { val v: Int = chk(n, y => true); val w: Int = id(id(chk(n, y => true))); checked = checked + same("id(id(chk(n, y => true))) as Int", "{v}", "{w}") }
+    { val v: Int = chk(n, y => true); val w: Int = (chk(n, y => true)); checked = checked + same("(chk(n, y => true)) as Int", "{v}", "{w}") }
+    { val v: Int = chk(n, y => true); val w: Int = { chk(n, y => true) }; checked = checked + same("\{ chk(n, y => true) \} as Int", "{v}", "{w}") }
     { val v: UInt8 = 1; val w: UInt8 = id(1); checked = checked + same("id(1) as UInt8", "{v}", "{w}") }
     { val v: UInt8 = 1; val w: UInt8 = id(id(1)); checked = checked + same("id(id(1)) as UInt8", "{v}", "{w}") }
     { val v: UInt8 = 1; val w: UInt8 = (1); checked = checked + same("(1) as UInt8", "{v}", "{w}") }
     { val v: UInt8 = 1; val w: UInt8 = { 1 }; checked = checked + same("\{ 1 \} as UInt8", "{v}", "{w}") }
-    { val v: UInt8 = small; val w: UInt8 = id(small); checked = checked + same("id(small) as UInt8", "{v}", "{w}") }
-    { val v: UInt8 = small; val w: UInt8 = id(id(small)); checked = checked + same("id(id(small)) as UInt8", "{v}", "{w}") }
-    { val v: UInt8 = small; val w: UInt8 = (small); checked = checked + same("(small) as UInt8", "{v}", "{w}") }
-    { val v: UInt8 = small; val w: UInt8 = { small }; checked = checked + same("\{ small \} as UInt8", "{v}", "{w}") }
-    { val v: UInt8 = id(1); val w: UInt8 = id(id(1)); checked = checked + same("id(id(1)) as UInt8", "{v}", "{w}") }
-    { val v: UInt8 = id(1); val w: UInt8 = id(id(id(1))); checked = checked + same("id(id(id(1))) as UInt8", "{v}", "{w}") }
-    { val v: UInt8 = id(1); val w: UInt8 = (id(1)); checked = checked + same("(id(1)) as UInt8", "{v}", "{w}") }
-    { val v: UInt8 = id(1); val w: UInt8 = { id(1) }; checked = checked + same("\{ id(1) \} as UInt8", "{v}", "{w}") }
     checked
 }
 
@@ -73,10 +74,22 @@ def wrapping1(): Int {
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
+    { val v: UInt8 = small; val w: UInt8 = id(small); checked = checked + same("id(small) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = small; val w: UInt8 = id(id(small)); checked = checked + same("id(id(small)) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = small; val w: UInt8 = (small); checked = checked + same("(small) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = small; val w: UInt8 = { small }; checked = checked + same("\{ small \} as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = id(1); val w: UInt8 = id(id(1)); checked = checked + same("id(id(1)) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = id(1); val w: UInt8 = id(id(id(1))); checked = checked + same("id(id(id(1))) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = id(1); val w: UInt8 = (id(1)); checked = checked + same("(id(1)) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = id(1); val w: UInt8 = { id(1) }; checked = checked + same("\{ id(1) \} as UInt8", "{v}", "{w}") }
     { val v: UInt8 = ap(1, y => y + 1); val w: UInt8 = id(ap(1, y => y + 1)); checked = checked + same("id(ap(1, y => y + 1)) as UInt8", "{v}", "{w}") }
     { val v: UInt8 = ap(1, y => y + 1); val w: UInt8 = id(id(ap(1, y => y + 1))); checked = checked + same("id(id(ap(1, y => y + 1))) as UInt8", "{v}", "{w}") }
     { val v: UInt8 = ap(1, y => y + 1); val w: UInt8 = (ap(1, y => y + 1)); checked = checked + same("(ap(1, y => y + 1)) as UInt8", "{v}", "{w}") }
     { val v: UInt8 = ap(1, y => y + 1); val w: UInt8 = { ap(1, y => y + 1) }; checked = checked + same("\{ ap(1, y => y + 1) \} as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = chk(1, y => y > 0); val w: UInt8 = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = chk(1, y => y > 0); val w: UInt8 = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = chk(1, y => y > 0); val w: UInt8 = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as UInt8", "{v}", "{w}") }
+    { val v: UInt8 = chk(1, y => y > 0); val w: UInt8 = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as UInt8", "{v}", "{w}") }
     { val v: Float = 1; val w: Float = id(1); checked = checked + same("id(1) as Float", "{v}", "{w}") }
     { val v: Float = 1; val w: Float = id(id(1)); checked = checked + same("id(id(1)) as Float", "{v}", "{w}") }
     { val v: Float = 1; val w: Float = (1); checked = checked + same("(1) as Float", "{v}", "{w}") }
@@ -93,10 +106,24 @@ def wrapping1(): Int {
     { val v: Float = ap(1, y => y + 1); val w: Float = id(id(ap(1, y => y + 1))); checked = checked + same("id(id(ap(1, y => y + 1))) as Float", "{v}", "{w}") }
     { val v: Float = ap(1, y => y + 1); val w: Float = (ap(1, y => y + 1)); checked = checked + same("(ap(1, y => y + 1)) as Float", "{v}", "{w}") }
     { val v: Float = ap(1, y => y + 1); val w: Float = { ap(1, y => y + 1) }; checked = checked + same("\{ ap(1, y => y + 1) \} as Float", "{v}", "{w}") }
+    { val v: Float = chk(1, y => y > 0); val w: Float = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as Float", "{v}", "{w}") }
+    { val v: Float = chk(1, y => y > 0); val w: Float = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as Float", "{v}", "{w}") }
+    { val v: Float = chk(1, y => y > 0); val w: Float = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as Float", "{v}", "{w}") }
+    { val v: Float = chk(1, y => y > 0); val w: Float = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as Float", "{v}", "{w}") }
     { val v: Int? = 1; val w: Int? = id(1); checked = checked + same("id(1) as Int?", "{v}", "{w}") }
     { val v: Int? = 1; val w: Int? = id(id(1)); checked = checked + same("id(id(1)) as Int?", "{v}", "{w}") }
     { val v: Int? = 1; val w: Int? = (1); checked = checked + same("(1) as Int?", "{v}", "{w}") }
     { val v: Int? = 1; val w: Int? = { 1 }; checked = checked + same("\{ 1 \} as Int?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping2(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: Int? = None; val w: Int? = id(None); checked = checked + same("id(None) as Int?", "{v}", "{w}") }
     { val v: Int? = None; val w: Int? = id(id(None)); checked = checked + same("id(id(None)) as Int?", "{v}", "{w}") }
     { val v: Int? = None; val w: Int? = (None); checked = checked + same("(None) as Int?", "{v}", "{w}") }
@@ -113,16 +140,6 @@ def wrapping1(): Int {
     { val v: Int? = Some(1); val w: Int? = id(id(Some(1))); checked = checked + same("id(id(Some(1))) as Int?", "{v}", "{w}") }
     { val v: Int? = Some(1); val w: Int? = (Some(1)); checked = checked + same("(Some(1)) as Int?", "{v}", "{w}") }
     { val v: Int? = Some(1); val w: Int? = { Some(1) }; checked = checked + same("\{ Some(1) \} as Int?", "{v}", "{w}") }
-    checked
-}
-
-def wrapping2(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: Int? = Some(n); val w: Int? = id(Some(n)); checked = checked + same("id(Some(n)) as Int?", "{v}", "{w}") }
     { val v: Int? = Some(n); val w: Int? = id(id(Some(n))); checked = checked + same("id(id(Some(n))) as Int?", "{v}", "{w}") }
     { val v: Int? = Some(n); val w: Int? = (Some(n)); checked = checked + same("(Some(n)) as Int?", "{v}", "{w}") }
@@ -147,6 +164,16 @@ def wrapping2(): Int {
     { val v: Int? = id(Some(1)); val w: Int? = id(id(id(Some(1)))); checked = checked + same("id(id(id(Some(1)))) as Int?", "{v}", "{w}") }
     { val v: Int? = id(Some(1)); val w: Int? = (id(Some(1))); checked = checked + same("(id(Some(1))) as Int?", "{v}", "{w}") }
     { val v: Int? = id(Some(1)); val w: Int? = { id(Some(1)) }; checked = checked + same("\{ id(Some(1)) \} as Int?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping3(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: Int? = opt(1, None); val w: Int? = id(opt(1, None)); checked = checked + same("id(opt(1, None)) as Int?", "{v}", "{w}") }
     { val v: Int? = opt(1, None); val w: Int? = id(id(opt(1, None))); checked = checked + same("id(id(opt(1, None))) as Int?", "{v}", "{w}") }
     { val v: Int? = opt(1, None); val w: Int? = (opt(1, None)); checked = checked + same("(opt(1, None)) as Int?", "{v}", "{w}") }
@@ -163,16 +190,6 @@ def wrapping2(): Int {
     { val v: Int? = head([1, 2]); val w: Int? = id(id(head([1, 2]))); checked = checked + same("id(id(head([1, 2]))) as Int?", "{v}", "{w}") }
     { val v: Int? = head([1, 2]); val w: Int? = (head([1, 2])); checked = checked + same("(head([1, 2])) as Int?", "{v}", "{w}") }
     { val v: Int? = head([1, 2]); val w: Int? = { head([1, 2]) }; checked = checked + same("\{ head([1, 2]) \} as Int?", "{v}", "{w}") }
-    checked
-}
-
-def wrapping3(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: Int? = ap(1, y => y + 1); val w: Int? = id(ap(1, y => y + 1)); checked = checked + same("id(ap(1, y => y + 1)) as Int?", "{v}", "{w}") }
     { val v: Int? = ap(1, y => y + 1); val w: Int? = id(id(ap(1, y => y + 1))); checked = checked + same("id(id(ap(1, y => y + 1))) as Int?", "{v}", "{w}") }
     { val v: Int? = ap(1, y => y + 1); val w: Int? = (ap(1, y => y + 1)); checked = checked + same("(ap(1, y => y + 1)) as Int?", "{v}", "{w}") }
@@ -197,6 +214,24 @@ def wrapping3(): Int {
     { val v: Int? = head(two(n, n)); val w: Int? = id(id(head(two(n, n)))); checked = checked + same("id(id(head(two(n, n)))) as Int?", "{v}", "{w}") }
     { val v: Int? = head(two(n, n)); val w: Int? = (head(two(n, n))); checked = checked + same("(head(two(n, n))) as Int?", "{v}", "{w}") }
     { val v: Int? = head(two(n, n)); val w: Int? = { head(two(n, n)) }; checked = checked + same("\{ head(two(n, n)) \} as Int?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping4(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
+    { val v: Int? = chk(1, y => y > 0); val w: Int? = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as Int?", "{v}", "{w}") }
+    { val v: Int? = chk(1, y => y > 0); val w: Int? = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as Int?", "{v}", "{w}") }
+    { val v: Int? = chk(1, y => y > 0); val w: Int? = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as Int?", "{v}", "{w}") }
+    { val v: Int? = chk(1, y => y > 0); val w: Int? = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as Int?", "{v}", "{w}") }
+    { val v: Int? = chk(n, y => true); val w: Int? = id(chk(n, y => true)); checked = checked + same("id(chk(n, y => true)) as Int?", "{v}", "{w}") }
+    { val v: Int? = chk(n, y => true); val w: Int? = id(id(chk(n, y => true))); checked = checked + same("id(id(chk(n, y => true))) as Int?", "{v}", "{w}") }
+    { val v: Int? = chk(n, y => true); val w: Int? = (chk(n, y => true)); checked = checked + same("(chk(n, y => true)) as Int?", "{v}", "{w}") }
+    { val v: Int? = chk(n, y => true); val w: Int? = { chk(n, y => true) }; checked = checked + same("\{ chk(n, y => true) \} as Int?", "{v}", "{w}") }
     { val v: UInt8? = 1; val w: UInt8? = id(1); checked = checked + same("id(1) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = 1; val w: UInt8? = id(id(1)); checked = checked + same("id(id(1)) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = 1; val w: UInt8? = (1); checked = checked + same("(1) as UInt8?", "{v}", "{w}") }
@@ -213,16 +248,6 @@ def wrapping3(): Int {
     { val v: UInt8? = Some(1); val w: UInt8? = id(id(Some(1))); checked = checked + same("id(id(Some(1))) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = Some(1); val w: UInt8? = (Some(1)); checked = checked + same("(Some(1)) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = Some(1); val w: UInt8? = { Some(1) }; checked = checked + same("\{ Some(1) \} as UInt8?", "{v}", "{w}") }
-    checked
-}
-
-def wrapping4(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: UInt8? = id(1); val w: UInt8? = id(id(1)); checked = checked + same("id(id(1)) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = id(1); val w: UInt8? = id(id(id(1))); checked = checked + same("id(id(id(1))) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = id(1); val w: UInt8? = (id(1)); checked = checked + same("(id(1)) as UInt8?", "{v}", "{w}") }
@@ -239,6 +264,16 @@ def wrapping4(): Int {
     { val v: UInt8? = opt(1, None); val w: UInt8? = id(id(opt(1, None))); checked = checked + same("id(id(opt(1, None))) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = opt(1, None); val w: UInt8? = (opt(1, None)); checked = checked + same("(opt(1, None)) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = opt(1, None); val w: UInt8? = { opt(1, None) }; checked = checked + same("\{ opt(1, None) \} as UInt8?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping5(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: UInt8? = opt(small, Some(1)); val w: UInt8? = id(opt(small, Some(1))); checked = checked + same("id(opt(small, Some(1))) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = opt(small, Some(1)); val w: UInt8? = id(id(opt(small, Some(1)))); checked = checked + same("id(id(opt(small, Some(1)))) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = opt(small, Some(1)); val w: UInt8? = (opt(small, Some(1))); checked = checked + same("(opt(small, Some(1))) as UInt8?", "{v}", "{w}") }
@@ -255,6 +290,10 @@ def wrapping4(): Int {
     { val v: UInt8? = id(opt(1, None)); val w: UInt8? = id(id(id(opt(1, None)))); checked = checked + same("id(id(id(opt(1, None)))) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = id(opt(1, None)); val w: UInt8? = (id(opt(1, None))); checked = checked + same("(id(opt(1, None))) as UInt8?", "{v}", "{w}") }
     { val v: UInt8? = id(opt(1, None)); val w: UInt8? = { id(opt(1, None)) }; checked = checked + same("\{ id(opt(1, None)) \} as UInt8?", "{v}", "{w}") }
+    { val v: UInt8? = chk(1, y => y > 0); val w: UInt8? = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as UInt8?", "{v}", "{w}") }
+    { val v: UInt8? = chk(1, y => y > 0); val w: UInt8? = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as UInt8?", "{v}", "{w}") }
+    { val v: UInt8? = chk(1, y => y > 0); val w: UInt8? = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as UInt8?", "{v}", "{w}") }
+    { val v: UInt8? = chk(1, y => y > 0); val w: UInt8? = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as UInt8?", "{v}", "{w}") }
     { val v: (Int?)? = 1; val w: (Int?)? = id(1); checked = checked + same("id(1) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = 1; val w: (Int?)? = id(id(1)); checked = checked + same("id(id(1)) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = 1; val w: (Int?)? = (1); checked = checked + same("(1) as (Int?)?", "{v}", "{w}") }
@@ -263,16 +302,6 @@ def wrapping4(): Int {
     { val v: (Int?)? = None; val w: (Int?)? = id(id(None)); checked = checked + same("id(id(None)) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = None; val w: (Int?)? = (None); checked = checked + same("(None) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = None; val w: (Int?)? = { None }; checked = checked + same("\{ None \} as (Int?)?", "{v}", "{w}") }
-    checked
-}
-
-def wrapping5(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: (Int?)? = n; val w: (Int?)? = id(n); checked = checked + same("id(n) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = n; val w: (Int?)? = id(id(n)); checked = checked + same("id(id(n)) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = n; val w: (Int?)? = (n); checked = checked + same("(n) as (Int?)?", "{v}", "{w}") }
@@ -285,6 +314,16 @@ def wrapping5(): Int {
     { val v: (Int?)? = Some(1); val w: (Int?)? = id(id(Some(1))); checked = checked + same("id(id(Some(1))) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = Some(1); val w: (Int?)? = (Some(1)); checked = checked + same("(Some(1)) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = Some(1); val w: (Int?)? = { Some(1) }; checked = checked + same("\{ Some(1) \} as (Int?)?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping6(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: (Int?)? = Some(n); val w: (Int?)? = id(Some(n)); checked = checked + same("id(Some(n)) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = Some(n); val w: (Int?)? = id(id(Some(n))); checked = checked + same("id(id(Some(n))) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = Some(n); val w: (Int?)? = (Some(n)); checked = checked + same("(Some(n)) as (Int?)?", "{v}", "{w}") }
@@ -313,16 +352,6 @@ def wrapping5(): Int {
     { val v: (Int?)? = opt(1, None); val w: (Int?)? = id(id(opt(1, None))); checked = checked + same("id(id(opt(1, None))) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = opt(1, None); val w: (Int?)? = (opt(1, None)); checked = checked + same("(opt(1, None)) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = opt(1, None); val w: (Int?)? = { opt(1, None) }; checked = checked + same("\{ opt(1, None) \} as (Int?)?", "{v}", "{w}") }
-    checked
-}
-
-def wrapping6(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: (Int?)? = opt(n, None); val w: (Int?)? = id(opt(n, None)); checked = checked + same("id(opt(n, None)) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = opt(n, None); val w: (Int?)? = id(id(opt(n, None))); checked = checked + same("id(id(opt(n, None))) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = opt(n, None); val w: (Int?)? = (opt(n, None)); checked = checked + same("(opt(n, None)) as (Int?)?", "{v}", "{w}") }
@@ -335,6 +364,16 @@ def wrapping6(): Int {
     { val v: (Int?)? = head([1, 2]); val w: (Int?)? = id(id(head([1, 2]))); checked = checked + same("id(id(head([1, 2]))) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = head([1, 2]); val w: (Int?)? = (head([1, 2])); checked = checked + same("(head([1, 2])) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = head([1, 2]); val w: (Int?)? = { head([1, 2]) }; checked = checked + same("\{ head([1, 2]) \} as (Int?)?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping7(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: (Int?)? = ap(1, y => y + 1); val w: (Int?)? = id(ap(1, y => y + 1)); checked = checked + same("id(ap(1, y => y + 1)) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = ap(1, y => y + 1); val w: (Int?)? = id(id(ap(1, y => y + 1))); checked = checked + same("id(id(ap(1, y => y + 1))) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = ap(1, y => y + 1); val w: (Int?)? = (ap(1, y => y + 1)); checked = checked + same("(ap(1, y => y + 1)) as (Int?)?", "{v}", "{w}") }
@@ -359,24 +398,32 @@ def wrapping6(): Int {
     { val v: (Int?)? = head(two(n, n)); val w: (Int?)? = id(id(head(two(n, n)))); checked = checked + same("id(id(head(two(n, n)))) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = head(two(n, n)); val w: (Int?)? = (head(two(n, n))); checked = checked + same("(head(two(n, n))) as (Int?)?", "{v}", "{w}") }
     { val v: (Int?)? = head(two(n, n)); val w: (Int?)? = { head(two(n, n)) }; checked = checked + same("\{ head(two(n, n)) \} as (Int?)?", "{v}", "{w}") }
+    { val v: (Int?)? = chk(1, y => y > 0); val w: (Int?)? = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as (Int?)?", "{v}", "{w}") }
+    { val v: (Int?)? = chk(1, y => y > 0); val w: (Int?)? = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as (Int?)?", "{v}", "{w}") }
+    { val v: (Int?)? = chk(1, y => y > 0); val w: (Int?)? = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as (Int?)?", "{v}", "{w}") }
+    { val v: (Int?)? = chk(1, y => y > 0); val w: (Int?)? = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as (Int?)?", "{v}", "{w}") }
+    { val v: (Int?)? = chk(n, y => true); val w: (Int?)? = id(chk(n, y => true)); checked = checked + same("id(chk(n, y => true)) as (Int?)?", "{v}", "{w}") }
+    { val v: (Int?)? = chk(n, y => true); val w: (Int?)? = id(id(chk(n, y => true))); checked = checked + same("id(id(chk(n, y => true))) as (Int?)?", "{v}", "{w}") }
+    { val v: (Int?)? = chk(n, y => true); val w: (Int?)? = (chk(n, y => true)); checked = checked + same("(chk(n, y => true)) as (Int?)?", "{v}", "{w}") }
+    { val v: (Int?)? = chk(n, y => true); val w: (Int?)? = { chk(n, y => true) }; checked = checked + same("\{ chk(n, y => true) \} as (Int?)?", "{v}", "{w}") }
     { val v: W = 1; val w: W = id(1); checked = checked + same("id(1) as W", "{v}", "{w}") }
     { val v: W = 1; val w: W = id(id(1)); checked = checked + same("id(id(1)) as W", "{v}", "{w}") }
     { val v: W = 1; val w: W = (1); checked = checked + same("(1) as W", "{v}", "{w}") }
     { val v: W = 1; val w: W = { 1 }; checked = checked + same("\{ 1 \} as W", "{v}", "{w}") }
+    { val v: W = n; val w: W = id(n); checked = checked + same("id(n) as W", "{v}", "{w}") }
+    { val v: W = n; val w: W = id(id(n)); checked = checked + same("id(id(n)) as W", "{v}", "{w}") }
+    { val v: W = n; val w: W = (n); checked = checked + same("(n) as W", "{v}", "{w}") }
+    { val v: W = n; val w: W = { n }; checked = checked + same("\{ n \} as W", "{v}", "{w}") }
     checked
 }
 
-def wrapping7(): Int {
+def wrapping8(): Int {
     val n = 5
     val o: Int? = Some(6)
     val small: UInt8 = 7
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
-    { val v: W = n; val w: W = id(n); checked = checked + same("id(n) as W", "{v}", "{w}") }
-    { val v: W = n; val w: W = id(id(n)); checked = checked + same("id(id(n)) as W", "{v}", "{w}") }
-    { val v: W = n; val w: W = (n); checked = checked + same("(n) as W", "{v}", "{w}") }
-    { val v: W = n; val w: W = { n }; checked = checked + same("\{ n \} as W", "{v}", "{w}") }
     { val v: W = id(1); val w: W = id(id(1)); checked = checked + same("id(id(1)) as W", "{v}", "{w}") }
     { val v: W = id(1); val w: W = id(id(id(1))); checked = checked + same("id(id(id(1))) as W", "{v}", "{w}") }
     { val v: W = id(1); val w: W = (id(1)); checked = checked + same("(id(1)) as W", "{v}", "{w}") }
@@ -397,6 +444,14 @@ def wrapping7(): Int {
     { val v: W = folded(ints, 0, (a, x) => a + x); val w: W = id(id(folded(ints, 0, (a, x) => a + x))); checked = checked + same("id(id(folded(ints, 0, (a, x) => a + x))) as W", "{v}", "{w}") }
     { val v: W = folded(ints, 0, (a, x) => a + x); val w: W = (folded(ints, 0, (a, x) => a + x)); checked = checked + same("(folded(ints, 0, (a, x) => a + x)) as W", "{v}", "{w}") }
     { val v: W = folded(ints, 0, (a, x) => a + x); val w: W = { folded(ints, 0, (a, x) => a + x) }; checked = checked + same("\{ folded(ints, 0, (a, x) => a + x) \} as W", "{v}", "{w}") }
+    { val v: W = chk(1, y => y > 0); val w: W = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as W", "{v}", "{w}") }
+    { val v: W = chk(1, y => y > 0); val w: W = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as W", "{v}", "{w}") }
+    { val v: W = chk(1, y => y > 0); val w: W = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as W", "{v}", "{w}") }
+    { val v: W = chk(1, y => y > 0); val w: W = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as W", "{v}", "{w}") }
+    { val v: W = chk(n, y => true); val w: W = id(chk(n, y => true)); checked = checked + same("id(chk(n, y => true)) as W", "{v}", "{w}") }
+    { val v: W = chk(n, y => true); val w: W = id(id(chk(n, y => true))); checked = checked + same("id(id(chk(n, y => true))) as W", "{v}", "{w}") }
+    { val v: W = chk(n, y => true); val w: W = (chk(n, y => true)); checked = checked + same("(chk(n, y => true)) as W", "{v}", "{w}") }
+    { val v: W = chk(n, y => true); val w: W = { chk(n, y => true) }; checked = checked + same("\{ chk(n, y => true) \} as W", "{v}", "{w}") }
     { val v: W? = 1; val w: W? = id(1); checked = checked + same("id(1) as W?", "{v}", "{w}") }
     { val v: W? = 1; val w: W? = id(id(1)); checked = checked + same("id(id(1)) as W?", "{v}", "{w}") }
     { val v: W? = 1; val w: W? = (1); checked = checked + same("(1) as W?", "{v}", "{w}") }
@@ -409,20 +464,20 @@ def wrapping7(): Int {
     { val v: W? = n; val w: W? = id(id(n)); checked = checked + same("id(id(n)) as W?", "{v}", "{w}") }
     { val v: W? = n; val w: W? = (n); checked = checked + same("(n) as W?", "{v}", "{w}") }
     { val v: W? = n; val w: W? = { n }; checked = checked + same("\{ n \} as W?", "{v}", "{w}") }
-    { val v: W? = Some(1); val w: W? = id(Some(1)); checked = checked + same("id(Some(1)) as W?", "{v}", "{w}") }
-    { val v: W? = Some(1); val w: W? = id(id(Some(1))); checked = checked + same("id(id(Some(1))) as W?", "{v}", "{w}") }
-    { val v: W? = Some(1); val w: W? = (Some(1)); checked = checked + same("(Some(1)) as W?", "{v}", "{w}") }
-    { val v: W? = Some(1); val w: W? = { Some(1) }; checked = checked + same("\{ Some(1) \} as W?", "{v}", "{w}") }
     checked
 }
 
-def wrapping8(): Int {
+def wrapping9(): Int {
     val n = 5
     val o: Int? = Some(6)
     val small: UInt8 = 7
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
+    { val v: W? = Some(1); val w: W? = id(Some(1)); checked = checked + same("id(Some(1)) as W?", "{v}", "{w}") }
+    { val v: W? = Some(1); val w: W? = id(id(Some(1))); checked = checked + same("id(id(Some(1))) as W?", "{v}", "{w}") }
+    { val v: W? = Some(1); val w: W? = (Some(1)); checked = checked + same("(Some(1)) as W?", "{v}", "{w}") }
+    { val v: W? = Some(1); val w: W? = { Some(1) }; checked = checked + same("\{ Some(1) \} as W?", "{v}", "{w}") }
     { val v: W? = Some(n); val w: W? = id(Some(n)); checked = checked + same("id(Some(n)) as W?", "{v}", "{w}") }
     { val v: W? = Some(n); val w: W? = id(id(Some(n))); checked = checked + same("id(id(Some(n))) as W?", "{v}", "{w}") }
     { val v: W? = Some(n); val w: W? = (Some(n)); checked = checked + same("(Some(n)) as W?", "{v}", "{w}") }
@@ -459,20 +514,20 @@ def wrapping8(): Int {
     { val v: W? = ap(1, y => y + 1); val w: W? = id(id(ap(1, y => y + 1))); checked = checked + same("id(id(ap(1, y => y + 1))) as W?", "{v}", "{w}") }
     { val v: W? = ap(1, y => y + 1); val w: W? = (ap(1, y => y + 1)); checked = checked + same("(ap(1, y => y + 1)) as W?", "{v}", "{w}") }
     { val v: W? = ap(1, y => y + 1); val w: W? = { ap(1, y => y + 1) }; checked = checked + same("\{ ap(1, y => y + 1) \} as W?", "{v}", "{w}") }
-    { val v: W? = ap(n, y => y + 1); val w: W? = id(ap(n, y => y + 1)); checked = checked + same("id(ap(n, y => y + 1)) as W?", "{v}", "{w}") }
-    { val v: W? = ap(n, y => y + 1); val w: W? = id(id(ap(n, y => y + 1))); checked = checked + same("id(id(ap(n, y => y + 1))) as W?", "{v}", "{w}") }
-    { val v: W? = ap(n, y => y + 1); val w: W? = (ap(n, y => y + 1)); checked = checked + same("(ap(n, y => y + 1)) as W?", "{v}", "{w}") }
-    { val v: W? = ap(n, y => y + 1); val w: W? = { ap(n, y => y + 1) }; checked = checked + same("\{ ap(n, y => y + 1) \} as W?", "{v}", "{w}") }
     checked
 }
 
-def wrapping9(): Int {
+def wrapping10(): Int {
     val n = 5
     val o: Int? = Some(6)
     val small: UInt8 = 7
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
+    { val v: W? = ap(n, y => y + 1); val w: W? = id(ap(n, y => y + 1)); checked = checked + same("id(ap(n, y => y + 1)) as W?", "{v}", "{w}") }
+    { val v: W? = ap(n, y => y + 1); val w: W? = id(id(ap(n, y => y + 1))); checked = checked + same("id(id(ap(n, y => y + 1))) as W?", "{v}", "{w}") }
+    { val v: W? = ap(n, y => y + 1); val w: W? = (ap(n, y => y + 1)); checked = checked + same("(ap(n, y => y + 1)) as W?", "{v}", "{w}") }
+    { val v: W? = ap(n, y => y + 1); val w: W? = { ap(n, y => y + 1) }; checked = checked + same("\{ ap(n, y => y + 1) \} as W?", "{v}", "{w}") }
     { val v: W? = folded(ints, 0, (a, x) => a + x); val w: W? = id(folded(ints, 0, (a, x) => a + x)); checked = checked + same("id(folded(ints, 0, (a, x) => a + x)) as W?", "{v}", "{w}") }
     { val v: W? = folded(ints, 0, (a, x) => a + x); val w: W? = id(id(folded(ints, 0, (a, x) => a + x))); checked = checked + same("id(id(folded(ints, 0, (a, x) => a + x))) as W?", "{v}", "{w}") }
     { val v: W? = folded(ints, 0, (a, x) => a + x); val w: W? = (folded(ints, 0, (a, x) => a + x)); checked = checked + same("(folded(ints, 0, (a, x) => a + x)) as W?", "{v}", "{w}") }
@@ -485,6 +540,14 @@ def wrapping9(): Int {
     { val v: W? = head(two(n, n)); val w: W? = id(id(head(two(n, n)))); checked = checked + same("id(id(head(two(n, n)))) as W?", "{v}", "{w}") }
     { val v: W? = head(two(n, n)); val w: W? = (head(two(n, n))); checked = checked + same("(head(two(n, n))) as W?", "{v}", "{w}") }
     { val v: W? = head(two(n, n)); val w: W? = { head(two(n, n)) }; checked = checked + same("\{ head(two(n, n)) \} as W?", "{v}", "{w}") }
+    { val v: W? = chk(1, y => y > 0); val w: W? = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as W?", "{v}", "{w}") }
+    { val v: W? = chk(1, y => y > 0); val w: W? = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as W?", "{v}", "{w}") }
+    { val v: W? = chk(1, y => y > 0); val w: W? = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as W?", "{v}", "{w}") }
+    { val v: W? = chk(1, y => y > 0); val w: W? = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as W?", "{v}", "{w}") }
+    { val v: W? = chk(n, y => true); val w: W? = id(chk(n, y => true)); checked = checked + same("id(chk(n, y => true)) as W?", "{v}", "{w}") }
+    { val v: W? = chk(n, y => true); val w: W? = id(id(chk(n, y => true))); checked = checked + same("id(id(chk(n, y => true))) as W?", "{v}", "{w}") }
+    { val v: W? = chk(n, y => true); val w: W? = (chk(n, y => true)); checked = checked + same("(chk(n, y => true)) as W?", "{v}", "{w}") }
+    { val v: W? = chk(n, y => true); val w: W? = { chk(n, y => true) }; checked = checked + same("\{ chk(n, y => true) \} as W?", "{v}", "{w}") }
     { val v: Int ! String = 1; val w: Int ! String = id(1); checked = checked + same("id(1) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = 1; val w: Int ! String = id(id(1)); checked = checked + same("id(id(1)) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = 1; val w: Int ! String = (1); checked = checked + same("(1) as Int ! String", "{v}", "{w}") }
@@ -501,6 +564,16 @@ def wrapping9(): Int {
     { val v: Int ! String = id(n); val w: Int ! String = id(id(id(n))); checked = checked + same("id(id(id(n))) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = id(n); val w: Int ! String = (id(n)); checked = checked + same("(id(n)) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = id(n); val w: Int ! String = { id(n) }; checked = checked + same("\{ id(n) \} as Int ! String", "{v}", "{w}") }
+    checked
+}
+
+def wrapping11(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: Int ! String = id(Error("x")); val w: Int ! String = id(id(Error("x"))); checked = checked + same("id(id(Error(\"x\"))) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = id(Error("x")); val w: Int ! String = id(id(id(Error("x")))); checked = checked + same("id(id(id(Error(\"x\")))) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = id(Error("x")); val w: Int ! String = (id(Error("x"))); checked = checked + same("(id(Error(\"x\"))) as Int ! String", "{v}", "{w}") }
@@ -513,20 +586,18 @@ def wrapping9(): Int {
     { val v: Int ! String = ap(n, y => y + 1); val w: Int ! String = id(id(ap(n, y => y + 1))); checked = checked + same("id(id(ap(n, y => y + 1))) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = ap(n, y => y + 1); val w: Int ! String = (ap(n, y => y + 1)); checked = checked + same("(ap(n, y => y + 1)) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = ap(n, y => y + 1); val w: Int ! String = { ap(n, y => y + 1) }; checked = checked + same("\{ ap(n, y => y + 1) \} as Int ! String", "{v}", "{w}") }
-    checked
-}
-
-def wrapping10(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: Int ! String = folded(ints, 0, (a, x) => a + x); val w: Int ! String = id(folded(ints, 0, (a, x) => a + x)); checked = checked + same("id(folded(ints, 0, (a, x) => a + x)) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = folded(ints, 0, (a, x) => a + x); val w: Int ! String = id(id(folded(ints, 0, (a, x) => a + x))); checked = checked + same("id(id(folded(ints, 0, (a, x) => a + x))) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = folded(ints, 0, (a, x) => a + x); val w: Int ! String = (folded(ints, 0, (a, x) => a + x)); checked = checked + same("(folded(ints, 0, (a, x) => a + x)) as Int ! String", "{v}", "{w}") }
     { val v: Int ! String = folded(ints, 0, (a, x) => a + x); val w: Int ! String = { folded(ints, 0, (a, x) => a + x) }; checked = checked + same("\{ folded(ints, 0, (a, x) => a + x) \} as Int ! String", "{v}", "{w}") }
+    { val v: Int ! String = chk(1, y => y > 0); val w: Int ! String = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as Int ! String", "{v}", "{w}") }
+    { val v: Int ! String = chk(1, y => y > 0); val w: Int ! String = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as Int ! String", "{v}", "{w}") }
+    { val v: Int ! String = chk(1, y => y > 0); val w: Int ! String = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as Int ! String", "{v}", "{w}") }
+    { val v: Int ! String = chk(1, y => y > 0); val w: Int ! String = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as Int ! String", "{v}", "{w}") }
+    { val v: Int ! String = chk(n, y => true); val w: Int ! String = id(chk(n, y => true)); checked = checked + same("id(chk(n, y => true)) as Int ! String", "{v}", "{w}") }
+    { val v: Int ! String = chk(n, y => true); val w: Int ! String = id(id(chk(n, y => true))); checked = checked + same("id(id(chk(n, y => true))) as Int ! String", "{v}", "{w}") }
+    { val v: Int ! String = chk(n, y => true); val w: Int ! String = (chk(n, y => true)); checked = checked + same("(chk(n, y => true)) as Int ! String", "{v}", "{w}") }
+    { val v: Int ! String = chk(n, y => true); val w: Int ! String = { chk(n, y => true) }; checked = checked + same("\{ chk(n, y => true) \} as Int ! String", "{v}", "{w}") }
     { val v: Int? ! String = 1; val w: Int? ! String = id(1); checked = checked + same("id(1) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = 1; val w: Int? ! String = id(id(1)); checked = checked + same("id(id(1)) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = 1; val w: Int? ! String = (1); checked = checked + same("(1) as Int? ! String", "{v}", "{w}") }
@@ -543,6 +614,16 @@ def wrapping10(): Int {
     { val v: Int? ! String = o; val w: Int? ! String = id(id(o)); checked = checked + same("id(id(o)) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = o; val w: Int? ! String = (o); checked = checked + same("(o) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = o; val w: Int? ! String = { o }; checked = checked + same("\{ o \} as Int? ! String", "{v}", "{w}") }
+    checked
+}
+
+def wrapping12(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: Int? ! String = Some(1); val w: Int? ! String = id(Some(1)); checked = checked + same("id(Some(1)) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = Some(1); val w: Int? ! String = id(id(Some(1))); checked = checked + same("id(id(Some(1))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = Some(1); val w: Int? ! String = (Some(1)); checked = checked + same("(Some(1)) as Int? ! String", "{v}", "{w}") }
@@ -563,16 +644,6 @@ def wrapping10(): Int {
     { val v: Int? ! String = id(o); val w: Int? ! String = id(id(id(o))); checked = checked + same("id(id(id(o))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = id(o); val w: Int? ! String = (id(o)); checked = checked + same("(id(o)) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = id(o); val w: Int? ! String = { id(o) }; checked = checked + same("\{ id(o) \} as Int? ! String", "{v}", "{w}") }
-    checked
-}
-
-def wrapping11(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: Int? ! String = id(None); val w: Int? ! String = id(id(None)); checked = checked + same("id(id(None)) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = id(None); val w: Int? ! String = id(id(id(None))); checked = checked + same("id(id(id(None))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = id(None); val w: Int? ! String = (id(None)); checked = checked + same("(id(None)) as Int? ! String", "{v}", "{w}") }
@@ -593,6 +664,16 @@ def wrapping11(): Int {
     { val v: Int? ! String = opt(n, None); val w: Int? ! String = id(id(opt(n, None))); checked = checked + same("id(id(opt(n, None))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = opt(n, None); val w: Int? ! String = (opt(n, None)); checked = checked + same("(opt(n, None)) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = opt(n, None); val w: Int? ! String = { opt(n, None) }; checked = checked + same("\{ opt(n, None) \} as Int? ! String", "{v}", "{w}") }
+    checked
+}
+
+def wrapping13(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: Int? ! String = head(ints); val w: Int? ! String = id(head(ints)); checked = checked + same("id(head(ints)) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = head(ints); val w: Int? ! String = id(id(head(ints))); checked = checked + same("id(id(head(ints))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = head(ints); val w: Int? ! String = (head(ints)); checked = checked + same("(head(ints)) as Int? ! String", "{v}", "{w}") }
@@ -613,16 +694,6 @@ def wrapping11(): Int {
     { val v: Int? ! String = folded(ints, 0, (a, x) => a + x); val w: Int? ! String = id(id(folded(ints, 0, (a, x) => a + x))); checked = checked + same("id(id(folded(ints, 0, (a, x) => a + x))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = folded(ints, 0, (a, x) => a + x); val w: Int? ! String = (folded(ints, 0, (a, x) => a + x)); checked = checked + same("(folded(ints, 0, (a, x) => a + x)) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = folded(ints, 0, (a, x) => a + x); val w: Int? ! String = { folded(ints, 0, (a, x) => a + x) }; checked = checked + same("\{ folded(ints, 0, (a, x) => a + x) \} as Int? ! String", "{v}", "{w}") }
-    checked
-}
-
-def wrapping12(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: Int? ! String = folded(ints, 0, (a, x) => lookup(x)); val w: Int? ! String = id(folded(ints, 0, (a, x) => lookup(x))); checked = checked + same("id(folded(ints, 0, (a, x) => lookup(x))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = folded(ints, 0, (a, x) => lookup(x)); val w: Int? ! String = id(id(folded(ints, 0, (a, x) => lookup(x)))); checked = checked + same("id(id(folded(ints, 0, (a, x) => lookup(x)))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = folded(ints, 0, (a, x) => lookup(x)); val w: Int? ! String = (folded(ints, 0, (a, x) => lookup(x))); checked = checked + same("(folded(ints, 0, (a, x) => lookup(x))) as Int? ! String", "{v}", "{w}") }
@@ -635,6 +706,24 @@ def wrapping12(): Int {
     { val v: Int? ! String = head(two(n, n)); val w: Int? ! String = id(id(head(two(n, n)))); checked = checked + same("id(id(head(two(n, n)))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = head(two(n, n)); val w: Int? ! String = (head(two(n, n))); checked = checked + same("(head(two(n, n))) as Int? ! String", "{v}", "{w}") }
     { val v: Int? ! String = head(two(n, n)); val w: Int? ! String = { head(two(n, n)) }; checked = checked + same("\{ head(two(n, n)) \} as Int? ! String", "{v}", "{w}") }
+    { val v: Int? ! String = chk(1, y => y > 0); val w: Int? ! String = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0)) as Int? ! String", "{v}", "{w}") }
+    { val v: Int? ! String = chk(1, y => y > 0); val w: Int? ! String = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0))) as Int? ! String", "{v}", "{w}") }
+    { val v: Int? ! String = chk(1, y => y > 0); val w: Int? ! String = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0)) as Int? ! String", "{v}", "{w}") }
+    { val v: Int? ! String = chk(1, y => y > 0); val w: Int? ! String = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \} as Int? ! String", "{v}", "{w}") }
+    { val v: Int? ! String = chk(n, y => true); val w: Int? ! String = id(chk(n, y => true)); checked = checked + same("id(chk(n, y => true)) as Int? ! String", "{v}", "{w}") }
+    { val v: Int? ! String = chk(n, y => true); val w: Int? ! String = id(id(chk(n, y => true))); checked = checked + same("id(id(chk(n, y => true))) as Int? ! String", "{v}", "{w}") }
+    { val v: Int? ! String = chk(n, y => true); val w: Int? ! String = (chk(n, y => true)); checked = checked + same("(chk(n, y => true)) as Int? ! String", "{v}", "{w}") }
+    { val v: Int? ! String = chk(n, y => true); val w: Int? ! String = { chk(n, y => true) }; checked = checked + same("\{ chk(n, y => true) \} as Int? ! String", "{v}", "{w}") }
+    checked
+}
+
+def wrapping14(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: [Int] = [1, 2]; val w: [Int] = id([1, 2]); checked = checked + same("id([1, 2]) as [Int]", "{v}", "{w}") }
     { val v: [Int] = [1, 2]; val w: [Int] = id(id([1, 2])); checked = checked + same("id(id([1, 2])) as [Int]", "{v}", "{w}") }
     { val v: [Int] = [1, 2]; val w: [Int] = ([1, 2]); checked = checked + same("([1, 2]) as [Int]", "{v}", "{w}") }
@@ -663,16 +752,6 @@ def wrapping12(): Int {
     { val v: [Int] = pick(1, [2]); val w: [Int] = id(id(pick(1, [2]))); checked = checked + same("id(id(pick(1, [2]))) as [Int]", "{v}", "{w}") }
     { val v: [Int] = pick(1, [2]); val w: [Int] = (pick(1, [2])); checked = checked + same("(pick(1, [2])) as [Int]", "{v}", "{w}") }
     { val v: [Int] = pick(1, [2]); val w: [Int] = { pick(1, [2]) }; checked = checked + same("\{ pick(1, [2]) \} as [Int]", "{v}", "{w}") }
-    checked
-}
-
-def wrapping13(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: [Int] = pick(n, ints); val w: [Int] = id(pick(n, ints)); checked = checked + same("id(pick(n, ints)) as [Int]", "{v}", "{w}") }
     { val v: [Int] = pick(n, ints); val w: [Int] = id(id(pick(n, ints))); checked = checked + same("id(id(pick(n, ints))) as [Int]", "{v}", "{w}") }
     { val v: [Int] = pick(n, ints); val w: [Int] = (pick(n, ints)); checked = checked + same("(pick(n, ints)) as [Int]", "{v}", "{w}") }
@@ -685,6 +764,16 @@ def wrapping13(): Int {
     { val v: [UInt8] = []; val w: [UInt8] = id(id([])); checked = checked + same("id(id([])) as [UInt8]", "{v}", "{w}") }
     { val v: [UInt8] = []; val w: [UInt8] = ([]); checked = checked + same("([]) as [UInt8]", "{v}", "{w}") }
     { val v: [UInt8] = []; val w: [UInt8] = { [] }; checked = checked + same("\{ [] \} as [UInt8]", "{v}", "{w}") }
+    checked
+}
+
+def wrapping15(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: [UInt8] = id([1, 2]); val w: [UInt8] = id(id([1, 2])); checked = checked + same("id(id([1, 2])) as [UInt8]", "{v}", "{w}") }
     { val v: [UInt8] = id([1, 2]); val w: [UInt8] = id(id(id([1, 2]))); checked = checked + same("id(id(id([1, 2]))) as [UInt8]", "{v}", "{w}") }
     { val v: [UInt8] = id([1, 2]); val w: [UInt8] = (id([1, 2])); checked = checked + same("(id([1, 2])) as [UInt8]", "{v}", "{w}") }
@@ -713,16 +802,6 @@ def wrapping13(): Int {
     { val v: [Float] = two(1, 2); val w: [Float] = id(id(two(1, 2))); checked = checked + same("id(id(two(1, 2))) as [Float]", "{v}", "{w}") }
     { val v: [Float] = two(1, 2); val w: [Float] = (two(1, 2)); checked = checked + same("(two(1, 2)) as [Float]", "{v}", "{w}") }
     { val v: [Float] = two(1, 2); val w: [Float] = { two(1, 2) }; checked = checked + same("\{ two(1, 2) \} as [Float]", "{v}", "{w}") }
-    checked
-}
-
-def wrapping14(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: [Float] = two(1, 2.5); val w: [Float] = id(two(1, 2.5)); checked = checked + same("id(two(1, 2.5)) as [Float]", "{v}", "{w}") }
     { val v: [Float] = two(1, 2.5); val w: [Float] = id(id(two(1, 2.5))); checked = checked + same("id(id(two(1, 2.5))) as [Float]", "{v}", "{w}") }
     { val v: [Float] = two(1, 2.5); val w: [Float] = (two(1, 2.5)); checked = checked + same("(two(1, 2.5)) as [Float]", "{v}", "{w}") }
@@ -735,6 +814,16 @@ def wrapping14(): Int {
     { val v: [Float] = pick(1.5, [2]); val w: [Float] = id(id(pick(1.5, [2]))); checked = checked + same("id(id(pick(1.5, [2]))) as [Float]", "{v}", "{w}") }
     { val v: [Float] = pick(1.5, [2]); val w: [Float] = (pick(1.5, [2])); checked = checked + same("(pick(1.5, [2])) as [Float]", "{v}", "{w}") }
     { val v: [Float] = pick(1.5, [2]); val w: [Float] = { pick(1.5, [2]) }; checked = checked + same("\{ pick(1.5, [2]) \} as [Float]", "{v}", "{w}") }
+    checked
+}
+
+def wrapping16(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: [Float] = two(ap(1, y => y + 1), 2.5); val w: [Float] = id(two(ap(1, y => y + 1), 2.5)); checked = checked + same("id(two(ap(1, y => y + 1), 2.5)) as [Float]", "{v}", "{w}") }
     { val v: [Float] = two(ap(1, y => y + 1), 2.5); val w: [Float] = id(id(two(ap(1, y => y + 1), 2.5))); checked = checked + same("id(id(two(ap(1, y => y + 1), 2.5))) as [Float]", "{v}", "{w}") }
     { val v: [Float] = two(ap(1, y => y + 1), 2.5); val w: [Float] = (two(ap(1, y => y + 1), 2.5)); checked = checked + same("(two(ap(1, y => y + 1), 2.5)) as [Float]", "{v}", "{w}") }
@@ -747,6 +836,18 @@ def wrapping14(): Int {
     { val v: [Float] = two(ap(1, y => y), id(2.5)); val w: [Float] = id(id(two(ap(1, y => y), id(2.5)))); checked = checked + same("id(id(two(ap(1, y => y), id(2.5)))) as [Float]", "{v}", "{w}") }
     { val v: [Float] = two(ap(1, y => y), id(2.5)); val w: [Float] = (two(ap(1, y => y), id(2.5))); checked = checked + same("(two(ap(1, y => y), id(2.5))) as [Float]", "{v}", "{w}") }
     { val v: [Float] = two(ap(1, y => y), id(2.5)); val w: [Float] = { two(ap(1, y => y), id(2.5)) }; checked = checked + same("\{ two(ap(1, y => y), id(2.5)) \} as [Float]", "{v}", "{w}") }
+    { val v: [Float] = two(chk(1, y => y > 0), 2.5); val w: [Float] = id(two(chk(1, y => y > 0), 2.5)); checked = checked + same("id(two(chk(1, y => y > 0), 2.5)) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = two(chk(1, y => y > 0), 2.5); val w: [Float] = id(id(two(chk(1, y => y > 0), 2.5))); checked = checked + same("id(id(two(chk(1, y => y > 0), 2.5))) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = two(chk(1, y => y > 0), 2.5); val w: [Float] = (two(chk(1, y => y > 0), 2.5)); checked = checked + same("(two(chk(1, y => y > 0), 2.5)) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = two(chk(1, y => y > 0), 2.5); val w: [Float] = { two(chk(1, y => y > 0), 2.5) }; checked = checked + same("\{ two(chk(1, y => y > 0), 2.5) \} as [Float]", "{v}", "{w}") }
+    { val v: [Float] = two(chk(1, y => true), chk(2.5, z => true)); val w: [Float] = id(two(chk(1, y => true), chk(2.5, z => true))); checked = checked + same("id(two(chk(1, y => true), chk(2.5, z => true))) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = two(chk(1, y => true), chk(2.5, z => true)); val w: [Float] = id(id(two(chk(1, y => true), chk(2.5, z => true)))); checked = checked + same("id(id(two(chk(1, y => true), chk(2.5, z => true)))) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = two(chk(1, y => true), chk(2.5, z => true)); val w: [Float] = (two(chk(1, y => true), chk(2.5, z => true))); checked = checked + same("(two(chk(1, y => true), chk(2.5, z => true))) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = two(chk(1, y => true), chk(2.5, z => true)); val w: [Float] = { two(chk(1, y => true), chk(2.5, z => true)) }; checked = checked + same("\{ two(chk(1, y => true), chk(2.5, z => true)) \} as [Float]", "{v}", "{w}") }
+    { val v: [Float] = pick(chk(1, y => true), [2.5]); val w: [Float] = id(pick(chk(1, y => true), [2.5])); checked = checked + same("id(pick(chk(1, y => true), [2.5])) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = pick(chk(1, y => true), [2.5]); val w: [Float] = id(id(pick(chk(1, y => true), [2.5]))); checked = checked + same("id(id(pick(chk(1, y => true), [2.5]))) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = pick(chk(1, y => true), [2.5]); val w: [Float] = (pick(chk(1, y => true), [2.5])); checked = checked + same("(pick(chk(1, y => true), [2.5])) as [Float]", "{v}", "{w}") }
+    { val v: [Float] = pick(chk(1, y => true), [2.5]); val w: [Float] = { pick(chk(1, y => true), [2.5]) }; checked = checked + same("\{ pick(chk(1, y => true), [2.5]) \} as [Float]", "{v}", "{w}") }
     { val v: [Int?] = [1, 2]; val w: [Int?] = id([1, 2]); checked = checked + same("id([1, 2]) as [Int?]", "{v}", "{w}") }
     { val v: [Int?] = [1, 2]; val w: [Int?] = id(id([1, 2])); checked = checked + same("id(id([1, 2])) as [Int?]", "{v}", "{w}") }
     { val v: [Int?] = [1, 2]; val w: [Int?] = ([1, 2]); checked = checked + same("([1, 2]) as [Int?]", "{v}", "{w}") }
@@ -766,7 +867,7 @@ def wrapping14(): Int {
     checked
 }
 
-def wrapping15(): Int {
+def wrapping17(): Int {
     val n = 5
     val o: Int? = Some(6)
     val small: UInt8 = 7
@@ -816,13 +917,25 @@ def wrapping15(): Int {
     checked
 }
 
-def wrapping16(): Int {
+def wrapping18(): Int {
     val n = 5
     val o: Int? = Some(6)
     val small: UInt8 = 7
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
+    { val v: [Int?] = two(chk(n, y => y > 0), None); val w: [Int?] = id(two(chk(n, y => y > 0), None)); checked = checked + same("id(two(chk(n, y => y > 0), None)) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(n, y => y > 0), None); val w: [Int?] = id(id(two(chk(n, y => y > 0), None))); checked = checked + same("id(id(two(chk(n, y => y > 0), None))) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(n, y => y > 0), None); val w: [Int?] = (two(chk(n, y => y > 0), None)); checked = checked + same("(two(chk(n, y => y > 0), None)) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(n, y => y > 0), None); val w: [Int?] = { two(chk(n, y => y > 0), None) }; checked = checked + same("\{ two(chk(n, y => y > 0), None) \} as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(o, y => true), n); val w: [Int?] = id(two(chk(o, y => true), n)); checked = checked + same("id(two(chk(o, y => true), n)) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(o, y => true), n); val w: [Int?] = id(id(two(chk(o, y => true), n))); checked = checked + same("id(id(two(chk(o, y => true), n))) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(o, y => true), n); val w: [Int?] = (two(chk(o, y => true), n)); checked = checked + same("(two(chk(o, y => true), n)) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(o, y => true), n); val w: [Int?] = { two(chk(o, y => true), n) }; checked = checked + same("\{ two(chk(o, y => true), n) \} as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(1, y => (y ?? 0) > 0), o); val w: [Int?] = id(two(chk(1, y => (y ?? 0) > 0), o)); checked = checked + same("id(two(chk(1, y => (y ?? 0) > 0), o)) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(1, y => (y ?? 0) > 0), o); val w: [Int?] = id(id(two(chk(1, y => (y ?? 0) > 0), o))); checked = checked + same("id(id(two(chk(1, y => (y ?? 0) > 0), o))) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(1, y => (y ?? 0) > 0), o); val w: [Int?] = (two(chk(1, y => (y ?? 0) > 0), o)); checked = checked + same("(two(chk(1, y => (y ?? 0) > 0), o)) as [Int?]", "{v}", "{w}") }
+    { val v: [Int?] = two(chk(1, y => (y ?? 0) > 0), o); val w: [Int?] = { two(chk(1, y => (y ?? 0) > 0), o) }; checked = checked + same("\{ two(chk(1, y => (y ?? 0) > 0), o) \} as [Int?]", "{v}", "{w}") }
     { val v: [Int]? = None; val w: [Int]? = id(None); checked = checked + same("id(None) as [Int]?", "{v}", "{w}") }
     { val v: [Int]? = None; val w: [Int]? = id(id(None)); checked = checked + same("id(id(None)) as [Int]?", "{v}", "{w}") }
     { val v: [Int]? = None; val w: [Int]? = (None); checked = checked + same("(None) as [Int]?", "{v}", "{w}") }
@@ -851,6 +964,16 @@ def wrapping16(): Int {
     { val v: [Int]? = two(n, n); val w: [Int]? = id(id(two(n, n))); checked = checked + same("id(id(two(n, n))) as [Int]?", "{v}", "{w}") }
     { val v: [Int]? = two(n, n); val w: [Int]? = (two(n, n)); checked = checked + same("(two(n, n)) as [Int]?", "{v}", "{w}") }
     { val v: [Int]? = two(n, n); val w: [Int]? = { two(n, n) }; checked = checked + same("\{ two(n, n) \} as [Int]?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping19(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: [Int]? = two(n, 1); val w: [Int]? = id(two(n, 1)); checked = checked + same("id(two(n, 1)) as [Int]?", "{v}", "{w}") }
     { val v: [Int]? = two(n, 1); val w: [Int]? = id(id(two(n, 1))); checked = checked + same("id(id(two(n, 1))) as [Int]?", "{v}", "{w}") }
     { val v: [Int]? = two(n, 1); val w: [Int]? = (two(n, 1)); checked = checked + same("(two(n, 1)) as [Int]?", "{v}", "{w}") }
@@ -863,16 +986,6 @@ def wrapping16(): Int {
     { val v: [Int]? = pick(n, ints); val w: [Int]? = id(id(pick(n, ints))); checked = checked + same("id(id(pick(n, ints))) as [Int]?", "{v}", "{w}") }
     { val v: [Int]? = pick(n, ints); val w: [Int]? = (pick(n, ints)); checked = checked + same("(pick(n, ints)) as [Int]?", "{v}", "{w}") }
     { val v: [Int]? = pick(n, ints); val w: [Int]? = { pick(n, ints) }; checked = checked + same("\{ pick(n, ints) \} as [Int]?", "{v}", "{w}") }
-    checked
-}
-
-def wrapping17(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: [Int?]? = None; val w: [Int?]? = id(None); checked = checked + same("id(None) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = None; val w: [Int?]? = id(id(None)); checked = checked + same("id(id(None)) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = None; val w: [Int?]? = (None); checked = checked + same("(None) as [Int?]?", "{v}", "{w}") }
@@ -901,6 +1014,16 @@ def wrapping17(): Int {
     { val v: [Int?]? = two(n, n); val w: [Int?]? = id(id(two(n, n))); checked = checked + same("id(id(two(n, n))) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(n, n); val w: [Int?]? = (two(n, n)); checked = checked + same("(two(n, n)) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(n, n); val w: [Int?]? = { two(n, n) }; checked = checked + same("\{ two(n, n) \} as [Int?]?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping20(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: [Int?]? = two(n, 1); val w: [Int?]? = id(two(n, 1)); checked = checked + same("id(two(n, 1)) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(n, 1); val w: [Int?]? = id(id(two(n, 1))); checked = checked + same("id(id(two(n, 1))) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(n, 1); val w: [Int?]? = (two(n, 1)); checked = checked + same("(two(n, 1)) as [Int?]?", "{v}", "{w}") }
@@ -913,16 +1036,6 @@ def wrapping17(): Int {
     { val v: [Int?]? = two(n, o); val w: [Int?]? = id(id(two(n, o))); checked = checked + same("id(id(two(n, o))) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(n, o); val w: [Int?]? = (two(n, o)); checked = checked + same("(two(n, o)) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(n, o); val w: [Int?]? = { two(n, o) }; checked = checked + same("\{ two(n, o) \} as [Int?]?", "{v}", "{w}") }
-    checked
-}
-
-def wrapping18(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: [Int?]? = two(Some(1), None); val w: [Int?]? = id(two(Some(1), None)); checked = checked + same("id(two(Some(1), None)) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(Some(1), None); val w: [Int?]? = id(id(two(Some(1), None))); checked = checked + same("id(id(two(Some(1), None))) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(Some(1), None); val w: [Int?]? = (two(Some(1), None)); checked = checked + same("(two(Some(1), None)) as [Int?]?", "{v}", "{w}") }
@@ -947,11 +1060,33 @@ def wrapping18(): Int {
     { val v: [Int?]? = two(ap(n, y => y), o); val w: [Int?]? = id(id(two(ap(n, y => y), o))); checked = checked + same("id(id(two(ap(n, y => y), o))) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(ap(n, y => y), o); val w: [Int?]? = (two(ap(n, y => y), o)); checked = checked + same("(two(ap(n, y => y), o)) as [Int?]?", "{v}", "{w}") }
     { val v: [Int?]? = two(ap(n, y => y), o); val w: [Int?]? = { two(ap(n, y => y), o) }; checked = checked + same("\{ two(ap(n, y => y), o) \} as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(n, y => y > 0), None); val w: [Int?]? = id(two(chk(n, y => y > 0), None)); checked = checked + same("id(two(chk(n, y => y > 0), None)) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(n, y => y > 0), None); val w: [Int?]? = id(id(two(chk(n, y => y > 0), None))); checked = checked + same("id(id(two(chk(n, y => y > 0), None))) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(n, y => y > 0), None); val w: [Int?]? = (two(chk(n, y => y > 0), None)); checked = checked + same("(two(chk(n, y => y > 0), None)) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(n, y => y > 0), None); val w: [Int?]? = { two(chk(n, y => y > 0), None) }; checked = checked + same("\{ two(chk(n, y => y > 0), None) \} as [Int?]?", "{v}", "{w}") }
+    checked
+}
+
+def wrapping21(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
+    { val v: [Int?]? = two(chk(o, y => true), n); val w: [Int?]? = id(two(chk(o, y => true), n)); checked = checked + same("id(two(chk(o, y => true), n)) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(o, y => true), n); val w: [Int?]? = id(id(two(chk(o, y => true), n))); checked = checked + same("id(id(two(chk(o, y => true), n))) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(o, y => true), n); val w: [Int?]? = (two(chk(o, y => true), n)); checked = checked + same("(two(chk(o, y => true), n)) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(o, y => true), n); val w: [Int?]? = { two(chk(o, y => true), n) }; checked = checked + same("\{ two(chk(o, y => true), n) \} as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(1, y => (y ?? 0) > 0), o); val w: [Int?]? = id(two(chk(1, y => (y ?? 0) > 0), o)); checked = checked + same("id(two(chk(1, y => (y ?? 0) > 0), o)) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(1, y => (y ?? 0) > 0), o); val w: [Int?]? = id(id(two(chk(1, y => (y ?? 0) > 0), o))); checked = checked + same("id(id(two(chk(1, y => (y ?? 0) > 0), o))) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(1, y => (y ?? 0) > 0), o); val w: [Int?]? = (two(chk(1, y => (y ?? 0) > 0), o)); checked = checked + same("(two(chk(1, y => (y ?? 0) > 0), o)) as [Int?]?", "{v}", "{w}") }
+    { val v: [Int?]? = two(chk(1, y => (y ?? 0) > 0), o); val w: [Int?]? = { two(chk(1, y => (y ?? 0) > 0), o) }; checked = checked + same("\{ two(chk(1, y => (y ?? 0) > 0), o) \} as [Int?]?", "{v}", "{w}") }
     checked
 }
 
 def wrapping(): Unit {
-    printl("wrapped where a type is expected: {wrapping0() + wrapping1() + wrapping2() + wrapping3() + wrapping4() + wrapping5() + wrapping6() + wrapping7() + wrapping8() + wrapping9() + wrapping10() + wrapping11() + wrapping12() + wrapping13() + wrapping14() + wrapping15() + wrapping16() + wrapping17() + wrapping18()}")
+    printl("wrapped where a type is expected: {wrapping0() + wrapping1() + wrapping2() + wrapping3() + wrapping4() + wrapping5() + wrapping6() + wrapping7() + wrapping8() + wrapping9() + wrapping10() + wrapping11() + wrapping12() + wrapping13() + wrapping14() + wrapping15() + wrapping16() + wrapping17() + wrapping18() + wrapping19() + wrapping20() + wrapping21()}")
 }
 
 def alone0(): Int {
@@ -1169,11 +1304,57 @@ def alone4(): Int {
     { val v = two(ap(1, y => y), id(2.5)); val w = id(id(two(ap(1, y => y), id(2.5)))); checked = checked + same("id(id(two(ap(1, y => y), id(2.5))))", "{v}", "{w}") }
     { val v = two(ap(1, y => y), id(2.5)); val w = (two(ap(1, y => y), id(2.5))); checked = checked + same("(two(ap(1, y => y), id(2.5)))", "{v}", "{w}") }
     { val v = two(ap(1, y => y), id(2.5)); val w = { two(ap(1, y => y), id(2.5)) }; checked = checked + same("\{ two(ap(1, y => y), id(2.5)) \}", "{v}", "{w}") }
+    { val v = chk(1, y => y > 0); val w = id(chk(1, y => y > 0)); checked = checked + same("id(chk(1, y => y > 0))", "{v}", "{w}") }
+    { val v = chk(1, y => y > 0); val w = id(id(chk(1, y => y > 0))); checked = checked + same("id(id(chk(1, y => y > 0)))", "{v}", "{w}") }
+    { val v = chk(1, y => y > 0); val w = (chk(1, y => y > 0)); checked = checked + same("(chk(1, y => y > 0))", "{v}", "{w}") }
+    { val v = chk(1, y => y > 0); val w = { chk(1, y => y > 0) }; checked = checked + same("\{ chk(1, y => y > 0) \}", "{v}", "{w}") }
+    { val v = chk(n, y => true); val w = id(chk(n, y => true)); checked = checked + same("id(chk(n, y => true))", "{v}", "{w}") }
+    { val v = chk(n, y => true); val w = id(id(chk(n, y => true))); checked = checked + same("id(id(chk(n, y => true)))", "{v}", "{w}") }
+    { val v = chk(n, y => true); val w = (chk(n, y => true)); checked = checked + same("(chk(n, y => true))", "{v}", "{w}") }
+    { val v = chk(n, y => true); val w = { chk(n, y => true) }; checked = checked + same("\{ chk(n, y => true) \}", "{v}", "{w}") }
+    { val v = two(chk(1, y => y > 0), 2.5); val w = id(two(chk(1, y => y > 0), 2.5)); checked = checked + same("id(two(chk(1, y => y > 0), 2.5))", "{v}", "{w}") }
+    { val v = two(chk(1, y => y > 0), 2.5); val w = id(id(two(chk(1, y => y > 0), 2.5))); checked = checked + same("id(id(two(chk(1, y => y > 0), 2.5)))", "{v}", "{w}") }
+    { val v = two(chk(1, y => y > 0), 2.5); val w = (two(chk(1, y => y > 0), 2.5)); checked = checked + same("(two(chk(1, y => y > 0), 2.5))", "{v}", "{w}") }
+    { val v = two(chk(1, y => y > 0), 2.5); val w = { two(chk(1, y => y > 0), 2.5) }; checked = checked + same("\{ two(chk(1, y => y > 0), 2.5) \}", "{v}", "{w}") }
+    { val v = two(chk(1, y => true), chk(2.5, z => true)); val w = id(two(chk(1, y => true), chk(2.5, z => true))); checked = checked + same("id(two(chk(1, y => true), chk(2.5, z => true)))", "{v}", "{w}") }
+    { val v = two(chk(1, y => true), chk(2.5, z => true)); val w = id(id(two(chk(1, y => true), chk(2.5, z => true)))); checked = checked + same("id(id(two(chk(1, y => true), chk(2.5, z => true))))", "{v}", "{w}") }
+    { val v = two(chk(1, y => true), chk(2.5, z => true)); val w = (two(chk(1, y => true), chk(2.5, z => true))); checked = checked + same("(two(chk(1, y => true), chk(2.5, z => true)))", "{v}", "{w}") }
+    { val v = two(chk(1, y => true), chk(2.5, z => true)); val w = { two(chk(1, y => true), chk(2.5, z => true)) }; checked = checked + same("\{ two(chk(1, y => true), chk(2.5, z => true)) \}", "{v}", "{w}") }
+    { val v = two(chk(n, y => y > 0), None); val w = id(two(chk(n, y => y > 0), None)); checked = checked + same("id(two(chk(n, y => y > 0), None))", "{v}", "{w}") }
+    { val v = two(chk(n, y => y > 0), None); val w = id(id(two(chk(n, y => y > 0), None))); checked = checked + same("id(id(two(chk(n, y => y > 0), None)))", "{v}", "{w}") }
+    { val v = two(chk(n, y => y > 0), None); val w = (two(chk(n, y => y > 0), None)); checked = checked + same("(two(chk(n, y => y > 0), None))", "{v}", "{w}") }
+    { val v = two(chk(n, y => y > 0), None); val w = { two(chk(n, y => y > 0), None) }; checked = checked + same("\{ two(chk(n, y => y > 0), None) \}", "{v}", "{w}") }
+    { val v = two(chk(o, y => true), n); val w = id(two(chk(o, y => true), n)); checked = checked + same("id(two(chk(o, y => true), n))", "{v}", "{w}") }
+    { val v = two(chk(o, y => true), n); val w = id(id(two(chk(o, y => true), n))); checked = checked + same("id(id(two(chk(o, y => true), n)))", "{v}", "{w}") }
+    { val v = two(chk(o, y => true), n); val w = (two(chk(o, y => true), n)); checked = checked + same("(two(chk(o, y => true), n))", "{v}", "{w}") }
+    { val v = two(chk(o, y => true), n); val w = { two(chk(o, y => true), n) }; checked = checked + same("\{ two(chk(o, y => true), n) \}", "{v}", "{w}") }
+    { val v = pick(chk(1, y => true), [2.5]); val w = id(pick(chk(1, y => true), [2.5])); checked = checked + same("id(pick(chk(1, y => true), [2.5]))", "{v}", "{w}") }
+    { val v = pick(chk(1, y => true), [2.5]); val w = id(id(pick(chk(1, y => true), [2.5]))); checked = checked + same("id(id(pick(chk(1, y => true), [2.5])))", "{v}", "{w}") }
+    { val v = pick(chk(1, y => true), [2.5]); val w = (pick(chk(1, y => true), [2.5])); checked = checked + same("(pick(chk(1, y => true), [2.5]))", "{v}", "{w}") }
+    { val v = pick(chk(1, y => true), [2.5]); val w = { pick(chk(1, y => true), [2.5]) }; checked = checked + same("\{ pick(chk(1, y => true), [2.5]) \}", "{v}", "{w}") }
+    { val v = two(chk(n, y => true), Error("x")); val w = id(two(chk(n, y => true), Error("x"))); checked = checked + same("id(two(chk(n, y => true), Error(\"x\")))", "{v}", "{w}") }
+    { val v = two(chk(n, y => true), Error("x")); val w = id(id(two(chk(n, y => true), Error("x")))); checked = checked + same("id(id(two(chk(n, y => true), Error(\"x\"))))", "{v}", "{w}") }
+    { val v = two(chk(n, y => true), Error("x")); val w = (two(chk(n, y => true), Error("x"))); checked = checked + same("(two(chk(n, y => true), Error(\"x\")))", "{v}", "{w}") }
+    { val v = two(chk(n, y => true), Error("x")); val w = { two(chk(n, y => true), Error("x")) }; checked = checked + same("\{ two(chk(n, y => true), Error(\"x\")) \}", "{v}", "{w}") }
+    checked
+}
+
+def alone5(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
+    { val v = two(chk(1, y => (y ?? 0) > 0), o); val w = id(two(chk(1, y => (y ?? 0) > 0), o)); checked = checked + same("id(two(chk(1, y => (y ?? 0) > 0), o))", "{v}", "{w}") }
+    { val v = two(chk(1, y => (y ?? 0) > 0), o); val w = id(id(two(chk(1, y => (y ?? 0) > 0), o))); checked = checked + same("id(id(two(chk(1, y => (y ?? 0) > 0), o)))", "{v}", "{w}") }
+    { val v = two(chk(1, y => (y ?? 0) > 0), o); val w = (two(chk(1, y => (y ?? 0) > 0), o)); checked = checked + same("(two(chk(1, y => (y ?? 0) > 0), o))", "{v}", "{w}") }
+    { val v = two(chk(1, y => (y ?? 0) > 0), o); val w = { two(chk(1, y => (y ?? 0) > 0), o) }; checked = checked + same("\{ two(chk(1, y => (y ?? 0) > 0), o) \}", "{v}", "{w}") }
     checked
 }
 
 def alone(): Unit {
-    printl("wrapped with nothing expected: {alone0() + alone1() + alone2() + alone3() + alone4()}")
+    printl("wrapped with nothing expected: {alone0() + alone1() + alone2() + alone3() + alone4() + alone5()}")
 }
 
 def order0(): Int {
@@ -1201,6 +1382,11 @@ def order0(): Int {
     { val v = two(1, ap(2.5, y => y)); val w = two(ap(2.5, y => y), 1); checked = checked + same("two(1, ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(1, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), 1); checked = checked + same("two(1, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(1, ap(small, y => y)); val w = two(ap(small, y => y), 1); checked = checked + same("two(1, ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(1, chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), 1); checked = checked + same("two(1, chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(1, chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), 1); checked = checked + same("two(1, chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(1, chk(small, y => true)); val w = two(chk(small, y => true), 1); checked = checked + same("two(1, chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(1, chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), 1); checked = checked + same("two(1, chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(1, chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), 1); checked = checked + same("two(1, chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(2.5, None); val w = two(None, 2.5); checked = checked + same("two(2.5, None)", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(2.5, half); val w = two(half, 2.5); checked = checked + same("two(2.5, half)", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(2.5, Some(1)); val w = two(Some(1), 2.5); checked = checked + same("two(2.5, Some(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
@@ -1210,19 +1396,14 @@ def order0(): Int {
     { val v = two(2.5, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), 2.5); checked = checked + same("two(2.5, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(2.5, ap(2.5, y => y)); val w = two(ap(2.5, y => y), 2.5); checked = checked + same("two(2.5, ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(2.5, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), 2.5); checked = checked + same("two(2.5, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(2.5, chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), 2.5); checked = checked + same("two(2.5, chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(2.5, chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), 2.5); checked = checked + same("two(2.5, chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(2.5, chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), 2.5); checked = checked + same("two(2.5, chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(None, n); val w = two(n, None); checked = checked + same("two(None, n)", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(None, o); val w = two(o, None); checked = checked + same("two(None, o)", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(None, small); val w = two(small, None); checked = checked + same("two(None, small)", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(None, half); val w = two(half, None); checked = checked + same("two(None, half)", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(None, Some(1)); val w = two(Some(1), None); checked = checked + same("two(None, Some(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(None, Some(n)); val w = two(Some(n), None); checked = checked + same("two(None, Some(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(None, id(1)); val w = two(id(1), None); checked = checked + same("two(None, id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(None, id(n)); val w = two(id(n), None); checked = checked + same("two(None, id(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(None, opt(1, None)); val w = two(opt(1, None), None); checked = checked + same("two(None, opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(None, opt(n, None)); val w = two(opt(n, None), None); checked = checked + same("two(None, opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(None, head(ints)); val w = two(head(ints), None); checked = checked + same("two(None, head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(None, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), None); checked = checked + same("two(None, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(None, ap(2.5, y => y)); val w = two(ap(2.5, y => y), None); checked = checked + same("two(None, ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     checked
 }
 
@@ -1233,8 +1414,21 @@ def order1(): Int {
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
+    { val v = two(None, Some(n)); val w = two(Some(n), None); checked = checked + same("two(None, Some(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, id(1)); val w = two(id(1), None); checked = checked + same("two(None, id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, id(n)); val w = two(id(n), None); checked = checked + same("two(None, id(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, opt(1, None)); val w = two(opt(1, None), None); checked = checked + same("two(None, opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, opt(n, None)); val w = two(opt(n, None), None); checked = checked + same("two(None, opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, head(ints)); val w = two(head(ints), None); checked = checked + same("two(None, head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), None); checked = checked + same("two(None, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, ap(2.5, y => y)); val w = two(ap(2.5, y => y), None); checked = checked + same("two(None, ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(None, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), None); checked = checked + same("two(None, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(None, ap(small, y => y)); val w = two(ap(small, y => y), None); checked = checked + same("two(None, ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), None); checked = checked + same("two(None, chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), None); checked = checked + same("two(None, chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, chk(small, y => true)); val w = two(chk(small, y => true), None); checked = checked + same("two(None, chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), None); checked = checked + same("two(None, chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(None, chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), None); checked = checked + same("two(None, chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(n, o); val w = two(o, n); checked = checked + same("two(n, o)", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(n, Some(1)); val w = two(Some(1), n); checked = checked + same("two(n, Some(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(n, Some(n)); val w = two(Some(n), n); checked = checked + same("two(n, Some(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
@@ -1246,6 +1440,9 @@ def order1(): Int {
     { val v = two(n, head(ints)); val w = two(head(ints), n); checked = checked + same("two(n, head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(n, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), n); checked = checked + same("two(n, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(n, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), n); checked = checked + same("two(n, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(n, chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), n); checked = checked + same("two(n, chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(n, chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), n); checked = checked + same("two(n, chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(n, chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), n); checked = checked + same("two(n, chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(o, Some(1)); val w = two(Some(1), o); checked = checked + same("two(o, Some(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(o, Some(n)); val w = two(Some(n), o); checked = checked + same("two(o, Some(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(o, id(1)); val w = two(id(1), o); checked = checked + same("two(o, id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
@@ -1256,23 +1453,7 @@ def order1(): Int {
     { val v = two(o, head(ints)); val w = two(head(ints), o); checked = checked + same("two(o, head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(o, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), o); checked = checked + same("two(o, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(o, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), o); checked = checked + same("two(o, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(small, Some(1)); val w = two(Some(1), small); checked = checked + same("two(small, Some(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(small, id(1)); val w = two(id(1), small); checked = checked + same("two(small, id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(small, id(None)); val w = two(id(None), small); checked = checked + same("two(small, id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(small, opt(1, None)); val w = two(opt(1, None), small); checked = checked + same("two(small, opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(small, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), small); checked = checked + same("two(small, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(small, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), small); checked = checked + same("two(small, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(small, ap(small, y => y)); val w = two(ap(small, y => y), small); checked = checked + same("two(small, ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(half, Some(1)); val w = two(Some(1), half); checked = checked + same("two(half, Some(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(half, id(1)); val w = two(id(1), half); checked = checked + same("two(half, id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(half, id(None)); val w = two(id(None), half); checked = checked + same("two(half, id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(half, opt(1, None)); val w = two(opt(1, None), half); checked = checked + same("two(half, opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(half, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), half); checked = checked + same("two(half, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(half, ap(2.5, y => y)); val w = two(ap(2.5, y => y), half); checked = checked + same("two(half, ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(half, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), half); checked = checked + same("two(half, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(1), Some(n)); val w = two(Some(n), Some(1)); checked = checked + same("two(Some(1), Some(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(1), id(1)); val w = two(id(1), Some(1)); checked = checked + same("two(Some(1), id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(1), id(n)); val w = two(id(n), Some(1)); checked = checked + same("two(Some(1), id(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(o, chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), o); checked = checked + same("two(o, chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     checked
 }
 
@@ -1283,6 +1464,31 @@ def order2(): Int {
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
+    { val v = two(o, chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), o); checked = checked + same("two(o, chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(o, chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), o); checked = checked + same("two(o, chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, Some(1)); val w = two(Some(1), small); checked = checked + same("two(small, Some(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, id(1)); val w = two(id(1), small); checked = checked + same("two(small, id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, id(None)); val w = two(id(None), small); checked = checked + same("two(small, id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, opt(1, None)); val w = two(opt(1, None), small); checked = checked + same("two(small, opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), small); checked = checked + same("two(small, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), small); checked = checked + same("two(small, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, ap(small, y => y)); val w = two(ap(small, y => y), small); checked = checked + same("two(small, ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), small); checked = checked + same("two(small, chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, chk(small, y => true)); val w = two(chk(small, y => true), small); checked = checked + same("two(small, chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(small, chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), small); checked = checked + same("two(small, chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, Some(1)); val w = two(Some(1), half); checked = checked + same("two(half, Some(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, id(1)); val w = two(id(1), half); checked = checked + same("two(half, id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, id(None)); val w = two(id(None), half); checked = checked + same("two(half, id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, opt(1, None)); val w = two(opt(1, None), half); checked = checked + same("two(half, opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), half); checked = checked + same("two(half, ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, ap(2.5, y => y)); val w = two(ap(2.5, y => y), half); checked = checked + same("two(half, ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), half); checked = checked + same("two(half, ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), half); checked = checked + same("two(half, chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), half); checked = checked + same("two(half, chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(half, chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), half); checked = checked + same("two(half, chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(1), Some(n)); val w = two(Some(n), Some(1)); checked = checked + same("two(Some(1), Some(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(1), id(1)); val w = two(id(1), Some(1)); checked = checked + same("two(Some(1), id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(1), id(n)); val w = two(id(n), Some(1)); checked = checked + same("two(Some(1), id(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(Some(1), id(None)); val w = two(id(None), Some(1)); checked = checked + same("two(Some(1), id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(Some(1), opt(1, None)); val w = two(opt(1, None), Some(1)); checked = checked + same("two(Some(1), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(Some(1), opt(n, None)); val w = two(opt(n, None), Some(1)); checked = checked + same("two(Some(1), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
@@ -1291,38 +1497,13 @@ def order2(): Int {
     { val v = two(Some(1), ap(2.5, y => y)); val w = two(ap(2.5, y => y), Some(1)); checked = checked + same("two(Some(1), ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(Some(1), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), Some(1)); checked = checked + same("two(Some(1), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(Some(1), ap(small, y => y)); val w = two(ap(small, y => y), Some(1)); checked = checked + same("two(Some(1), ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(1), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), Some(1)); checked = checked + same("two(Some(1), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(1), chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), Some(1)); checked = checked + same("two(Some(1), chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(1), chk(small, y => true)); val w = two(chk(small, y => true), Some(1)); checked = checked + same("two(Some(1), chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(1), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), Some(1)); checked = checked + same("two(Some(1), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(1), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), Some(1)); checked = checked + same("two(Some(1), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(Some(n), id(1)); val w = two(id(1), Some(n)); checked = checked + same("two(Some(n), id(1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(Some(n), id(n)); val w = two(id(n), Some(n)); checked = checked + same("two(Some(n), id(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(n), id(None)); val w = two(id(None), Some(n)); checked = checked + same("two(Some(n), id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(n), opt(1, None)); val w = two(opt(1, None), Some(n)); checked = checked + same("two(Some(n), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(n), opt(n, None)); val w = two(opt(n, None), Some(n)); checked = checked + same("two(Some(n), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(n), head(ints)); val w = two(head(ints), Some(n)); checked = checked + same("two(Some(n), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(n), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), Some(n)); checked = checked + same("two(Some(n), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(Some(n), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), Some(n)); checked = checked + same("two(Some(n), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), id(n)); val w = two(id(n), id(1)); checked = checked + same("two(id(1), id(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), id(None)); val w = two(id(None), id(1)); checked = checked + same("two(id(1), id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), opt(1, None)); val w = two(opt(1, None), id(1)); checked = checked + same("two(id(1), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), opt(n, None)); val w = two(opt(n, None), id(1)); checked = checked + same("two(id(1), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), head(ints)); val w = two(head(ints), id(1)); checked = checked + same("two(id(1), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), id(1)); checked = checked + same("two(id(1), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), ap(2.5, y => y)); val w = two(ap(2.5, y => y), id(1)); checked = checked + same("two(id(1), ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), id(1)); checked = checked + same("two(id(1), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(1), ap(small, y => y)); val w = two(ap(small, y => y), id(1)); checked = checked + same("two(id(1), ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(n), id(None)); val w = two(id(None), id(n)); checked = checked + same("two(id(n), id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(n), opt(1, None)); val w = two(opt(1, None), id(n)); checked = checked + same("two(id(n), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(n), opt(n, None)); val w = two(opt(n, None), id(n)); checked = checked + same("two(id(n), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(n), head(ints)); val w = two(head(ints), id(n)); checked = checked + same("two(id(n), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(n), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), id(n)); checked = checked + same("two(id(n), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(n), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), id(n)); checked = checked + same("two(id(n), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(None), opt(1, None)); val w = two(opt(1, None), id(None)); checked = checked + same("two(id(None), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(None), opt(n, None)); val w = two(opt(n, None), id(None)); checked = checked + same("two(id(None), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(None), head(ints)); val w = two(head(ints), id(None)); checked = checked + same("two(id(None), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(None), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), id(None)); checked = checked + same("two(id(None), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(None), ap(2.5, y => y)); val w = two(ap(2.5, y => y), id(None)); checked = checked + same("two(id(None), ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(None), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), id(None)); checked = checked + same("two(id(None), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(id(None), ap(small, y => y)); val w = two(ap(small, y => y), id(None)); checked = checked + same("two(id(None), ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(opt(1, None), opt(n, None)); val w = two(opt(n, None), opt(1, None)); checked = checked + same("two(opt(1, None), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
-    { val v = two(opt(1, None), head(ints)); val w = two(head(ints), opt(1, None)); checked = checked + same("two(opt(1, None), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     checked
 }
 
@@ -1333,25 +1514,125 @@ def order3(): Int {
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
+    { val v = two(Some(n), id(None)); val w = two(id(None), Some(n)); checked = checked + same("two(Some(n), id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(n), opt(1, None)); val w = two(opt(1, None), Some(n)); checked = checked + same("two(Some(n), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(n), opt(n, None)); val w = two(opt(n, None), Some(n)); checked = checked + same("two(Some(n), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(n), head(ints)); val w = two(head(ints), Some(n)); checked = checked + same("two(Some(n), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(n), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), Some(n)); checked = checked + same("two(Some(n), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(n), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), Some(n)); checked = checked + same("two(Some(n), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(n), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), Some(n)); checked = checked + same("two(Some(n), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(n), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), Some(n)); checked = checked + same("two(Some(n), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(Some(n), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), Some(n)); checked = checked + same("two(Some(n), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), id(n)); val w = two(id(n), id(1)); checked = checked + same("two(id(1), id(n))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), id(None)); val w = two(id(None), id(1)); checked = checked + same("two(id(1), id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), opt(1, None)); val w = two(opt(1, None), id(1)); checked = checked + same("two(id(1), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), opt(n, None)); val w = two(opt(n, None), id(1)); checked = checked + same("two(id(1), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), head(ints)); val w = two(head(ints), id(1)); checked = checked + same("two(id(1), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), id(1)); checked = checked + same("two(id(1), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), ap(2.5, y => y)); val w = two(ap(2.5, y => y), id(1)); checked = checked + same("two(id(1), ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), id(1)); checked = checked + same("two(id(1), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), ap(small, y => y)); val w = two(ap(small, y => y), id(1)); checked = checked + same("two(id(1), ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), id(1)); checked = checked + same("two(id(1), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), id(1)); checked = checked + same("two(id(1), chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), chk(small, y => true)); val w = two(chk(small, y => true), id(1)); checked = checked + same("two(id(1), chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), id(1)); checked = checked + same("two(id(1), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(1), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), id(1)); checked = checked + same("two(id(1), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), id(None)); val w = two(id(None), id(n)); checked = checked + same("two(id(n), id(None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), opt(1, None)); val w = two(opt(1, None), id(n)); checked = checked + same("two(id(n), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), opt(n, None)); val w = two(opt(n, None), id(n)); checked = checked + same("two(id(n), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), head(ints)); val w = two(head(ints), id(n)); checked = checked + same("two(id(n), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), id(n)); checked = checked + same("two(id(n), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), id(n)); checked = checked + same("two(id(n), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), id(n)); checked = checked + same("two(id(n), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), id(n)); checked = checked + same("two(id(n), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(n), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), id(n)); checked = checked + same("two(id(n), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), opt(1, None)); val w = two(opt(1, None), id(None)); checked = checked + same("two(id(None), opt(1, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), opt(n, None)); val w = two(opt(n, None), id(None)); checked = checked + same("two(id(None), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), head(ints)); val w = two(head(ints), id(None)); checked = checked + same("two(id(None), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), id(None)); checked = checked + same("two(id(None), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), ap(2.5, y => y)); val w = two(ap(2.5, y => y), id(None)); checked = checked + same("two(id(None), ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), id(None)); checked = checked + same("two(id(None), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), ap(small, y => y)); val w = two(ap(small, y => y), id(None)); checked = checked + same("two(id(None), ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), id(None)); checked = checked + same("two(id(None), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    checked
+}
+
+def order4(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
+    { val v = two(id(None), chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), id(None)); checked = checked + same("two(id(None), chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), chk(small, y => true)); val w = two(chk(small, y => true), id(None)); checked = checked + same("two(id(None), chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), id(None)); checked = checked + same("two(id(None), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(id(None), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), id(None)); checked = checked + same("two(id(None), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(1, None), opt(n, None)); val w = two(opt(n, None), opt(1, None)); checked = checked + same("two(opt(1, None), opt(n, None))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(1, None), head(ints)); val w = two(head(ints), opt(1, None)); checked = checked + same("two(opt(1, None), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(opt(1, None), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), opt(1, None)); checked = checked + same("two(opt(1, None), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(opt(1, None), ap(2.5, y => y)); val w = two(ap(2.5, y => y), opt(1, None)); checked = checked + same("two(opt(1, None), ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(opt(1, None), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), opt(1, None)); checked = checked + same("two(opt(1, None), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(opt(1, None), ap(small, y => y)); val w = two(ap(small, y => y), opt(1, None)); checked = checked + same("two(opt(1, None), ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(1, None), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), opt(1, None)); checked = checked + same("two(opt(1, None), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(1, None), chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), opt(1, None)); checked = checked + same("two(opt(1, None), chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(1, None), chk(small, y => true)); val w = two(chk(small, y => true), opt(1, None)); checked = checked + same("two(opt(1, None), chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(1, None), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), opt(1, None)); checked = checked + same("two(opt(1, None), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(1, None), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), opt(1, None)); checked = checked + same("two(opt(1, None), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(opt(n, None), head(ints)); val w = two(head(ints), opt(n, None)); checked = checked + same("two(opt(n, None), head(ints))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(opt(n, None), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), opt(n, None)); checked = checked + same("two(opt(n, None), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(opt(n, None), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), opt(n, None)); checked = checked + same("two(opt(n, None), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(n, None), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), opt(n, None)); checked = checked + same("two(opt(n, None), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(n, None), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), opt(n, None)); checked = checked + same("two(opt(n, None), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(opt(n, None), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), opt(n, None)); checked = checked + same("two(opt(n, None), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(head(ints), ap(1, y => y + 1)); val w = two(ap(1, y => y + 1), head(ints)); checked = checked + same("two(head(ints), ap(1, y => y + 1))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(head(ints), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), head(ints)); checked = checked + same("two(head(ints), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(head(ints), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), head(ints)); checked = checked + same("two(head(ints), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(head(ints), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), head(ints)); checked = checked + same("two(head(ints), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(head(ints), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), head(ints)); checked = checked + same("two(head(ints), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(ap(1, y => y + 1), ap(2.5, y => y)); val w = two(ap(2.5, y => y), ap(1, y => y + 1)); checked = checked + same("two(ap(1, y => y + 1), ap(2.5, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(ap(1, y => y + 1), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), ap(1, y => y + 1)); checked = checked + same("two(ap(1, y => y + 1), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(ap(1, y => y + 1), ap(small, y => y)); val w = two(ap(small, y => y), ap(1, y => y + 1)); checked = checked + same("two(ap(1, y => y + 1), ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(1, y => y + 1), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), ap(1, y => y + 1)); checked = checked + same("two(ap(1, y => y + 1), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(1, y => y + 1), chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), ap(1, y => y + 1)); checked = checked + same("two(ap(1, y => y + 1), chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(1, y => y + 1), chk(small, y => true)); val w = two(chk(small, y => true), ap(1, y => y + 1)); checked = checked + same("two(ap(1, y => y + 1), chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(1, y => y + 1), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), ap(1, y => y + 1)); checked = checked + same("two(ap(1, y => y + 1), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(1, y => y + 1), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), ap(1, y => y + 1)); checked = checked + same("two(ap(1, y => y + 1), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(ap(2.5, y => y), ap(Some(1), y => y)); val w = two(ap(Some(1), y => y), ap(2.5, y => y)); checked = checked + same("two(ap(2.5, y => y), ap(Some(1), y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(2.5, y => y), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), ap(2.5, y => y)); checked = checked + same("two(ap(2.5, y => y), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(2.5, y => y), chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), ap(2.5, y => y)); checked = checked + same("two(ap(2.5, y => y), chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(2.5, y => y), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), ap(2.5, y => y)); checked = checked + same("two(ap(2.5, y => y), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     { val v = two(ap(Some(1), y => y), ap(small, y => y)); val w = two(ap(small, y => y), ap(Some(1), y => y)); checked = checked + same("two(ap(Some(1), y => y), ap(small, y => y))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(Some(1), y => y), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), ap(Some(1), y => y)); checked = checked + same("two(ap(Some(1), y => y), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    checked
+}
+
+def order5(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
+    { val v = two(ap(Some(1), y => y), chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), ap(Some(1), y => y)); checked = checked + same("two(ap(Some(1), y => y), chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(Some(1), y => y), chk(small, y => true)); val w = two(chk(small, y => true), ap(Some(1), y => y)); checked = checked + same("two(ap(Some(1), y => y), chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(Some(1), y => y), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), ap(Some(1), y => y)); checked = checked + same("two(ap(Some(1), y => y), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(Some(1), y => y), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), ap(Some(1), y => y)); checked = checked + same("two(ap(Some(1), y => y), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(small, y => y), chk(1, y => y > 0)); val w = two(chk(1, y => y > 0), ap(small, y => y)); checked = checked + same("two(ap(small, y => y), chk(1, y => y > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(small, y => y), chk(small, y => true)); val w = two(chk(small, y => true), ap(small, y => y)); checked = checked + same("two(ap(small, y => y), chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(ap(small, y => y), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), ap(small, y => y)); checked = checked + same("two(ap(small, y => y), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(chk(1, y => y > 0), chk(2.5, y => y > 0.0)); val w = two(chk(2.5, y => y > 0.0), chk(1, y => y > 0)); checked = checked + same("two(chk(1, y => y > 0), chk(2.5, y => y > 0.0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(chk(1, y => y > 0), chk(small, y => true)); val w = two(chk(small, y => true), chk(1, y => y > 0)); checked = checked + same("two(chk(1, y => y > 0), chk(small, y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(chk(1, y => y > 0), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), chk(1, y => y > 0)); checked = checked + same("two(chk(1, y => y > 0), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(chk(1, y => y > 0), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), chk(1, y => y > 0)); checked = checked + same("two(chk(1, y => y > 0), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(chk(2.5, y => y > 0.0), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), chk(2.5, y => y > 0.0)); checked = checked + same("two(chk(2.5, y => y > 0.0), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(chk(small, y => true), chk(Some(1), y => true)); val w = two(chk(Some(1), y => true), chk(small, y => true)); checked = checked + same("two(chk(small, y => true), chk(Some(1), y => true))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
+    { val v = two(chk(Some(1), y => true), chk(o, y => (y ?? 0) > 0)); val w = two(chk(o, y => (y ?? 0) > 0), chk(Some(1), y => true)); checked = checked + same("two(chk(Some(1), y => true), chk(o, y => (y ?? 0) > 0))", "{v[0]} {v[1]}", "{w[1]} {w[0]}") }
     checked
 }
 
 def order(): Unit {
-    printl("in either order: {order0() + order1() + order2() + order3()}")
+    printl("in either order: {order0() + order1() + order2() + order3() + order4() + order5()}")
 }
 
 def never0(): Int {
@@ -1368,6 +1649,8 @@ def never0(): Int {
     { val v: Int = ap(1, y => y + 1); checked = checked + 1 }
     { val v: Int = ap(n, y => y + 1); checked = checked + 1 }
     { val v: Int = folded(ints, 0, (a, x) => a + x); checked = checked + 1 }
+    { val v: Int = chk(1, y => y > 0); checked = checked + 1 }
+    { val v: Int = chk(n, y => true); checked = checked + 1 }
     { val v: UInt8 = small; checked = checked + 1 }
     { val v: Float = 2.5; checked = checked + 1 }
     { val v: Int? = 1; checked = checked + 1 }
@@ -1388,6 +1671,8 @@ def never0(): Int {
     { val v: Int? = folded(ints, 0, (a, x) => a + x); checked = checked + 1 }
     { val v: Int? = id(opt(1, None)); checked = checked + 1 }
     { val v: Int? = head(two(n, n)); checked = checked + 1 }
+    { val v: Int? = chk(1, y => y > 0); checked = checked + 1 }
+    { val v: Int? = chk(n, y => true); checked = checked + 1 }
     { val v: UInt8? = small; checked = checked + 1 }
     { val v: UInt8? = opt(small, Some(1)); checked = checked + 1 }
     { val v: (Int?)? = 1; checked = checked + 1 }
@@ -1397,10 +1682,6 @@ def never0(): Int {
     { val v: (Int?)? = Some(n); checked = checked + 1 }
     { val v: (Int?)? = id(1); checked = checked + 1 }
     { val v: (Int?)? = id(n); checked = checked + 1 }
-    { val v: (Int?)? = id(o); checked = checked + 1 }
-    { val v: (Int?)? = id(Some(1)); checked = checked + 1 }
-    { val v: (Int?)? = opt(1, None); checked = checked + 1 }
-    { val v: (Int?)? = opt(n, None); checked = checked + 1 }
     checked
 }
 
@@ -1411,6 +1692,10 @@ def never1(): Int {
     val half = 2.5
     val ints = [1, 2]
     mutable val checked = 0
+    { val v: (Int?)? = id(o); checked = checked + 1 }
+    { val v: (Int?)? = id(Some(1)); checked = checked + 1 }
+    { val v: (Int?)? = opt(1, None); checked = checked + 1 }
+    { val v: (Int?)? = opt(n, None); checked = checked + 1 }
     { val v: (Int?)? = head(ints); checked = checked + 1 }
     { val v: (Int?)? = head([1, 2]); checked = checked + 1 }
     { val v: (Int?)? = ap(1, y => y + 1); checked = checked + 1 }
@@ -1418,6 +1703,8 @@ def never1(): Int {
     { val v: (Int?)? = folded(ints, 0, (a, x) => a + x); checked = checked + 1 }
     { val v: (Int?)? = id(opt(1, None)); checked = checked + 1 }
     { val v: (Int?)? = head(two(n, n)); checked = checked + 1 }
+    { val v: (Int?)? = chk(1, y => y > 0); checked = checked + 1 }
+    { val v: (Int?)? = chk(n, y => true); checked = checked + 1 }
     { val v: W = 1; checked = checked + 1 }
     { val v: W = n; checked = checked + 1 }
     { val v: W = id(1); checked = checked + 1 }
@@ -1425,6 +1712,8 @@ def never1(): Int {
     { val v: W = ap(1, y => y + 1); checked = checked + 1 }
     { val v: W = ap(n, y => y + 1); checked = checked + 1 }
     { val v: W = folded(ints, 0, (a, x) => a + x); checked = checked + 1 }
+    { val v: W = chk(1, y => y > 0); checked = checked + 1 }
+    { val v: W = chk(n, y => true); checked = checked + 1 }
     { val v: W? = 1; checked = checked + 1 }
     { val v: W? = n; checked = checked + 1 }
     { val v: W? = id(1); checked = checked + 1 }
@@ -1432,6 +1721,8 @@ def never1(): Int {
     { val v: W? = ap(1, y => y + 1); checked = checked + 1 }
     { val v: W? = ap(n, y => y + 1); checked = checked + 1 }
     { val v: W? = folded(ints, 0, (a, x) => a + x); checked = checked + 1 }
+    { val v: W? = chk(1, y => y > 0); checked = checked + 1 }
+    { val v: W? = chk(n, y => true); checked = checked + 1 }
     { val v: Int ! String = 1; checked = checked + 1 }
     { val v: Int ! String = n; checked = checked + 1 }
     { val v: Int ! String = id(1); checked = checked + 1 }
@@ -1439,6 +1730,18 @@ def never1(): Int {
     { val v: Int ! String = ap(1, y => y + 1); checked = checked + 1 }
     { val v: Int ! String = ap(n, y => y + 1); checked = checked + 1 }
     { val v: Int ! String = folded(ints, 0, (a, x) => a + x); checked = checked + 1 }
+    { val v: Int ! String = chk(1, y => y > 0); checked = checked + 1 }
+    { val v: Int ! String = chk(n, y => true); checked = checked + 1 }
+    checked
+}
+
+def never2(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: Int? ! String = 1; checked = checked + 1 }
     { val v: Int? ! String = n; checked = checked + 1 }
     { val v: Int? ! String = o; checked = checked + 1 }
@@ -1451,22 +1754,14 @@ def never1(): Int {
     { val v: Int? ! String = opt(1, None); checked = checked + 1 }
     { val v: Int? ! String = opt(n, None); checked = checked + 1 }
     { val v: Int? ! String = head(ints); checked = checked + 1 }
-    checked
-}
-
-def never2(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    mutable val checked = 0
     { val v: Int? ! String = head([1, 2]); checked = checked + 1 }
     { val v: Int? ! String = ap(1, y => y + 1); checked = checked + 1 }
     { val v: Int? ! String = ap(n, y => y + 1); checked = checked + 1 }
     { val v: Int? ! String = folded(ints, 0, (a, x) => a + x); checked = checked + 1 }
     { val v: Int? ! String = id(opt(1, None)); checked = checked + 1 }
     { val v: Int? ! String = head(two(n, n)); checked = checked + 1 }
+    { val v: Int? ! String = chk(1, y => y > 0); checked = checked + 1 }
+    { val v: Int? ! String = chk(n, y => true); checked = checked + 1 }
     { val v: [Int] = [1, 2]; checked = checked + 1 }
     { val v: [Int] = id([1, 2]); checked = checked + 1 }
     { val v: [Int] = two(1, 2); checked = checked + 1 }
@@ -1479,13 +1774,29 @@ def never2(): Int {
     { val v: [Float] = two(ap(1, y => y + 1), 2.5); checked = checked + 1 }
     { val v: [Float] = pick(ap(1, y => y), [2.5]); checked = checked + 1 }
     { val v: [Float] = two(ap(1, y => y), id(2.5)); checked = checked + 1 }
+    { val v: [Float] = two(chk(1, y => y > 0), 2.5); checked = checked + 1 }
+    { val v: [Float] = two(chk(1, y => true), chk(2.5, z => true)); checked = checked + 1 }
+    { val v: [Float] = pick(chk(1, y => true), [2.5]); checked = checked + 1 }
     { val v: [Int?] = two(n, None); checked = checked + 1 }
     { val v: [Int?] = two(n, o); checked = checked + 1 }
     { val v: [Int?] = two(Some(1), None); checked = checked + 1 }
     { val v: [Int?] = pick(o, [n]); checked = checked + 1 }
     { val v: [Int?] = two(opt(1, None), n); checked = checked + 1 }
+    checked
+}
+
+def never3(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    mutable val checked = 0
     { val v: [Int?] = two(ap(1, y => y + 1), None); checked = checked + 1 }
     { val v: [Int?] = two(ap(n, y => y), o); checked = checked + 1 }
+    { val v: [Int?] = two(chk(n, y => y > 0), None); checked = checked + 1 }
+    { val v: [Int?] = two(chk(o, y => true), n); checked = checked + 1 }
+    { val v: [Int?] = two(chk(1, y => (y ?? 0) > 0), o); checked = checked + 1 }
     { val v: [Int]? = [1, 2]; checked = checked + 1 }
     { val v: [Int]? = id([1, 2]); checked = checked + 1 }
     { val v: [Int]? = two(1, 2); checked = checked + 1 }
@@ -1500,11 +1811,14 @@ def never2(): Int {
     { val v: [Int?]? = two(opt(1, None), n); checked = checked + 1 }
     { val v: [Int?]? = two(ap(1, y => y + 1), None); checked = checked + 1 }
     { val v: [Int?]? = two(ap(n, y => y), o); checked = checked + 1 }
+    { val v: [Int?]? = two(chk(n, y => y > 0), None); checked = checked + 1 }
+    { val v: [Int?]? = two(chk(o, y => true), n); checked = checked + 1 }
+    { val v: [Int?]? = two(chk(1, y => (y ?? 0) > 0), o); checked = checked + 1 }
     checked
 }
 
 def never(): Unit {
-    printl("fits where a type is expected as it does by itself: {never0() + never1() + never2()}")
+    printl("fits where a type is expected as it does by itself: {never0() + never1() + never2() + never3()}")
 }
 
 def main(): Unit {

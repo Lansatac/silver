@@ -626,6 +626,50 @@ unittest
     a.shouldReport(DiagnosticCode.TypeMismatch, At(format("eq(x%s, \"s\")", depth - 1), 1));
 }
 
+@("what a call is by itself is found without typing the lambda bodies its type doesn't depend on, so lambdas nested in every part check in linear time")
+unittest
+{
+    // `h(1, x => ...)` is an `Int` by itself whatever its body says, and `h(2.5, z => true)` a
+    // `Float`, so each level types its first lambda's body with `x` a `Float` only.
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x
+def eq<T>(a: T, b: T): Bool => true
+"
+        ~ "def seeAll<T>(xs: [T]): Bool => true
+";
+    foreach (depth; [7, 12])
+    {
+        string params;
+        foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
+        string value = "seeAll([" ~ params ~ "])";
+        foreach_reverse (i; 0 .. depth) value = format("eq(h(1, x%s => %s), h(2.5, z%s => true))", i, value, i);
+        auto timer = StopWatch(AutoStart.yes);
+        auto a = analyzedUntyped("    val r = " ~ value, more);
+        assert(timer.peek.total!"msecs" < 1000, format("%s deep took %s", depth, timer.peek));
+        a.shouldHaveNoDiagnostics();
+    }
+}
+
+@("a call whose type by itself depends on its lambda's body types the body for each candidate, so nesting it is slow and is only shallow here")
+unittest
+{
+    // `h2(1, x => ...)` is an `(Int, U)` with `U` what the body gives with `x` an `Int`, and the
+    // shared type then has the body typed again with `x` a `Float`, at every level.
+    enum more = "def h2<T, U>(x: T, f: (T) -> U): (T, U) => (x, f(x))
+def eq<T>(a: T, b: T): Bool => true
+"
+        ~ "def seeAll<T>(xs: [T]): Bool => true
+";
+    enum depth = 5;
+    string params;
+    foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
+    string value = "seeAll([" ~ params ~ "])";
+    foreach_reverse (i; 0 .. depth) value = format("eq(h2(1, x%s => %s), h2(2.5, z%s => true))", i, value, i);
+    auto timer = StopWatch(AutoStart.yes);
+    auto a = analyzedUntyped("    val r = " ~ value, more);
+    assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
+    a.shouldHaveNoDiagnostics();
+}
+
 private void shouldEqual(size_t actual, size_t expected, string file = __FILE__, size_t line = __LINE__)
 {
     import core.exception : AssertError;
