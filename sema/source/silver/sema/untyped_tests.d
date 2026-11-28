@@ -676,3 +676,15 @@ private void shouldEqual(size_t actual, size_t expected, string file = __FILE__,
 
     if (actual != expected) throw new AssertError(format("Expected %s, got %s", expected, actual), file, line);
 }
+
+@("a lambda body's statements are reported as typed under the candidate chosen, not under one that was tried and refused")
+unittest
+{
+    // `cm(1, ...)`'s type by itself depends on its lambda's body, so the body is typed with
+    // `xv: Int`, a candidate the `2.5` then refuses; the statement is wrong as a `Float` too, and
+    // that is the one error.
+    enum more = "def cm<T, U>(x: T, f: (T) -> U): T => x\ndef eq<T>(a: T, b: T): Bool => true\n";
+    auto a = analyzedUntyped("    val r = eq(cm(1, xv => { val s: String = xv\n        true }), cm(2.5, z => true))", more);
+    a.shouldReport(DiagnosticCode.TypeMismatch, At("xv", 2));
+    assert(a.collector.diagnostics[0].message.canFind("Float"), a.collector.diagnostics[0].message);
+}

@@ -805,3 +805,44 @@ def main(): Unit {
 }
 `, Inference(false, false), Inference(false, true));
 }
+
+@("finding what a call is by itself without typing the lambdas' bodies changes no type and no diagnostic with statements, method calls, nested lambdas and forms in the bodies")
+unittest
+{
+    // Shapes the other differential tests don't reach: a lambda's body whose statements are wrong
+    // (statements are typed apart from the tests around them), a method call's lambda, lambdas
+    // nested in a provisional part's body that read the outer parameter, a provisional part inside
+    // a form, and a body with `?`.
+    shouldInferAlike(`
+type Oops(why: String)
+def chk<T>(x: T, f: (T) -> Bool): T => x
+def same<T>(a: T, b: T): [T] => [a, b]
+def eq<T>(a: T, b: T): Bool => true
+def onlyInt(x: Int): Bool => true
+def half(x: Int): Int ! Oops => if x % 2 == 0 => x / 2 else Error(Oops("odd"))
+
+def tries(n: Int): Bool ! Oops {
+    val a = eq(chk(1, x => half(n)? > 0), chk(2.5, z => true))
+    val b = eq(chk(1, x => onlyInt(half(x)?)), chk(2.5, z => true))
+    return a && b
+}
+
+def main(): Unit {
+    val n = 3
+    val a = eq(chk(1, x => { val bad: String = x
+        true }), chk(2.5, z => true))
+    val b = eq(chk(1, x => { val y = x
+        onlyInt(y) }), chk(2.5, z => true))
+    val c = eq(n.chk(x => onlyInt(x)), chk(2.5, z => true))
+    val d = eq(1.chk(x => { val s: String = x
+        true }), 2.5.chk(z => true))
+    val e = eq(chk(1, x => eq(chk(1, y => same(x, y).length() > 0), chk(2.5, w => true))), chk(2.5, z => true))
+    val f = eq(chk(1, x => eq(chk(1, y => onlyInt(x)), chk(2.5, w => true))), chk(2.5, z => true))
+    val g = eq([chk(1, x => onlyInt(x))], [chk(2.5, z => true)])
+    val h = eq(chk(1, x => [x].map(y => onlyInt(y)).length() > 0), chk(2.5, z => true))
+    val i = eq(chk(1, x => { val t = same(x, "s")
+        t.length() > 0 }), chk(2.5, z => true))
+    printl("{tries(4)}")
+}
+`, Inference(false, false), Inference(false, true));
+}
