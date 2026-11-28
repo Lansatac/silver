@@ -1612,7 +1612,10 @@ private final class Lowering
         if (!hasElement(assign.target)) return [Stmt(span, StmtKind(lowerAssignPlace(assign)))];
         auto element = assign.target.kind.match!((ref const ast.IndexExpr index) => &index, _ => null);
         auto local = element !is null && element.object.kind.match!((const ast.Identifier _) => true, _ => false);
-        if (local && _analysis.indexingOf(assign.target.id) is null) return lowerAssignElement(assign, *element, span);
+        auto appends = assign.compound && assign.value.kind.match!(
+            (const ast.BinaryExpr binary) => binary.op == ast.BinaryOp.Append,
+            (_) => false);
+        if (local && !appends && _analysis.indexingOf(assign.target.id) is null) return lowerAssignElement(assign, *element, span);
 
         // Each index on the way is evaluated once, from the root out, then the value, and only then
         // is the place read and written.
@@ -1626,7 +1629,8 @@ private final class Lowering
         // A field or an array's element on the way is read where the value reads it, and again by
         // the write, which is the same thing unless the value can write the place's local: then what
         // was there is held first, and the write goes through what's held.
-        if (reads.length > 0 && writesAny(value, [rootOf(assign.target)], (const Expr _, size_t i) => true))
+        auto writesPlace = writesAny(value, [rootOf(assign.target)], (const Expr _, size_t i) => true);
+        if (reads.length > 0 && writesPlace)
         {
             foreach (read; reads)
             {
@@ -1643,9 +1647,64 @@ private final class Lowering
                 _lowered.remove(read.reread);
             }
         }
+        if (appends && !writesPlace && isBuiltIn(assign.target))
+        {
+            auto taken = appendInPlace(assign.target, value, span);
+            if (taken.length > 0) return statements ~ taken;
+        }
         auto written = temp("value", value.type);
         statements ~= let(written, value);
         return statements ~ writePlace(assign.target, moved(use(written, span)), span);
+    }
+
+    /// Whether every step of `place` is a field or an array's own element, with no `opIndex`.
+    private bool isBuiltIn(const ast.Expr place)
+    {
+        return place.kind.match!(
+            (const ast.MemberAccess access) => isBuiltIn(*access.object),
+            (const ast.IndexExpr index) => _analysis.indexingOf(place.id) is null && isBuiltIn(*index.object),
+            (_) => true,
+        );
+    }
+
+    /// `place ~= ys` for an array inside an element, where `appended` is `Append(read of place, ys)`
+    /// and `ys` can't write the place's local: the array is taken out of the place, extended and put
+    /// back, so it stays held once when it was, as `xs ~= ys` leaves `xs`. Nothing may run between
+    /// taking it out and putting it back, so `ys` is evaluated first, after the read it follows,
+    /// which is kept for its panic. Nothing when a box is in the way, which keeps what it holds.
+    private Stmt[] appendInPlace(const ast.Expr place, Expr appended, Span span)
+    {
+        if (!layout.holdsArrays(appended.type)) return null;
+        auto parts = appended.kind.match!((ref Prim prim) => prim.op == PrimOp.Append ? prim.args : null, (ref _) => null);
+        if (parts.length != 2) return null;
+
+        Stmt[] before;
+        Stmt[] after;
+        auto opened = open(place, before, after, span);
+        if (isBoxedPath(opened.local.type, opened.path)) return null;
+
+        Stmt[] statements = [eval(parts[0])];
+        Expr held(Expr value, string name)
+        {
+            auto local = temp(name, value.type);
+            statements ~= let(local, value);
+            return moved(use(local, value.span));
+        }
+        // A literal's elements still go straight into the buffer.
+        auto added = parts[1].kind.match!(
+            (ref ArrayLit literal) {
+                Expr[] elements;
+                foreach (ref element; literal.elements) elements ~= held(element, "element");
+                return Expr(parts[1].type, parts[1].span, ExprKind(ArrayLit(elements)));
+            },
+            (ref _) {
+                auto local = temp("added", parts[1].type);
+                statements ~= let(local, parts[1]);
+                return use(local, parts[1].span);
+            },
+        );
+        auto grown = Expr(appended.type, span, ExprKind(Prim(PrimOp.Append, [moved(read(opened.local, opened.path, span)), added])));
+        return statements ~ before ~ assignTo(opened, grown, span) ~ after;
     }
 
     /// The local a place starts at.
