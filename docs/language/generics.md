@@ -106,6 +106,7 @@ val small: UInt8 = 3
 same(n, Some(n))                 // [Int?], in either order
 same(small, 1)                   // [UInt8]: small decides, and the 1 takes it
 same(1, 2.5)                     // [Float]
+pick(1.5, [2])                   // [Float], with pick<T>(x: T, xs: [T]): the [2] can be a [Float]
 same(opt(1, None), n)            // [Int?]
 val v: [UInt8] = same(1, 2)      // [UInt8], from what's expected
 val w: [Int?] = same(n, n)       // [Int?], from what's expected, since an [Int] wouldn't fit
@@ -130,6 +131,7 @@ same(n, 2.5)                     // error: n is an Int
   ```
 
   The seed alone decides `A`, since the lambda takes an `A` before it gives one. A lambda's written parameter types are known from the start, so `apply((x: Int) => x + 1, n)` needs nothing else first.
+- A `mutable` argument is written back, so its type has to be the parameter's type itself: it's never promoted, and never makes the type parameter an option.
 - An argument that reaches two type parameters, as a tuple against `(A, B)`, counts for each as what it is with nothing expected, and is checked once both are found.
 
 When the parameter returns an option, as in `(S) -> (T, S)?`, a lambda's return type is an option too, so a body ending in `(a, b)` returns `Some((a, b))`, just as it would if the type were written out.
