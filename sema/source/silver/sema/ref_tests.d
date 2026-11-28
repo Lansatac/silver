@@ -72,7 +72,7 @@ unittest
 {
     analyzedRef(`    val r = Ref(1)
     r.update(n => "a")`).shouldReport(DiagnosticCode.TypeMismatch, At(`"a"`, 1));
-    analyzedRef("    val r = Ref(1)\n    r.set(true)").shouldReport(DiagnosticCode.TypeMismatch, At("true", 1));
+    analyzedRef("    val r = Ref(1)\n    r.set(true)").shouldReport(DiagnosticCode.TypeMismatch, At("r.set", 1));
 }
 
 @("an intrinsic type is only for lang, and only one the compiler implements")

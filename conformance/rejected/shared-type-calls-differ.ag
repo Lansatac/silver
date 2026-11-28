@@ -1,0 +1,10 @@
+// Neither call's own type is one the other accepts.
+def same<T>(a: T, b: T): [T] => [a, b]
+def setg<T>(mutable x: T, v: T): Unit { x = v }
+def both<T>(f: (T) -> Bool, g: (T) -> Bool): Bool => true
+def pair<A, B>(p: (A, B), q: (A, B)): (A, B) => p
+type Box<T>(value: T)
+
+def main(): Unit {
+    val r = same(Box(1), Box(true))
+}

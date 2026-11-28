@@ -41,7 +41,8 @@ unittest
     a.shouldHaveType("1", "UInt8");
     a.shouldHaveType("id(1)", "UInt8");
     a.shouldHaveType("7", "UInt8");
-    a.shouldHaveType("id([7, 8])", "[UInt8]?");
+    // The least type that does: the array, which is promoted where it lands.
+    a.shouldHaveType("id([7, 8])", "[UInt8]");
 }
 
 @("with nothing expected a generic call of literals binds what they are by themselves")
@@ -58,7 +59,7 @@ unittest
     a.shouldDeclareType(At("mapped", 1), "[Int]");
 }
 
-@("an argument with a type of its own decides before one without, whichever is written first")
+@("what an argument with a type of its own gives comes before what one without would be, whichever is written first")
 unittest
 {
     auto a = analyzedUntyped(`    val small: UInt8 = 3
@@ -74,24 +75,50 @@ unittest
     a.shouldDeclareType(At("block", 1), "UInt8");
     a.shouldDeclareType(At("branch", 1), "UInt8");
     a.shouldDeclareType(At("both", 1), "[Int?]");
-
-    analyzedUntyped(`    val n = 5
-    val both = two(opt(1, None), n)`).shouldReport(DiagnosticCode.TypeMismatch, At("opt(1, None)", 1));
-    analyzedUntyped(`    val n = 5
-    val first = same(Some(1), n)`).shouldReport(DiagnosticCode.TypeMismatch, At("Some(1)", 1));
 }
 
-@("arguments with no type of their own take their turns left to right, a literal as its default type")
+@("arguments share the least type each accepts, in whatever order they're written")
 unittest
 {
-    auto a = analyzedUntyped(`    val after = same(Some(2), 1)
-    val wrapped = two(opt(1, None), 2)`);
+    auto a = analyzedUntyped(`    val n = 5
+    val f = 2.5
+    val small: UInt8 = 3
+    val after = same(Some(2), 1)
+    val before = same(1, Some(2))
+    val wrapped = two(opt(1, None), 2)
+    val unwrapped = two(2, opt(1, None))
+    val value = two(opt(1, None), n)
+    val valueFirst = two(n, opt(1, None))
+    val some = same(Some(1), n)
+    val none = two(n, None)
+    val noneFirst = two(None, n)
+    val optional = two(n, Some(n))
+    val optionalFirst = two(Some(n), n)
+    val floats = two(1, 2.5)
+    val floatsFirst = two(2.5, 1)
+    val smalls = two(1, small)
+    val asked: [Int?] = two(n, n)
+    val literals: [UInt8] = two(1, 2)`);
     a.shouldHaveNoDiagnostics();
     a.shouldDeclareType(At("after", 1), "Int?");
+    a.shouldDeclareType(At("before", 1), "Int?");
     a.shouldDeclareType(At("wrapped", 1), "[Int?]");
-    // The literal comes first and is an `Int`, which an option isn't.
-    analyzedUntyped("    val before = same(1, Some(2))").shouldReport(DiagnosticCode.TypeMismatch, At("Some(2)", 1));
-    analyzedUntyped("    val before = two(2, opt(1, None))").shouldReport(DiagnosticCode.TypeMismatch, At("opt(1, None)", 1));
+    a.shouldDeclareType(At("unwrapped", 1), "[Int?]");
+    a.shouldDeclareType(At("value", 1), "[Int?]");
+    a.shouldDeclareType(At("valueFirst", 1), "[Int?]");
+    a.shouldDeclareType(At("some", 1), "Int?");
+    a.shouldDeclareType(At("none", 2), "[Int?]");
+    a.shouldDeclareType(At("noneFirst", 1), "[Int?]");
+    a.shouldDeclareType(At("optional", 1), "[Int?]");
+    a.shouldDeclareType(At("optionalFirst", 1), "[Int?]");
+    a.shouldDeclareType(At("floats", 1), "[Float]");
+    a.shouldDeclareType(At("floatsFirst", 1), "[Float]");
+    a.shouldDeclareType(At("smalls", 1), "[UInt8]");
+    a.shouldHaveType("two(n, n)", "[Int?]");
+
+    analyzedUntyped("    val n = 5\n    val f = 2.5\n    val r = two(n, f)").shouldReport(DiagnosticCode.TypeMismatch, At("two", 2));
+    analyzedUntyped("    val n = 5\n    val r = two(n, 2.5)").shouldReport(DiagnosticCode.TypeMismatch, At("2.5", 1));
+    analyzedUntyped("    val r = two(\"a\", 2.0)").shouldReport(DiagnosticCode.TypeMismatch, At("2.0", 2));
 }
 
 @("an argument that can't be typed at its turn is tried again after the ones that follow it")
@@ -351,6 +378,176 @@ def main(): Unit {
     a.shouldHaveNoDiagnostics();
     // Statements with no return in them typed for each typing of the lambda take minutes at this depth.
     assert(timer.peek.total!"seconds" < 5, format("took %s", timer.peek));
+}
+
+private enum shared_ = `type W = :Int | :String
+def first<T>(xs: [T]): T? => None
+def ap<T>(x: T, f: (T) -> T): T => f(x)
+def pick<T>(x: T, xs: [T]): [T] => xs
+def setg<T>(mutable x: T, v: T): Unit {}
+def smaller<T: Ord>(a: T, b: T): T => if a < b => a else b
+def lookup(x: Int): Int? => None
+def fold<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => seed
+def dlof<A, T>(xs: [T], seed: A, f: (A, T) -> A): A => seed
+`;
+
+@("what the expected type gives a type parameter comes after what values give, and is the least that every argument accepts")
+unittest
+{
+    auto a = analyzedUntyped(`    val n = 5
+    val ints = [1, 2]
+    val passed: Int? = id(5)
+    val applied: Int? = ap(1, y => y + 1)
+    val outer: (Int?)? = id(None)
+    val promoted: (Int?)? = first(ints)
+    val injected: W = smaller(n, n)
+    val literal: W = smaller(10, 9)
+    val folded: Int? = fold(ints, 0, (acc, x) => lookup(x))
+    val reordered: Int? = dlof(ints, 0, (acc, x) => lookup(x))
+    val summed = fold(ints, 0, (acc, x) => acc + x)
+    val failed: Int ! String = id(Error("x"))`, shared_);
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("id(5)", "Int");
+    a.shouldHaveType("ap(1, y => y + 1)", "Int");
+    a.shouldHaveType("id(None)", "(Int?)?");
+    a.shouldHaveType("first(ints)", "Int?");
+    a.shouldHaveType("smaller(n, n)", "Int");
+    a.shouldHaveType("smaller(10, 9)", "Int");
+    // The lambda refuses an accumulator of `Int`, since it gives an `Int?`.
+    a.shouldHaveType("fold(ints, 0, (acc, x) => lookup(x))", "Int?");
+    a.shouldHaveType("dlof(ints, 0, (acc, x) => lookup(x))", "Int?");
+    a.shouldDeclareType(At("summed", 1), "Int");
+    a.shouldHaveType(`id(Error("x"))`, "Int ! String");
+}
+
+@("an expected type never refuses a call that fits by itself, however it's wrapped")
+unittest
+{
+    foreach (expr; ["first(ints)", "id(n)", "same(n, n)", "opt(n, None)", "two(n, n)", "mp(ints, x => x + 1)"])
+    {
+        foreach (type; ["W", "Int?", "(Int?)?", "[Int]?", "Int ! String", "[Int]", "W?"])
+        {
+            enum start = "    val n = 5\n    val ints = [1, 2]\n";
+            auto alone = analyzedUntyped(format("%s    val t = %s\n    val v: %s = t", start, expr, type), shared_);
+            if (alone.collector.diagnostics.length > 0) continue;
+            foreach (wrapped; [expr, "id(" ~ expr ~ ")", "id(id(" ~ expr ~ "))", "{ " ~ expr ~ " }", "(" ~ expr ~ ")"])
+            {
+                auto a = analyzedUntyped(format("%s    val v: %s = %s", start, type, wrapped), shared_);
+                assert(a.collector.diagnostics.length == 0, format("val v: %s = %s: %s", type, wrapped,
+                    a.collector.diagnostics[0].message));
+            }
+        }
+    }
+}
+
+@("a literal in an array decides with a float literal beside it, and a float literal is never an integer")
+unittest
+{
+    auto a = analyzedUntyped("    val halves = pick(1.5, [2])\n    val wholes = pick(11, [2.5])\n    val counts = pick(1, [2])", shared_);
+    a.shouldHaveNoDiagnostics();
+    a.shouldDeclareType(At("halves", 1), "[Float]");
+    a.shouldDeclareType(At("wholes", 1), "[Float]");
+    a.shouldDeclareType(At("counts", 1), "[Int]");
+    analyzedUntyped("    val n = 5\n    val r = pick(1.5, [n])", shared_).shouldReport(DiagnosticCode.TypeMismatch, At("pick", 2));
+}
+
+@("a mutable argument never makes the type parameter an option")
+unittest
+{
+    analyzedUntyped("    mutable val n = 2\n    setg(mutable n, None)", shared_)
+        .shouldReport(DiagnosticCode.TypeMismatch, At("None", 4));
+    analyzedUntyped("    mutable val n: Int? = Some(2)\n    setg(mutable n, None)\n    setg(mutable n, 3)", shared_)
+        .shouldHaveNoDiagnostics();
+}
+
+@("an array or a lambda argument is asked what it accepts, not fitted by the type it has")
+unittest
+{
+    auto a = analyzedUntyped(`    val n = 5
+    val o: Int? = None
+    val wrapped: [Int?] = id([n, n])
+    val picked = pick(o, [n, n])
+    val f: (Int) -> Int? = id((x: Int) => n)`, shared_);
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("id([n, n])", "[Int?]");
+    a.shouldDeclareType(At("picked", 1), "[Int?]");
+    a.shouldHaveType("id((x: Int) => n)", "(Int) -> Int?");
+}
+
+@("a lambda's written parameter type is the only one it takes for the type parameter there")
+unittest
+{
+    enum both = "def both<T>(f: (T) -> Bool, g: (T) -> Bool): Bool => true\n";
+    analyzedUntyped("    val r = both((x: Int8) => true, y => y > 1)", both).shouldHaveNoDiagnostics();
+    analyzedUntyped("    val r = both((x: Int8) => true, (y: Int16) => true)", both)
+        .shouldReport(DiagnosticCode.TypeMismatch, At("both", 2));
+}
+
+@("type parameters are found in the order the lambdas allow, whatever order they're declared in")
+unittest
+{
+    enum more = "def conv<T, U>(x: T, f: (T) -> U, g: (U) -> T): U => f(x)\n"
+        ~ "def vnoc<U, T>(x: T, f: (T) -> U, g: (U) -> T): U => f(x)\n"
+        ~ "def round<T, U>(f: (T) -> U, g: (U) -> T): Unit {}\n";
+    // Each lambda waits for the other's result, and the `1` says what `T` is without them.
+    auto a = analyzedUntyped("    val forward = conv(1, x => \"s\", y => 2)\n    val backward = vnoc(1, x => \"s\", y => 2)", more);
+    a.shouldHaveNoDiagnostics();
+    a.shouldDeclareType(At("forward", 1), "String");
+    a.shouldDeclareType(At("backward", 1), "String");
+    analyzedUntyped("    round(x => 1, y => 2)", more).shouldReport(DiagnosticCode.CannotInferTypeArgument, At("round(x => 1, y => 2)", 1));
+}
+
+@("checking stays linear in how deep generic calls nest against a nested option")
+unittest
+{
+    enum depth = 100;
+    auto timer = StopWatch(AutoStart.yes);
+    auto a = analyzedUntyped(format(`    val n = 5
+    val none: ((Int?)?)? = %s
+    val some = %s
+    val value: ((Int?)?)? = %s
+    val mixed = %s`, "id(".replicate(depth) ~ "None" ~ ")".replicate(depth),
+        "opt(".replicate(depth) ~ "1" ~ ", None)".replicate(depth),
+        "same(".replicate(depth) ~ "Some(n)" ~ ", n)".replicate(depth),
+        "same(".replicate(depth) ~ "n" ~ ", None)".replicate(depth)));
+    // Each call tries what's expected without its options, then with them, then what the argument is by itself.
+    assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
+    a.shouldHaveNoDiagnostics();
+}
+
+@("checking stays linear in how deep lambdas nest when each level's first candidate is wrong")
+unittest
+{
+    enum depth = 40;
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n";
+    // `h(1, ...)` is an `Int` by itself, which the `2.5` beside it refuses, so each lambda is typed as taking a `Float` too.
+    string value = "eq(h(77, x0 => eq(x0, x0)), 2.5)";
+    foreach (i; 1 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
+    auto timer = StopWatch(AutoStart.yes);
+    auto a = analyzedUntyped("    val r = " ~ value, more);
+    assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
+    a.shouldHaveNoDiagnostics();
+
+    // Every lambda refuses what the expected type gives first.
+    value = "lookup(1)";
+    foreach (i; 0 .. depth) value = format("ap(0, y%s => %s)", i, value);
+    timer.reset();
+    a = analyzedUntyped("    val r: Int? = " ~ value, shared_);
+    assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
+    a.shouldHaveNoDiagnostics();
+}
+
+@("checking a wrong program stays linear in how deep in lambdas its error is")
+unittest
+{
+    enum depth = 40;
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n";
+    string value = `eq(77, "wrong")`;
+    foreach (i; 0 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
+    auto timer = StopWatch(AutoStart.yes);
+    auto a = analyzedUntyped("    val r = " ~ value, more);
+    assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
+    a.shouldReport(DiagnosticCode.TypeMismatch, At("77", 1));
 }
 
 private void shouldEqual(size_t actual, size_t expected, string file = __FILE__, size_t line = __LINE__)

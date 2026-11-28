@@ -1,0 +1,15 @@
+[Int?] [Some(2), Some(2)] [Int?] [Some(2), Some(2)] [UInt8] [3, 1] [UInt8] [1, 3]
+[Float] [1.0, 2.5] [Float] [2.5, 1.0] [Float] [1.5, 2.0] [Float] [11.0, 2.5]
+[Int?] [Some(1), Some(2)] [Int?] [Some(2), Some(1)] [Int?] [Some(1), Some(2)] [Int?] [Some(2), Some(1)]
+[Int?] [Some(2), None] [Int?] [None, Some(2)] Int? Some(1) Int? Some(2)
+[UInt8] [1, 2] [Int?] [Some(2), Some(2)] [UInt8?] [Some(1), None] UInt8 1
+saw 5
+saw 2
+saw 6
+Some(5) Some(2) Ok(6) None outer Some(Some(1)) Error(x)
+W 2 9 Some(2)
+[Int] [2, 3, 4] Int 6 Some(3) Some(3) Some(3) Int 3 UInt8 3
+Table(Branch(0, []), 0)
+Some(7)
+None
+true

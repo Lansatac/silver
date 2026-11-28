@@ -1,0 +1,10 @@
+// A string has a type of its own, which the float literal can't be.
+def same<T>(a: T, b: T): [T] => [a, b]
+def setg<T>(mutable x: T, v: T): Unit { x = v }
+def both<T>(f: (T) -> Bool, g: (T) -> Bool): Bool => true
+def pair<A, B>(p: (A, B), q: (A, B)): (A, B) => p
+type Box<T>(value: T)
+
+def main(): Unit {
+    val r = same("a", 2.0)
+}

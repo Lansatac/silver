@@ -20,7 +20,7 @@ import silver.sema.hooks : checkTypeHooks;
 import silver.sema.recursion;
 import silver.sema.type;
 import silver.sema.resolve;
-import silver.sema.table : Change, journal, SideTable;
+import silver.sema.table : journal, SideTable;
 import silver.sema.typing;
 
 // Type checking for Silver programs.
@@ -65,6 +65,10 @@ private struct BodyContext
     /// Set when a `return` or a postfix `?` is checked here, for a block to learn whether its
     /// statements have one, or null.
     bool* leaves;
+    /// Whether the type expected of the expression being typed only says what its type arguments
+    /// are, as for the operand of `!` and `?`, which isn't converted to it. It's for that
+    /// expression alone, not its parts.
+    bool toward;
 }
 
 /// A use of a generic function from a body, with the witnesses checking found for it.
@@ -181,15 +185,17 @@ private final class TypeChecker
     private Returned[] _returned;
     /// Whether each expression has a type of its own, as far as that's been asked.
     private bool[Id!Expr] _ownTypes;
-    /// What each expression that has no type of its own is with nothing expected, or an error
-    /// when it's nothing; the second for a trial, where a lambda's body isn't looked at.
-    private Type[Id!Expr][2] _alone;
-    /// The expressions typed with nothing expected whose typing stands, by `typedAlone`, with the
-    /// type each was given, and what that typing wrote, for a check against a type to take back.
-    private SideTable!(Id!Expr, Type) _standing;
+    /// How many tests, attempts that are always taken back, the checker is inside. In one, what
+    /// checking an expression found is remembered, and found again without checking it.
+    private size_t _testing;
+    /// What checking each expression against each type found, as far as it's been remembered.
+    private Remembered[][Asked] _remembered;
+    /// The checks being remembered, innermost last, each collecting what it reads from around it.
+    private Reading*[] _reading;
+    /// Whether a bound of its function gives each type parameter, as far as that's been asked.
+    private bool[Id!TypeParam] _givenByBound;
     /// The type each lambda parameter had the last time its lambda was typed.
     private Type[Id!Param] _lambdaParams;
-    private Change[][Id!Expr] _standingChanges;
     /// What looking a goal on types with no type parameters up found, by the goal.
     private Conformance[Looked] _lookups;
     /// What a `for` asks the element type of its `Range` to be.
@@ -468,6 +474,10 @@ private final class TypeChecker
             misfit || part.misfit);
         /// This, as a whole of `type` taking `more` steps after it.
         Fitted then(Type whole, int more) const => Fitted(whole, steps + more, reading, misfit);
+        /// This, a call's result fitted where it goes, after its arguments took `within`'s steps
+        /// to fit their parameters.
+        Fitted after(const Fitted within) const => Fitted(type, steps + within.steps, max(reading, within.reading),
+            misfit || within.misfit);
     }
 
     /// Where an attempt began, which is everything `takeBack` needs to undo it.
@@ -545,9 +555,12 @@ private final class TypeChecker
     {
         if (_trying == 0) return work();
         auto trying = _trying, trials = _trials, recording = journal.recording, aside = _aside, returned = _returned;
+        auto testing = _testing, reading = _reading;
         auto diagnostics = _collector.diagnostics.length, references = _references.length;
         _trying = 0;
         _trials = 0;
+        _testing = 0;
+        _reading = null;
         _aside = Found.init;
         _returned = null;
         journal.recording = false;
@@ -558,9 +571,187 @@ private final class TypeChecker
         _references.assumeSafeAppend();
         _trying = trying;
         _trials = trials;
+        _testing = testing;
+        _reading = reading;
         _aside = aside;
         _returned = returned;
         journal.recording = recording;
+    }
+
+    /// A check of an expression: against `expected`, or with nothing expected, in a trial or not.
+    /// `open` is for a lambda whose parameters are `expected`'s and whose result is left to its
+    /// body: 1, or 2 when that result is made an option.
+    private struct Asked
+    {
+        Id!Expr expr;
+        Type expected;
+        bool trial;
+        ubyte open;
+    }
+
+    /// The type a check read a local as having.
+    private struct Seen
+    {
+        SymbolId symbol;
+        Type type;
+    }
+
+    /// What a check that's being remembered has read from around its expression: the locals
+    /// declared outside it, and whether a `return` or postfix `?` in it read where it returns to.
+    private struct Reading
+    {
+        Seen[] seen;
+        bool leaves;
+    }
+
+    /// What a check found, with what it read from around its expression, which has to be as it
+    /// was for the check to find the same again.
+    private struct Remembered
+    {
+        Fitted fitted;
+        bool failed;
+        /// Whether the expression was accepted as what it is with nothing expected.
+        bool own;
+        Diagnostic[] problems;
+        Seen[] seen;
+        bool leaves;
+        Type returnType;
+        size_t workedOut;
+        /// The type and the promotion recorded for the expression itself, which what's around
+        /// it may read.
+        Type type, promotion;
+    }
+
+    /// What a test found.
+    private struct Tried
+    {
+        Fitted fitted;
+        bool failed;
+    }
+
+    private size_t resultWorkedOut(BodyContext ctx)
+    {
+        return ctx.inferred is null || _resultsWorkedOut.length == 0 ? 0 : _resultsWorkedOut[$ - 1];
+    }
+
+    /// What's remembered of the check `asked`, when everything it read is as it was.
+    private const(Remembered)* recall(Asked asked, BodyContext ctx)
+    {
+        auto entries = asked in _remembered;
+        if (entries is null) return null;
+        foreach (ref entry; *entries)
+        {
+            if (entry.leaves && (entry.returnType != ctx.returnType || entry.workedOut != resultWorkedOut(ctx))) continue;
+            if (entry.seen.all!(s => _typing.symbolTypes.get(s.symbol, Type.init) == s.type)) return &entry;
+        }
+        return null;
+    }
+
+    /// Notes that `symbol` was read as `type`, for the check being remembered. Only a local in a
+    /// lambda can be another type the next time: its parameters, and what's declared from them.
+    private void noteRead(SymbolId symbol, Type type)
+    {
+        if (_reading.length == 0 || _lambdaTypings.length == 0) return;
+        if (!symbol.match!((const Id!Param _) => true, (const Id!VarDecl _) => true, _ => false)) return;
+        auto reading = _reading[$ - 1];
+        if (!reading.seen.canFind!(s => s.symbol == symbol)) reading.seen ~= Seen(symbol, type);
+    }
+
+    private bool declaredIn(SymbolId symbol, Span span)
+    {
+        auto at = symbol.match!(
+            (const Id!Param p) {
+                auto param = p in _resolutions.declarations.params;
+                return param is null ? Span.init : (*param).nameSpan;
+            },
+            (const Id!VarDecl v) {
+                auto local = v in _resolutions.declarations.locals;
+                return local is null ? Span.init : (*local).nameSpan;
+            },
+            _ => Span.init,
+        );
+        return at.file == span.file && at.start >= span.start && at.end <= span.end;
+    }
+
+    /// What `found` read is read by the check around it too.
+    private void readAround(const(Seen)[] seen, bool leaves, BodyContext ctx)
+    {
+        if (_reading.length > 0)
+        {
+            auto around = _reading[$ - 1];
+            foreach (one; seen)
+            {
+                if (!around.seen.canFind!(s => s.symbol == one.symbol)) around.seen ~= one;
+            }
+        }
+        if (leaves && ctx.leaves !is null) *ctx.leaves = true;
+    }
+
+    /// Remembers that the check `asked` of `expr` found `found`, having read `reading`.
+    private void remember(Asked asked, const Expr expr, BodyContext ctx, const Reading reading, Remembered found)
+    {
+        found.seen = reading.seen.dup;
+        found.leaves = reading.leaves;
+        found.returnType = ctx.returnType;
+        found.workedOut = resultWorkedOut(ctx);
+        found.type = _typing.exprTypes.get(expr.id, Type.init);
+        found.promotion = _typing.promotions.get(expr.id, Type.init);
+        _remembered.require(asked) ~= found;
+    }
+
+    /// Ends `reading`, the innermost: what `expr` declares itself isn't read from around it.
+    private void endReading(ref Reading reading, const Expr expr, BodyContext ctx)
+    {
+        _reading.length--;
+        _reading.assumeSafeAppend();
+        reading.seen = reading.seen.filter!(s => !declaredIn(s.symbol, expr.span)).array;
+        readAround(reading.seen, reading.leaves, ctx);
+    }
+
+    /// Does `work`, the check `asked` of `expr`, and remembers what it found.
+    private Fitted remembering(Asked asked, const Expr expr, BodyContext ctx, scope Fitted delegate(BodyContext) work)
+    {
+        Reading reading;
+        _reading ~= &reading;
+        auto inside = ctx;
+        inside.leaves = &reading.leaves;
+        auto reported = _collector.diagnostics.length;
+        auto fitted = work(inside);
+        auto problems = _collector.diagnostics[reported .. $].dup;
+        endReading(reading, expr, ctx);
+        remember(asked, expr, ctx, reading,
+            Remembered(fitted, problems.any!(d => d.severity == Severity.Error), false, problems));
+        return fitted;
+    }
+
+    /// What the check `known` found of `expr`, without doing it again: its problems are reported
+    /// and what it read is read, but of what it recorded, only the expression's own type is.
+    private Fitted again(const Remembered known, const Expr expr, BodyContext ctx)
+    {
+        foreach (problem; known.problems) _collector.report(cast() problem);
+        readAround(known.seen, known.leaves, ctx);
+        if (known.type != Type.init) _typing.exprTypes[expr.id] = known.type;
+        if (known.promotion != Type.init) _typing.promotions[expr.id] = known.promotion;
+        else if (expr.id in _typing.promotions) _typing.promotions.remove(expr.id);
+        return known.fitted;
+    }
+
+    /// Tests the check `asked`, which `work` does: in an attempt that's taken back, unless what
+    /// it would find is remembered.
+    private Tried tried(Asked asked, BodyContext ctx, scope Fitted delegate() work)
+    {
+        if (auto known = recall(asked, ctx))
+        {
+            readAround(known.seen, known.leaves, ctx);
+            return Tried(known.fitted, known.failed || known.fitted.misfit);
+        }
+        auto begun = beginAttempt(ctx);
+        _testing++;
+        auto fitted = work();
+        _testing--;
+        auto wrong = failed(begun) || fitted.misfit;
+        takeBack(begun);
+        return Tried(fitted, wrong);
     }
 
     /// Notes a use of the generic `func` from `site`, for `rejectGrowingCalls`.
@@ -912,6 +1103,7 @@ private final class TypeChecker
 
     private void checkFunction(const FunctionDecl func)
     {
+        _remembered = null;
         if (func.id in _resolutions.resultFloors) return settleResult(func.id);
         auto returnType = _types[_typing.symbolTypes[SymbolId(func.id)]].match!(
             (const FunctionData fd)=>fd.ret,
@@ -1132,10 +1324,7 @@ private final class TypeChecker
                     : "Nothing here says what type `%s` is; write `%s: Type`".format(param.name, param.name));
             }
             _typing.symbolTypes[SymbolId(param.id)] = type;
-            // What the body's expressions are with nothing expected can depend on a parameter's
-            // type, so what was found under another type for it is found again.
             auto last = param.id in _lambdaParams;
-            if (last !is null && *last != type) _alone = _alone.init;
             if (last is null || *last != type) retyped = true;
             _lambdaParams[param.id] = type;
             params ~= type;
@@ -2119,7 +2308,17 @@ private final class TypeChecker
     /// sum owns produces the sum.
     private Type synthesize(const Expr expr, BodyContext ctx)
     {
-        auto type = synthesizeExact(expr, ctx);
+        ctx.toward = false;
+        if (_testing == 0 || !expr.id.isValid) return synthesizeNow(expr, ctx);
+        auto asked = Asked(expr.id, Type.init, _trials > 0);
+        if (auto known = recall(asked, ctx)) return again(*known, expr, ctx).type;
+        return remembering(asked, expr, ctx, inside => Fitted(synthesizeNow(expr, inside), 0)).type;
+    }
+
+    /// `within`, when it's given, is as for `synthesizeExact`.
+    private Type synthesizeNow(const Expr expr, BodyContext ctx, Fitted* within = null)
+    {
+        auto type = synthesizeExact(expr, ctx, Type.init, within);
         // A use of a generic one has already decided what it builds.
         if (type == _types.error || genericUse(expr).found) return type;
         auto sum = _declarer.ownerOf(constructedDecl(expr));
@@ -3156,7 +3355,11 @@ private final class TypeChecker
             (const SafeMemberAccess _) => true, _ => false);
         auto unwraps = expr.kind.match!((const AssertExpr _) => true, (const PropagateExpr _) => true, _ => false);
         if (isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
-            return synthesizeExact(expr, ctx, expected);
+        {
+            auto unconverted = ctx;
+            unconverted.toward = true;
+            return synthesizeExact(expr, unconverted, expected);
+        }
         return synthesize(expr, ctx);
     }
 
@@ -3392,7 +3595,7 @@ private final class TypeChecker
         if (isIntLiteral(operand) || isFloatLiteral(operand)) return Type.init;
         auto type = aloneType(operand, ctx);
         if (type == _types.error || !isNumeric(type)) return Type.init;
-        return _trials == 0 ? type : synthesize(operand, ctx);
+        return synthesize(operand, ctx);
     }
 
     /// Whether `operand`, which `operandType` gave `type`, is left to an operator function.
@@ -3913,8 +4116,7 @@ private final class TypeChecker
                 auto skipped = alone(arg, ctx);
                 _trials--;
                 if (gives(skipped)) continue;
-                auto type = aloneType(arg, ctx);
-                if (type != _types.error) typed[i] = type;
+                if (aloneType(arg, ctx) != _types.error) typed[i] = synthesize(arg, ctx);
             }
         }
         return ranked(true);
@@ -3983,7 +4185,12 @@ private final class TypeChecker
         auto begun = beginAttempt(ctx);
         scope (exit) takeBack(begun);
         _trials++;
-        scope (exit) _trials--;
+        _testing++;
+        scope (exit)
+        {
+            _trials--;
+            _testing--;
+        }
         auto fit = checkArgument(arg, param, ctx);
         reading = fit.reading;
         return failed(begun) || fit.misfit ? Fit.none : Fit.promoted(fit.steps);
@@ -4017,13 +4224,17 @@ private final class TypeChecker
             Tried found;
             foreach (i, type; written) found.binding.bound[params[i].id] = type;
             found.binding.typed = typed.dup;
-            found.binding.checked = new bool[call.args.length];
             found.fits = new Fit[call.args.length];
             found.readings = new int[call.args.length];
             auto begun = beginAttempt(ctx);
             scope (exit) takeBack(begun);
             _trials++;
-            scope (exit) _trials--;
+            _testing++;
+            scope (exit)
+            {
+                _trials--;
+                _testing--;
+            }
             // A nested def isn't generic, so there's nothing to bind.
             if (func.isValid)
             {
@@ -4031,7 +4242,7 @@ private final class TypeChecker
                 // as an interface name then says nothing the expected type could bind, whether or not
                 // it's been worked out elsewhere, so the choice doesn't depend on the order of checking.
                 if ((func in _resolutions.resultFloors) !is null) against = Type.init;
-                bindCall(found.binding, signature, signature.ret, params, func, call, against, ctx);
+                bindCall(found.binding, signature, signature.ret, params, func, call, against, ctx, Span.init);
                 // Bounds don't rule a function out, but one that holds binds what its interface says.
                 conformanceOf(func, found.binding.bound, ctx.site);
             }
@@ -4041,21 +4252,7 @@ private final class TypeChecker
             foreach (i, arg; call.args)
             {
                 if (!tried(i) || call.isMutable(i) != signature.isMutable(i)) continue;
-                auto b = &found.binding;
-                auto param = _types.substitute(signature.params[i], open);
-                if (b.checked[i])
-                {
-                    found.fits[i] = b.fits[i];
-                    found.readings[i] = b.found[i].reading;
-                }
-                else if (typed[i] == Type.init && b.typed[i] != Type.init && !isIntLiteral(arg) && !isFloatLiteral(arg))
-                {
-                    found.fits[i] = typedFit(b.typed[i], param, params, false, false);
-                }
-                else
-                {
-                    found.fits[i] = fitOf(arg, param, ctx, found.readings[i]);
-                }
+                found.fits[i] = fitOf(arg, _types.substitute(signature.params[i], open), ctx, found.readings[i]);
             }
             return found;
         }
@@ -6212,151 +6409,48 @@ private final class TypeChecker
         );
     }
 
-    /// A call has a type of its own unless it's of a generic function or constructor and a type
-    /// parameter in its result is reached by no argument that has one, which is read off the
-    /// signature. A parameter that a bound gives from one that's reached is reached too. A call
-    /// of an overloaded function has one, being chosen by its own arguments, unless only one of
-    /// the functions takes as many, which is then called as if there were no others.
+    /// A call has a type of its own unless it's of a generic function or constructor whose result
+    /// names one of its type parameters, which is read off the signature. A call of an overloaded
+    /// function has one, being chosen by its own arguments, unless only one of the functions
+    /// takes as many, which is then called as if there were no others.
     private bool callHasOwnType(const Expr expr, const CallExpr call)
     {
         if (expr.id in _resolutions.conversions) return true;
-        const(Expr)[] args = call.args;
-        Id!FunctionDecl sole(const Candidates candidates)
+        Id!FunctionDecl sole(const Candidates candidates, size_t count)
         {
-            auto taking = candidates.all.joiner.filter!(c => signatureOf(c).params.length == args.length).array;
+            auto taking = candidates.all.joiner.filter!(c => signatureOf(c).params.length == count).array;
             return taking.length == 1 ? cast() taking[0].func : Id!FunctionDecl.init;
         }
+        bool namesNone(Id!FunctionDecl func) => !func.isValid
+            || !mentionsAny(signatureOf(func).ret, _resolutions.typeParamsOf(func));
         if (isMethodCall(expr.id, *call.callee))
         {
-            auto object = call.callee.kind.match!(
-                (const MemberAccess access) => access.typeArgs.length == 0 ? access.object : null,
-                _ => null,
-            );
+            auto written = call.callee.kind.match!((const MemberAccess access) => access.typeArgs.length > 0, _ => true);
             auto lookup = expr.id in _resolutions.methodLookups;
-            if (object is null || lookup is null) return true;
-            args = (cast(Expr*) object)[0 .. 1] ~ cast(Expr[]) call.args;
-            auto method = sole(distinct(*lookup));
-            if (!method.isValid) return true;
-            return reachesResult(method, _resolutions.typeParamsOf(method), signatureOf(method), signatureOf(method).ret,
-                args, i => i > 0 && call.isMutable(i - 1));
+            return written || lookup is null || namesNone(sole(distinct(*lookup), call.args.length + 1));
         }
         if (auto candidates = call.callee.id in _resolutions.overloads)
         {
-            if (typeArgsOf(*call.callee).length > 0) return true;
-            auto func = sole(distinct(*candidates));
-            if (!func.isValid) return true;
-            return reachesResult(func, _resolutions.typeParamsOf(func), signatureOf(func), signatureOf(func).ret, args,
-                i => call.isMutable(i));
+            return typeArgsOf(*call.callee).length > 0 || namesNone(sole(distinct(*candidates), call.args.length));
         }
         auto g = genericNamed(*call.callee);
         if (!g.found || g.writes || !_types.isFunction(g.type)) return true;
         auto sum = g.owner != Type.init;
-        return reachesResult(sum ? Id!FunctionDecl.init : g.func, sum ? g.ownerParams : g.params, signatureOf(g.type),
-            sum ? g.owner : signatureOf(g.type).ret, args, i => call.isMutable(i));
+        return !mentionsAny(sum ? g.owner : signatureOf(g.type).ret, sum ? g.ownerParams : g.params);
     }
 
-    /// Whether each of `params` that `result` mentions is reached by one of `args` that has a
-    /// type of its own, through its parameter in `signature`, or given by a bound of `func` from
-    /// one that is.
-    private bool reachesResult(Id!FunctionDecl func, const(TypeParam)[] params, const FunctionData signature, Type result,
-        const(Expr)[] args, scope bool delegate(size_t) isMutable)
-    {
-        if (params.length == 0 || signature.params.length != args.length) return true;
-        bool[Id!TypeParam] reached;
-        foreach (i, arg; args)
-        {
-            if (!isMutable(i) && !hasOwnType(arg)) continue;
-            foreach (param; params)
-            {
-                if (_types.mentionsParameter(signature.params[i], param.id)) reached[param.id] = true;
-            }
-        }
-        for (auto more = func.isValid; more;)
-        {
-            more = false;
-            foreach (param; params)
-            {
-                if (param.id !in reached) continue;
-                foreach (bound; _typing.bounds.get(param.id, null))
-                {
-                    foreach (index; resultOnlyParameters(bound.decl))
-                    {
-                        foreach (given; params)
-                        {
-                            if (given.id in reached || index >= bound.args.length
-                                || !_types.mentionsParameter(bound.args[index], given.id)) continue;
-                            reached[given.id] = more = true;
-                        }
-                    }
-                }
-            }
-        }
-        return params.all!(p => p.id in reached || !_types.mentionsParameter(result, p.id));
-    }
-
-    /// What `expr`, which has no type of its own, is with nothing expected, found by an attempt
-    /// that's taken back, once for each expression: an error when it's nothing, as a `Box([])` is.
+    /// What `expr`, which has no type of its own, is with nothing expected, found by a test:
+    /// an error when it's nothing, as a `Box([])` is.
     private Type alone(const Expr expr, BodyContext ctx)
     {
-        auto trial = _trials > 0 ? 1 : 0;
-        if (auto known = expr.id in _alone[trial]) return *known;
-        auto begun = beginAttempt(ctx);
-        auto type = synthesize(expr, ctx);
-        if (failed(begun)) type = _types.error;
-        takeBack(begun);
-        _alone[trial][expr.id] = type;
-        return type;
-    }
-
-    /// `expr`, which has no type of its own, typed with nothing expected, when that gives it a
-    /// type that can say what a type parameter is, and otherwise an error with nothing recorded or
-    /// reported. The typing stands, so it's done once however often it's asked for, until `expr`
-    /// is checked against a type, which takes it back first.
-    private Type typedAlone(const Expr expr, BodyContext ctx)
-    {
-        if (auto standing = expr.id in _standing) return *standing;
-        if (auto known = expr.id in _alone[0])
-        {
-            if (!gives(*known)) return _types.error;
-        }
-        auto begun = beginAttempt(ctx);
-        auto type = synthesize(expr, ctx);
-        if (failed(begun)) type = _types.error;
-        _alone[0][expr.id] = type;
-        if (!gives(type))
-        {
-            takeBack(begun);
-            return _types.error;
-        }
-        // What it reported or returned can't be taken back later, so then it's typed where it's used.
-        auto returned = begun.returns !is null && (begun.returns.values.length != begun.returned.values.length
-            || begun.returns.nones.length != begun.returned.nones.length
-            || begun.returns.errors.length != begun.returned.errors.length);
-        if (returned || _collector.diagnostics.length != begun.diagnostics)
-        {
-            takeBack(begun);
-            return synthesize(expr, ctx);
-        }
-        _standingChanges[expr.id] = journal.changes[begun.written .. $].dup;
-        keep(begun);
-        _standing[expr.id] = type;
-        return type;
-    }
-
-    /// Takes back the typing of `expr` that `typedAlone` left standing, before it's checked
-    /// against a type.
-    private void takeBackStanding(const Expr expr)
-    {
-        if (!expr.id.isValid || expr.id !in _standing) return;
-        foreach_reverse (change; _standingChanges[expr.id]) change.revert();
-        _standing.remove(expr.id);
+        auto found = tried(Asked(expr.id, Type.init, _trials > 0), ctx, () => Fitted(synthesize(expr, ctx), 0));
+        return found.failed ? _types.error : found.fitted.type;
     }
 
     /// What `expr`, which has no type of its own, is with nothing expected, or an error when
-    /// that's nothing or a bare `None`, `[]` or `[:]`. Outside a trial its typing then stands.
+    /// that's nothing or a bare `None`, `[]` or `[:]`.
     private Type aloneType(const Expr expr, BodyContext ctx)
     {
-        if (_trials == 0) return typedAlone(expr, ctx);
         auto type = alone(expr, ctx);
         return gives(type) ? type : _types.error;
     }
@@ -6386,182 +6480,480 @@ private final class TypeChecker
         );
     }
 
-    /// What binding a call's type parameters has found.
+    /// What finding a call's type parameters has found.
     private struct Binding
     {
         Substitution bound;
         /// Each argument's type, once it has one of its own.
         Type[] typed;
-        /// Which arguments have been checked against a parameter that was known at their turn.
-        bool[] checked;
-        /// How each of those fitted, and in a trial, whether it did.
-        Fitted[] found;
-        Fit[] fits;
-        Conformance conformance;
-        /// The type parameters the expected type bound.
+        /// The type parameters the expected type gave.
         Id!TypeParam[] fromExpected;
         /// In a trial, the type parameters only a lambda's result would decide, which stay unbound.
         Id!TypeParam[] undecided;
     }
 
-    /// Binds `params`, the type parameters of a call of a function with `signature` and `result`,
-    /// from `call`'s arguments, in inference's order: those with a type of their own, left to
-    /// right; then the bounds of `func`, when it's valid, whose type is known; then the expected
-    /// type; then those with none, left to right, and one that can't be typed yet is tried again
-    /// once a later one binds what it needs.
+    /// What `declared` gives the type parameter `param` when it's `actual`, or `Type.init`.
+    private Type givenBy(Type declared, Type actual, const TypeParam param)
+    {
+        Substitution only;
+        bindParams(declared, actual, (&param)[0 .. 1], only);
+        auto given = param.id in only;
+        return given is null ? Type.init : *given;
+    }
+
+    /// Whether a bound of `func` gives `param`: it's a type argument that the interface of
+    /// another type parameter's bound decides, as `T` in `R: Range<T>`.
+    private bool givenByBound(Id!FunctionDecl func, const(TypeParam)[] params, const TypeParam param)
+    {
+        if (!func.isValid) return false;
+        if (auto known = param.id in _givenByBound) return *known;
+        bool given(const TypeParam one)
+        {
+            foreach (bounded; params)
+            {
+                if (bounded.id == one.id) continue;
+                foreach (bound; _typing.bounds.get(bounded.id, null))
+                {
+                    foreach (index; resultOnlyParameters(bound.decl))
+                    {
+                        if (index < bound.args.length && _types.mentionsParameter(bound.args[index], one.id)) return true;
+                    }
+                }
+            }
+            return false;
+        }
+        foreach (one; params) _givenByBound[one.id] = given(one);
+        return _givenByBound[param.id];
+    }
+
+    /// Whether `expr` is a form that a type expected of it is passed into, for its parts to be
+    /// checked against that type's.
+    private static bool isForm(const Expr expr)
+    {
+        return expr.kind.match!(
+            (const IfExpr if_) => if_.falseBody !is null,
+            (const MatchExpr match_) => match_.origin != MatchOrigin.IfVal,
+            (const BlockExpr _) => true,
+            (const SomeExpr _) => true,
+            (const ArrayLiteral _) => true,
+            (const MapLiteral _) => true,
+            (const TupleLiteral _) => true,
+            _ => false,
+        );
+    }
+
+    /// How many option and error-union layers `type` has, and how many errors those list, which
+    /// orders candidates so that one that fits another comes before it.
+    private size_t[2] layersOf(Type type)
+    {
+        size_t[2] count;
+        while (true)
+        {
+            if (_types.isOption(type)) type = _types.optionInner(type);
+            else if (_types.isErrorUnion(type))
+            {
+                count[1] += _types.listed(_types.errorOf(type)).length;
+                type = _types.successOf(type);
+            }
+            else return count;
+            count[0]++;
+        }
+    }
+
+    /// Finds `params`, the type parameters of a call of a function with `signature` and `result`,
+    /// each as the type that the arguments reaching it share (docs/language/types.md, "A shared
+    /// type"): the arguments whose parameter types mention it are its parts, and its candidates
+    /// are what the parts with a type of their own give, then what `expected` gives through the
+    /// result, then what every part is with nothing expected, with an option or the parts'
+    /// errors together where needed. It's the least candidate that every part accepts, in the
+    /// first of those groups that has one.
     ///
-    /// An argument is checked against its parameter when that's known at its turn, and otherwise
-    /// typed with nothing expected. In a trial, which an attempt around this takes back, a lambda's
-    /// body isn't looked at: it binds what its annotations say, and what its result would bind is
-    /// undecided.
+    /// A type parameter that a bound of `func` gives is what the conformance says, once the
+    /// bounded one is found. A lambda is asked once the type parameters among its own parameter
+    /// types are found: what its body gives then counts for those in its result, and it can
+    /// refuse only what the expected type gives. In a trial, which an attempt around this takes
+    /// back, a lambda's body isn't looked at, and what only its result would decide is undecided.
+    /// An ambiguity is reported at `at`.
     private void bindCall(ref Binding b, const FunctionData signature, Type result, const(TypeParam)[] params,
-        Id!FunctionDecl func, const CallExpr call, Type expected, BodyContext ctx)
+        Id!FunctionDecl func, const CallExpr call, Type expected, BodyContext ctx, Span at)
     {
         auto trial = _trials > 0;
         auto args = call.args;
         if (b.typed.length < args.length) b.typed.length = args.length;
-        b.checked = new bool[args.length];
-        b.fits = new Fit[args.length];
-        b.found = new Fitted[args.length];
-        const(TypeParam)[] bindable() => b.undecided.length == 0 ? params : params.filter!(p => !b.undecided.canFind(p.id)).array;
-        void bind(size_t i, Type type)
+
+        // Each lambda among the arguments, and the function type it's passed for when that takes
+        // as many parameters.
+        auto lambdas = new const(Lambda)*[args.length];
+        auto functions = new const(FunctionData)*[args.length];
+        foreach (i, arg; args)
         {
-            bindParams(signature.params[i], type, bindable(), b.bound);
-        }
-        bool known(size_t i) => !signature.isMutable(i) && !call.isMutable(i) && isBound(signature.params[i], params, b.bound);
-        void checkAt(size_t i)
-        {
-            auto reported = _collector.diagnostics.length;
-            b.found[i] = checkArgument(args[i], _types.substitute(signature.params[i], b.bound), ctx);
-            auto wrong = b.found[i].misfit || _collector.diagnostics[reported .. $].any!(d => d.severity == Severity.Error);
-            b.fits[i] = wrong ? Fit.none : Fit.promoted(b.found[i].steps);
-            b.checked[i] = true;
-        }
-        // A float literal that hasn't had its turn, which integer literals and what's made of them
-        // wait for. With `beside`, also what's made only of float literals, which an integer
-        // literal by itself waits for too.
-        bool floatPending(bool beside = false) => args.length.iota.any!(j => (isFloatLiteral(args[j])
-                || beside && isFloatOnly(args[j]))
-            && b.typed[j] == Type.init && !b.checked[j] && !known(j));
-        bool open() => params.any!(p => p.id !in b.bound);
-        void solveBounds()
-        {
-            if (!func.isValid) return;
-            b.conformance = conformanceOf(func, b.bound, ctx.site);
-            foreach (param; b.undecided) b.bound.remove(param);
-        }
-        void undecide(Type declared)
-        {
-            foreach (param; params)
-            {
-                if (param.id !in b.bound && _types.mentionsParameter(declared, param.id) && !b.undecided.canFind(param.id))
-                {
-                    b.undecided ~= param.id;
-                }
-            }
-        }
-        // A lambda in a trial: its annotations bind, and its result, unless it's written, is undecided.
-        void bindLambda(size_t i, const Expr arg, const Lambda lambda, const(FunctionData)* expectation)
-        {
-            Type[] types;
-            bool[] mutables;
-            foreach (j, param; lambda.params)
-            {
-                types ~= param.annotated ? quietlyResolved(param.type) : expectation.params[j];
-                mutables ~= param.mutable;
-            }
-            if (lambda.returnType !is null && (arg.id in _resolutions.lambdaFloors) is null)
-            {
-                bind(i, _types.function_(types, quietlyResolved(*lambda.returnType), mutables));
-                return;
-            }
-            _types[signature.params[i]].match!(
-                (const FunctionData f) {
-                    foreach (j, param; f.params) bindParams(param, types[j], bindable(), b.bound);
-                },
-                (_) {},
+            if (b.typed[i] != Type.init || !isLambda(arg)) continue;
+            auto lambda = arg.kind.match!((const Lambda l) => l, (_) => Lambda.init);
+            lambdas[i] = new const Lambda(lambda.tupleof);
+            functions[i] = _types[signature.params[i]].match!(
+                (const FunctionData f) => f.params.length == lambda.params.length
+                    ? new const FunctionData(f.params, f.ret, f.mutables) : null,
+                _ => null,
             );
-            undecide(signature.params[i]);
         }
+        const(Lambda)* lambdaAt(size_t i) => lambdas[i];
+        const(FunctionData)* functionAt(size_t i) => functions[i];
+        bool writesResult(size_t i) => lambdaAt(i).returnType !is null && (args[i].id in _resolutions.lambdaFloors) is null;
+        bool reaches(size_t i, const TypeParam param) => _types.mentionsParameter(signature.params[i], param.id);
+        bool takes(const(FunctionData)* f, const TypeParam param) => f.params.any!(p => _types.mentionsParameter(p, param.id));
 
         foreach (i, arg; args)
         {
+            if (b.typed[i] != Type.init || !arg.id.isValid || isLambda(arg)) continue;
+            // One that reaches no type parameter is checked against its parameter like any argument,
+            // and so is a form, which a type is passed into whatever its parts are.
+            auto part = hasOwnType(arg) && !isForm(arg) && !isBound(signature.params[i], params, b.bound);
+            if (part || call.isMutable(i)) b.typed[i] = synthesize(arg, ctx);
+        }
+
+        // What each argument with no type of its own is with nothing expected, found when asked.
+        auto itself = new Type[args.length];
+        Type aloneAt(size_t i)
+        {
+            if (itself[i] == Type.init) itself[i] = alone(args[i], ctx);
+            return itself[i];
+        }
+        // A lambda's type with its parameters as `expectation` says and its result left to its
+        // body, which is kept in `openType`.
+        auto openType = new Type[args.length];
+        Type opened(size_t i, const(FunctionData)* expectation)
+        {
+            auto arg = args[i];
+            auto optional = _types.isOption(signatureOf(signature.params[i]).ret);
+            auto shape = _types.function_(expectation.params, _types.error, expectation.mutables);
+            auto asked = Asked(arg.id, shape, false, optional ? 2 : 1);
+            auto found = tried(asked, ctx, () => remembering(asked, arg, ctx,
+                inside => Fitted(typeLambda(arg, *lambdaAt(i), expectation, inside.site, optional), 0)));
+            return openType[i] = found.failed ? _types.error : found.fitted.type;
+        }
+
+        // The arguments in the order they're asked: those that need no checking first.
+        auto order = args.length.iota.array;
+        int cost(size_t i) => b.typed[i] != Type.init ? 0 : isLambda(args[i]) ? 3 : isLiteral(args[i]) ? 1 : 2;
+        order.sort!((x, y) => cost(x) < cost(y), SwapStrategy.stable);
+
+        // Whether the argument at `i` accepts its parameter's type with `chosen` for the type
+        // parameters. `fromExpected` says the candidate is one the expected type gave, which is
+        // all that a lambda taking `param` can refuse.
+        bool accepts(size_t i, const TypeParam param, const Substitution chosen, bool fromExpected)
+        {
+            auto arg = args[i];
+            auto type = _types.substitute(signature.params[i], chosen);
+            auto whole = isBound(signature.params[i], params, chosen);
             if (b.typed[i] != Type.init)
             {
-                bind(i, b.typed[i]);
-                continue;
+                return typedFit(b.typed[i], type, params, call.isMutable(i) || signature.isMutable(i)) != Fit.none;
             }
-            if (!call.isMutable(i) && !hasOwnType(arg)) continue;
-            if (known(i))
+            if (!arg.id.isValid) return true;
+            if (auto f = functionAt(i))
             {
-                checkAt(i);
-                continue;
+                // A parameter type it writes is the only one it takes.
+                foreach (j, own; lambdaAt(i).params)
+                {
+                    if (own.annotated && isBound(f.params[j], params, chosen)
+                        && _types.substitute(f.params[j], chosen) != quietlyResolved(own.type)) return false;
+                }
+                if (trial || takes(f, param) && !fromExpected) return true;
+                auto expectation = lambdaExpectation(*lambdaAt(i), signature.params[i], params, chosen);
+                if (expectation is null) return true;
+                if (!whole) return opened(i, expectation) != _types.error;
+                // It accepts what its body made it.
+                if (openType[i] == type) return true;
+                return !tried(Asked(arg.id, type, false), ctx, () => checkArgument(arg, type, ctx)).failed;
             }
-            b.typed[i] = synthesize(arg, ctx);
-            bind(i, b.typed[i]);
+            // One that reaches a type parameter that isn't found yet is checked once they all are.
+            if (!whole)
+            {
+                auto found = aloneAt(i);
+                return !gives(found) || couldBe(type, found, params);
+            }
+            // It accepts what it is with nothing expected, and a call what that fits.
+            auto found = itself[i];
+            if (found != Type.init && gives(found) && (found == type || fallsBack(arg) && isAssignable(found, type))) return true;
+            return !tried(Asked(arg.id, type, trial), ctx, () => checkArgument(arg, type, ctx)).failed;
         }
-        solveBounds();
-        if (open())
+
+        // The first candidate that every part accepted and a bound refused, which is then
+        // what's reported.
+        Type unbounded;
+
+        // Whether the result fits what's expected with `chosen` for the type parameters, as far
+        // as that says: its other type parameters are taken to be what the expected type gives.
+        bool resultFits(const TypeParam param, const Substitution chosen)
         {
-            auto before = params.filter!(p => p.id !in b.bound).array;
-            bindExpected(result, expected, bindable(), b.bound);
-            b.fromExpected = before.filter!(p => p.id in b.bound).map!(p => cast() p.id).array;
+            if (expected == Type.init || _types.mentionsError(expected) || !_types.mentionsParameter(result, param.id)) return true;
+            auto whole = cast(Substitution) chosen.dup;
+            bindExpected(result, expected, params, whole);
+            return !isBound(result, params, whole) || isAssignable(_types.substitute(result, whole), expected);
         }
-        for (auto progress = true; progress;)
+
+        // Whether `candidate` can be `param`: the result then fits what's expected, every part
+        // accepts it, and it meets the bounds.
+        bool suits(const TypeParam param, Type candidate, bool fromExpected)
         {
-            progress = false;
+            if (candidate == _types.error) return true;
+            auto chosen = b.bound.dup;
+            chosen[param.id] = candidate;
+            if (!resultFits(param, chosen)) return false;
+            foreach (i; order)
+            {
+                if (reaches(i, param) && !accepts(i, param, chosen, fromExpected)) return false;
+            }
+            if (func.isValid && _typing.bounds.get(param.id, null).length > 0)
+            {
+                auto met = conformanceOf(func, chosen, ctx.site);
+                if (met.failure !is null && met.failedParam == param.id)
+                {
+                    if (unbounded == Type.init) unbounded = candidate;
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // When no candidate suits `param`: the one the most parts accept, which the arguments
+        // are then reported against. `groups` are the candidates in the order they're preferred
+        // when parts accept them alike, and several in one group that are is what's reported,
+        // and an error type.
+        Type nearest(const TypeParam param, Type[][] groups)
+        {
+            Type[] all;
+            size_t[] from;
+            foreach (g, group; groups)
+            {
+                foreach (candidate; group)
+                {
+                    if (candidate == Type.init || candidate == _types.error || all.canFind(candidate)) continue;
+                    all ~= candidate;
+                    from ~= g;
+                }
+            }
+            if (all.length == 0) return Type.init;
+            size_t agreeing(Type candidate)
+            {
+                auto chosen = b.bound.dup;
+                chosen[param.id] = candidate;
+                return (resultFits(param, chosen) ? 1 : 0)
+                    + order.count!(i => reaches(i, param) && accepts(i, param, chosen, false));
+            }
+            auto counts = all.map!(candidate => agreeing(candidate)).array;
+            auto most = all.length.iota.filter!(k => counts[k] == counts.maxElement).array;
+            auto best = most.filter!(k => from[k] == from[most[0]]).array;
+            if (best.length == 1 || trial) return all[best[0]];
+            _collector.reportError(DiagnosticCode.TypeMismatch, at,
+                "`%s` has to be one type, and the arguments for it are %-(`%s`%| and %), which share none"
+                    .format(param.name, best.map!(k => _types.describe(all[k]))));
+            return _types.error;
+        }
+
+        // The least of `candidates` that suits `param`, or `Type.init` when none does. Two that
+        // suit, neither fitting the other, is an error, unless they're number types, where an
+        // integer comes before `Float` and `Float` before `Float32`.
+        Type least(const TypeParam param, Type[] candidates, bool fromExpected)
+        {
+            Type[] distinct;
+            foreach (candidate; candidates)
+            {
+                if (candidate != Type.init && !distinct.canFind(candidate)) distinct ~= candidate;
+            }
+            distinct.sort!((x, y) => layersOf(x) < layersOf(y), SwapStrategy.stable);
+            foreach (k, candidate; distinct)
+            {
+                if (!suits(param, candidate, fromExpected)) continue;
+                auto rivals = distinct[k + 1 .. $].filter!(other => !isAssignable(candidate, other)
+                    && suits(param, other, fromExpected)).array;
+                if (rivals.length == 0) return candidate;
+                auto all = candidate ~ rivals;
+                if (all.all!(t => isNumeric(t)))
+                {
+                    auto first = all.map!(t => reading(t)).minElement;
+                    auto earliest = all.filter!(t => reading(t) == first).array;
+                    if (earliest.length == 1) return earliest[0];
+                }
+                _collector.reportError(DiagnosticCode.NoSharedType, at,
+                    "`%s` could be %-(`%s`%| or %) here, and neither fits the other; write the type arguments, or the type of an argument"
+                        .format(param.name, all.map!(t => _types.describe(t))));
+                return _types.error;
+            }
+            return Type.init;
+        }
+
+        // What the parts with a type of their own give `param`: an argument's type, and what a
+        // lambda writes for its parameters and its result.
+        Type[] given(const TypeParam param)
+        {
+            Type[] candidates;
             foreach (i, arg; args)
             {
-                if (b.typed[i] != Type.init || b.checked[i]) continue;
-                if (known(i))
+                if (!reaches(i, param)) continue;
+                if (b.typed[i] != Type.init)
                 {
-                    checkAt(i);
-                    progress = true;
-                }
-                else if (isLambda(arg))
-                {
-                    auto lambda = arg.kind.match!((const Lambda l) => l, (_) => Lambda.init);
-                    auto expectation = lambdaExpectation(lambda, signature.params[i], params, b.bound);
-                    // Against a bare parameter, a lambda is its own type when it says all of it.
-                    auto annotated = !_types.isFunction(signature.params[i]) && lambda.params.all!(p => p.annotated);
-                    if (expectation is null && !annotated) continue;
-                    if (trial)
-                    {
-                        bindLambda(i, arg, lambda, expectation);
-                        b.checked[i] = true;
-                        b.fits[i] = Fit.exact;
-                    }
-                    else
-                    {
-                        auto optional = expectation !is null && expectation.ret == Type.init
-                            && _types.isOption(signatureOf(signature.params[i]).ret);
-                        b.typed[i] = typeLambda(arg, lambda, expectation, ctx.site, optional);
-                        bind(i, b.typed[i]);
-                    }
-                    progress = true;
-                }
-                // An integer literal beside a float literal waits, so that `pair(1, 1.5)` is a `Float` pair.
-                else if (isIntLiteral(arg) && floatPending(true) || waitsForFloat(arg) && floatPending())
-                {
+                    candidates ~= givenBy(signature.params[i], b.typed[i], param);
                     continue;
                 }
-                else
+                auto f = functionAt(i);
+                if (f is null) continue;
+                auto lambda = lambdaAt(i);
+                foreach (j, own; lambda.params)
                 {
-                    // Its parameter is still open, so it's what it is with nothing expected, and
-                    // one that's nothing by itself waits for a later argument to say more.
-                    auto type = trial ? alone(arg, ctx) : typedAlone(arg, ctx);
-                    if (!gives(type)) continue;
-                    b.typed[i] = type;
-                    bind(i, type);
-                    progress = true;
+                    if (own.annotated) candidates ~= givenBy(f.params[j], quietlyResolved(own.type), param);
+                }
+                if (writesResult(i)) candidates ~= givenBy(f.ret, quietlyResolved(*lambda.returnType), param);
+            }
+            return candidates;
+        }
+
+        // What the expected type gives `param` through the result. When the result is only the
+        // type parameter, that's the expected type without its option and error-union layers,
+        // and then the whole of it.
+        Type[] wanted(const TypeParam param)
+        {
+            if (expected == Type.init || !_types.mentionsParameter(result, param.id)) return null;
+            Substitution only;
+            bindExpected(result, expected, (&param)[0 .. 1], only);
+            auto whole = param.id in only;
+            if (whole is null) return null;
+            // A result that isn't converted has to be the whole of it.
+            if (!_types.isParameter(result) || _types.mentionsError(*whole) || ctx.toward) return [*whole];
+            return [layerCore(*whole), *whole];
+        }
+
+        // What every part is with nothing expected, then each of those as an option, then, when
+        // parts are error unions or a bare `Error`, each with all their errors together.
+        Type[] byThemselves(const TypeParam param, out Type[] bases)
+        {
+            Type errors;
+            void fails(Type error)
+            {
+                errors = errors == Type.init ? error : mergedErrors(errors, error);
+            }
+            foreach (i, arg; args)
+            {
+                if (!reaches(i, param)) continue;
+                Type found;
+                if (b.typed[i] != Type.init) found = b.typed[i];
+                else if (!arg.id.isValid) continue;
+                else if (auto f = functionAt(i))
+                {
+                    if (trial || takes(f, param)) continue;
+                    auto expectation = lambdaExpectation(*lambdaAt(i), signature.params[i], params, b.bound);
+                    if (expectation is null) continue;
+                    found = opened(i, expectation);
+                }
+                else found = aloneAt(i);
+                if (_types.isFailure(found))
+                {
+                    fails(_types.errorOf(found));
+                    continue;
+                }
+                if (!gives(found)) continue;
+                auto base = givenBy(signature.params[i], found, param);
+                if (base == Type.init) continue;
+                bases ~= base;
+                if (_types.isErrorUnion(base)) fails(_types.errorOf(base));
+            }
+            Type success(Type base) => _types.isErrorUnion(base) ? _types.successOf(base) : base;
+            Type beside(Type base, Type inner) => _types.isErrorUnion(base) ? _types.errorUnion(inner, _types.errorOf(base)) : inner;
+            auto candidates = bases ~ bases.map!(base => beside(base, _types.option(success(base)))).array;
+            if (errors != Type.init && !_types.mentionsError(errors))
+            {
+                candidates ~= bases.map!(base => _types.errorUnion(success(base), errors)).array;
+                candidates ~= bases.map!(base => _types.errorUnion(_types.option(success(base)), errors)).array;
+            }
+            return candidates;
+        }
+
+        // Whether `param` waits for a lambda whose result gives it, and whose own parameter
+        // types aren't found yet.
+        bool waits(const TypeParam param)
+        {
+            foreach (i; 0 .. args.length)
+            {
+                auto f = functionAt(i);
+                if (f is null || !reaches(i, param) || takes(f, param) || writesResult(i)) continue;
+                if (lambdaExpectation(*lambdaAt(i), signature.params[i], params, b.bound) is null) return true;
+            }
+            return false;
+        }
+        // In a trial, whether a lambda's body would say what `param` is.
+        bool leftToLambda(const TypeParam param)
+        {
+            return trial && args.length.iota.any!(i => functionAt(i) !is null && reaches(i, param)
+                && !takes(functionAt(i), param) && !writesResult(i));
+        }
+
+        bool[Id!TypeParam] asked;
+        bool pending(const TypeParam param) => param.id !in b.bound && param.id !in asked && !b.undecided.canFind(param.id);
+        // Whether a lambda that takes `param` can't be asked yet, for want of another of its
+        // own parameter types that may yet be found.
+        bool defers(const TypeParam param)
+        {
+            foreach (i; 0 .. args.length)
+            {
+                auto f = functionAt(i);
+                if (f is null || !reaches(i, param) || !takes(f, param)) continue;
+                foreach (j, own; f.params)
+                {
+                    if (lambdaAt(i).params[j].annotated) continue;
+                    if (params.any!(other => other.id != param.id && pending(other) && _types.mentionsParameter(own, other.id))) return true;
                 }
             }
-            if (progress && open()) solveBounds();
+            return false;
         }
-        if (!trial) return;
-        foreach (i, arg; args)
+
+        // Finds `param`. With `patient`, it's left for later, and this is false, when what the
+        // expected type gives is for a lambda to refuse that can't be asked yet.
+        bool decide(const TypeParam param, bool patient)
         {
-            if (isLambda(arg) && !b.checked[i]) undecide(signature.params[i]);
+            unbounded = Type.init;
+            auto fromParts = given(param);
+            auto found = least(param, fromParts, false);
+            Type[] fromResult, alone;
+            if (found == Type.init)
+            {
+                fromResult = wanted(param);
+                if (patient && fromResult.length > 0 && defers(param)) return false;
+                found = least(param, fromResult, true);
+                if (found != Type.init) b.fromExpected ~= param.id;
+            }
+            if (found == Type.init && leftToLambda(param))
+            {
+                b.undecided ~= param.id;
+                return true;
+            }
+            if (found == Type.init) found = least(param, byThemselves(param, alone), false);
+            if (found == Type.init) found = unbounded != Type.init ? unbounded : nearest(param, [fromParts, fromResult, alone]);
+            if (found != Type.init) b.bound[param.id] = found;
+            return true;
+        }
+
+        // In whatever order the bounds and the lambdas allow, which isn't the order they're declared in.
+        auto bounded = func.isValid && params.any!(p => _typing.bounds.get(p.id, null).length > 0);
+        while (params.any!(p => pending(p)))
+        {
+            if (bounded)
+            {
+                conformanceOf(func, b.bound, ctx.site);
+                foreach (param; b.undecided) b.bound.remove(param);
+            }
+            auto open = params.filter!(p => pending(p) && !givenByBound(func, params, p)).array;
+            auto ready = open.filter!(p => !waits(p)).array;
+            auto found = ready.countUntil!(p => decide(p, true));
+            if (found < 0 && ready.length > 0) decide(ready[found = 0], false);
+            if (found >= 0)
+            {
+                asked[ready[found].id] = true;
+                continue;
+            }
+            // Each waits for a lambda that needs another first, so the first that its other
+            // arguments can say is found without the lambda, which is checked once it is.
+            bool settled(const TypeParam param) => param.id in b.bound || b.undecided.canFind(param.id);
+            if (!open.any!(p => decide(p, false) && settled(p))) break;
         }
     }
 
@@ -6607,8 +6999,7 @@ private final class TypeChecker
         binding.typed = typed;
         if (g.writes) bindWritten(g, binding.bound);
         auto bounded = sum ? Id!FunctionDecl.init : g.func;
-        bindCall(binding, signature, signature.ret, params, bounded, call, expected, ctx);
-        auto checked = binding.checked;
+        bindCall(binding, signature, signature.ret, params, bounded, call, expected, ctx, g.span);
         // In a trial, what only a lambda's result would decide is open, and anything fits it.
         foreach (param; binding.undecided) binding.bound.require(param, _types.error);
         // A parameter only a bound decides is unknown because the bound failed, so that's the error.
@@ -6647,8 +7038,7 @@ private final class TypeChecker
                     _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
                         "This parameter is `mutable`, so the call can change the argument; write `mutable` before it");
                 }
-                auto fit = checked[i] ? binding.found[i]
-                    : typed[i] != Type.init ? coerced(arg, typed[i], paramTypes[i], ctx.site)
+                auto fit = typed[i] != Type.init ? coerced(arg, typed[i], paramTypes[i], ctx.site)
                     : checkArgument(arg, paramTypes[i], ctx);
                 // What a literal becomes for a parameter with a type of its own is the same
                 // wherever the call goes, so only its steps count there.
@@ -6719,15 +7109,19 @@ private final class TypeChecker
                 }
             }
             if (_collector.diagnostics.length > reports) continue;
-            auto culprit = args.length.iota.filter!(i => typed[i] != Type.init && mentions(i) && !isLambda(args[i]));
+            // A number literal is what it is by default, when that's what couldn't say.
+            Type seen(size_t i) => typed[i] != Type.init ? typed[i]
+                : isIntLiteral(args[i]) || isFloatLiteral(args[i]) ? literalDefault(args[i]) : Type.init;
+            auto culprit = args.length.iota.filter!(i => seen(i) != Type.init && mentions(i) && !isLambda(args[i]));
             if (!culprit.empty)
             {
                 auto i = culprit.front;
-                if (_types.mentionsError(typed[i]) || typed[i] == _types.never) continue;
-                if (_declarer.requireTyped(typed[i], args[i].span) == _types.error) continue;
+                auto type = seen(i);
+                if (_types.mentionsError(type) || type == _types.never) continue;
+                if (_declarer.requireTyped(type, args[i].span) == _types.error) continue;
                 _collector.reportError(DiagnosticCode.TypeMismatch, args[i].span,
                     "`%s` takes `%s` %s, but this is `%s`".format(g.spelled, _types.describe(signature.params[i]),
-                        hasReceiver && i == 0 ? "first" : "here", _types.describe(typed[i])));
+                        hasReceiver && i == 0 ? "first" : "here", _types.describe(type)));
                 continue;
             }
             auto hidden = g.params[g.writable .. $].canFind!(p => p.id == param.id);
@@ -6971,10 +7365,7 @@ private final class TypeChecker
             else
             {
                 auto fallback = aloneType(*object, ctx);
-                if (fallback != _types.error && hasField(fallback, member))
-                {
-                    objectType = _trials == 0 ? fallback : synthesize(*object, ctx);
-                }
+                if (fallback != _types.error && hasField(fallback, member)) objectType = synthesize(*object, ctx);
             }
             return callOn(expr, call, object, member, typeArgs, objectType, ctx, expected, within);
         }
@@ -7256,7 +7647,11 @@ private final class TypeChecker
     private Type symbolType(SymbolId symbol)
     {
         symbol.match!((const Id!FunctionDecl f) => settleResult(f), (_) {});
-        if (auto type = symbol in _typing.symbolTypes) return *type;
+        if (auto type = symbol in _typing.symbolTypes)
+        {
+            noteRead(symbol, *type);
+            return *type;
+        }
         // A module used as a value; name resolution has already reported it.
         if (symbol.match!((const Id!Module _) => true, _ => false)) return _types.error;
         // This should never happen: every symbol that can be resolved should have a type.
@@ -7466,14 +7861,13 @@ private final class TypeChecker
         auto signature = signatureOf(function_);
         Binding binding;
         binding.typed = typed;
-        bindCall(binding, signature, signature.ret, params, function_, call, Type.init, ctx);
+        bindCall(binding, signature, signature.ret, params, function_, call, Type.init, ctx, span);
         auto bound = binding.bound;
-        auto checked = binding.checked;
         void typeUnchecked()
         {
             foreach (i, arg; args)
             {
-                if (typed[i] == Type.init && !checked[i] && arg.id.isValid) synthesize(arg, ctx);
+                if (typed[i] == Type.init && arg.id.isValid) synthesize(arg, ctx);
             }
         }
         auto unbound = params.filter!(p => p.id !in bound);
@@ -7498,7 +7892,7 @@ private final class TypeChecker
         found.signature = signatureOf(_types.substitute(symbolType(SymbolId(function_)), bound));
         foreach (i, arg; args)
         {
-            if (checked[i] || !arg.id.isValid) continue;
+            if (!arg.id.isValid) continue;
             if (typed[i] != Type.init) coerce(arg, typed[i], found.signature.params[i], ctx.site);
             else checkArgument(arg, found.signature.params[i], ctx);
         }
@@ -7821,7 +8215,70 @@ private final class TypeChecker
     /// what's passed down, those of the part that took most.
     private Fitted fitted(const Expr expr, Type expected, BodyContext ctx)
     {
-        takeBackStanding(expr);
+        ctx.toward = false;
+        if (!expr.id.isValid || expected == Type.init) return fittedTo(expr, expected, ctx);
+        auto falls = fallsBack(expr);
+        if (_testing == 0 && !falls) return fittedTo(expr, expected, ctx);
+        auto asked = Asked(expr.id, expected, _trials > 0);
+        auto known = recall(asked, ctx);
+        // In a test only what it found is wanted, and what failed stands in no attempt.
+        if (known !is null && (_testing > 0 || known.failed && _trying > 0)) return again(*known, expr, ctx);
+        if (!falls) return remembering(asked, expr, ctx, inside => fittedTo(expr, expected, inside));
+        return accepted(asked, known, expr, expected, ctx);
+    }
+
+    /// Whether `expr` is a call with no type of its own, which is accepted where a type is
+    /// expected as what it is with nothing expected, when it isn't by having the type passed in.
+    private bool fallsBack(const Expr expr)
+    {
+        return expr.kind.match!((const CallExpr _) => !hasOwnType(expr), _ => false);
+    }
+
+    /// Checks the call `expr`, which has no type of its own, against `expected`: the type is
+    /// passed into it, and if that fails and what it is with nothing expected fits, it's
+    /// accepted as that, so an expected type never refuses what fits by itself. `known` is what's
+    /// remembered of the check, if anything, which says which of the two to do.
+    private Fitted accepted(Asked asked, const(Remembered)* known, const Expr expr, Type expected, BodyContext ctx)
+    {
+        Fitted asItself()
+        {
+            Fitted within;
+            auto type = synthesizeNow(expr, ctx, &within);
+            return coerced(expr, type, expected, ctx.site).after(within);
+        }
+        if (known !is null) return known.own ? asItself() : fittedTo(expr, expected, ctx);
+
+        Reading reading;
+        _reading ~= &reading;
+        auto inside = ctx;
+        inside.leaves = &reading.leaves;
+        auto begun = beginAttempt(ctx);
+        auto passed = fittedTo(expr, expected, inside);
+        if (!failed(begun))
+        {
+            endReading(reading, expr, ctx);
+            remember(asked, expr, ctx, reading, Remembered(passed));
+            keep(begun);
+            return passed;
+        }
+        auto problems = _collector.diagnostics[begun.diagnostics .. $].dup;
+        takeBack(begun);
+        auto itself = alone(expr, inside);
+        endReading(reading, expr, ctx);
+        if (gives(itself) && !_types.mentionsError(expected) && isAssignable(itself, expected))
+        {
+            auto fitted = asItself();
+            remember(asked, expr, ctx, reading, Remembered(fitted, false, true));
+            return fitted;
+        }
+        remember(asked, expr, ctx, reading, Remembered(Fitted(_types.error, 0), true, false, problems));
+        if (_trying == 0) return fittedTo(expr, expected, ctx);
+        foreach (problem; problems) _collector.report(problem);
+        return Fitted(_types.error, 0);
+    }
+
+    private Fitted fittedTo(const Expr expr, Type expected, BodyContext ctx)
+    {
         Fitted promoted(Fitted inner)
         {
             _typing.promotions[expr.id] = expected;
@@ -7845,12 +8302,9 @@ private final class TypeChecker
         auto unwraps = expr.kind.match!((const AssertExpr _) => true, (const PropagateExpr _) => true, _ => false);
         if (isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
         {
-            // A call's arguments took steps to fit their parameters, before its result fits here.
             Fitted within;
             auto type = synthesizeExact(expr, ctx, expected, &within);
-            auto whole = coerced(expr, type, expected, ctx.site);
-            return Fitted(whole.type, whole.steps + within.steps, max(whole.reading, within.reading),
-                whole.misfit || within.misfit);
+            return coerced(expr, type, expected, ctx.site).after(within);
         }
         if (auto range = asRange(&expr))
         {
@@ -8612,46 +9066,6 @@ private final class TypeChecker
                 && isIntLiteral(*unary.operand),
             _ => false,
         );
-    }
-
-    /// Whether `arg` is made only of literals, as an array, tuple, `Some` or dictionary literal of them is.
-    private static bool onlyLiterals(const Expr arg)
-    {
-        return isLiteral(arg) || arg.kind.match!(
-            (const NoneLiteral _) => true,
-            (const ArrayLiteral l) => l.elements.all!(x => onlyLiterals(x)),
-            (const TupleLiteral l) => l.elements.all!(x => onlyLiterals(x)),
-            (const SomeExpr some) => onlyLiterals(*some.value),
-            (const MapLiteral m) => m.keys.all!(x => onlyLiterals(x)) && m.values.all!(x => onlyLiterals(x)),
-            _ => false,
-        );
-    }
-
-    /// Whether one of the literals `arg` is made of passes `test`.
-    private static bool anyLiteral(const Expr arg, bool delegate(const Expr) test)
-    {
-        return test(arg) || arg.kind.match!(
-            (const ArrayLiteral l) => l.elements.any!(x => anyLiteral(x, test)),
-            (const TupleLiteral l) => l.elements.any!(x => anyLiteral(x, test)),
-            (const SomeExpr some) => anyLiteral(*some.value, test),
-            (const MapLiteral m) => m.keys.any!(x => anyLiteral(x, test)) || m.values.any!(x => anyLiteral(x, test)),
-            _ => false,
-        );
-    }
-
-    /// An array, tuple, `Some` or dictionary literal made only of literals, with an integer literal in it.
-    /// Where a float literal argument is waiting to bind a type parameter, so does this, since typing it
-    /// first would bind `Int`: `pick(1.5, [2])` is a `[Float]`.
-    private bool waitsForFloat(const Expr arg)
-    {
-        return !isIntLiteral(arg) && onlyLiterals(arg) && anyLiteral(arg, e => isIntLiteral(e));
-    }
-
-    /// One made only of literals with a float literal and no integer literal in it, which an
-    /// integer literal waits for as it does for a float literal: `pick(11, [2.5])` is a `[Float]`.
-    private bool isFloatOnly(const Expr arg)
-    {
-        return onlyLiterals(arg) && anyLiteral(arg, e => isFloatLiteral(e)) && !anyLiteral(arg, e => isIntLiteral(e));
     }
 
     /// A float literal, possibly signed. It's a `Float` unless the type expected of it is `Float32`.
