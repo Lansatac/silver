@@ -17,6 +17,12 @@ def main(): Unit {
     items[0] = 70
     printl("{parent} {items}")
 
+    // A field of what the box holds.
+    mutable val more = [2, 4, 6]
+    parent.child.items = more
+    more[1] = 40
+    printl("{parent} {more}")
+
     mutable val family = Family(parent, 1)
     mutable val other = Child(None, [1, 1, 1])
     family.head.child = other
