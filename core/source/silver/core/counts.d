@@ -27,7 +27,7 @@ import std.sumtype : match;
 import silver.ast : Span;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
-import silver.core.walk : walk, writesAny;
+import silver.core.walk : rootOf, walk, writesAny;
 import silver.sema : FunctionData, Type;
 
 /// Adds to `program` the `Dup`s and `Drop`s that keep its array buffers' counts. It makes new
@@ -81,6 +81,13 @@ private enum Mode
     place,
 }
 
+/// One step into a value held by value: a record's field, or the payload of an option or error union.
+private struct Step
+{
+    bool payload;
+    size_t index;
+}
+
 private struct Scope
 {
     Local[] owned;
@@ -98,6 +105,10 @@ private struct Counting
     /// The locals a `Move` took out of the ones dropped, which a list of drops made before the
     /// `Move` was reached still names.
     bool[const(Local)] taken;
+    /// What each local that only names part of another names.
+    Expr[const(Local)] partNamed;
+    /// The parts a `Move` has taken out of a local that is still dropped, which its drop leaves out.
+    Step[][][const(Local)] partly;
 
     /// A function's body, giving back an owned result.
     Expr result(Expr body)
@@ -141,6 +152,90 @@ private struct Counting
     private static Stmt drop(Local local, Span span)
     {
         return Stmt(span, StmtKind(Drop(use(local, span))));
+    }
+
+    /// What dropping `local` takes: all of it, or what's left once parts have been taken out of it.
+    private Stmt[] dropsOf(Local local, Span span)
+    {
+        auto parts = local in partly;
+        return parts is null ? [drop(local, span)] : remaining(use(local, span), *parts);
+    }
+
+    /// The drops of `whole`, a place, without the parts at `gone`, each a path from it.
+    private Stmt[] remaining(Expr whole, Step[][] gone)
+    {
+        if (gone.any!(path => path.length == 0) || !holds(whole.type)) return null;
+        if (gone.length == 0) return [Stmt(whole.span, StmtKind(Drop(whole)))];
+        auto types = program.types;
+        auto type = whole.type;
+        if (types.isOption(type) || types.isErrorUnion(type))
+        {
+            // A part was taken out of the member it is, so that is the one to look in.
+            auto member = gone[0][0].index;
+            auto held = types.isOption(type) ? types.optionInner(type) : member == 1 ? types.successOf(type) : types.errorOf(type);
+            return remaining(Expr(held, whole.span, ExprKind(Payload(boxed(whole), member))), gone.map!(path => path[1 .. $]).array);
+        }
+        Stmt[] drops;
+        foreach (i, field; layout.fieldTypes(type))
+        {
+            if (layout.isBoxedField(type, i)) continue;
+            Step[][] inside;
+            foreach (path; gone) if (path[0].index == i) inside ~= path[1 .. $];
+            drops ~= remaining(Expr(field, whole.span, ExprKind(Field(boxed(whole), i))), inside);
+        }
+        return drops;
+    }
+
+    /// Whether `e` reads a part, held by value, of a local: `root`, and the `path` to the part from
+    /// it. A local that names part of another is followed to what it names.
+    private bool partOf(Expr e, out Local root, out Step[] path)
+    {
+        return e.kind.match!(
+            (ref LocalRef use) {
+                if (auto whole = use.local in partNamed) return partOf(*whole, root, path);
+                root = use.local;
+                return true;
+            },
+            (ref Field field) {
+                if (layout.isBoxedField(field.object.type, field.index) || !partOf(*field.object, root, path)) return false;
+                path ~= Step(false, field.index);
+                return true;
+            },
+            (ref Payload payload) {
+                auto type = payload.subject.type;
+                if (!program.types.isOption(type) && !program.types.isErrorUnion(type)) return false;
+                if (!partOf(*payload.subject, root, path)) return false;
+                path ~= Step(true, payload.member);
+                return true;
+            },
+            (ref Move move) => partOf(*move.place, root, path),
+            (ref _) => false,
+        );
+    }
+
+    /// Whether one of `paths` is `path`, holds it, or is inside it.
+    private static bool overlaps(const Step[][] paths, const Step[] path)
+    {
+        import std.algorithm : min, startsWith;
+
+        return paths.any!(other => other[0 .. min($, path.length)] == path[0 .. min($, other.length)]);
+    }
+
+    private bool isRegistered(const Local local)
+    {
+        return scopes.any!(scope_ => scope_.owned.canFind!(owned => owned is local));
+    }
+
+    /// `drops` without those of a local a `Move` has taken since they were listed.
+    private Stmt[] stillOwed(Stmt[] drops)
+    {
+        Stmt[] owed;
+        foreach (ref s; drops)
+        {
+            auto dropped = s.kind.match!((ref Drop d) => rootOf(d.value), (ref _) => cast(const(Local)) null);
+            if (dropped is null || dropped !in taken) owed ~= s;
+        }
+        return owed;
     }
 
     private static Stmt let(Local local, Expr value)
@@ -243,7 +338,7 @@ private struct Counting
         Stmt[] drops;
         foreach_reverse (ref scope_; scopes)
         {
-            foreach_reverse (local; scope_.owned) drops ~= drop(local, span);
+            foreach_reverse (local; scope_.owned) drops ~= dropsOf(local, span);
             if (inLoop && scope_.isLoop && scope_.label == label) break;
         }
         return drops;
@@ -273,12 +368,7 @@ private struct Counting
         auto value = plain(e);
         if (value.held == Held.permanent) held = Held.permanent;
         // What `e` took out of a local with a `Move` is no longer the local's to drop.
-        Stmt[] drops;
-        foreach (ref s; leave.drops)
-        {
-            auto dropped = s.kind.match!((ref Drop d) => localOf(d.value), (ref _) => cast(const(Local)) null);
-            if (dropped is null || dropped !in taken) drops ~= s;
-        }
+        auto drops = stillOwed(leave.drops);
         // A local dropped as soon as its value has been read hands the value on instead.
         if (auto local = localOf(value.expr))
         {
@@ -304,10 +394,13 @@ private struct Counting
     /// `e`, the last value before `drops`, with each local it stores and `drops` then drops handing
     /// on what it holds instead: no `Dup` where it's stored, and its drop taken out of `drops`. Only
     /// where what's built stores it for certain, and only a local `e` names nowhere else, so
-    /// nothing reads or writes it once it has been handed on.
+    /// nothing reads or writes it once it has been handed on. A part of a local that can't change
+    /// is handed on the same way, and then the rest of the local is what's dropped.
     private Expr handingOn(Expr e, ref Stmt[] drops)
     {
         if (drops.length == 0) return e;
+        Step[][][const(Local)] handed;
+        Local[] partlyHanded;
 
         size_t named(const Local local)
         {
@@ -353,14 +446,34 @@ private struct Counting
                             (ref _) => assert(0),
                         );
                     }
-                    auto local = localOf(*dup.value);
-                    if (local is null) return part;
+                    if (auto local = localOf(*dup.value))
+                    {
+                        foreach (i, ref s; drops)
+                        {
+                            auto dropped = s.kind.match!((ref Drop d) => localOf(d.value), (ref _) => cast(const(Local)) null);
+                            if (dropped !is local) continue;
+                            if (named(local) != 1) break;
+                            drops = drops[0 .. i] ~ drops[i + 1 .. $];
+                            return *dup.value;
+                        }
+                    }
+                    Local whole;
+                    Step[] path;
+                    if (!partOf(*dup.value, whole, path) || path.length == 0 || whole.mutable) return part;
+                    if (auto before = whole in handed)
+                    {
+                        if (overlaps(*before, path)) return part;
+                        *before ~= path;
+                        return *dup.value;
+                    }
+                    if (whole in partly) return part;
                     foreach (i, ref s; drops)
                     {
                         auto dropped = s.kind.match!((ref Drop d) => localOf(d.value), (ref _) => cast(const(Local)) null);
-                        if (dropped !is local) continue;
-                        if (named(local) != 1) return part;
+                        if (dropped !is whole) continue;
                         drops = drops[0 .. i] ~ drops[i + 1 .. $];
+                        handed[whole] = [path];
+                        partlyHanded ~= whole;
                         return *dup.value;
                     }
                     return part;
@@ -373,7 +486,9 @@ private struct Counting
             );
         }
 
-        return stored(e);
+        auto result = stored(e);
+        foreach (whole; partlyHanded) drops ~= remaining(use(whole, e.span), handed[whole]);
+        return result;
     }
 
     /// `value`, worked out once `statements` have run.
@@ -413,8 +528,8 @@ private struct Counting
         Stmt[] statements;
         foreach (ref statement; block.statements) statements ~= visitStmt(statement);
         Stmt[] mine;
-        foreach_reverse (local; scopes[$ - 1].owned) mine ~= drop(local, e.span);
-        auto outer = leave is null ? null : leave.drops.dup;
+        foreach_reverse (local; scopes[$ - 1].owned) mine ~= dropsOf(local, e.span);
+        auto outer = leave is null ? null : stillOwed(leave.drops);
 
         Value value;
         if (block.result is null)
@@ -683,7 +798,15 @@ private struct Counting
             (ref Share share) => Value(node(Share(boxed(plain(*share.value).expr))), Held.permanent),
             (ref Move move) {
                 auto local = localOf(*move.place);
-                if (local is null) return Value(e, Held.owned);
+                if (local is null)
+                {
+                    // A part taken out of a local is left out of what dropping the local takes, until
+                    // the local is assigned, which puts it back.
+                    Local whole;
+                    Step[] path;
+                    if (partOf(*move.place, whole, path) && path.length > 0 && isRegistered(whole)) partly[whole] ~= path;
+                    return Value(e, Held.owned);
+                }
                 // A local that owns nothing is only read.
                 return unregister(local) ? Value(e, Held.owned) : Value(*move.place, Held.borrowed);
             },
@@ -745,6 +868,7 @@ private struct Counting
                 // outlives it and nothing writes it meanwhile.
                 if (!let.local.mutable && value.held == Held.borrowed && isPartOfConstant(let.value))
                 {
+                    partNamed[let.local] = let.value;
                     return [Stmt(s.span, StmtKind(Let(let.local, value.expr)))];
                 }
                 if (!let.local.mutable && value.held == Held.permanent)
@@ -789,6 +913,10 @@ private struct Counting
         auto local = assign.local;
         Stmt[] plainly() => [Stmt(s.span, StmtKind(Assign(local, plain(assign.value).expr)))];
         if (!holds(local.type) || assign.value.type == program.types.never) return plainly();
+        // Whatever was taken out of the local is back once it's assigned: lowering takes a part out
+        // only to put it back, or from a local it never assigns.
+        auto before = dropsOf(local, s.span);
+        scope (exit) partly.remove(local);
 
         // `xs ~= ys`, where lowering took the left side out of the local: the result is what the
         // local held, extended, so nothing is dupped or dropped.
@@ -836,11 +964,7 @@ private struct Counting
 
         // The new value is worked out first, since it can read the local.
         auto next = new Local("next", local.type);
-        return [
-            let(next, own(plain(assign.value))),
-            drop(local, s.span),
-            Stmt(s.span, StmtKind(Assign(local, use(next, s.span)))),
-        ];
+        return let(next, own(plain(assign.value))) ~ before ~ Stmt(s.span, StmtKind(Assign(local, use(next, s.span))));
     }
 
     /// Whether `e` reads `local`, or its field at `path`.

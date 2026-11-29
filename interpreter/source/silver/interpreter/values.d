@@ -187,13 +187,17 @@ struct Unit
 {
 }
 
+/// Added to the count of a buffer that is never written in place again, as compiled code adds it.
+enum long permanentCount = 1L << 61;
+
 /// What an array is a slice of: every element written so far, and how many places hold a pointer
-/// into it, as the runtime's buffers count them. Zero marks one that is never written in place
-/// again, which raising and lowering leave alone.
+/// into it, as the runtime's buffers count them. `uncounted` is for one compiled code has no buffer
+/// of its own to count for, which is never written or extended in place.
 final class Buffer
 {
     Value[] items;
     long count = 1;
+    bool uncounted;
 
     this(Value[] items)
     {
@@ -222,17 +226,19 @@ struct ArrayValue
     }
 }
 
-/// What a `[UInt8]` is a slice of, counted as a `Buffer` is. One a String can see is marked with
-/// a count of zero, since the String is immutable to D as well.
+/// What a `[UInt8]` is a slice of, counted as a `Buffer` is. A String's own bytes are `uncounted`,
+/// since the String is immutable to D as well.
 final class ByteBuffer
 {
     char[] bytes;
     long count = 1;
+    bool uncounted;
 
-    this(char[] bytes, long count = 1)
+    this(char[] bytes, bool uncounted = false)
     {
         this.bytes = bytes;
-        this.count = count;
+        this.uncounted = uncounted;
+        if (uncounted) count = permanentCount;
     }
 }
 

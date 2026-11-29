@@ -2205,7 +2205,8 @@ private final class Lowering
                 breakUnless(isMember(use(step, span), 1), label),
                 let(pair, stepped),
             ] ~ binds ~ [
-                assign(rest, field(use(pair, span), 1, parts[1])),
+                // The rest is taken out of the step, which nothing reads it from again.
+                assign(rest, moved(field(payload(use(step, span), 1), 1, parts[1]))),
             ] ~ statementsOf(forBody))), span, label)),
         ]);
     }
