@@ -4263,9 +4263,663 @@ def formed20(): Int {
     { val v = choose(yes, Error("x"), (1, 2.5)); val w = (() => { if yes { return Error("x") }; (1, 2.5) })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \}; (1, 2.5) \})()", "{v}", "{w}") }
     { val v = choose(yes, Error("x"), (2.5, 3)); val w = (() => { if yes { return Error("x") }; (2.5, 3) })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \}; (2.5, 3) \})()", "{v}", "{w}") }
     { val v = choose(yes, [1], [2.5]); val w = (() => { if yes { return [1] }; [2.5] })(); checked = checked + same("(() => \{ if yes \{ return [1] \}; [2.5] \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, 2.5); val w = (() => { if yes { return 1 } else { 2.5 } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ 2.5 \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, None); val w = (() => { if yes { return 1 } else { None } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ None \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, n); val w = (() => { if yes { return 1 } else { n } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ n \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, o); val w = (() => { if yes { return 1 } else { o } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ o \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, small); val w = (() => { if yes { return 1 } else { small } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ small \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, half); val w = (() => { if yes { return 1 } else { half } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ half \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, Some(1)); val w = (() => { if yes { return 1 } else { Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, Some(n)); val w = (() => { if yes { return 1 } else { Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, id(1)); val w = (() => { if yes { return 1 } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, id(n)); val w = (() => { if yes { return 1 } else { id(n) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, id(None)); val w = (() => { if yes { return 1 } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, opt(1, None)); val w = (() => { if yes { return 1 } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, opt(n, None)); val w = (() => { if yes { return 1 } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, head(ints)); val w = (() => { if yes { return 1 } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, ap(1, y => y + 1)); val w = (() => { if yes { return 1 } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, ap(2.5, y => y)); val w = (() => { if yes { return 1 } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, ap(Some(1), y => y)); val w = (() => { if yes { return 1 } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, ap(small, y => y)); val w = (() => { if yes { return 1 } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(1, y => y > 0)); val w = (() => { if yes { return 1 } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(2.5, y => y > 0.0)); val w = (() => { if yes { return 1 } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(small, y => true)); val w = (() => { if yes { return 1 } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed21(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, 1, chk(Some(1), y => true)); val w = (() => { if yes { return 1 } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return 1 } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, Error("x")); val w = (() => { if yes { return 1 } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, None); val w = (() => { if yes { return 2.5 } else { None } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ None \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, half); val w = (() => { if yes { return 2.5 } else { half } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ half \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, Some(1)); val w = (() => { if yes { return 2.5 } else { Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, id(1)); val w = (() => { if yes { return 2.5 } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, id(None)); val w = (() => { if yes { return 2.5 } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, opt(1, None)); val w = (() => { if yes { return 2.5 } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, ap(1, y => y + 1)); val w = (() => { if yes { return 2.5 } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, ap(2.5, y => y)); val w = (() => { if yes { return 2.5 } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, ap(Some(1), y => y)); val w = (() => { if yes { return 2.5 } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, chk(1, y => y > 0)); val w = (() => { if yes { return 2.5 } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, chk(2.5, y => y > 0.0)); val w = (() => { if yes { return 2.5 } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, chk(Some(1), y => true)); val w = (() => { if yes { return 2.5 } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, Error("x")); val w = (() => { if yes { return 2.5 } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, n); val w = (() => { if yes { return None } else { n } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ n \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, o); val w = (() => { if yes { return None } else { o } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ o \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, small); val w = (() => { if yes { return None } else { small } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ small \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, half); val w = (() => { if yes { return None } else { half } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ half \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, Some(1)); val w = (() => { if yes { return None } else { Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, Some(n)); val w = (() => { if yes { return None } else { Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, id(1)); val w = (() => { if yes { return None } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, id(n)); val w = (() => { if yes { return None } else { id(n) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, opt(1, None)); val w = (() => { if yes { return None } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, opt(n, None)); val w = (() => { if yes { return None } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, head(ints)); val w = (() => { if yes { return None } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, ap(1, y => y + 1)); val w = (() => { if yes { return None } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, ap(2.5, y => y)); val w = (() => { if yes { return None } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, ap(Some(1), y => y)); val w = (() => { if yes { return None } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, ap(small, y => y)); val w = (() => { if yes { return None } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(1, y => y > 0)); val w = (() => { if yes { return None } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(2.5, y => y > 0.0)); val w = (() => { if yes { return None } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(small, y => true)); val w = (() => { if yes { return None } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(Some(1), y => true)); val w = (() => { if yes { return None } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return None } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, [1]); val w = (() => { if yes { return None } else { [1] } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ [1] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, [2.5]); val w = (() => { if yes { return None } else { [2.5] } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ [2.5] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, (1, 2.5)); val w = (() => { if yes { return None } else { (1, 2.5) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ (1, 2.5) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, (2.5, 3)); val w = (() => { if yes { return None } else { (2.5, 3) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ (2.5, 3) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed22(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, n, o); val w = (() => { if yes { return n } else { o } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ o \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, Some(1)); val w = (() => { if yes { return n } else { Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, Some(n)); val w = (() => { if yes { return n } else { Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, id(1)); val w = (() => { if yes { return n } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, id(n)); val w = (() => { if yes { return n } else { id(n) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, id(None)); val w = (() => { if yes { return n } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, opt(1, None)); val w = (() => { if yes { return n } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, opt(n, None)); val w = (() => { if yes { return n } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, head(ints)); val w = (() => { if yes { return n } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, ap(1, y => y + 1)); val w = (() => { if yes { return n } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, ap(Some(1), y => y)); val w = (() => { if yes { return n } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, chk(1, y => y > 0)); val w = (() => { if yes { return n } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, chk(Some(1), y => true)); val w = (() => { if yes { return n } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return n } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, Error("x")); val w = (() => { if yes { return n } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, Some(1)); val w = (() => { if yes { return o } else { Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, Some(n)); val w = (() => { if yes { return o } else { Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, id(1)); val w = (() => { if yes { return o } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, id(n)); val w = (() => { if yes { return o } else { id(n) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, id(None)); val w = (() => { if yes { return o } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, opt(1, None)); val w = (() => { if yes { return o } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, opt(n, None)); val w = (() => { if yes { return o } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, head(ints)); val w = (() => { if yes { return o } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, ap(1, y => y + 1)); val w = (() => { if yes { return o } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, ap(Some(1), y => y)); val w = (() => { if yes { return o } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, chk(1, y => y > 0)); val w = (() => { if yes { return o } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, chk(Some(1), y => true)); val w = (() => { if yes { return o } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return o } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, Error("x")); val w = (() => { if yes { return o } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, Some(1)); val w = (() => { if yes { return small } else { Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, id(1)); val w = (() => { if yes { return small } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, id(None)); val w = (() => { if yes { return small } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, opt(1, None)); val w = (() => { if yes { return small } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, ap(1, y => y + 1)); val w = (() => { if yes { return small } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, ap(Some(1), y => y)); val w = (() => { if yes { return small } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, ap(small, y => y)); val w = (() => { if yes { return small } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, chk(1, y => y > 0)); val w = (() => { if yes { return small } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, chk(small, y => true)); val w = (() => { if yes { return small } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, chk(Some(1), y => true)); val w = (() => { if yes { return small } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, Error("x")); val w = (() => { if yes { return small } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed23(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, half, Some(1)); val w = (() => { if yes { return half } else { Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, id(1)); val w = (() => { if yes { return half } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, id(None)); val w = (() => { if yes { return half } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, opt(1, None)); val w = (() => { if yes { return half } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, ap(1, y => y + 1)); val w = (() => { if yes { return half } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, ap(2.5, y => y)); val w = (() => { if yes { return half } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, ap(Some(1), y => y)); val w = (() => { if yes { return half } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, chk(1, y => y > 0)); val w = (() => { if yes { return half } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, chk(2.5, y => y > 0.0)); val w = (() => { if yes { return half } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, chk(Some(1), y => true)); val w = (() => { if yes { return half } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, Error("x")); val w = (() => { if yes { return half } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), Some(n)); val w = (() => { if yes { return Some(1) } else { Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), id(1)); val w = (() => { if yes { return Some(1) } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), id(n)); val w = (() => { if yes { return Some(1) } else { id(n) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), id(None)); val w = (() => { if yes { return Some(1) } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), opt(1, None)); val w = (() => { if yes { return Some(1) } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), opt(n, None)); val w = (() => { if yes { return Some(1) } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), head(ints)); val w = (() => { if yes { return Some(1) } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), ap(1, y => y + 1)); val w = (() => { if yes { return Some(1) } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), ap(2.5, y => y)); val w = (() => { if yes { return Some(1) } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), ap(Some(1), y => y)); val w = (() => { if yes { return Some(1) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), ap(small, y => y)); val w = (() => { if yes { return Some(1) } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(1, y => y > 0)); val w = (() => { if yes { return Some(1) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return Some(1) } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(small, y => true)); val w = (() => { if yes { return Some(1) } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(Some(1), y => true)); val w = (() => { if yes { return Some(1) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return Some(1) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), Error("x")); val w = (() => { if yes { return Some(1) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), id(1)); val w = (() => { if yes { return Some(n) } else { id(1) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), id(n)); val w = (() => { if yes { return Some(n) } else { id(n) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), id(None)); val w = (() => { if yes { return Some(n) } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), opt(1, None)); val w = (() => { if yes { return Some(n) } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), opt(n, None)); val w = (() => { if yes { return Some(n) } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), head(ints)); val w = (() => { if yes { return Some(n) } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), ap(1, y => y + 1)); val w = (() => { if yes { return Some(n) } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), ap(Some(1), y => y)); val w = (() => { if yes { return Some(n) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), chk(1, y => y > 0)); val w = (() => { if yes { return Some(n) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), chk(Some(1), y => true)); val w = (() => { if yes { return Some(n) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return Some(n) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), Error("x")); val w = (() => { if yes { return Some(n) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed24(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, id(1), id(n)); val w = (() => { if yes { return id(1) } else { id(n) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), id(None)); val w = (() => { if yes { return id(1) } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), opt(1, None)); val w = (() => { if yes { return id(1) } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), opt(n, None)); val w = (() => { if yes { return id(1) } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), head(ints)); val w = (() => { if yes { return id(1) } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), ap(1, y => y + 1)); val w = (() => { if yes { return id(1) } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), ap(2.5, y => y)); val w = (() => { if yes { return id(1) } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), ap(Some(1), y => y)); val w = (() => { if yes { return id(1) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), ap(small, y => y)); val w = (() => { if yes { return id(1) } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(1, y => y > 0)); val w = (() => { if yes { return id(1) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return id(1) } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(small, y => true)); val w = (() => { if yes { return id(1) } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(Some(1), y => true)); val w = (() => { if yes { return id(1) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return id(1) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), Error("x")); val w = (() => { if yes { return id(1) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), id(None)); val w = (() => { if yes { return id(n) } else { id(None) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), opt(1, None)); val w = (() => { if yes { return id(n) } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), opt(n, None)); val w = (() => { if yes { return id(n) } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), head(ints)); val w = (() => { if yes { return id(n) } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), ap(1, y => y + 1)); val w = (() => { if yes { return id(n) } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), ap(Some(1), y => y)); val w = (() => { if yes { return id(n) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), chk(1, y => y > 0)); val w = (() => { if yes { return id(n) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), chk(Some(1), y => true)); val w = (() => { if yes { return id(n) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return id(n) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), Error("x")); val w = (() => { if yes { return id(n) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), opt(1, None)); val w = (() => { if yes { return id(None) } else { opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), opt(n, None)); val w = (() => { if yes { return id(None) } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), head(ints)); val w = (() => { if yes { return id(None) } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), ap(1, y => y + 1)); val w = (() => { if yes { return id(None) } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), ap(2.5, y => y)); val w = (() => { if yes { return id(None) } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), ap(Some(1), y => y)); val w = (() => { if yes { return id(None) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), ap(small, y => y)); val w = (() => { if yes { return id(None) } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(1, y => y > 0)); val w = (() => { if yes { return id(None) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return id(None) } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(small, y => true)); val w = (() => { if yes { return id(None) } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(Some(1), y => true)); val w = (() => { if yes { return id(None) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return id(None) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), [1]); val w = (() => { if yes { return id(None) } else { [1] } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ [1] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), [2.5]); val w = (() => { if yes { return id(None) } else { [2.5] } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ [2.5] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), (1, 2.5)); val w = (() => { if yes { return id(None) } else { (1, 2.5) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ (1, 2.5) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed25(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, id(None), (2.5, 3)); val w = (() => { if yes { return id(None) } else { (2.5, 3) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ (2.5, 3) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), opt(n, None)); val w = (() => { if yes { return opt(1, None) } else { opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), head(ints)); val w = (() => { if yes { return opt(1, None) } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), ap(1, y => y + 1)); val w = (() => { if yes { return opt(1, None) } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), ap(2.5, y => y)); val w = (() => { if yes { return opt(1, None) } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), ap(Some(1), y => y)); val w = (() => { if yes { return opt(1, None) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), ap(small, y => y)); val w = (() => { if yes { return opt(1, None) } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(1, y => y > 0)); val w = (() => { if yes { return opt(1, None) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return opt(1, None) } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(small, y => true)); val w = (() => { if yes { return opt(1, None) } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(Some(1), y => true)); val w = (() => { if yes { return opt(1, None) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return opt(1, None) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), Error("x")); val w = (() => { if yes { return opt(1, None) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), head(ints)); val w = (() => { if yes { return opt(n, None) } else { head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), ap(1, y => y + 1)); val w = (() => { if yes { return opt(n, None) } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), ap(Some(1), y => y)); val w = (() => { if yes { return opt(n, None) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), chk(1, y => y > 0)); val w = (() => { if yes { return opt(n, None) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), chk(Some(1), y => true)); val w = (() => { if yes { return opt(n, None) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return opt(n, None) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), Error("x")); val w = (() => { if yes { return opt(n, None) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), ap(1, y => y + 1)); val w = (() => { if yes { return head(ints) } else { ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), ap(Some(1), y => y)); val w = (() => { if yes { return head(ints) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), chk(1, y => y > 0)); val w = (() => { if yes { return head(ints) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), chk(Some(1), y => true)); val w = (() => { if yes { return head(ints) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return head(ints) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), Error("x")); val w = (() => { if yes { return head(ints) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), ap(2.5, y => y)); val w = (() => { if yes { return ap(1, y => y + 1) } else { ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), ap(Some(1), y => y)); val w = (() => { if yes { return ap(1, y => y + 1) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), ap(small, y => y)); val w = (() => { if yes { return ap(1, y => y + 1) } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(1, y => y > 0)); val w = (() => { if yes { return ap(1, y => y + 1) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return ap(1, y => y + 1) } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(small, y => true)); val w = (() => { if yes { return ap(1, y => y + 1) } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(Some(1), y => true)); val w = (() => { if yes { return ap(1, y => y + 1) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return ap(1, y => y + 1) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), Error("x")); val w = (() => { if yes { return ap(1, y => y + 1) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), ap(Some(1), y => y)); val w = (() => { if yes { return ap(2.5, y => y) } else { ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), chk(1, y => y > 0)); val w = (() => { if yes { return ap(2.5, y => y) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return ap(2.5, y => y) } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), chk(Some(1), y => true)); val w = (() => { if yes { return ap(2.5, y => y) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), Error("x")); val w = (() => { if yes { return ap(2.5, y => y) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed26(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, ap(Some(1), y => y), ap(small, y => y)); val w = (() => { if yes { return ap(Some(1), y => y) } else { ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(1, y => y > 0)); val w = (() => { if yes { return ap(Some(1), y => y) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return ap(Some(1), y => y) } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(small, y => true)); val w = (() => { if yes { return ap(Some(1), y => y) } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(Some(1), y => true)); val w = (() => { if yes { return ap(Some(1), y => y) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return ap(Some(1), y => y) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), Error("x")); val w = (() => { if yes { return ap(Some(1), y => y) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(small, y => y), chk(1, y => y > 0)); val w = (() => { if yes { return ap(small, y => y) } else { chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(small, y => y) \} else \{ chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(small, y => y), chk(small, y => true)); val w = (() => { if yes { return ap(small, y => y) } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(small, y => y) \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(small, y => y), chk(Some(1), y => true)); val w = (() => { if yes { return ap(small, y => y) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(small, y => y) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(small, y => y), Error("x")); val w = (() => { if yes { return ap(small, y => y) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return ap(small, y => y) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return chk(1, y => y > 0) } else { chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), chk(small, y => true)); val w = (() => { if yes { return chk(1, y => y > 0) } else { chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), chk(Some(1), y => true)); val w = (() => { if yes { return chk(1, y => y > 0) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return chk(1, y => y > 0) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), Error("x")); val w = (() => { if yes { return chk(1, y => y > 0) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(2.5, y => y > 0.0), chk(Some(1), y => true)); val w = (() => { if yes { return chk(2.5, y => y > 0.0) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return chk(2.5, y => y > 0.0) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(2.5, y => y > 0.0), Error("x")); val w = (() => { if yes { return chk(2.5, y => y > 0.0) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(2.5, y => y > 0.0) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(small, y => true), chk(Some(1), y => true)); val w = (() => { if yes { return chk(small, y => true) } else { chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return chk(small, y => true) \} else \{ chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(small, y => true), Error("x")); val w = (() => { if yes { return chk(small, y => true) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(small, y => true) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(Some(1), y => true), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return chk(Some(1), y => true) } else { chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return chk(Some(1), y => true) \} else \{ chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(Some(1), y => true), Error("x")); val w = (() => { if yes { return chk(Some(1), y => true) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(Some(1), y => true) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(o, y => (y ?? 0) > 0), Error("x")); val w = (() => { if yes { return chk(o, y => (y ?? 0) > 0) } else { Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(o, y => (y ?? 0) > 0) \} else \{ Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Error("x"), [1]); val w = (() => { if yes { return Error("x") } else { [1] } })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \} else \{ [1] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Error("x"), [2.5]); val w = (() => { if yes { return Error("x") } else { [2.5] } })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \} else \{ [2.5] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Error("x"), (1, 2.5)); val w = (() => { if yes { return Error("x") } else { (1, 2.5) } })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \} else \{ (1, 2.5) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Error("x"), (2.5, 3)); val w = (() => { if yes { return Error("x") } else { (2.5, 3) } })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \} else \{ (2.5, 3) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, [1], [2.5]); val w = (() => { if yes { return [1] } else { [2.5] } })(); checked = checked + same("(() => \{ if yes \{ return [1] \} else \{ [2.5] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, 2.5); val w = (() => { if yes { return 1 } else { return 2.5 } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return 2.5 \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, None); val w = (() => { if yes { return 1 } else { return None } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return None \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, n); val w = (() => { if yes { return 1 } else { return n } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return n \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, o); val w = (() => { if yes { return 1 } else { return o } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return o \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, small); val w = (() => { if yes { return 1 } else { return small } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return small \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, half); val w = (() => { if yes { return 1 } else { return half } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return half \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, Some(1)); val w = (() => { if yes { return 1 } else { return Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, Some(n)); val w = (() => { if yes { return 1 } else { return Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, id(1)); val w = (() => { if yes { return 1 } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, id(n)); val w = (() => { if yes { return 1 } else { return id(n) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, id(None)); val w = (() => { if yes { return 1 } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, opt(1, None)); val w = (() => { if yes { return 1 } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed27(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, 1, opt(n, None)); val w = (() => { if yes { return 1 } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, head(ints)); val w = (() => { if yes { return 1 } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, ap(1, y => y + 1)); val w = (() => { if yes { return 1 } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, ap(2.5, y => y)); val w = (() => { if yes { return 1 } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, ap(Some(1), y => y)); val w = (() => { if yes { return 1 } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, ap(small, y => y)); val w = (() => { if yes { return 1 } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(1, y => y > 0)); val w = (() => { if yes { return 1 } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(2.5, y => y > 0.0)); val w = (() => { if yes { return 1 } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(small, y => true)); val w = (() => { if yes { return 1 } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(Some(1), y => true)); val w = (() => { if yes { return 1 } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return 1 } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 1, Error("x")); val w = (() => { if yes { return 1 } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return 1 \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, None); val w = (() => { if yes { return 2.5 } else { return None } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return None \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, half); val w = (() => { if yes { return 2.5 } else { return half } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return half \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, Some(1)); val w = (() => { if yes { return 2.5 } else { return Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, id(1)); val w = (() => { if yes { return 2.5 } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, id(None)); val w = (() => { if yes { return 2.5 } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, opt(1, None)); val w = (() => { if yes { return 2.5 } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, ap(1, y => y + 1)); val w = (() => { if yes { return 2.5 } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, ap(2.5, y => y)); val w = (() => { if yes { return 2.5 } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, ap(Some(1), y => y)); val w = (() => { if yes { return 2.5 } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, chk(1, y => y > 0)); val w = (() => { if yes { return 2.5 } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, chk(2.5, y => y > 0.0)); val w = (() => { if yes { return 2.5 } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, chk(Some(1), y => true)); val w = (() => { if yes { return 2.5 } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, 2.5, Error("x")); val w = (() => { if yes { return 2.5 } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return 2.5 \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, n); val w = (() => { if yes { return None } else { return n } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return n \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, o); val w = (() => { if yes { return None } else { return o } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return o \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, small); val w = (() => { if yes { return None } else { return small } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return small \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, half); val w = (() => { if yes { return None } else { return half } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return half \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, Some(1)); val w = (() => { if yes { return None } else { return Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, Some(n)); val w = (() => { if yes { return None } else { return Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, id(1)); val w = (() => { if yes { return None } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, id(n)); val w = (() => { if yes { return None } else { return id(n) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, opt(1, None)); val w = (() => { if yes { return None } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, opt(n, None)); val w = (() => { if yes { return None } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, head(ints)); val w = (() => { if yes { return None } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, ap(1, y => y + 1)); val w = (() => { if yes { return None } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, ap(2.5, y => y)); val w = (() => { if yes { return None } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, ap(Some(1), y => y)); val w = (() => { if yes { return None } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, ap(small, y => y)); val w = (() => { if yes { return None } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed28(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, None, chk(1, y => y > 0)); val w = (() => { if yes { return None } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(2.5, y => y > 0.0)); val w = (() => { if yes { return None } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(small, y => true)); val w = (() => { if yes { return None } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(Some(1), y => true)); val w = (() => { if yes { return None } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return None } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, [1]); val w = (() => { if yes { return None } else { return [1] } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return [1] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, [2.5]); val w = (() => { if yes { return None } else { return [2.5] } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return [2.5] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, (1, 2.5)); val w = (() => { if yes { return None } else { return (1, 2.5) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return (1, 2.5) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, None, (2.5, 3)); val w = (() => { if yes { return None } else { return (2.5, 3) } })(); checked = checked + same("(() => \{ if yes \{ return None \} else \{ return (2.5, 3) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, o); val w = (() => { if yes { return n } else { return o } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return o \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, Some(1)); val w = (() => { if yes { return n } else { return Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, Some(n)); val w = (() => { if yes { return n } else { return Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, id(1)); val w = (() => { if yes { return n } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, id(n)); val w = (() => { if yes { return n } else { return id(n) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, id(None)); val w = (() => { if yes { return n } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, opt(1, None)); val w = (() => { if yes { return n } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, opt(n, None)); val w = (() => { if yes { return n } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, head(ints)); val w = (() => { if yes { return n } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, ap(1, y => y + 1)); val w = (() => { if yes { return n } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, ap(Some(1), y => y)); val w = (() => { if yes { return n } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, chk(1, y => y > 0)); val w = (() => { if yes { return n } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, chk(Some(1), y => true)); val w = (() => { if yes { return n } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return n } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, n, Error("x")); val w = (() => { if yes { return n } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return n \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, Some(1)); val w = (() => { if yes { return o } else { return Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, Some(n)); val w = (() => { if yes { return o } else { return Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, id(1)); val w = (() => { if yes { return o } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, id(n)); val w = (() => { if yes { return o } else { return id(n) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, id(None)); val w = (() => { if yes { return o } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, opt(1, None)); val w = (() => { if yes { return o } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, opt(n, None)); val w = (() => { if yes { return o } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, head(ints)); val w = (() => { if yes { return o } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, ap(1, y => y + 1)); val w = (() => { if yes { return o } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, ap(Some(1), y => y)); val w = (() => { if yes { return o } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, chk(1, y => y > 0)); val w = (() => { if yes { return o } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, chk(Some(1), y => true)); val w = (() => { if yes { return o } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return o } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, o, Error("x")); val w = (() => { if yes { return o } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return o \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, Some(1)); val w = (() => { if yes { return small } else { return Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, id(1)); val w = (() => { if yes { return small } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed29(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, small, id(None)); val w = (() => { if yes { return small } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, opt(1, None)); val w = (() => { if yes { return small } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, ap(1, y => y + 1)); val w = (() => { if yes { return small } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, ap(Some(1), y => y)); val w = (() => { if yes { return small } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, ap(small, y => y)); val w = (() => { if yes { return small } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, chk(1, y => y > 0)); val w = (() => { if yes { return small } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, chk(small, y => true)); val w = (() => { if yes { return small } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, chk(Some(1), y => true)); val w = (() => { if yes { return small } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, small, Error("x")); val w = (() => { if yes { return small } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return small \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, Some(1)); val w = (() => { if yes { return half } else { return Some(1) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return Some(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, id(1)); val w = (() => { if yes { return half } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, id(None)); val w = (() => { if yes { return half } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, opt(1, None)); val w = (() => { if yes { return half } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, ap(1, y => y + 1)); val w = (() => { if yes { return half } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, ap(2.5, y => y)); val w = (() => { if yes { return half } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, ap(Some(1), y => y)); val w = (() => { if yes { return half } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, chk(1, y => y > 0)); val w = (() => { if yes { return half } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, chk(2.5, y => y > 0.0)); val w = (() => { if yes { return half } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, chk(Some(1), y => true)); val w = (() => { if yes { return half } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, half, Error("x")); val w = (() => { if yes { return half } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return half \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), Some(n)); val w = (() => { if yes { return Some(1) } else { return Some(n) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return Some(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), id(1)); val w = (() => { if yes { return Some(1) } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), id(n)); val w = (() => { if yes { return Some(1) } else { return id(n) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), id(None)); val w = (() => { if yes { return Some(1) } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), opt(1, None)); val w = (() => { if yes { return Some(1) } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), opt(n, None)); val w = (() => { if yes { return Some(1) } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), head(ints)); val w = (() => { if yes { return Some(1) } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), ap(1, y => y + 1)); val w = (() => { if yes { return Some(1) } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), ap(2.5, y => y)); val w = (() => { if yes { return Some(1) } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), ap(Some(1), y => y)); val w = (() => { if yes { return Some(1) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), ap(small, y => y)); val w = (() => { if yes { return Some(1) } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(1, y => y > 0)); val w = (() => { if yes { return Some(1) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return Some(1) } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(small, y => true)); val w = (() => { if yes { return Some(1) } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(Some(1), y => true)); val w = (() => { if yes { return Some(1) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return Some(1) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(1), Error("x")); val w = (() => { if yes { return Some(1) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return Some(1) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), id(1)); val w = (() => { if yes { return Some(n) } else { return id(1) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return id(1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), id(n)); val w = (() => { if yes { return Some(n) } else { return id(n) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), id(None)); val w = (() => { if yes { return Some(n) } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed30(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, Some(n), opt(1, None)); val w = (() => { if yes { return Some(n) } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), opt(n, None)); val w = (() => { if yes { return Some(n) } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), head(ints)); val w = (() => { if yes { return Some(n) } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), ap(1, y => y + 1)); val w = (() => { if yes { return Some(n) } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), ap(Some(1), y => y)); val w = (() => { if yes { return Some(n) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), chk(1, y => y > 0)); val w = (() => { if yes { return Some(n) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), chk(Some(1), y => true)); val w = (() => { if yes { return Some(n) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return Some(n) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Some(n), Error("x")); val w = (() => { if yes { return Some(n) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return Some(n) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), id(n)); val w = (() => { if yes { return id(1) } else { return id(n) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return id(n) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), id(None)); val w = (() => { if yes { return id(1) } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), opt(1, None)); val w = (() => { if yes { return id(1) } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), opt(n, None)); val w = (() => { if yes { return id(1) } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), head(ints)); val w = (() => { if yes { return id(1) } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), ap(1, y => y + 1)); val w = (() => { if yes { return id(1) } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), ap(2.5, y => y)); val w = (() => { if yes { return id(1) } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), ap(Some(1), y => y)); val w = (() => { if yes { return id(1) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), ap(small, y => y)); val w = (() => { if yes { return id(1) } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(1, y => y > 0)); val w = (() => { if yes { return id(1) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return id(1) } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(small, y => true)); val w = (() => { if yes { return id(1) } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(Some(1), y => true)); val w = (() => { if yes { return id(1) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return id(1) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(1), Error("x")); val w = (() => { if yes { return id(1) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return id(1) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), id(None)); val w = (() => { if yes { return id(n) } else { return id(None) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return id(None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), opt(1, None)); val w = (() => { if yes { return id(n) } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), opt(n, None)); val w = (() => { if yes { return id(n) } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), head(ints)); val w = (() => { if yes { return id(n) } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), ap(1, y => y + 1)); val w = (() => { if yes { return id(n) } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), ap(Some(1), y => y)); val w = (() => { if yes { return id(n) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), chk(1, y => y > 0)); val w = (() => { if yes { return id(n) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), chk(Some(1), y => true)); val w = (() => { if yes { return id(n) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return id(n) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(n), Error("x")); val w = (() => { if yes { return id(n) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return id(n) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), opt(1, None)); val w = (() => { if yes { return id(None) } else { return opt(1, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return opt(1, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), opt(n, None)); val w = (() => { if yes { return id(None) } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), head(ints)); val w = (() => { if yes { return id(None) } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), ap(1, y => y + 1)); val w = (() => { if yes { return id(None) } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), ap(2.5, y => y)); val w = (() => { if yes { return id(None) } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), ap(Some(1), y => y)); val w = (() => { if yes { return id(None) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed31(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, id(None), ap(small, y => y)); val w = (() => { if yes { return id(None) } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(1, y => y > 0)); val w = (() => { if yes { return id(None) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return id(None) } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(small, y => true)); val w = (() => { if yes { return id(None) } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(Some(1), y => true)); val w = (() => { if yes { return id(None) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return id(None) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), [1]); val w = (() => { if yes { return id(None) } else { return [1] } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return [1] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), [2.5]); val w = (() => { if yes { return id(None) } else { return [2.5] } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return [2.5] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), (1, 2.5)); val w = (() => { if yes { return id(None) } else { return (1, 2.5) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return (1, 2.5) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, id(None), (2.5, 3)); val w = (() => { if yes { return id(None) } else { return (2.5, 3) } })(); checked = checked + same("(() => \{ if yes \{ return id(None) \} else \{ return (2.5, 3) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), opt(n, None)); val w = (() => { if yes { return opt(1, None) } else { return opt(n, None) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return opt(n, None) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), head(ints)); val w = (() => { if yes { return opt(1, None) } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), ap(1, y => y + 1)); val w = (() => { if yes { return opt(1, None) } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), ap(2.5, y => y)); val w = (() => { if yes { return opt(1, None) } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), ap(Some(1), y => y)); val w = (() => { if yes { return opt(1, None) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), ap(small, y => y)); val w = (() => { if yes { return opt(1, None) } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(1, y => y > 0)); val w = (() => { if yes { return opt(1, None) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return opt(1, None) } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(small, y => true)); val w = (() => { if yes { return opt(1, None) } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(Some(1), y => true)); val w = (() => { if yes { return opt(1, None) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return opt(1, None) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(1, None), Error("x")); val w = (() => { if yes { return opt(1, None) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return opt(1, None) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), head(ints)); val w = (() => { if yes { return opt(n, None) } else { return head(ints) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ return head(ints) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), ap(1, y => y + 1)); val w = (() => { if yes { return opt(n, None) } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), ap(Some(1), y => y)); val w = (() => { if yes { return opt(n, None) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), chk(1, y => y > 0)); val w = (() => { if yes { return opt(n, None) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), chk(Some(1), y => true)); val w = (() => { if yes { return opt(n, None) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return opt(n, None) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, opt(n, None), Error("x")); val w = (() => { if yes { return opt(n, None) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return opt(n, None) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), ap(1, y => y + 1)); val w = (() => { if yes { return head(ints) } else { return ap(1, y => y + 1) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ return ap(1, y => y + 1) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), ap(Some(1), y => y)); val w = (() => { if yes { return head(ints) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), chk(1, y => y > 0)); val w = (() => { if yes { return head(ints) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), chk(Some(1), y => true)); val w = (() => { if yes { return head(ints) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return head(ints) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, head(ints), Error("x")); val w = (() => { if yes { return head(ints) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return head(ints) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), ap(2.5, y => y)); val w = (() => { if yes { return ap(1, y => y + 1) } else { return ap(2.5, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return ap(2.5, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), ap(Some(1), y => y)); val w = (() => { if yes { return ap(1, y => y + 1) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), ap(small, y => y)); val w = (() => { if yes { return ap(1, y => y + 1) } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(1, y => y > 0)); val w = (() => { if yes { return ap(1, y => y + 1) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return ap(1, y => y + 1) } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    checked
+}
+
+def formed32(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = choose(yes, ap(1, y => y + 1), chk(small, y => true)); val w = (() => { if yes { return ap(1, y => y + 1) } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(Some(1), y => true)); val w = (() => { if yes { return ap(1, y => y + 1) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return ap(1, y => y + 1) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(1, y => y + 1), Error("x")); val w = (() => { if yes { return ap(1, y => y + 1) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return ap(1, y => y + 1) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), ap(Some(1), y => y)); val w = (() => { if yes { return ap(2.5, y => y) } else { return ap(Some(1), y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ return ap(Some(1), y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), chk(1, y => y > 0)); val w = (() => { if yes { return ap(2.5, y => y) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return ap(2.5, y => y) } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), chk(Some(1), y => true)); val w = (() => { if yes { return ap(2.5, y => y) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(2.5, y => y), Error("x")); val w = (() => { if yes { return ap(2.5, y => y) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return ap(2.5, y => y) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), ap(small, y => y)); val w = (() => { if yes { return ap(Some(1), y => y) } else { return ap(small, y => y) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ return ap(small, y => y) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(1, y => y > 0)); val w = (() => { if yes { return ap(Some(1), y => y) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return ap(Some(1), y => y) } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(small, y => true)); val w = (() => { if yes { return ap(Some(1), y => y) } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(Some(1), y => true)); val w = (() => { if yes { return ap(Some(1), y => y) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return ap(Some(1), y => y) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(Some(1), y => y), Error("x")); val w = (() => { if yes { return ap(Some(1), y => y) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return ap(Some(1), y => y) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(small, y => y), chk(1, y => y > 0)); val w = (() => { if yes { return ap(small, y => y) } else { return chk(1, y => y > 0) } })(); checked = checked + same("(() => \{ if yes \{ return ap(small, y => y) \} else \{ return chk(1, y => y > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(small, y => y), chk(small, y => true)); val w = (() => { if yes { return ap(small, y => y) } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(small, y => y) \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(small, y => y), chk(Some(1), y => true)); val w = (() => { if yes { return ap(small, y => y) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return ap(small, y => y) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, ap(small, y => y), Error("x")); val w = (() => { if yes { return ap(small, y => y) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return ap(small, y => y) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), chk(2.5, y => y > 0.0)); val w = (() => { if yes { return chk(1, y => y > 0) } else { return chk(2.5, y => y > 0.0) } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ return chk(2.5, y => y > 0.0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), chk(small, y => true)); val w = (() => { if yes { return chk(1, y => y > 0) } else { return chk(small, y => true) } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ return chk(small, y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), chk(Some(1), y => true)); val w = (() => { if yes { return chk(1, y => y > 0) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return chk(1, y => y > 0) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(1, y => y > 0), Error("x")); val w = (() => { if yes { return chk(1, y => y > 0) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(1, y => y > 0) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(2.5, y => y > 0.0), chk(Some(1), y => true)); val w = (() => { if yes { return chk(2.5, y => y > 0.0) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return chk(2.5, y => y > 0.0) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(2.5, y => y > 0.0), Error("x")); val w = (() => { if yes { return chk(2.5, y => y > 0.0) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(2.5, y => y > 0.0) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(small, y => true), chk(Some(1), y => true)); val w = (() => { if yes { return chk(small, y => true) } else { return chk(Some(1), y => true) } })(); checked = checked + same("(() => \{ if yes \{ return chk(small, y => true) \} else \{ return chk(Some(1), y => true) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(small, y => true), Error("x")); val w = (() => { if yes { return chk(small, y => true) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(small, y => true) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(Some(1), y => true), chk(o, y => (y ?? 0) > 0)); val w = (() => { if yes { return chk(Some(1), y => true) } else { return chk(o, y => (y ?? 0) > 0) } })(); checked = checked + same("(() => \{ if yes \{ return chk(Some(1), y => true) \} else \{ return chk(o, y => (y ?? 0) > 0) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(Some(1), y => true), Error("x")); val w = (() => { if yes { return chk(Some(1), y => true) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(Some(1), y => true) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, chk(o, y => (y ?? 0) > 0), Error("x")); val w = (() => { if yes { return chk(o, y => (y ?? 0) > 0) } else { return Error("x") } })(); checked = checked + same("(() => \{ if yes \{ return chk(o, y => (y ?? 0) > 0) \} else \{ return Error(\"x\") \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Error("x"), [1]); val w = (() => { if yes { return Error("x") } else { return [1] } })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \} else \{ return [1] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Error("x"), [2.5]); val w = (() => { if yes { return Error("x") } else { return [2.5] } })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \} else \{ return [2.5] \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Error("x"), (1, 2.5)); val w = (() => { if yes { return Error("x") } else { return (1, 2.5) } })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \} else \{ return (1, 2.5) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, Error("x"), (2.5, 3)); val w = (() => { if yes { return Error("x") } else { return (2.5, 3) } })(); checked = checked + same("(() => \{ if yes \{ return Error(\"x\") \} else \{ return (2.5, 3) \} \})()", "{v}", "{w}") }
+    { val v = choose(yes, [1], [2.5]); val w = (() => { if yes { return [1] } else { return [2.5] } })(); checked = checked + same("(() => \{ if yes \{ return [1] \} else \{ return [2.5] \} \})()", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", 2.5); val w = ["k": 1, "j": 2.5]; checked = checked + same("[\"k\": 1, \"j\": 2.5]", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", None); val w = ["k": 1, "j": None]; checked = checked + same("[\"k\": 1, \"j\": None]", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", n); val w = ["k": 1, "j": n]; checked = checked + same("[\"k\": 1, \"j\": n]", "{v}", "{w}") }
+    checked
+}
+
+def formed33(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = dict2("k", 1, "j", o); val w = ["k": 1, "j": o]; checked = checked + same("[\"k\": 1, \"j\": o]", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", small); val w = ["k": 1, "j": small]; checked = checked + same("[\"k\": 1, \"j\": small]", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", half); val w = ["k": 1, "j": half]; checked = checked + same("[\"k\": 1, \"j\": half]", "{v}", "{w}") }
@@ -4284,18 +4938,6 @@ def formed20(): Int {
     { val v = dict2("k", 1, "j", chk(1, y => y > 0)); val w = ["k": 1, "j": chk(1, y => y > 0)]; checked = checked + same("[\"k\": 1, \"j\": chk(1, y => y > 0)]", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", chk(2.5, y => y > 0.0)); val w = ["k": 1, "j": chk(2.5, y => y > 0.0)]; checked = checked + same("[\"k\": 1, \"j\": chk(2.5, y => y > 0.0)]", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", chk(small, y => true)); val w = ["k": 1, "j": chk(small, y => true)]; checked = checked + same("[\"k\": 1, \"j\": chk(small, y => true)]", "{v}", "{w}") }
-    checked
-}
-
-def formed21(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = dict2("k", 1, "j", chk(Some(1), y => true)); val w = ["k": 1, "j": chk(Some(1), y => true)]; checked = checked + same("[\"k\": 1, \"j\": chk(Some(1), y => true)]", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", chk(o, y => (y ?? 0) > 0)); val w = ["k": 1, "j": chk(o, y => (y ?? 0) > 0)]; checked = checked + same("[\"k\": 1, \"j\": chk(o, y => (y ?? 0) > 0)]", "{v}", "{w}") }
     { val v = dict2("k", 1, "j", Error("x")); val w = ["k": 1, "j": Error("x")]; checked = checked + same("[\"k\": 1, \"j\": Error(\"x\")]", "{v}", "{w}") }
@@ -4318,6 +4960,18 @@ def formed21(): Int {
     { val v = dict2("k", None, "j", half); val w = ["k": None, "j": half]; checked = checked + same("[\"k\": None, \"j\": half]", "{v}", "{w}") }
     { val v = dict2("k", None, "j", Some(1)); val w = ["k": None, "j": Some(1)]; checked = checked + same("[\"k\": None, \"j\": Some(1)]", "{v}", "{w}") }
     { val v = dict2("k", None, "j", Some(n)); val w = ["k": None, "j": Some(n)]; checked = checked + same("[\"k\": None, \"j\": Some(n)]", "{v}", "{w}") }
+    checked
+}
+
+def formed34(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = dict2("k", None, "j", id(1)); val w = ["k": None, "j": id(1)]; checked = checked + same("[\"k\": None, \"j\": id(1)]", "{v}", "{w}") }
     { val v = dict2("k", None, "j", id(n)); val w = ["k": None, "j": id(n)]; checked = checked + same("[\"k\": None, \"j\": id(n)]", "{v}", "{w}") }
     { val v = dict2("k", None, "j", opt(1, None)); val w = ["k": None, "j": opt(1, None)]; checked = checked + same("[\"k\": None, \"j\": opt(1, None)]", "{v}", "{w}") }
@@ -4336,18 +4990,6 @@ def formed21(): Int {
     { val v = dict2("k", None, "j", [2.5]); val w = ["k": None, "j": [2.5]]; checked = checked + same("[\"k\": None, \"j\": [2.5]]", "{v}", "{w}") }
     { val v = dict2("k", None, "j", (1, 2.5)); val w = ["k": None, "j": (1, 2.5)]; checked = checked + same("[\"k\": None, \"j\": (1, 2.5)]", "{v}", "{w}") }
     { val v = dict2("k", None, "j", (2.5, 3)); val w = ["k": None, "j": (2.5, 3)]; checked = checked + same("[\"k\": None, \"j\": (2.5, 3)]", "{v}", "{w}") }
-    checked
-}
-
-def formed22(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = dict2("k", n, "j", o); val w = ["k": n, "j": o]; checked = checked + same("[\"k\": n, \"j\": o]", "{v}", "{w}") }
     { val v = dict2("k", n, "j", Some(1)); val w = ["k": n, "j": Some(1)]; checked = checked + same("[\"k\": n, \"j\": Some(1)]", "{v}", "{w}") }
     { val v = dict2("k", n, "j", Some(n)); val w = ["k": n, "j": Some(n)]; checked = checked + same("[\"k\": n, \"j\": Some(n)]", "{v}", "{w}") }
@@ -4370,6 +5012,18 @@ def formed22(): Int {
     { val v = dict2("k", o, "j", id(None)); val w = ["k": o, "j": id(None)]; checked = checked + same("[\"k\": o, \"j\": id(None)]", "{v}", "{w}") }
     { val v = dict2("k", o, "j", opt(1, None)); val w = ["k": o, "j": opt(1, None)]; checked = checked + same("[\"k\": o, \"j\": opt(1, None)]", "{v}", "{w}") }
     { val v = dict2("k", o, "j", opt(n, None)); val w = ["k": o, "j": opt(n, None)]; checked = checked + same("[\"k\": o, \"j\": opt(n, None)]", "{v}", "{w}") }
+    checked
+}
+
+def formed35(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = dict2("k", o, "j", head(ints)); val w = ["k": o, "j": head(ints)]; checked = checked + same("[\"k\": o, \"j\": head(ints)]", "{v}", "{w}") }
     { val v = dict2("k", o, "j", ap(1, y => y + 1)); val w = ["k": o, "j": ap(1, y => y + 1)]; checked = checked + same("[\"k\": o, \"j\": ap(1, y => y + 1)]", "{v}", "{w}") }
     { val v = dict2("k", o, "j", ap(Some(1), y => y)); val w = ["k": o, "j": ap(Some(1), y => y)]; checked = checked + same("[\"k\": o, \"j\": ap(Some(1), y => y)]", "{v}", "{w}") }
@@ -4388,18 +5042,6 @@ def formed22(): Int {
     { val v = dict2("k", small, "j", chk(small, y => true)); val w = ["k": small, "j": chk(small, y => true)]; checked = checked + same("[\"k\": small, \"j\": chk(small, y => true)]", "{v}", "{w}") }
     { val v = dict2("k", small, "j", chk(Some(1), y => true)); val w = ["k": small, "j": chk(Some(1), y => true)]; checked = checked + same("[\"k\": small, \"j\": chk(Some(1), y => true)]", "{v}", "{w}") }
     { val v = dict2("k", small, "j", Error("x")); val w = ["k": small, "j": Error("x")]; checked = checked + same("[\"k\": small, \"j\": Error(\"x\")]", "{v}", "{w}") }
-    checked
-}
-
-def formed23(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = dict2("k", half, "j", Some(1)); val w = ["k": half, "j": Some(1)]; checked = checked + same("[\"k\": half, \"j\": Some(1)]", "{v}", "{w}") }
     { val v = dict2("k", half, "j", id(1)); val w = ["k": half, "j": id(1)]; checked = checked + same("[\"k\": half, \"j\": id(1)]", "{v}", "{w}") }
     { val v = dict2("k", half, "j", id(None)); val w = ["k": half, "j": id(None)]; checked = checked + same("[\"k\": half, \"j\": id(None)]", "{v}", "{w}") }
@@ -4422,6 +5064,18 @@ def formed23(): Int {
     { val v = dict2("k", Some(1), "j", ap(2.5, y => y)); val w = ["k": Some(1), "j": ap(2.5, y => y)]; checked = checked + same("[\"k\": Some(1), \"j\": ap(2.5, y => y)]", "{v}", "{w}") }
     { val v = dict2("k", Some(1), "j", ap(Some(1), y => y)); val w = ["k": Some(1), "j": ap(Some(1), y => y)]; checked = checked + same("[\"k\": Some(1), \"j\": ap(Some(1), y => y)]", "{v}", "{w}") }
     { val v = dict2("k", Some(1), "j", ap(small, y => y)); val w = ["k": Some(1), "j": ap(small, y => y)]; checked = checked + same("[\"k\": Some(1), \"j\": ap(small, y => y)]", "{v}", "{w}") }
+    checked
+}
+
+def formed36(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = dict2("k", Some(1), "j", chk(1, y => y > 0)); val w = ["k": Some(1), "j": chk(1, y => y > 0)]; checked = checked + same("[\"k\": Some(1), \"j\": chk(1, y => y > 0)]", "{v}", "{w}") }
     { val v = dict2("k", Some(1), "j", chk(2.5, y => y > 0.0)); val w = ["k": Some(1), "j": chk(2.5, y => y > 0.0)]; checked = checked + same("[\"k\": Some(1), \"j\": chk(2.5, y => y > 0.0)]", "{v}", "{w}") }
     { val v = dict2("k", Some(1), "j", chk(small, y => true)); val w = ["k": Some(1), "j": chk(small, y => true)]; checked = checked + same("[\"k\": Some(1), \"j\": chk(small, y => true)]", "{v}", "{w}") }
@@ -4440,18 +5094,6 @@ def formed23(): Int {
     { val v = dict2("k", Some(n), "j", chk(Some(1), y => true)); val w = ["k": Some(n), "j": chk(Some(1), y => true)]; checked = checked + same("[\"k\": Some(n), \"j\": chk(Some(1), y => true)]", "{v}", "{w}") }
     { val v = dict2("k", Some(n), "j", chk(o, y => (y ?? 0) > 0)); val w = ["k": Some(n), "j": chk(o, y => (y ?? 0) > 0)]; checked = checked + same("[\"k\": Some(n), \"j\": chk(o, y => (y ?? 0) > 0)]", "{v}", "{w}") }
     { val v = dict2("k", Some(n), "j", Error("x")); val w = ["k": Some(n), "j": Error("x")]; checked = checked + same("[\"k\": Some(n), \"j\": Error(\"x\")]", "{v}", "{w}") }
-    checked
-}
-
-def formed24(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = dict2("k", id(1), "j", id(n)); val w = ["k": id(1), "j": id(n)]; checked = checked + same("[\"k\": id(1), \"j\": id(n)]", "{v}", "{w}") }
     { val v = dict2("k", id(1), "j", id(None)); val w = ["k": id(1), "j": id(None)]; checked = checked + same("[\"k\": id(1), \"j\": id(None)]", "{v}", "{w}") }
     { val v = dict2("k", id(1), "j", opt(1, None)); val w = ["k": id(1), "j": opt(1, None)]; checked = checked + same("[\"k\": id(1), \"j\": opt(1, None)]", "{v}", "{w}") }
@@ -4474,6 +5116,18 @@ def formed24(): Int {
     { val v = dict2("k", id(n), "j", ap(1, y => y + 1)); val w = ["k": id(n), "j": ap(1, y => y + 1)]; checked = checked + same("[\"k\": id(n), \"j\": ap(1, y => y + 1)]", "{v}", "{w}") }
     { val v = dict2("k", id(n), "j", ap(Some(1), y => y)); val w = ["k": id(n), "j": ap(Some(1), y => y)]; checked = checked + same("[\"k\": id(n), \"j\": ap(Some(1), y => y)]", "{v}", "{w}") }
     { val v = dict2("k", id(n), "j", chk(1, y => y > 0)); val w = ["k": id(n), "j": chk(1, y => y > 0)]; checked = checked + same("[\"k\": id(n), \"j\": chk(1, y => y > 0)]", "{v}", "{w}") }
+    checked
+}
+
+def formed37(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = dict2("k", id(n), "j", chk(Some(1), y => true)); val w = ["k": id(n), "j": chk(Some(1), y => true)]; checked = checked + same("[\"k\": id(n), \"j\": chk(Some(1), y => true)]", "{v}", "{w}") }
     { val v = dict2("k", id(n), "j", chk(o, y => (y ?? 0) > 0)); val w = ["k": id(n), "j": chk(o, y => (y ?? 0) > 0)]; checked = checked + same("[\"k\": id(n), \"j\": chk(o, y => (y ?? 0) > 0)]", "{v}", "{w}") }
     { val v = dict2("k", id(n), "j", Error("x")); val w = ["k": id(n), "j": Error("x")]; checked = checked + same("[\"k\": id(n), \"j\": Error(\"x\")]", "{v}", "{w}") }
@@ -4492,18 +5146,6 @@ def formed24(): Int {
     { val v = dict2("k", id(None), "j", [1]); val w = ["k": id(None), "j": [1]]; checked = checked + same("[\"k\": id(None), \"j\": [1]]", "{v}", "{w}") }
     { val v = dict2("k", id(None), "j", [2.5]); val w = ["k": id(None), "j": [2.5]]; checked = checked + same("[\"k\": id(None), \"j\": [2.5]]", "{v}", "{w}") }
     { val v = dict2("k", id(None), "j", (1, 2.5)); val w = ["k": id(None), "j": (1, 2.5)]; checked = checked + same("[\"k\": id(None), \"j\": (1, 2.5)]", "{v}", "{w}") }
-    checked
-}
-
-def formed25(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = dict2("k", id(None), "j", (2.5, 3)); val w = ["k": id(None), "j": (2.5, 3)]; checked = checked + same("[\"k\": id(None), \"j\": (2.5, 3)]", "{v}", "{w}") }
     { val v = dict2("k", opt(1, None), "j", opt(n, None)); val w = ["k": opt(1, None), "j": opt(n, None)]; checked = checked + same("[\"k\": opt(1, None), \"j\": opt(n, None)]", "{v}", "{w}") }
     { val v = dict2("k", opt(1, None), "j", head(ints)); val w = ["k": opt(1, None), "j": head(ints)]; checked = checked + same("[\"k\": opt(1, None), \"j\": head(ints)]", "{v}", "{w}") }
@@ -4526,6 +5168,18 @@ def formed25(): Int {
     { val v = dict2("k", opt(n, None), "j", Error("x")); val w = ["k": opt(n, None), "j": Error("x")]; checked = checked + same("[\"k\": opt(n, None), \"j\": Error(\"x\")]", "{v}", "{w}") }
     { val v = dict2("k", head(ints), "j", ap(1, y => y + 1)); val w = ["k": head(ints), "j": ap(1, y => y + 1)]; checked = checked + same("[\"k\": head(ints), \"j\": ap(1, y => y + 1)]", "{v}", "{w}") }
     { val v = dict2("k", head(ints), "j", ap(Some(1), y => y)); val w = ["k": head(ints), "j": ap(Some(1), y => y)]; checked = checked + same("[\"k\": head(ints), \"j\": ap(Some(1), y => y)]", "{v}", "{w}") }
+    checked
+}
+
+def formed38(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = dict2("k", head(ints), "j", chk(1, y => y > 0)); val w = ["k": head(ints), "j": chk(1, y => y > 0)]; checked = checked + same("[\"k\": head(ints), \"j\": chk(1, y => y > 0)]", "{v}", "{w}") }
     { val v = dict2("k", head(ints), "j", chk(Some(1), y => true)); val w = ["k": head(ints), "j": chk(Some(1), y => true)]; checked = checked + same("[\"k\": head(ints), \"j\": chk(Some(1), y => true)]", "{v}", "{w}") }
     { val v = dict2("k", head(ints), "j", chk(o, y => (y ?? 0) > 0)); val w = ["k": head(ints), "j": chk(o, y => (y ?? 0) > 0)]; checked = checked + same("[\"k\": head(ints), \"j\": chk(o, y => (y ?? 0) > 0)]", "{v}", "{w}") }
@@ -4544,18 +5198,6 @@ def formed25(): Int {
     { val v = dict2("k", ap(2.5, y => y), "j", chk(2.5, y => y > 0.0)); val w = ["k": ap(2.5, y => y), "j": chk(2.5, y => y > 0.0)]; checked = checked + same("[\"k\": ap(2.5, y => y), \"j\": chk(2.5, y => y > 0.0)]", "{v}", "{w}") }
     { val v = dict2("k", ap(2.5, y => y), "j", chk(Some(1), y => true)); val w = ["k": ap(2.5, y => y), "j": chk(Some(1), y => true)]; checked = checked + same("[\"k\": ap(2.5, y => y), \"j\": chk(Some(1), y => true)]", "{v}", "{w}") }
     { val v = dict2("k", ap(2.5, y => y), "j", Error("x")); val w = ["k": ap(2.5, y => y), "j": Error("x")]; checked = checked + same("[\"k\": ap(2.5, y => y), \"j\": Error(\"x\")]", "{v}", "{w}") }
-    checked
-}
-
-def formed26(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = dict2("k", ap(Some(1), y => y), "j", ap(small, y => y)); val w = ["k": ap(Some(1), y => y), "j": ap(small, y => y)]; checked = checked + same("[\"k\": ap(Some(1), y => y), \"j\": ap(small, y => y)]", "{v}", "{w}") }
     { val v = dict2("k", ap(Some(1), y => y), "j", chk(1, y => y > 0)); val w = ["k": ap(Some(1), y => y), "j": chk(1, y => y > 0)]; checked = checked + same("[\"k\": ap(Some(1), y => y), \"j\": chk(1, y => y > 0)]", "{v}", "{w}") }
     { val v = dict2("k", ap(Some(1), y => y), "j", chk(2.5, y => y > 0.0)); val w = ["k": ap(Some(1), y => y), "j": chk(2.5, y => y > 0.0)]; checked = checked + same("[\"k\": ap(Some(1), y => y), \"j\": chk(2.5, y => y > 0.0)]", "{v}", "{w}") }
@@ -4578,6 +5220,18 @@ def formed26(): Int {
     { val v = dict2("k", chk(small, y => true), "j", Error("x")); val w = ["k": chk(small, y => true), "j": Error("x")]; checked = checked + same("[\"k\": chk(small, y => true), \"j\": Error(\"x\")]", "{v}", "{w}") }
     { val v = dict2("k", chk(Some(1), y => true), "j", chk(o, y => (y ?? 0) > 0)); val w = ["k": chk(Some(1), y => true), "j": chk(o, y => (y ?? 0) > 0)]; checked = checked + same("[\"k\": chk(Some(1), y => true), \"j\": chk(o, y => (y ?? 0) > 0)]", "{v}", "{w}") }
     { val v = dict2("k", chk(Some(1), y => true), "j", Error("x")); val w = ["k": chk(Some(1), y => true), "j": Error("x")]; checked = checked + same("[\"k\": chk(Some(1), y => true), \"j\": Error(\"x\")]", "{v}", "{w}") }
+    checked
+}
+
+def formed39(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = dict2("k", chk(o, y => (y ?? 0) > 0), "j", Error("x")); val w = ["k": chk(o, y => (y ?? 0) > 0), "j": Error("x")]; checked = checked + same("[\"k\": chk(o, y => (y ?? 0) > 0), \"j\": Error(\"x\")]", "{v}", "{w}") }
     { val v = dict2("k", Error("x"), "j", [1]); val w = ["k": Error("x"), "j": [1]]; checked = checked + same("[\"k\": Error(\"x\"), \"j\": [1]]", "{v}", "{w}") }
     { val v = dict2("k", Error("x"), "j", [2.5]); val w = ["k": Error("x"), "j": [2.5]]; checked = checked + same("[\"k\": Error(\"x\"), \"j\": [2.5]]", "{v}", "{w}") }
@@ -4596,18 +5250,6 @@ def formed26(): Int {
     { val v: [String: Int?] = dict2("k", None, "j", Some(n)); val w: [String: Int?] = ["k": None, "j": Some(n)]; checked = checked + same("[\"k\": None, \"j\": Some(n)] as [String: Int?]", "{v}", "{w}") }
     { val v: [String: Int?] = dict2("k", n, "j", o); val w: [String: Int?] = ["k": n, "j": o]; checked = checked + same("[\"k\": n, \"j\": o] as [String: Int?]", "{v}", "{w}") }
     { val v: [String: Int?] = dict2("k", n, "j", Some(1)); val w: [String: Int?] = ["k": n, "j": Some(1)]; checked = checked + same("[\"k\": n, \"j\": Some(1)] as [String: Int?]", "{v}", "{w}") }
-    checked
-}
-
-def formed27(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v: [String: Int?] = dict2("k", n, "j", Some(n)); val w: [String: Int?] = ["k": n, "j": Some(n)]; checked = checked + same("[\"k\": n, \"j\": Some(n)] as [String: Int?]", "{v}", "{w}") }
     { val v: [String: Int?] = dict2("k", n, "j", id(1)); val w: [String: Int?] = ["k": n, "j": id(1)]; checked = checked + same("[\"k\": n, \"j\": id(1)] as [String: Int?]", "{v}", "{w}") }
     { val v: [String: Int?] = dict2("k", o, "j", Some(1)); val w: [String: Int?] = ["k": o, "j": Some(1)]; checked = checked + same("[\"k\": o, \"j\": Some(1)] as [String: Int?]", "{v}", "{w}") }
@@ -4630,6 +5272,18 @@ def formed27(): Int {
     { val v = tuple2(1, ap(2.5, y => y)); val w = (1, ap(2.5, y => y)); checked = checked + same("(1, ap(2.5, y => y))", "{v}", "{w}") }
     { val v = tuple2(1, ap(Some(1), y => y)); val w = (1, ap(Some(1), y => y)); checked = checked + same("(1, ap(Some(1), y => y))", "{v}", "{w}") }
     { val v = tuple2(1, ap(small, y => y)); val w = (1, ap(small, y => y)); checked = checked + same("(1, ap(small, y => y))", "{v}", "{w}") }
+    checked
+}
+
+def formed40(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = tuple2(1, chk(1, y => y > 0)); val w = (1, chk(1, y => y > 0)); checked = checked + same("(1, chk(1, y => y > 0))", "{v}", "{w}") }
     { val v = tuple2(1, chk(2.5, y => y > 0.0)); val w = (1, chk(2.5, y => y > 0.0)); checked = checked + same("(1, chk(2.5, y => y > 0.0))", "{v}", "{w}") }
     { val v = tuple2(1, chk(small, y => true)); val w = (1, chk(small, y => true)); checked = checked + same("(1, chk(small, y => true))", "{v}", "{w}") }
@@ -4648,18 +5302,6 @@ def formed27(): Int {
     { val v = tuple2(2.5, id(1)); val w = (2.5, id(1)); checked = checked + same("(2.5, id(1))", "{v}", "{w}") }
     { val v = tuple2(2.5, id(n)); val w = (2.5, id(n)); checked = checked + same("(2.5, id(n))", "{v}", "{w}") }
     { val v = tuple2(2.5, opt(1, None)); val w = (2.5, opt(1, None)); checked = checked + same("(2.5, opt(1, None))", "{v}", "{w}") }
-    checked
-}
-
-def formed28(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = tuple2(2.5, opt(n, None)); val w = (2.5, opt(n, None)); checked = checked + same("(2.5, opt(n, None))", "{v}", "{w}") }
     { val v = tuple2(2.5, head(ints)); val w = (2.5, head(ints)); checked = checked + same("(2.5, head(ints))", "{v}", "{w}") }
     { val v = tuple2(2.5, ap(1, y => y + 1)); val w = (2.5, ap(1, y => y + 1)); checked = checked + same("(2.5, ap(1, y => y + 1))", "{v}", "{w}") }
@@ -4682,6 +5324,18 @@ def formed28(): Int {
     { val v = tuple2(n, Some(n)); val w = (n, Some(n)); checked = checked + same("(n, Some(n))", "{v}", "{w}") }
     { val v = tuple2(n, id(1)); val w = (n, id(1)); checked = checked + same("(n, id(1))", "{v}", "{w}") }
     { val v = tuple2(n, id(n)); val w = (n, id(n)); checked = checked + same("(n, id(n))", "{v}", "{w}") }
+    checked
+}
+
+def formed41(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = tuple2(n, opt(1, None)); val w = (n, opt(1, None)); checked = checked + same("(n, opt(1, None))", "{v}", "{w}") }
     { val v = tuple2(n, opt(n, None)); val w = (n, opt(n, None)); checked = checked + same("(n, opt(n, None))", "{v}", "{w}") }
     { val v = tuple2(n, head(ints)); val w = (n, head(ints)); checked = checked + same("(n, head(ints))", "{v}", "{w}") }
@@ -4700,18 +5354,6 @@ def formed28(): Int {
     { val v = tuple2(n, (2.5, 3)); val w = (n, (2.5, 3)); checked = checked + same("(n, (2.5, 3))", "{v}", "{w}") }
     { val v = tuple2(o, small); val w = (o, small); checked = checked + same("(o, small)", "{v}", "{w}") }
     { val v = tuple2(o, half); val w = (o, half); checked = checked + same("(o, half)", "{v}", "{w}") }
-    checked
-}
-
-def formed29(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = tuple2(o, Some(1)); val w = (o, Some(1)); checked = checked + same("(o, Some(1))", "{v}", "{w}") }
     { val v = tuple2(o, Some(n)); val w = (o, Some(n)); checked = checked + same("(o, Some(n))", "{v}", "{w}") }
     { val v = tuple2(o, id(1)); val w = (o, id(1)); checked = checked + same("(o, id(1))", "{v}", "{w}") }
@@ -4734,6 +5376,18 @@ def formed29(): Int {
     { val v = tuple2(o, (2.5, 3)); val w = (o, (2.5, 3)); checked = checked + same("(o, (2.5, 3))", "{v}", "{w}") }
     { val v = tuple2(small, half); val w = (small, half); checked = checked + same("(small, half)", "{v}", "{w}") }
     { val v = tuple2(small, Some(1)); val w = (small, Some(1)); checked = checked + same("(small, Some(1))", "{v}", "{w}") }
+    checked
+}
+
+def formed42(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = tuple2(small, Some(n)); val w = (small, Some(n)); checked = checked + same("(small, Some(n))", "{v}", "{w}") }
     { val v = tuple2(small, id(1)); val w = (small, id(1)); checked = checked + same("(small, id(1))", "{v}", "{w}") }
     { val v = tuple2(small, id(n)); val w = (small, id(n)); checked = checked + same("(small, id(n))", "{v}", "{w}") }
@@ -4752,18 +5406,6 @@ def formed29(): Int {
     { val v = tuple2(small, [1]); val w = (small, [1]); checked = checked + same("(small, [1])", "{v}", "{w}") }
     { val v = tuple2(small, [2.5]); val w = (small, [2.5]); checked = checked + same("(small, [2.5])", "{v}", "{w}") }
     { val v = tuple2(small, (1, 2.5)); val w = (small, (1, 2.5)); checked = checked + same("(small, (1, 2.5))", "{v}", "{w}") }
-    checked
-}
-
-def formed30(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = tuple2(small, (2.5, 3)); val w = (small, (2.5, 3)); checked = checked + same("(small, (2.5, 3))", "{v}", "{w}") }
     { val v = tuple2(half, Some(1)); val w = (half, Some(1)); checked = checked + same("(half, Some(1))", "{v}", "{w}") }
     { val v = tuple2(half, Some(n)); val w = (half, Some(n)); checked = checked + same("(half, Some(n))", "{v}", "{w}") }
@@ -4786,6 +5428,18 @@ def formed30(): Int {
     { val v = tuple2(half, (1, 2.5)); val w = (half, (1, 2.5)); checked = checked + same("(half, (1, 2.5))", "{v}", "{w}") }
     { val v = tuple2(half, (2.5, 3)); val w = (half, (2.5, 3)); checked = checked + same("(half, (2.5, 3))", "{v}", "{w}") }
     { val v = tuple2(Some(1), Some(n)); val w = (Some(1), Some(n)); checked = checked + same("(Some(1), Some(n))", "{v}", "{w}") }
+    checked
+}
+
+def formed43(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = tuple2(Some(1), id(1)); val w = (Some(1), id(1)); checked = checked + same("(Some(1), id(1))", "{v}", "{w}") }
     { val v = tuple2(Some(1), id(n)); val w = (Some(1), id(n)); checked = checked + same("(Some(1), id(n))", "{v}", "{w}") }
     { val v = tuple2(Some(1), opt(1, None)); val w = (Some(1), opt(1, None)); checked = checked + same("(Some(1), opt(1, None))", "{v}", "{w}") }
@@ -4804,18 +5458,6 @@ def formed30(): Int {
     { val v = tuple2(Some(1), [2.5]); val w = (Some(1), [2.5]); checked = checked + same("(Some(1), [2.5])", "{v}", "{w}") }
     { val v = tuple2(Some(1), (1, 2.5)); val w = (Some(1), (1, 2.5)); checked = checked + same("(Some(1), (1, 2.5))", "{v}", "{w}") }
     { val v = tuple2(Some(1), (2.5, 3)); val w = (Some(1), (2.5, 3)); checked = checked + same("(Some(1), (2.5, 3))", "{v}", "{w}") }
-    checked
-}
-
-def formed31(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = tuple2(Some(n), id(1)); val w = (Some(n), id(1)); checked = checked + same("(Some(n), id(1))", "{v}", "{w}") }
     { val v = tuple2(Some(n), id(n)); val w = (Some(n), id(n)); checked = checked + same("(Some(n), id(n))", "{v}", "{w}") }
     { val v = tuple2(Some(n), opt(1, None)); val w = (Some(n), opt(1, None)); checked = checked + same("(Some(n), opt(1, None))", "{v}", "{w}") }
@@ -4838,6 +5480,18 @@ def formed31(): Int {
     { val v = tuple2(id(1), opt(1, None)); val w = (id(1), opt(1, None)); checked = checked + same("(id(1), opt(1, None))", "{v}", "{w}") }
     { val v = tuple2(id(1), opt(n, None)); val w = (id(1), opt(n, None)); checked = checked + same("(id(1), opt(n, None))", "{v}", "{w}") }
     { val v = tuple2(id(1), head(ints)); val w = (id(1), head(ints)); checked = checked + same("(id(1), head(ints))", "{v}", "{w}") }
+    checked
+}
+
+def formed44(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = tuple2(id(1), ap(1, y => y + 1)); val w = (id(1), ap(1, y => y + 1)); checked = checked + same("(id(1), ap(1, y => y + 1))", "{v}", "{w}") }
     { val v = tuple2(id(1), ap(2.5, y => y)); val w = (id(1), ap(2.5, y => y)); checked = checked + same("(id(1), ap(2.5, y => y))", "{v}", "{w}") }
     { val v = tuple2(id(1), ap(Some(1), y => y)); val w = (id(1), ap(Some(1), y => y)); checked = checked + same("(id(1), ap(Some(1), y => y))", "{v}", "{w}") }
@@ -4856,18 +5510,6 @@ def formed31(): Int {
     { val v = tuple2(id(n), head(ints)); val w = (id(n), head(ints)); checked = checked + same("(id(n), head(ints))", "{v}", "{w}") }
     { val v = tuple2(id(n), ap(1, y => y + 1)); val w = (id(n), ap(1, y => y + 1)); checked = checked + same("(id(n), ap(1, y => y + 1))", "{v}", "{w}") }
     { val v = tuple2(id(n), ap(2.5, y => y)); val w = (id(n), ap(2.5, y => y)); checked = checked + same("(id(n), ap(2.5, y => y))", "{v}", "{w}") }
-    checked
-}
-
-def formed32(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = tuple2(id(n), ap(Some(1), y => y)); val w = (id(n), ap(Some(1), y => y)); checked = checked + same("(id(n), ap(Some(1), y => y))", "{v}", "{w}") }
     { val v = tuple2(id(n), ap(small, y => y)); val w = (id(n), ap(small, y => y)); checked = checked + same("(id(n), ap(small, y => y))", "{v}", "{w}") }
     { val v = tuple2(id(n), chk(1, y => y > 0)); val w = (id(n), chk(1, y => y > 0)); checked = checked + same("(id(n), chk(1, y => y > 0))", "{v}", "{w}") }
@@ -4890,6 +5532,18 @@ def formed32(): Int {
     { val v = tuple2(opt(1, None), chk(small, y => true)); val w = (opt(1, None), chk(small, y => true)); checked = checked + same("(opt(1, None), chk(small, y => true))", "{v}", "{w}") }
     { val v = tuple2(opt(1, None), chk(Some(1), y => true)); val w = (opt(1, None), chk(Some(1), y => true)); checked = checked + same("(opt(1, None), chk(Some(1), y => true))", "{v}", "{w}") }
     { val v = tuple2(opt(1, None), chk(o, y => (y ?? 0) > 0)); val w = (opt(1, None), chk(o, y => (y ?? 0) > 0)); checked = checked + same("(opt(1, None), chk(o, y => (y ?? 0) > 0))", "{v}", "{w}") }
+    checked
+}
+
+def formed45(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = tuple2(opt(1, None), [1]); val w = (opt(1, None), [1]); checked = checked + same("(opt(1, None), [1])", "{v}", "{w}") }
     { val v = tuple2(opt(1, None), [2.5]); val w = (opt(1, None), [2.5]); checked = checked + same("(opt(1, None), [2.5])", "{v}", "{w}") }
     { val v = tuple2(opt(1, None), (1, 2.5)); val w = (opt(1, None), (1, 2.5)); checked = checked + same("(opt(1, None), (1, 2.5))", "{v}", "{w}") }
@@ -4908,18 +5562,6 @@ def formed32(): Int {
     { val v = tuple2(opt(n, None), [2.5]); val w = (opt(n, None), [2.5]); checked = checked + same("(opt(n, None), [2.5])", "{v}", "{w}") }
     { val v = tuple2(opt(n, None), (1, 2.5)); val w = (opt(n, None), (1, 2.5)); checked = checked + same("(opt(n, None), (1, 2.5))", "{v}", "{w}") }
     { val v = tuple2(opt(n, None), (2.5, 3)); val w = (opt(n, None), (2.5, 3)); checked = checked + same("(opt(n, None), (2.5, 3))", "{v}", "{w}") }
-    checked
-}
-
-def formed33(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = tuple2(head(ints), ap(1, y => y + 1)); val w = (head(ints), ap(1, y => y + 1)); checked = checked + same("(head(ints), ap(1, y => y + 1))", "{v}", "{w}") }
     { val v = tuple2(head(ints), ap(2.5, y => y)); val w = (head(ints), ap(2.5, y => y)); checked = checked + same("(head(ints), ap(2.5, y => y))", "{v}", "{w}") }
     { val v = tuple2(head(ints), ap(Some(1), y => y)); val w = (head(ints), ap(Some(1), y => y)); checked = checked + same("(head(ints), ap(Some(1), y => y))", "{v}", "{w}") }
@@ -4942,6 +5584,18 @@ def formed33(): Int {
     { val v = tuple2(ap(1, y => y + 1), chk(Some(1), y => true)); val w = (ap(1, y => y + 1), chk(Some(1), y => true)); checked = checked + same("(ap(1, y => y + 1), chk(Some(1), y => true))", "{v}", "{w}") }
     { val v = tuple2(ap(1, y => y + 1), chk(o, y => (y ?? 0) > 0)); val w = (ap(1, y => y + 1), chk(o, y => (y ?? 0) > 0)); checked = checked + same("(ap(1, y => y + 1), chk(o, y => (y ?? 0) > 0))", "{v}", "{w}") }
     { val v = tuple2(ap(1, y => y + 1), [1]); val w = (ap(1, y => y + 1), [1]); checked = checked + same("(ap(1, y => y + 1), [1])", "{v}", "{w}") }
+    checked
+}
+
+def formed46(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = tuple2(ap(1, y => y + 1), [2.5]); val w = (ap(1, y => y + 1), [2.5]); checked = checked + same("(ap(1, y => y + 1), [2.5])", "{v}", "{w}") }
     { val v = tuple2(ap(1, y => y + 1), (1, 2.5)); val w = (ap(1, y => y + 1), (1, 2.5)); checked = checked + same("(ap(1, y => y + 1), (1, 2.5))", "{v}", "{w}") }
     { val v = tuple2(ap(1, y => y + 1), (2.5, 3)); val w = (ap(1, y => y + 1), (2.5, 3)); checked = checked + same("(ap(1, y => y + 1), (2.5, 3))", "{v}", "{w}") }
@@ -4960,18 +5614,6 @@ def formed33(): Int {
     { val v = tuple2(ap(Some(1), y => y), chk(1, y => y > 0)); val w = (ap(Some(1), y => y), chk(1, y => y > 0)); checked = checked + same("(ap(Some(1), y => y), chk(1, y => y > 0))", "{v}", "{w}") }
     { val v = tuple2(ap(Some(1), y => y), chk(2.5, y => y > 0.0)); val w = (ap(Some(1), y => y), chk(2.5, y => y > 0.0)); checked = checked + same("(ap(Some(1), y => y), chk(2.5, y => y > 0.0))", "{v}", "{w}") }
     { val v = tuple2(ap(Some(1), y => y), chk(small, y => true)); val w = (ap(Some(1), y => y), chk(small, y => true)); checked = checked + same("(ap(Some(1), y => y), chk(small, y => true))", "{v}", "{w}") }
-    checked
-}
-
-def formed34(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = tuple2(ap(Some(1), y => y), chk(Some(1), y => true)); val w = (ap(Some(1), y => y), chk(Some(1), y => true)); checked = checked + same("(ap(Some(1), y => y), chk(Some(1), y => true))", "{v}", "{w}") }
     { val v = tuple2(ap(Some(1), y => y), chk(o, y => (y ?? 0) > 0)); val w = (ap(Some(1), y => y), chk(o, y => (y ?? 0) > 0)); checked = checked + same("(ap(Some(1), y => y), chk(o, y => (y ?? 0) > 0))", "{v}", "{w}") }
     { val v = tuple2(ap(Some(1), y => y), [1]); val w = (ap(Some(1), y => y), [1]); checked = checked + same("(ap(Some(1), y => y), [1])", "{v}", "{w}") }
@@ -4994,6 +5636,18 @@ def formed34(): Int {
     { val v = tuple2(chk(1, y => y > 0), [1]); val w = (chk(1, y => y > 0), [1]); checked = checked + same("(chk(1, y => y > 0), [1])", "{v}", "{w}") }
     { val v = tuple2(chk(1, y => y > 0), [2.5]); val w = (chk(1, y => y > 0), [2.5]); checked = checked + same("(chk(1, y => y > 0), [2.5])", "{v}", "{w}") }
     { val v = tuple2(chk(1, y => y > 0), (1, 2.5)); val w = (chk(1, y => y > 0), (1, 2.5)); checked = checked + same("(chk(1, y => y > 0), (1, 2.5))", "{v}", "{w}") }
+    checked
+}
+
+def formed47(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v = tuple2(chk(1, y => y > 0), (2.5, 3)); val w = (chk(1, y => y > 0), (2.5, 3)); checked = checked + same("(chk(1, y => y > 0), (2.5, 3))", "{v}", "{w}") }
     { val v = tuple2(chk(2.5, y => y > 0.0), chk(small, y => true)); val w = (chk(2.5, y => y > 0.0), chk(small, y => true)); checked = checked + same("(chk(2.5, y => y > 0.0), chk(small, y => true))", "{v}", "{w}") }
     { val v = tuple2(chk(2.5, y => y > 0.0), chk(Some(1), y => true)); val w = (chk(2.5, y => y > 0.0), chk(Some(1), y => true)); checked = checked + same("(chk(2.5, y => y > 0.0), chk(Some(1), y => true))", "{v}", "{w}") }
@@ -5012,18 +5666,6 @@ def formed34(): Int {
     { val v = tuple2(chk(Some(1), y => true), [1]); val w = (chk(Some(1), y => true), [1]); checked = checked + same("(chk(Some(1), y => true), [1])", "{v}", "{w}") }
     { val v = tuple2(chk(Some(1), y => true), [2.5]); val w = (chk(Some(1), y => true), [2.5]); checked = checked + same("(chk(Some(1), y => true), [2.5])", "{v}", "{w}") }
     { val v = tuple2(chk(Some(1), y => true), (1, 2.5)); val w = (chk(Some(1), y => true), (1, 2.5)); checked = checked + same("(chk(Some(1), y => true), (1, 2.5))", "{v}", "{w}") }
-    checked
-}
-
-def formed35(): Int {
-    val n = 5
-    val o: Int? = Some(6)
-    val small: UInt8 = 7
-    val half = 2.5
-    val ints = [1, 2]
-    val yes = n > 0
-    val no = n < 0
-    mutable val checked = 0
     { val v = tuple2(chk(Some(1), y => true), (2.5, 3)); val w = (chk(Some(1), y => true), (2.5, 3)); checked = checked + same("(chk(Some(1), y => true), (2.5, 3))", "{v}", "{w}") }
     { val v = tuple2(chk(o, y => (y ?? 0) > 0), [1]); val w = (chk(o, y => (y ?? 0) > 0), [1]); checked = checked + same("(chk(o, y => (y ?? 0) > 0), [1])", "{v}", "{w}") }
     { val v = tuple2(chk(o, y => (y ?? 0) > 0), [2.5]); val w = (chk(o, y => (y ?? 0) > 0), [2.5]); checked = checked + same("(chk(o, y => (y ?? 0) > 0), [2.5])", "{v}", "{w}") }
@@ -5046,6 +5688,18 @@ def formed35(): Int {
     { val v: (UInt8, Int?) = tuple2(1, n); val w: (UInt8, Int?) = (1, n); checked = checked + same("(1, n) as (UInt8, Int?)", "{v}", "{w}") }
     { val v: (UInt8, Int?) = tuple2(1, o); val w: (UInt8, Int?) = (1, o); checked = checked + same("(1, o) as (UInt8, Int?)", "{v}", "{w}") }
     { val v: (UInt8, Int?) = tuple2(small, Some(1)); val w: (UInt8, Int?) = (small, Some(1)); checked = checked + same("(small, Some(1)) as (UInt8, Int?)", "{v}", "{w}") }
+    checked
+}
+
+def formed48(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
     { val v: (UInt8, Int?) = tuple2(small, Some(n)); val w: (UInt8, Int?) = (small, Some(n)); checked = checked + same("(small, Some(n)) as (UInt8, Int?)", "{v}", "{w}") }
     { val v: (UInt8, Int?) = tuple2(small, id(1)); val w: (UInt8, Int?) = (small, id(1)); checked = checked + same("(small, id(1)) as (UInt8, Int?)", "{v}", "{w}") }
     { val v: (UInt8, Int?) = tuple2(small, id(n)); val w: (UInt8, Int?) = (small, id(n)); checked = checked + same("(small, id(n)) as (UInt8, Int?)", "{v}", "{w}") }
@@ -5054,7 +5708,7 @@ def formed35(): Int {
 }
 
 def formed(): Unit {
-    printl("a form as its call: {formed0() + formed1() + formed2() + formed3() + formed4() + formed5() + formed6() + formed7() + formed8() + formed9() + formed10() + formed11() + formed12() + formed13() + formed14() + formed15() + formed16() + formed17() + formed18() + formed19() + formed20() + formed21() + formed22() + formed23() + formed24() + formed25() + formed26() + formed27() + formed28() + formed29() + formed30() + formed31() + formed32() + formed33() + formed34() + formed35()}")
+    printl("a form as its call: {formed0() + formed1() + formed2() + formed3() + formed4() + formed5() + formed6() + formed7() + formed8() + formed9() + formed10() + formed11() + formed12() + formed13() + formed14() + formed15() + formed16() + formed17() + formed18() + formed19() + formed20() + formed21() + formed22() + formed23() + formed24() + formed25() + formed26() + formed27() + formed28() + formed29() + formed30() + formed31() + formed32() + formed33() + formed34() + formed35() + formed36() + formed37() + formed38() + formed39() + formed40() + formed41() + formed42() + formed43() + formed44() + formed45() + formed46() + formed47() + formed48()}")
 }
 
 def main(): Unit {

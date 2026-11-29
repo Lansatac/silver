@@ -10,9 +10,10 @@
 /// - An expected type never refuses what fits by itself: where `val t = e` and then `val v: X = t`
 ///   type, so does `val v: X = e`.
 /// - A form is its call: `[a, b]` types exactly when `two(a, b)` does, with the same value, and
-///   likewise `if c => a else b` and a lambda's `return a` beside its value `b` against
-///   `choose(c, a, b)`, `["k": a, "j": b]` against `dict2("k", a, "j", b)` and `(a, b)` against
-///   `tuple2(a, b)`, with nothing expected and where a type is.
+///   likewise `if c => a else b` against `choose(c, a, b)`, and so does a lambda's `return a`,
+///   in a statement before its value `b` or in an arm of the `if` that's its value, beside `b`
+///   or beside `return b`; `["k": a, "j": b]` against `dict2("k", a, "j", b)` and `(a, b)`
+///   against `tuple2(a, b)`, with nothing expected and where a type is.
 ///
 /// A case that breaks one is listed and nothing is written. The generated program compiles only
 /// while the cases still type, and prints any whose values differ.
@@ -91,6 +92,8 @@ immutable forms = [
     Form("array", "[%s, %s]", "two(%s, %s)", ["[Int?]", "[Float]", "[UInt8]", "[Int? ! String]"]),
     Form("arms", "if yes => %s else %s", "choose(yes, %s, %s)", ["Int?", "Float", "UInt8", "(Int?)?", "Int ! String"]),
     Form("returns", "(() => { if yes { return %s }; %s })()", "choose(yes, %s, %s)", []),
+    Form("a return in an arm", "(() => { if yes { return %s } else { %s } })()", "choose(yes, %s, %s)", []),
+    Form("returns in both arms", "(() => { if yes { return %s } else { return %s } })()", "choose(yes, %s, %s)", []),
     Form("dictionary", `["k": %s, "j": %s]`, `dict2("k", %s, "j", %s)`, ["[String: Float]", "[String: Int?]"]),
     Form("tuple", "(%s, %s)", "tuple2(%s, %s)", ["(Int?, Float)", "(UInt8, Int?)"]),
 ];
