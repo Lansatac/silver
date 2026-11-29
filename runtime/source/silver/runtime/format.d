@@ -32,7 +32,7 @@ void silver_array_format(const(Formatted)* parts, size_t count, const(char)** da
     }
 
     const(void)* buffer;
-    silver_array_append(null, 0, null, total, 1, 0, &buffer, length);
+    silver_array_append(null, 0, null, null, total, 1, 0, &buffer, length, null);
     auto text = cast(char[]) buffer[0 .. total];
     *data = text.ptr;
 

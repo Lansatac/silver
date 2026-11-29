@@ -316,6 +316,7 @@ private final class FunctionState
 
     enum outData = "%.out.data";
     enum outLength = "%.out.length";
+    enum outHeader = "%.out.header";
     /// Where a function returning several scalars keeps its result, and the block that returns it.
     enum resultSlot = "%.result";
     enum returnBlock = ".return";
@@ -393,8 +394,18 @@ private final class FunctionState
     }
 }
 
-/// The scalars of every String and array: where element zero is, and how many elements.
+/// The scalars of every String: where its first byte is, and how many bytes.
 private immutable sliceScalars = ["ptr", "i64"];
+/// The scalars of every array: where element zero is, how many elements, and the header of the
+/// buffer they're in, which has its count. An array with no buffer of its own to count, one that is
+/// empty, made of nothing or a String's bytes, has `uncounted` there.
+private immutable arrayScalars = ["ptr", "i64", "ptr"];
+/// A header that is no buffer's, with a count that never comes down to one, so what points to it is
+/// never written in place and its count can be raised and lowered like any other.
+private enum uncounted = "@silver.uncounted";
+private enum uncountedDefinition = "@silver.uncounted = internal global { i64, i64, i64 } { i64 0, i64 0, i64 2305843009213693952 }";
+/// What a count has added to it, once, to say its buffer is never written in place again.
+private enum permanentCount = "2305843009213693952";
 /// The scalars of every function value: its function's descriptor, then the environment the code
 /// takes after its params.
 private immutable closureScalars = ["ptr", "ptr"];
@@ -611,7 +622,8 @@ private final class Generator
         if (isStruct(returnType)) allocas ~= "  %s = alloca %s".format(FunctionState.resultSlot, returnType);
         if (_function.usesOutSlots)
         {
-            allocas ~= ["  %s = alloca ptr".format(FunctionState.outData), "  %s = alloca i64".format(FunctionState.outLength)];
+            allocas ~= ["  %s = alloca ptr".format(FunctionState.outData), "  %s = alloca i64".format(FunctionState.outLength),
+                "  %s = alloca ptr".format(FunctionState.outHeader)];
         }
         allocas ~= _function.cImages;
         // Only `silver_main` is called from outside the module.
@@ -778,8 +790,8 @@ private final class Generator
                 auto held = sourceOf(*dup.value, layout);
                 if (e.type == _program.types.never) return held;
                 auto counted = held.pointer is null
-                    ? countOperands("silver_array_dup", e.type, operandsOf(*dup.value, held.operands, layout.length), e.span)
-                    : countStored("silver_array_dup", e.type, layout, held.pointer, 0, e.span);
+                    ? countOperands(1, e.type, operandsOf(*dup.value, held.operands, layout.length), e.span)
+                    : countStored(1, e.type, layout, held.pointer, 0, e.span);
                 return Source(held.code.then(counted).withValue(null), held.pointer, held.operands);
             },
             _ => sourceOfValue(e, layout),
@@ -1774,12 +1786,17 @@ private final class Generator
             case Intrinsic.exitWithError:
                 return emitExitWithError(call.args[0]);
             case Intrinsic.programArguments:
-                // A `[String]`, handed back through the out slots as a String is.
-                return callRuntimeForString("silver_arguments", []);
+                // A `[String]`, handed back through the out slots as a String is. The runtime made it
+                // and nothing counts it.
+                auto arguments = callRuntimeForString("silver_arguments", []);
+                return arguments.withOperands(arguments.operands ~ uncountedHeader());
             case Intrinsic.bytes, Intrinsic.uncheckedString:
-                // A String and a `[UInt8]` have one layout, so the value is already the other. A
-                // String's buffer is shared from the start, and a `Share` marks one a String is given.
-                return emitExpr(call.args[0]);
+                // A String's bytes are where the array's elements are. The array of a String's bytes
+                // isn't counted, and a `Share` has marked the buffer a String is made to see.
+                auto viewed = emitExpr(call.args[0]);
+                if (call.args[0].type == _program.types.never) return viewed;
+                auto text = operandsOf(call.args[0], viewed.operands, scalarsOf(call.args[0].type, e.span).length)[0 .. 2];
+                return viewed.withOperands(call.intrinsic == Intrinsic.bytes ? text ~ uncountedHeader() : text);
             case Intrinsic.elementCopies:
                 return callRuntime("silver_element_copies", []);
             case Intrinsic.toCString:
@@ -1819,7 +1836,9 @@ private final class Generator
         {
             auto value = emitExpr(arg);
             arguments = arguments.then(value);
-            operands ~= operandsOf(arg, value.operands, scalarsOf(arg.type, arg.span).length);
+            // The runtime takes an array as a String, its elements and how many.
+            auto passed = operandsOf(arg, value.operands, scalarsOf(arg.type, arg.span).length);
+            operands ~= _program.types.isArray(arg.type) ? passed[0 .. 2] : passed;
         }
         _function.usesOutSlots = true;
         auto status = callRuntime(name, operands ~ [FunctionState.outData, FunctionState.outLength]);
@@ -1839,12 +1858,27 @@ private final class Generator
         return value.then(valid).then(text).withOperands(valid.value ~ text.operands);
     }
 
-    /// The String or array a runtime call has just written to the out slots.
+    /// The String a runtime call has just written to the out slots.
     private Fragment loadOutSlice()
     {
         auto data = _function.load("ptr", FunctionState.outData);
         auto length = _function.load("i64", FunctionState.outLength);
         return data.then(length).withOperands([data.value, length.value]);
+    }
+
+    /// The array a runtime call has just written to the out slots, with its buffer's header.
+    private Fragment loadOutArray()
+    {
+        auto slice = loadOutSlice();
+        auto header = _function.load("ptr", FunctionState.outHeader);
+        return slice.then(header).withOperands(slice.operands ~ header.value);
+    }
+
+    /// The header of an array that has no buffer to count.
+    private string uncountedHeader()
+    {
+        useIntrinsic(uncountedDefinition);
+        return uncounted;
     }
 
     /// A call to the runtime function `name`, which hands back a String through the out slots.
@@ -1991,10 +2025,12 @@ private final class Generator
         switch (prim.op)
         {
             case PrimOp.Concat:
-                return arguments.then(emitConcat(each(2), elementOf(e.type), e.type != types.string_, e.span));
+                auto counted = e.type != types.string_;
+                return arguments.then(emitConcat(each(counted ? 3 : 2), elementOf(e.type), counted, e.span));
             case PrimOp.Append:
-                auto slices = each(2);
-                return arguments.then(emitAppend(slices[0], slices[1], elementOf(e.type), e.type != types.string_, e.span));
+                auto isArray = e.type != types.string_;
+                auto slices = each(isArray ? 3 : 2);
+                return arguments.then(emitAppend(slices[0], slices[1], elementOf(e.type), isArray, e.span));
             case PrimOp.Format:
                 return arguments.then(emitFormat(operandType, operands[0], e.span));
             case PrimOp.Hash:
@@ -2386,10 +2422,9 @@ private final class Generator
         import std.algorithm : startsWith;
         import std.string : indexOf;
 
-        // What doesn't return, and what only reads or writes a buffer's count, which can't collect.
+        // What doesn't return, and what only reads a number, which can't collect.
         static immutable noReturn = ["@silver_panic(", "@silver_panic_message(", "@silver_exit_error(", "@silver_exit(",
-            "@silver_test_stopped(", "@silver_array_dup(", "@silver_array_drop(", "@silver_array_unique(",
-            "@silver_array_share(", "@silver_element_copies("];
+            "@silver_test_stopped(", "@silver_element_copies("];
         foreach (line; code.code)
         {
             // `call [convention ]type callee(arguments)`, as `FunctionState.call` writes it.
@@ -2465,9 +2500,11 @@ private final class Generator
             auto slot = _function.slots[local];
             if (slot is null) continue;
             auto layout = scalarsOf(local.type, span);
+            // An array's elements are kept; its header is in the same block.
+            auto headers = countedAt(local.type, span).map!(counted => counted.header).array;
             foreach (i, scalar; layout)
             {
-                if (scalar != "ptr") continue;
+                if (scalar != "ptr" || headers.canFind(i)) continue;
                 auto value = loadScalars(layout, slot, i, 1);
                 code = code.then(value);
                 values ~= value.value;
@@ -2782,8 +2819,8 @@ private final class Generator
         );
     }
 
-    /// The element is written where the runtime says it can be: in the local's buffer when
-    /// nothing else holds it, and otherwise in a copy, whose other elements then have a holder more.
+    /// The element is written in the local's buffer when its count is one, and otherwise in a copy
+    /// the runtime makes, whose other elements then have a holder more.
     private Fragment emit(const Stmt s, const AssignElement assign)
     {
         auto at = position(assign.index);
@@ -2791,25 +2828,35 @@ private final class Generator
         auto element = scalarsOf(type, s.span);
         auto value = sourceOf(assign.value, element);
         auto slot = _function.slots[assign.local];
-        auto array = loadScalars(sliceScalars, slot, 0, 2);
+        auto array = loadScalars(arrayScalars, slot, 0, 3);
         auto outside = _function.result("icmp uge i64 %s, %s".format(at.value, array.operands[1]));
         auto code = at.then(value.code).then(array).then(outside)
             .then(emitPanicIf(outside.value, s.span, "Index is out of range")).withValue(null);
         if (element.length == 0) return code;
 
         auto layout = structOf(element);
-        auto writable = callRuntime("silver_array_writable", [array.operands[0], array.operands[1], elementSizeOf(layout)]);
-        code = code.then(writable);
-        if (_layout.holdsArrays(type))
-        {
-            auto copied = _function.result("icmp ne ptr %s, %s".format(writable.value, array.operands[0]));
-            auto count = _function.result("select i1 %s, i64 %s, i64 0".format(copied.value, array.operands[1]));
-            code = code.then(copied).then(count).then(dupElements(type, writable.value, "0", count.value, at.value, s.span));
-        }
-        auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(layout, writable.value, at.value));
-        return code.then(pointer)
+        auto testLabel = _function.newLabel("assign.test");
+        auto copyLabel = _function.newLabel("assign.copy");
+        auto readyLabel = _function.newLabel("assign.ready");
+        auto count = loadCount(array.operands[2]);
+        auto alone = _function.result("icmp eq i64 %s, 1".format(count.value));
+        _function.usesOutSlots = true;
+        auto copy = callRuntime("silver_array_copy", [array.operands[0], array.operands[1], elementSizeOf(layout),
+            array.operands[2], FunctionState.outHeader]);
+        auto header = _function.load("ptr", FunctionState.outHeader);
+        auto copied = Fragment.label(copyLabel).then(copy).then(header)
+            .then(dupElements(type, copy.value, "0", array.operands[1], at.value, s.span));
+        auto writable = merge(["ptr", "ptr"], [array.operands[0], array.operands[2]], testLabel,
+            [copy.value, header.value], copied.endBlock);
+        auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(layout, writable.operands[0], at.value));
+        return code.then(Fragment.jump(testLabel)).then(Fragment.label(testLabel))
+            .then(count).then(alone)
+            .then(Fragment.branch(alone.value, readyLabel, copyLabel))
+            .then(copied).then(Fragment.jump(readyLabel))
+            .then(Fragment.label(readyLabel)).then(writable).then(pointer)
             .then(write(value, element, pointer.value))
-            .then(storeScalars(sliceScalars, slot, 0, [writable.value]));
+            .then(storeScalars(arrayScalars, slot, 0, [writable.operands[0]]))
+            .then(storeScalars(arrayScalars, slot, 2, [writable.operands[1]]));
     }
 
     private Fragment emit(const Stmt s, const Let let)
@@ -2820,14 +2867,36 @@ private final class Generator
     }
 
     // Counts. A buffer counts the places holding a pointer into it (`runtime/buffer.d`), and Core's
-    // `Dup`, `Drop` and `Move` say when one starts or stops. The runtime finds the buffer from the
-    // pointer; what's here knows where a value's pointers are.
+    // `Dup`, `Drop` and `Move` say when one starts or stops. An array's third scalar is its buffer's
+    // header, so a count is raised or lowered with a load, an add and a store, which LLVM sees
+    // through: there is no test in it, so a count raised and lowered again in one loop is nothing.
 
-    /// A counted array's pointer among a value's scalars, and the tags that say it's there: each an
-    /// `i1` scalar and what it has to be.
+    /// Where the count is in the buffer header `header` points to.
+    private Fragment countOf(string header)
+    {
+        return _function.result("getelementptr i8, ptr %s, i64 16".format(header));
+    }
+
+    private Fragment loadCount(string header)
+    {
+        auto place = countOf(header);
+        return place.then(_function.load("i64", place.value));
+    }
+
+    /// Adds `change` to the count in the header `header` points to.
+    private Fragment changeCount(string header, int change)
+    {
+        auto place = countOf(header);
+        auto count = _function.load("i64", place.value);
+        auto changed = _function.result("add i64 %s, %s".format(count.value, change));
+        return place.then(count).then(changed).then(Fragment.store("i64", changed.value, place.value)).withValue(null);
+    }
+
+    /// The header of a counted array among a value's scalars, and the tags that say it's there: each
+    /// an `i1` scalar and what it has to be.
     private struct CountedAt
     {
-        size_t pointer;
+        size_t header;
         Guard[] guards;
     }
 
@@ -2849,7 +2918,7 @@ private final class Generator
             if (!_layout.holdsArrays(at)) return;
             if (types.isArray(at))
             {
-                found ~= CountedAt(offset, guards);
+                found ~= CountedAt(offset + 2, guards);
             }
             else if (types.isOption(at))
             {
@@ -2874,41 +2943,41 @@ private final class Generator
         return found;
     }
 
-    /// Calls the runtime's `name`, which raises or lowers a count, for each counted array in a
-    /// value of `type`, whose scalars `scalar` gives the operand of. An array that isn't there, as
-    /// in a `None`, is passed as null, which the runtime ignores.
-    private Fragment countEach(string name, Type type, Span span, Fragment delegate(size_t) scalar)
+    /// Adds `change` to the count of each counted array in a value of `type`, whose scalars `scalar`
+    /// gives the operand of. An array that isn't there, as in a `None`, counts on `uncounted`, so
+    /// nothing has to be tested.
+    private Fragment countEach(int change, Type type, Span span, Fragment delegate(size_t) scalar)
     {
         Fragment code;
         foreach (at; countedAt(type, span))
         {
-            auto pointer = scalar(at.pointer);
-            code = code.then(pointer);
-            auto held = pointer.value;
+            auto header = scalar(at.header);
+            code = code.then(header);
+            auto held = header.value;
             foreach (guard; at.guards)
             {
                 auto tag = scalar(guard.tag);
                 auto chosen = _function.result(guard.set
-                    ? "select i1 %s, ptr %s, ptr null".format(tag.value, held)
-                    : "select i1 %s, ptr null, ptr %s".format(tag.value, held));
+                    ? "select i1 %s, ptr %s, ptr %s".format(tag.value, held, uncountedHeader())
+                    : "select i1 %s, ptr %s, ptr %s".format(tag.value, uncountedHeader(), held));
                 code = code.then(tag).then(chosen);
                 held = chosen.value;
             }
-            code = code.then(callRuntime(name, [held]));
+            code = code.then(changeCount(held, change));
         }
         return code.withValue(null);
     }
 
-    private Fragment countOperands(string name, Type type, const string[] operands, Span span)
+    private Fragment countOperands(int change, Type type, const string[] operands, Span span)
     {
-        return countEach(name, type, span, at => Fragment.constant(operands[at]));
+        return countEach(change, type, span, at => Fragment.constant(operands[at]));
     }
 
     /// As `countOperands`, for a value in memory at `pointer`, which is laid out as `layout` and
     /// starts at scalar `offset` of it. Only the scalars asked about are loaded.
-    private Fragment countStored(string name, Type type, const string[] layout, string pointer, size_t offset, Span span)
+    private Fragment countStored(int change, Type type, const string[] layout, string pointer, size_t offset, Span span)
     {
-        return countEach(name, type, span, at => loadScalars(layout, pointer, offset + at, 1));
+        return countEach(change, type, span, at => loadScalars(layout, pointer, offset + at, 1));
     }
 
     private Fragment emit(const Expr e, const Dup dup)
@@ -2916,16 +2985,21 @@ private final class Generator
         auto value = emitExpr(*dup.value);
         if (e.type == _program.types.never) return value;
         auto operands = operandsOf(*dup.value, value.operands, scalarsOf(e.type, e.span).length);
-        return value.then(countOperands("silver_array_dup", e.type, operands, e.span)).withOperands(operands);
+        return value.then(countOperands(1, e.type, operands, e.span)).withOperands(operands);
     }
 
-    /// A `[UInt8]` whose buffer a String is about to see, which the runtime marks.
+    /// A `[UInt8]` whose buffer a String is about to see: its count is made one that never comes
+    /// down to one again.
     private Fragment emit(const Expr e, const Share share)
     {
         auto value = emitExpr(*share.value);
         if (e.type == _program.types.never) return value;
-        auto operands = operandsOf(*share.value, value.operands, 2);
-        return value.then(callRuntime("silver_array_share", [operands[0]])).withOperands(operands);
+        auto operands = operandsOf(*share.value, value.operands, 3);
+        auto place = countOf(operands[2]);
+        auto count = _function.load("i64", place.value);
+        auto marked = _function.result("or i64 %s, %s".format(count.value, permanentCount));
+        return value.then(place).then(count).then(marked).then(Fragment.store("i64", marked.value, place.value))
+            .withOperands(operands);
     }
 
     private Fragment emit(const Stmt s, const Drop drop)
@@ -2934,11 +3008,11 @@ private final class Generator
         auto place = placeOf(drop.value);
         if (place.pointer !is null)
         {
-            return place.code.then(countStored("silver_array_drop", type, place.layout, place.pointer, place.offset, s.span));
+            return place.code.then(countStored(-1, type, place.layout, place.pointer, place.offset, s.span));
         }
         auto value = emitExpr(drop.value);
         auto operands = operandsOf(drop.value, value.operands, scalarsOf(type, s.span).length);
-        return value.then(countOperands("silver_array_drop", type, operands, s.span));
+        return value.then(countOperands(-1, type, operands, s.span));
     }
 
     /// What's at a place, which no longer holds it. A local's value or a field of it is just read.
@@ -2954,13 +3028,14 @@ private final class Generator
                 auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(structOf(element),
                     checked.operands[0], checked.operands[1]));
                 auto value = loadScalars(element, pointer.value, 0, element.length);
-                auto alone = callRuntime("silver_array_unique", [checked.operands[0]]);
+                auto count = loadCount(checked.operands[2]);
+                auto alone = _function.result("icmp eq i64 %s, 1".format(count.value));
                 auto sharedLabel = _function.newLabel("move.shared");
                 auto doneLabel = _function.newLabel("move.done");
-                return checked.then(pointer).then(value).then(alone)
+                return checked.then(pointer).then(value).then(count).then(alone)
                     .then(Fragment.branch(alone.value, doneLabel, sharedLabel))
                     .then(Fragment.label(sharedLabel))
-                    .then(countOperands("silver_array_dup", e.type, value.operands, e.span))
+                    .then(countOperands(1, e.type, value.operands, e.span))
                     .then(Fragment.jump(doneLabel))
                     .then(Fragment.label(doneLabel))
                     .withOperands(value.operands);
@@ -2982,7 +3057,7 @@ private final class Generator
         _function = new FunctionState(Slots.init, null);
         scope (exit) _function = outer;
         auto scalars = scalarsOf(element, span);
-        auto body = countStored("silver_array_dup", element, scalars, "%at", 0, span);
+        auto body = countStored(1, element, scalars, "%at", 0, span);
         _thunkDefinitions ~= "define private void %s(ptr %%data, i64 %%from, i64 %%to, i64 %%skip) #0 {\n.entry:\n".format(name)
             ~ "  br label %head\nhead:\n"
             ~ "  %i = phi i64 [ %from, %.entry ], [ %next, %step ]\n"
@@ -3411,6 +3486,12 @@ private final class Generator
     // runtime's `silver_array_append` makes and extends. An element made of nothing is never
     // stored, so such an array's pointer is null.
 
+    /// How many scalars a String or an array of `type` is: an array has its buffer's header too.
+    private size_t arrayWidth(Type type)
+    {
+        return type == _program.types.string_ ? 2 : 3;
+    }
+
     /// The element type of an array or String type.
     private Type elementOf(Type type)
     {
@@ -3427,14 +3508,19 @@ private final class Generator
         return "ptrtoint (ptr getelementptr (%s, ptr null, i32 1) to i64)".format(layout);
     }
 
-    /// A new buffer with room for `count` elements of `size` bytes, as a slice whose elements the
-    /// caller writes. `counted` for an array's, which is then held once.
+    /// A new buffer with room for `count` elements of `size` bytes, whose elements the caller
+    /// writes: an array's, held once, with `counted`, and otherwise a String's.
     private Fragment reserve(string count, string size, bool counted)
     {
         _function.usesOutSlots = true;
-        auto call = callRuntime("silver_array_append", ["null", "0", "null", count, size, appendFlags(false, counted),
-            FunctionState.outData, FunctionState.outLength]);
-        return call.then(loadOutSlice());
+        auto call = callRuntime("silver_array_append", ["null", "0", "null", "null", count, size, appendFlags(false, counted),
+            FunctionState.outData, FunctionState.outLength, counted ? FunctionState.outHeader : "null"]);
+        if (!counted) return call.then(loadOutSlice());
+        // Room for no elements is no buffer, which has no header of its own.
+        auto made = loadOutArray();
+        auto none = _function.result("icmp eq ptr %s, null".format(made.operands[2]));
+        auto header = _function.result("select i1 %s, ptr %s, ptr %s".format(none.value, uncountedHeader(), made.operands[2]));
+        return call.then(made).then(none).then(header).withOperands(made.operands[0 .. 2] ~ header.value);
     }
 
     /// `silver_array_append`'s flags: whether to leave room to grow, and whether the buffer is an
@@ -3447,12 +3533,12 @@ private final class Generator
     private Fragment emit(const Expr e, const ArrayLit literal)
     {
         auto count = literal.elements.length;
-        if (count == 0) return Fragment.init.withOperands(["null", "0"]);
+        if (count == 0) return Fragment.init.withOperands(["null", "0", uncountedHeader()]);
         auto element = scalarsOf(elementOf(e.type), e.span);
         if (element.length == 0)
         {
             const(string)[][] operands;
-            return emitAll(literal.elements, operands).withOperands(["null", "%s".format(count)]);
+            return emitAll(literal.elements, operands).withOperands(["null", "%s".format(count), uncountedHeader()]);
         }
 
         auto layout = structOf(element);
@@ -3483,15 +3569,16 @@ private final class Generator
     {
         auto element = scalarsOf(type, span);
         auto array = emitExpr(lhs);
-        auto parts = operandsOf(lhs, array.operands, 2);
+        auto parts = operandsOf(lhs, array.operands, 3);
         immutable inPlace = literal.elements.all!(value => staysInside(value));
         const(string)[][] values;
         auto evaluated = inPlace ? Fragment.init : emitAll(literal.elements, values);
 
         _function.usesOutSlots = true;
-        auto moved = callRuntime("silver_array_append", [parts[0], parts[1], "null", "%s".format(literal.elements.length),
-            elementSizeOf(structOf(element)), appendFlags(true, true), FunctionState.outData, FunctionState.outLength]);
-        auto grown = loadOutSlice();
+        auto moved = callRuntime("silver_array_append", [parts[0], parts[1], parts[2], "null", "%s".format(literal.elements.length),
+            elementSizeOf(structOf(element)), appendFlags(true, true), FunctionState.outData, FunctionState.outLength,
+            FunctionState.outHeader]);
+        auto grown = loadOutArray();
         auto code = array.then(evaluated).then(moved).then(grown).then(dupCopied(type, moved.value, grown.operands[0], parts[1], span));
         if (inPlace) return code.then(emitElements(literal, element, grown.operands[0], parts[1])).withOperands(grown.operands);
 
@@ -3580,7 +3667,7 @@ private final class Generator
             code = code.then(sum);
             total = sum.value;
         }
-        if (layout == "void") return code.withOperands(["null", total]);
+        if (layout == "void") return code.withOperands(["null", total, uncountedHeader()]);
 
         auto buffer = reserve(total, size, counted);
         code = code.then(buffer);
@@ -3607,12 +3694,13 @@ private final class Generator
         if (layout == "void")
         {
             auto total = _function.result("add i64 %s, %s".format(lhs[1], rhs[1]));
-            return total.withOperands(["null", total.value]);
+            return total.withOperands(["null", total.value, uncountedHeader()]);
         }
         _function.usesOutSlots = true;
-        auto moved = callRuntime("silver_array_append", [lhs[0], lhs[1], rhs[0], rhs[1],
-            elementSizeOf(layout), appendFlags(true, counted), FunctionState.outData, FunctionState.outLength]);
-        auto grown = loadOutSlice();
+        auto moved = callRuntime("silver_array_append", [lhs[0], lhs[1], counted ? lhs[2] : "null", rhs[0], rhs[1],
+            elementSizeOf(layout), appendFlags(true, counted), FunctionState.outData, FunctionState.outLength,
+            counted ? FunctionState.outHeader : "null"]);
+        auto grown = counted ? loadOutArray() : loadOutSlice();
         auto code = moved.then(grown);
         if (_layout.holdsArrays(element))
         {
@@ -3640,17 +3728,17 @@ private final class Generator
     private Fragment emitIndexChecked(const Expr e, const Index index)
     {
         auto array = emitExpr(*index.array);
-        auto parts = operandsOf(*index.array, array.operands, 2);
+        auto parts = operandsOf(*index.array, array.operands, arrayWidth(index.array.type));
         auto at = position(*index.index);
         auto outside = _function.result("icmp uge i64 %s, %s".format(at.value, parts[1]));
         return array.then(at).then(outside).then(emitPanicIf(outside.value, e.span, "Index is out of range"))
-            .withOperands([parts[0], at.value]);
+            .withOperands([parts[0], at.value] ~ parts[2 .. $]);
     }
 
     private Fragment emit(const Expr e, const Slice slice)
     {
         auto array = emitExpr(*slice.array);
-        auto parts = operandsOf(*slice.array, array.operands, 2);
+        auto parts = operandsOf(*slice.array, array.operands, arrayWidth(slice.array.type));
         auto start = position(*slice.start);
         auto end = position(*slice.end);
         auto reversed = _function.result("icmp ugt i64 %s, %s".format(start.value, end.value));
@@ -3660,15 +3748,16 @@ private final class Generator
         auto code = array.then(start).then(end).then(reversed).then(tooLong).then(outside)
             .then(emitPanicIf(outside.value, e.span, "Slice is out of range")).then(length);
         auto layout = llvmType(elementOf(e.type), e.span);
-        if (layout == "void") return code.withOperands(["null", length.value]);
+        // A slice is in its array's buffer.
+        if (layout == "void") return code.withOperands(["null", length.value] ~ parts[2 .. $]);
         auto data = _function.result("getelementptr %s, ptr %s, i64 %s".format(layout, parts[0], start.value));
-        return code.then(data).withOperands([data.value, length.value]);
+        return code.then(data).withOperands([data.value, length.value] ~ parts[2 .. $]);
     }
 
     private Fragment emit(const Expr e, const Length length)
     {
         auto array = emitExpr(*length.array);
-        return array.withValue(operandsOf(*length.array, array.operands, 2)[1]);
+        return array.withValue(operandsOf(*length.array, array.operands, arrayWidth(length.array.type))[1]);
     }
 
     // Cells. A `Ref` points to an `i1` and its value's scalars on the heap, laid out as an option
@@ -3799,7 +3888,8 @@ private final class Generator
         if (type == types.float_) return ["double"];
         if (type == types.float32) return ["float"];
         if (types.isInteger(type) || type == types.char_) return ["i%s".format(types.integerOf(type).bits)];
-        if (type == types.string_ || type == types.emptyArray || types.isArray(type)) return sliceScalars;
+        if (type == types.string_) return sliceScalars;
+        if (type == types.emptyArray || types.isArray(type)) return arrayScalars;
         if (types.isFunction(type)) return closureScalars;
         if (types.isOption(type)) return "i1" ~ scalarsOf(types.optionInner(type), span);
         if (types.isErrorUnion(type))

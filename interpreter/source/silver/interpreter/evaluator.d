@@ -325,7 +325,7 @@ final class Evaluator
             case tagOf!(K, Move): return evaluate(e, e.kind.member!Move, frame);
             case tagOf!(K, Share):
                 auto shared_ = evaluate(*e.kind.member!Share.value, frame);
-                if (shared_.has!BytesValue && shared_.as!BytesValue.buffer !is null) shared_.as!BytesValue.buffer.count = 0;
+                if (shared_.has!BytesValue && shared_.as!BytesValue.buffer !is null) shared_.as!BytesValue.buffer.count |= permanentCount;
                 return shared_;
             default: assert(0, "an Expr is one of these");
         }
@@ -620,15 +620,21 @@ final class Evaluator
         final switch (counted.kind)
         {
             case Counted.Kind.array:
+                // Nothing floors a count, here or compiled, so lowering one that nothing holds is a
+                // fault in how the counts were put in, which this stops at.
                 if (value.has!BytesValue)
                 {
                     auto buffer = value.as!BytesValue.buffer;
-                    if (buffer !is null && buffer.count > 0) buffer.count += change;
+                    if (buffer is null) return;
+                    if (change < 0 && buffer.count <= 0) throw new Error("An array's count was lowered below zero");
+                    buffer.count += change;
                 }
                 else if (value.has!ArrayValue)
                 {
                     auto buffer = value.as!ArrayValue.buffer;
-                    if (buffer !is null && buffer.count > 0) buffer.count += change;
+                    if (buffer is null) return;
+                    if (change < 0 && buffer.count <= 0) throw new Error("An array's count was lowered below zero");
+                    buffer.count += change;
                 }
                 return;
             case Counted.Kind.record:
@@ -850,7 +856,7 @@ final class Evaluator
             auto held = lhs.as!ArrayValue;
             if (elements.length == 0) return Value(held);
             auto buffer = held.buffer;
-            auto fits = held.length > 0 && held.start + held.length == buffer.items.length;
+            auto fits = held.length > 0 && !buffer.uncounted && held.start + held.length == buffer.items.length;
             if (counts || !fits)
             {
                 auto element = countedIn(_program.types.arrayElement(type));
@@ -869,7 +875,7 @@ final class Evaluator
                 buffer.items ~= elements;
                 return Value(ArrayValue(buffer, held.start, held.length + elements.length));
             }
-            if (held.length > 0 && buffer.count > 0) buffer.count--;
+            if (held.length > 0) buffer.count--;
             return Value(ArrayValue.of(held.elements ~ elements));
         }
         if (lhs.has!string)
@@ -889,12 +895,12 @@ final class Evaluator
         auto held = lhs.has!BytesValue ? lhs.as!BytesValue : BytesValue.init;
         if (added.length == 0) return Value(held);
         auto buffer = held.buffer;
-        if (held.length > 0 && held.start + held.length == buffer.bytes.length)
+        if (held.length > 0 && !buffer.uncounted && held.start + held.length == buffer.bytes.length)
         {
             buffer.bytes ~= added;
             return Value(BytesValue(buffer, held.start, held.length + added.length));
         }
-        if (held.length > 0 && buffer.count > 0) buffer.count--;
+        if (held.length > 0) buffer.count--;
         return Value(BytesValue.of(held.bytes ~ added));
     }
 
@@ -1375,11 +1381,18 @@ final class Evaluator
             case Intrinsic.programArguments:
                 Value[] each;
                 foreach (argument; _arguments) each ~= Value(argument);
-                return Value(ArrayValue.of(each));
+                // Compiled, the runtime makes this array and nothing counts it.
+                auto given = ArrayValue.of(each);
+                if (given.buffer !is null)
+                {
+                    given.buffer.uncounted = true;
+                    given.buffer.count = permanentCount;
+                }
+                return Value(given);
             case Intrinsic.bytes:
-                // The String's own bytes, which nothing may write: a count of zero says so.
+                // The String's own bytes, which nothing may write.
                 auto text = args[0].as!string;
-                return Value(text.length == 0 ? BytesValue.init : BytesValue(new ByteBuffer(cast(char[]) text, 0), 0, text.length));
+                return Value(text.length == 0 ? BytesValue.init : BytesValue(new ByteBuffer(cast(char[]) text, true), 0, text.length));
             case Intrinsic.uncheckedString:
                 // A `Share` has marked the buffer, unless it was a String's all along.
                 if (!args[0].has!BytesValue) return Value("");
@@ -1695,7 +1708,7 @@ final class Evaluator
             if (at >= bytes.length) throw outOfRange();
             if (bytes.buffer.count != 1)
             {
-                if (bytes.buffer.count > 0) bytes.buffer.count--;
+                bytes.buffer.count--;
                 bytes = BytesValue.of(bytes.bytes.dup);
                 _elementCopies++;
                 frame[slot] = Value(bytes);
@@ -1716,7 +1729,7 @@ final class Evaluator
                     if (i != at) count(kept, element, 1);
                 }
             }
-            if (elements.buffer.count > 0) elements.buffer.count--;
+            elements.buffer.count--;
             elements = ArrayValue.of(elements.elements.dup);
             _elementCopies++;
             frame[slot] = Value(elements);

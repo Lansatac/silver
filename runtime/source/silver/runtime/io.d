@@ -90,7 +90,7 @@ int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char
         auto outcome = readWhole(path[0 .. pathLength], text, (size_t size) {
             char* room;
             size_t made;
-            silver_array_append(null, 0, null, size, 1, 0, cast(const(void)**) &room, &made);
+            silver_array_append(null, 0, null, null, size, 1, 0, cast(const(void)**) &room, &made, null);
             return room[0 .. made];
         });
         if (outcome.status == FileStatus.done)

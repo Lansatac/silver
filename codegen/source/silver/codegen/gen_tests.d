@@ -501,9 +501,8 @@ unittest
     auto ir = generateSource(source);
 
     ir.should.contain("define internal i64 @\"main.identity<Int>.");
-    auto slice = structNamed(ir, "{ ptr, i64 }");
-    ir.should.contain("define internal " ~ slice ~ " @\"main.identity<String>.");
-    ir.should.contain("define internal " ~ slice ~ " @\"main.identity<Box<[Float]>>.");
+    ir.should.contain("define internal " ~ structNamed(ir, "{ ptr, i64 }") ~ " @\"main.identity<String>.");
+    ir.should.contain("define internal " ~ structNamed(ir, "{ ptr, i64, ptr }") ~ " @\"main.identity<Box<[Float]>>.");
 
     Run run;
     if (!compileAndRun(source, run)) return;
@@ -652,8 +651,8 @@ unittest
     auto ir = generateSource(source);
 
     size_t loads(string name) => functionLines(ir, "define internal i64 @\"main." ~ name ~ "\"").count!(text => text.canFind(" = load "));
-    // The array's two scalars and the field; it's on no cycle, so it doesn't check the stack.
-    loads("third").should.equal(3);
+    // The array's three scalars and the field; it's on no cycle, so it doesn't check the stack.
+    loads("third").should.equal(4);
     // Neither reads the twelve fields of the `Wide` beside the one wanted.
     loads("tagOf").should.be.lessThan(12);
     loads("last").should.be.lessThan(24);
@@ -683,11 +682,11 @@ unittest
     copies(swap).should.equal(4);
     // The appended element and the assigned one, which the runtime says where to write. Neither is
     // stored a scalar at a time, as the parameter is.
-    auto keep = functionLines(ir, "define internal " ~ structNamed(ir, "{ ptr, i64 }") ~ " @\"main.keep\"");
+    auto keep = functionLines(ir, "define internal " ~ structNamed(ir, "{ ptr, i64, ptr }") ~ " @\"main.keep\"");
     stores(keep).should.be.lessThan(24);
     copies(keep).should.equal(2);
     keep.count!(text => text.canFind("@silver_array_append")).should.equal(1);
-    keep.count!(text => text.canFind("@silver_array_writable")).should.equal(1);
+    keep.count!(text => text.canFind("@silver_array_copy")).should.equal(1);
     // `copy`, the sum's payload and the lambda's capture.
     copies(functionLines(ir, "define internal void @\"main.main\"")).should.equal(3);
 
