@@ -222,8 +222,13 @@ conform DroppedWhile<R, T>: Range<T> when R: Range<T>
 // The items of each range `transform` gives for its source's items, one range after another.
 type FlatMapped<R, T, S>(source: R, transform: (T) -> S, current: S?)
 
+
 def flatMap<C: Iterable<R>, R: Range<T>, T, S: Range<U>, U>(source: C, transform: (T) -> S): FlatMapped<R, T, S> =>
     FlatMapped(iterate(source), transform, None)
+
+
+def flatten<C: Iterable<R>, R: Range<T>, T: Iterable<S>, S: Range<U>, U>(source: C): FlatMapped<R, T, S> =>
+    FlatMapped(iterate(source), item => iterate(item), None)
 
 def next<R: Range<T>, T, S: Range<U>, U>(f: FlatMapped<R, T, S>): (U, FlatMapped<R, T, S>)? {
     if val inner = f.current {
