@@ -1,6 +1,7 @@
 // A call given an argument that can't finish is a `Never`, and a `Never` stands wherever a value
 // is expected, so what's done with the call's value is never done: a field read, `!`, `?` and an
-// index of it are checked as they were when the call had the type its function returns.
+// index of it are checked as they were when the call had the type its function returns, and
+// taking it apart or testing it in an `if` lowers on both backends.
 type Box(value: Int)
 def todo(): Never => panic("todo")
 def add(a: Int, b: Int): Int => a + b
@@ -24,10 +25,23 @@ def indexed(c: Bool): Int {
     val xs = [add(1, todo())]
     xs[0]
 }
+def pair(n: Int): (Int, Int) => (n, n)
+def destructured(c: Bool): Int {
+    if c { return 5 }
+    val (a, b) = pair(todo())
+    a + b
+}
+def tested(c: Bool): Int {
+    if c { return 6 }
+    val q = if add(1, todo()) > 0 => 1 else 2
+    q
+}
 
 def main(): Unit {
     printl(field(true))
     printl(forced(true))
     printl(propagated(true))
     printl(indexed(true))
+    printl(destructured(true))
+    printl(tested(true))
 }
