@@ -77,7 +77,9 @@ Everything else takes its type from where it goes:
 - every form and every call of a generic function whose result names a type parameter: parentheses, a block, an `if` or `match`, an array, dictionary or tuple literal, a range literal, arithmetic, `Some(...)` and `Ok(...)`, `??`, and a call such as `id(n)`;
 - `x!`, `x?` and `x?.f()`, when `x` does.
 
-With nothing expected, such an expression is what its parts make it by the shared type below: `[1, 2]` is an `[Int]`, `Some(1)` an `Int?`, `[n, None]` an `[Int?]`. One with nothing to make it anything is an error that asks for the type to be written: `None`, `[]`, `[None]`, `(1, None)`, `Box([])`, and a lambda without its parameter types, as in `val x = None`. A form whose parts all have type `Never` is a `Never`.
+With nothing expected, such an expression is what its parts make it by the shared type below: `[1, 2]` is an `[Int]`, `Some(1)` an `Int?`, `[n, None]` an `[Int?]`. One with nothing to make it anything is an error that asks for the type to be written: `None`, `[]`, `[None]`, `(1, None)`, `Box([])`, and a lambda without its parameter types, as in `val x = None`.
+
+A form that can't finish is a `Never`. One that builds a value of its parts, as an array, a dictionary, a tuple, a range, `Some` and `Ok` do, can't finish when any part can't, since it's never built: `(1, panic("no"))` is a `Never`, and its parts run in order as far as the one that doesn't finish. One that's one of its parts, as an `if`, a `match` and a block are, can't finish when none of them can.
 
 An overloaded function's call is [chosen by its own arguments](functions.md#overloading), never by the call it's an argument of, and is then one kind or the other by the function chosen.
 
@@ -159,6 +161,7 @@ Each form is typed exactly as a call of the function beside it, so `same(a, b)` 
 | `a ~ b` | `concat<T>(a: [T], b: [T]): [T]`, and `(a: String, b: String): String` |
 | `a ?? b` | `(!a: T?, b: T): T`, then `(!a: T?, b: T?): T?`, and the same two for `!a: T ! E` |
 
+- An `if`, `else if`, `else` chain is one form, whose arms are all the arguments of one `choose`, as a `match`'s are. An `if` written in an arm's braces or parentheses is a form of its own.
 - A part that can't finish, because it ends in `return`, `break`, `continue`, `tail`, `fail` or `panic(...)`, isn't an argument, and a block's earlier statements don't count.
 - In a lambda whose result is inferred, a `fail e` and an `x?` on an error union each count as a bare `Error`, and an `x?` on an option as a `None`.
 - `??` tries its functions in the order written, so `x ?? fail e` is the payload.
@@ -293,6 +296,7 @@ A function value prints as the function it comes from, without anything it captu
 ## Open questions
 
 - Whether integers widen implicitly where a type is expected, as `Int8` to `Int` or `UInt8` to `Int16`. These would pass the rule for implicit conversions. `Int` and `UInt` wouldn't convert in either direction, and neither would `Int` to `Float`, which is inexact for large values.
+- Whether a bare `Error(e)` is typed as a call, as `Ok(e)` is. `Ok(1)` types where an `(Int ! String)?` is expected, being matched against it through the option, and `Error("x")` doesn't, since it looks for an error union directly. So `if t => Ok(1) else Error("x")` is an error there, where `if t => 1 else Error("x")` works.
 
 ## Current implementation
 
@@ -303,7 +307,8 @@ A function value prints as the function it comes from, without anything it captu
 - A lambda that writes every parameter's type has a type of its own when its result is written or its body has one, so it isn't asked what it could be where a generic function's type parameters are found or functions of one name are chosen between.
 - An overloaded function's call is still chosen with the expected type saying what a chosen function's type parameters are, and it has a type of its own unless only one of the functions takes as many arguments.
 - No program has been found in which two candidates would do and neither is less than the other, so that error (`T0058`) has nothing to report it yet. When no candidate does, the error is at the part that refuses the one most parts accept: what's expected first, then what a part with a type of its own gives. When they accept two of one kind alike and neither fits the other, it's at the call or the form, naming both.
-- A form that's one of its parts, as an `if` or a block is, is a `Never` when its parts all are. An array or a tuple of them is an array or a tuple of `Never`.
+- A constructor of a member that a sum owns, as `Circle(1.0)` with `type Shape = Circle(radius: Float) | Nothing`, takes its type from where it goes among the parts of a form or the arguments of a generic function: it builds the member where that's expected and the sum otherwise, so `[Circle(1.0)]` is a `[Circle]` where one is expected and a `[Shape]` with nothing expected. Where functions of one name are chosen between it has a type of its own, the sum.
+- A call isn't a form that builds a value of its arguments, so `f(1, panic("no"))` has the type `f` returns.
 - A tuple is ordered up to eight elements. `lang` writes the conformance once for each length, since no one declaration covers them all.
 - `compare` on an integer is written once for each integer type, since a bound can't ask for an integer yet, so an error about a call of it lists them all.
 - `derivedCompare` can only be called. It isn't a function value, so `val f = derivedCompare` is an error.

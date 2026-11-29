@@ -2415,7 +2415,8 @@ unittest
         .should.equal("Branches have different types `[Int]` and `Mapped<[String], String, String>`");
     // A branch that takes its type is reported against the one that has a type.
     analyzed(inMain("val ys = if true => xs else 0..2")).onlyMessage(DiagnosticCode.TypeMismatch)
-        .should.equal("Type `Interval<Int>` is not assignable to type `[Int]`; `.array()` collects it into one");
+        .should.equal("Type `Interval<Int>` is not assignable to type `[Int]`; `.array()` collects it into one; "
+            ~ "`.seq()` on each makes both a `Seq<Int>`");
     analyzed("type A(x: Int)\ndef length(a: A): Int => 1\ndef opIndex(a: A, index: Int): Int => 1\n"
         ~ "def main(): Unit {\n    for x in A(1) { }\n}").onlyMessage(DiagnosticCode.InvalidOperand)
         .should.equal("`for` loops over a `Range` or an `Iterable`, and `A` is neither: no conformance says so; it has a `length` "
