@@ -1,0 +1,23 @@
+// An assignment whose index or value can't finish is never made, as a `val` given one isn't: an
+// element assigned at an index that can't finish, and a `Never` taken apart into names already
+// bound, check and lower on both backends.
+def todo(): Never => panic("todo")
+
+def atIndex(c: Bool): Int {
+    if c { return 1 }
+    mutable val xs = [1, 2]
+    xs[todo()] = 1
+    xs[0]
+}
+def takenApart(c: Bool): Int {
+    if c { return 2 }
+    mutable val a = 1
+    mutable val b = 2
+    (a, b) = todo()
+    a + b
+}
+
+def main(): Unit {
+    printl(atIndex(true))
+    printl(takenApart(true))
+}
