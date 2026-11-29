@@ -1627,27 +1627,13 @@ private final class Lowering
         if (assign.compound) holdReads(assign.target, readOf(assign.value), statements, held, reads);
         auto value = lowerExpr(assign.value);
         // A field or an array's element on the way is read where the value reads it, and again by
-        // the write, which is the same thing unless the value can write the place's local: then what
-        // was there is held first, and the write goes through what's held.
-        auto writesPlace = writesAny(value, [rootOf(assign.target)], (const Expr _, size_t i) => true);
-        if (reads.length > 0 && writesPlace)
+        // the write. Sema refuses a value that writes the place's local, so both read the same thing.
+        foreach (read; reads)
         {
-            foreach (read; reads)
-            {
-                auto kept = temp("held", read.value.type);
-                statements ~= let(kept, read.value);
-                _lowered[read.object] = _lowered[read.reread] = use(kept, span);
-            }
+            _lowered.remove(read.object);
+            _lowered.remove(read.reread);
         }
-        else
-        {
-            foreach (read; reads)
-            {
-                _lowered.remove(read.object);
-                _lowered.remove(read.reread);
-            }
-        }
-        if (appends && !writesPlace && isBuiltIn(assign.target))
+        if (appends && isBuiltIn(assign.target))
         {
             auto taken = appendInPlace(assign.target, value, span);
             if (taken.length > 0) return statements ~ taken;
@@ -1667,9 +1653,9 @@ private final class Lowering
         );
     }
 
-    /// `place ~= ys` for an array inside an element, where `appended` is `Append(read of place, ys)`
-    /// and `ys` can't write the place's local: the array is taken out of the place, extended and put
-    /// back, so it stays held once when it was, as `xs ~= ys` leaves `xs`. Nothing may run between
+    /// `place ~= ys` for an array inside an element, where `appended` is `Append(read of place, ys)`:
+    /// the array is taken out of the place, extended and put back, so it stays held once when it
+    /// was, as `xs ~= ys` leaves `xs`. Nothing may run between
     /// taking it out and putting it back, so `ys` is evaluated first, after the read it follows,
     /// which is kept for its panic. Nothing when a box is in the way, which keeps what it holds.
     private Stmt[] appendInPlace(const ast.Expr place, Expr appended, Span span)
@@ -1718,12 +1704,11 @@ private final class Lowering
     }
 
     /// A field or an array's element that a compound assignment reads on the way to its place:
-    /// the place and the read of it, and what reading it is.
+    /// the place and the read of it.
     private struct Read
     {
         Id!(ast.Expr) object;
         Id!(ast.Expr) reread;
-        Expr value;
     }
 
     /// `xs[i] = v` for an array in a local. In `xs[i] += v`, the value's read of `xs[i]` uses the
@@ -1758,15 +1743,16 @@ private final class Lowering
     {
         auto value = lowerExpr(assign.value);
         if (!assign.compound) return assignPlace(assign.target, value);
-        // `p.xs ~= ys` gives the place what it held, extended, so the left side is taken out of it,
-        // which nothing on the right may see: it stays in the place when the right side can write that.
+        // `p.xs ~= ys` gives the place what it held, extended, so the left side is taken out of it.
+        // For a field, sema has refused a right side that writes the local; `xs ~= ys` on a local
+        // itself may have one, and then the left side stays where it is.
         Step[] steps;
         auto root = placeOf(assign.target, steps);
         auto taken = value.kind.match!(
             (ref Prim prim) {
                 if (prim.op != PrimOp.Append || !layout.holdsArrays(value.type) || !isRead(prim.args[0], root, steps)) return false;
                 if (isBoxedPath(root.type, steps)) return false;
-                if (writesAny(prim.args[1], [root], (const Expr _, size_t i) => true)) return false;
+                if (steps.length == 0 && writesAny(prim.args[1], [root], (const Expr _, size_t i) => true)) return false;
                 prim.args = [moved(prim.args[0]), prim.args[1]];
                 return true;
             },
@@ -1887,7 +1873,7 @@ private final class Lowering
         if (!called)
         {
             _lowered[object.id] = _lowered[reread.id] = value;
-            reads ~= Read(object.id, reread.id, value);
+            reads ~= Read(object.id, reread.id);
             return;
         }
         auto local = temp("held", value.type);
@@ -1934,8 +1920,7 @@ private final class Lowering
     }
 
     /// `place` as a local or a field of one, with whatever takes its elements out added to `before`
-    /// and whatever puts them back at the start of `after`. What a compound assignment holds of the
-    /// way there is what's written to and put back.
+    /// and whatever puts them back at the start of `after`.
     private Opened open(const ast.Expr place, ref Stmt[] before, ref Stmt[] after, Span span)
     {
         /// `value` in a local of its own, which `back` makes the statement putting back.
@@ -1947,14 +1932,11 @@ private final class Lowering
             return Opened(local, null);
         }
 
-        auto held = place.id in _lowered;
         return place.kind.match!(
             (const ast.Identifier _) => Opened(localOf(place), null),
             (const ast.MemberAccess access) {
                 auto outer = open(*access.object, before, after, span);
-                auto inside = Opened(outer.local, outer.path ~ Step(_analysis.fieldIndexOf(place.id), _analysis.typeOf(place.id)));
-                if (held is null) return inside;
-                return element(moved(*held), local => assignTo(inside, moved(use(local, span)), span));
+                return Opened(outer.local, outer.path ~ Step(_analysis.fieldIndexOf(place.id), _analysis.typeOf(place.id)));
             },
             (const ast.IndexExpr index) {
                 auto at = lowerExpr(*index.index);
@@ -1962,14 +1944,14 @@ private final class Lowering
                 if (auto functions = _analysis.indexingOf(place.id))
                 {
                     // What `opIndex` gives, which a compound assignment has already read once.
+                    auto held = place.id in _lowered;
                     auto given = held !is null ? moved(*held)
                         : callUse(functions.read, [read(outer.local, outer.path, span), at], span);
                     return element(given, local => assignTo(outer,
                         callUse(functions.write, [read(outer.local, outer.path, span), at, use(local, span)], span), span));
                 }
                 auto array = arrayOf(outer, before, after, span);
-                auto taken = held !is null ? moved(*held)
-                    : moved(Expr(types.arrayElement(array.type), span, ExprKind(Index(boxed(use(array, span)), boxed(at)))));
+                auto taken = moved(Expr(types.arrayElement(array.type), span, ExprKind(Index(boxed(use(array, span)), boxed(at)))));
                 return element(taken, local => Stmt(span, StmtKind(AssignElement(array, at, moved(use(local, span))))));
             },
             (_) => notLowered!Opened("assigning to that kind of place"),

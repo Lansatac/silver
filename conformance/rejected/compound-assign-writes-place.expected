@@ -1,0 +1,1 @@
+T0059: This writes `grid`, and it's in the value of a compound assignment to a place in `grid`, which is read before the value and written after it; work the value out in a `val` first

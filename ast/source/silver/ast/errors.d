@@ -169,6 +169,8 @@ enum DiagnosticCode : string
     /// Things that have to share a type, as the arguments for one type parameter do, when two
     /// types would do and neither fits the other.
     NoSharedType = "T0058",
+    /// The value of a compound assignment through a path that writes the local the path starts at.
+    CompoundValueWritesPlace = "T0059",
 
     /// A runtime failure nothing has classified yet.
     RuntimeError = "R0001",

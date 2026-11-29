@@ -2895,6 +2895,49 @@ def main(): Unit {
 }`).shouldHaveNoDiagnostics();
 }
 
+@("the value of a compound assignment through a path can't write the local the path starts at")
+unittest
+{
+    auto start = "type Board(rows: [[Int]], turn: Int)
+def reset(mutable rows: [[Int]]): Int => 1
+"
+        ~ "def main(): Unit {
+    mutable val grid = [[1, 2]]
+    mutable val other = [[1]]
+"
+        ~ "    mutable val board = Board([[1]], 0)
+    mutable val x = 1
+";
+    analyzed(start ~ "    grid[0][1] += { grid[0] = [3, 4]; 5 }
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("grid", 3));
+    analyzed(start ~ "    grid[0] ~= { grid[0][0] = 7; [1] }
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("grid", 3));
+    analyzed(start ~ "    grid[0][0] += { grid = [[7]]; 1 }
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("grid", 3));
+    analyzed(start ~ "    grid[0][0] += reset(mutable grid)
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("grid", 3));
+    analyzed(start ~ "    board.turn += { board.rows = []; 3 }
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("board", 3));
+    analyzed(start ~ "    board.rows[0][0] += if x > 0 { (x, board.turn) = (2, 1); 3 } else 4
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("board", 3));
+    // Reading the place, writing another local, a local on its own and a plain assignment are as they were.
+    analyzed(start ~ "    grid[0][1] *= grid[0][0]
+    grid[0] ~= grid[0]
+    grid[0][0] += { other[0][0] = 1; 2 }
+"
+        ~ "    grid[0][0] += reset(mutable other)
+    x += { x = 5; 1 }
+    grid[0][1] = { grid[0] = [1, 2]; 5 }
+}")
+        .shouldHaveNoDiagnostics();
+}
+
 @("mutability is part of a function's type")
 unittest
 {
