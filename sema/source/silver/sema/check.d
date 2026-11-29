@@ -2864,48 +2864,68 @@ private final class TypeChecker
     private Type synthesizeForm(const Expr expr, BodyContext ctx, Type expected, Fitted* within)
     {
         Type typeOf(string what) => _declarer.parameterType(formParam(what));
-        // `choose<T>(a: T, b: T): T`.
-        Type chosen(string what, const(Expr)[] parts)
+        // `choose<T>(a: T, b: T): T`, the form `at`. A part typed already has its type in `typed`.
+        Type chosenAt(const Expr at, string what, const(Expr)[] parts, Type[] typed, Type expected, BodyContext ctx,
+            Fitted* within)
         {
             auto type = typeOf(what);
-            auto form = Form(parts, type.repeat(parts.length).array, type, [formParam(what)]);
+            auto form = Form(parts, type.repeat(parts.length).array, type, [formParam(what)], typed);
             // A bare `None`, `[]`, `[:]` or `Error(e)` that it's one of is what it is, until it
             // lands somewhere.
             form.keepsBare = true;
-            if (!ctx.toward) return formed(expr.id, expr.span, form, expected, ctx, within);
+            if (!ctx.toward) return formed(at.id, at.span, form, expected, ctx, within);
             // The operand of `!` or `?` isn't converted, so each part is typed toward what's
             // expected and they share what that makes them.
-            form.typed = parts.map!(part => synthesizeToward(part, expected, ctx)).array;
+            form.typed = parts.length.iota.map!(i => i < typed.length && typed[i] != Type.init ? typed[i]
+                : synthesizeToward(parts[i], expected, ctx)).array;
             auto plain = ctx;
             plain.toward = false;
-            return formed(expr.id, expr.span, form, Type.init, plain, within);
+            return formed(at.id, at.span, form, Type.init, plain, within);
+        }
+        Type chosen(string what, const(Expr)[] parts) => chosenAt(expr, what, parts, null, expected, ctx, within);
+        // An `if`, `else if`, `else` chain is one form, whose arms all share a type, as far as a
+        // condition that can't finish: the `if` it heads is a `Never`, typed by itself, so its arms
+        // decide nothing.
+        Type chain(const Expr at, const IfExpr if_, bool headChecked, Type expected, BodyContext ctx, Fitted* within)
+        {
+            if (!headChecked) checkIfHead(if_, ctx);
+            const(Expr)[] arms = [*if_.trueBody];
+            Type[] typed = [Type.init];
+            const(Expr)[] inner;
+            const(Expr)* last = if_.falseBody;
+            Type unfinished = Type.init;
+            while (true)
+            {
+                auto next = last.kind.match!((ref const IfExpr i) => i.falseBody is null ? null : &i, (ref const _) => null);
+                if (next is null) break;
+                checkIfHead(*next, ctx);
+                if (unfinishedPart(*last))
+                {
+                    auto plain = ctx;
+                    plain.toward = false;
+                    unfinished = chain(*last, *next, true, Type.init, plain, null);
+                    if (unfinished != _types.error) unfinished = _types.never;
+                    forget(*last);
+                    _typing.exprTypes[last.id] = unfinished;
+                    break;
+                }
+                inner ~= *last;
+                arms ~= *next.trueBody;
+                typed ~= Type.init;
+                last = next.falseBody;
+            }
+            arms ~= *last;
+            typed ~= unfinished;
+            auto type = chosenAt(at, "Branches", arms, typed, expected, ctx, within);
+            foreach (chained; inner)
+            {
+                forget(chained);
+                _typing.exprTypes[chained.id] = type;
+            }
+            return type;
         }
         return expr.kind.match!(
-            (const IfExpr if_) {
-                if (if_.falseBody is null) return Type.init;
-                // An `if`, `else if`, `else` chain is one form, whose arms all share a type.
-                checkIfHead(if_, ctx);
-                const(Expr)[] arms = [*if_.trueBody];
-                const(Expr)[] inner;
-                const(Expr)* last = if_.falseBody;
-                while (true)
-                {
-                    auto next = last.kind.match!((ref const IfExpr i) => i.falseBody is null ? null : &i, (ref const _) => null);
-                    if (next is null) break;
-                    inner ~= *last;
-                    checkIfHead(*next, ctx);
-                    arms ~= *next.trueBody;
-                    last = next.falseBody;
-                }
-                arms ~= *last;
-                auto type = chosen("Branches", arms);
-                foreach (chained; inner)
-                {
-                    forget(chained);
-                    _typing.exprTypes[chained.id] = type != _types.error && unfinishedPart(chained) ? _types.never : type;
-                }
-                return type;
-            },
+            (const IfExpr if_) => if_.falseBody is null ? Type.init : chain(expr, if_, false, expected, ctx, within),
             (const MatchExpr match_) {
                 if (match_.origin == MatchOrigin.IfVal) return Type.init;
                 checkMatchHead(match_, expr.span, ctx);
