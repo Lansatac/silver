@@ -1,0 +1,33 @@
+// A call given an argument that can't finish is a `Never`, and a `Never` stands wherever a value
+// is expected, so what's done with the call's value is never done: a field read, `!`, `?` and an
+// index of it are checked as they were when the call had the type its function returns.
+type Box(value: Int)
+def todo(): Never => panic("todo")
+def add(a: Int, b: Int): Int => a + b
+def opt(n: Int): Int? => Some(n)
+
+def field(c: Bool): Int {
+    if c { return 1 }
+    Box(todo()).value
+}
+def forced(c: Bool): Int {
+    if c { return 2 }
+    opt(todo())!
+}
+def propagated(c: Bool): Int? {
+    if c { return Some(3) }
+    val v = opt(todo())?
+    Some(v)
+}
+def indexed(c: Bool): Int {
+    if c { return 4 }
+    val xs = [add(1, todo())]
+    xs[0]
+}
+
+def main(): Unit {
+    printl(field(true))
+    printl(forced(true))
+    printl(propagated(true))
+    printl(indexed(true))
+}
