@@ -77,7 +77,7 @@ int silver_readLine(const(char)** data, size_t* length)
 /// out slots.
 int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char)** data, size_t* length)
 {
-    import silver.runtime.buffer : silver_array_append;
+    import silver.runtime.buffer : silver_string_append;
     import silver.runtime.files : FileStatus, readWhole;
 
     SavedRegisters saved = void;
@@ -88,10 +88,10 @@ int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char
     {
         // Read straight into a buffer of Silver's, so the file is held once.
         auto outcome = readWhole(path[0 .. pathLength], text, (size_t size) {
-            char* room;
+            const(char)* room;
             size_t made;
-            silver_array_append(null, 0, null, null, size, 1, 0, cast(const(void)**) &room, &made, null);
-            return room[0 .. made];
+            silver_string_append(null, 0, null, size, false, &room, &made);
+            return (cast(char*) room)[0 .. made];
         });
         if (outcome.status == FileStatus.done)
         {

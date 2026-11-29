@@ -6,7 +6,7 @@ module silver.runtime.format;
 import core.exception : OutOfMemoryError;
 import std.conv : to;
 
-import silver.runtime.buffer : newString, silver_array_append;
+import silver.runtime.buffer : newString, silver_string_append;
 import silver.runtime.registers : SavedRegisters, silver_save_registers;
 import silver.runtime.panic : outOfMemory, panic;
 
@@ -31,8 +31,8 @@ void silver_array_format(const(Formatted)* parts, size_t count, const(char)** da
         total += part.length;
     }
 
-    const(void)* buffer;
-    silver_array_append(null, 0, null, null, total, 1, 0, &buffer, length, null);
+    const(char)* buffer;
+    silver_string_append(null, 0, null, total, false, &buffer, length);
     auto text = cast(char[]) buffer[0 .. total];
     *data = text.ptr;
 

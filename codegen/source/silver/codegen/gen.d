@@ -3513,9 +3513,13 @@ private final class Generator
     private Fragment reserve(string count, string size, bool counted)
     {
         _function.usesOutSlots = true;
-        auto call = callRuntime("silver_array_append", ["null", "0", "null", "null", count, size, appendFlags(false, counted),
-            FunctionState.outData, FunctionState.outLength, counted ? FunctionState.outHeader : "null"]);
-        if (!counted) return call.then(loadOutSlice());
+        if (!counted)
+        {
+            return callRuntime("silver_string_append", ["null", "0", "null", count, "false", FunctionState.outData,
+                FunctionState.outLength]).then(loadOutSlice());
+        }
+        auto call = callRuntime("silver_array_append", ["null", "0", "null", "null", count, size, appendFlags(false, true),
+            FunctionState.outData, FunctionState.outLength, FunctionState.outHeader]);
         // Room for no elements is no buffer, which has no header of its own.
         auto made = loadOutArray();
         auto none = _function.result("icmp eq ptr %s, null".format(made.operands[2]));
@@ -3697,10 +3701,15 @@ private final class Generator
             return total.withOperands(["null", total.value, uncountedHeader()]);
         }
         _function.usesOutSlots = true;
-        auto moved = callRuntime("silver_array_append", [lhs[0], lhs[1], counted ? lhs[2] : "null", rhs[0], rhs[1],
-            elementSizeOf(layout), appendFlags(true, counted), FunctionState.outData, FunctionState.outLength,
-            counted ? FunctionState.outHeader : "null"]);
-        auto grown = counted ? loadOutArray() : loadOutSlice();
+        if (!counted)
+        {
+            return callRuntime("silver_string_append", [lhs[0], lhs[1], rhs[0], rhs[1], "true", FunctionState.outData,
+                FunctionState.outLength]).then(loadOutSlice());
+        }
+        auto moved = callRuntime("silver_array_append", [lhs[0], lhs[1], lhs[2], rhs[0], rhs[1],
+            elementSizeOf(layout), appendFlags(true, true), FunctionState.outData, FunctionState.outLength,
+            FunctionState.outHeader]);
+        auto grown = loadOutArray();
         auto code = moved.then(grown);
         if (_layout.holdsArrays(element))
         {
