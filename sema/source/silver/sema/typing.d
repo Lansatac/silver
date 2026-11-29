@@ -218,12 +218,15 @@ package BoundSlot[] boundSlots(const Resolution resolution, const ref Typing typ
     return slots;
 }
 
-/// The parts of `e` that run every time it does, in the order they run, when it does something
-/// with all their values: the parts of a form that builds a value of them (an array, dictionary,
-/// tuple, range, `Some` and `Ok`), and the callee that's a value, the receiver and the arguments
-/// of a call or an operator, but not a `mutable` argument, which is a place, nor the right of
-/// `&&`, `||` and `??` or the arguments of `x?.f(y)`, which run only when the left says to. Empty for anything else, as an
-/// `if`, which runs only some of its parts.
+/// The parts of `e` that run every time it does, before it uses their values, in the order they
+/// run: the parts of a form that builds a value of them (an array, dictionary, tuple, range, `Some`,
+/// `Ok` and `Error`) and of an interpolated string; the callee that's a value, the receiver and the
+/// arguments of a call or an operator, but not a `mutable` argument, which is a place, nor the right
+/// of `&&`, `||` and `??` or the arguments of `x?.f(y)`, which run only when the left says to; the
+/// object of a field read, also with `?.`, the operand of `!` and `?`, an index's object and index
+/// (a slice's bounds), and a `with`'s object and new values; and an `if`'s or `while`'s condition,
+/// a `match`'s subject and what a `for` loops over. Empty for anything else, as a block or an
+/// `if`'s arms, which run only some of the time.
 package const(Expr)[] partsInRunOrder(const Expr e, const ref Resolution resolution, const ref Typing typing)
 {
     import std.algorithm : filter, map;
@@ -231,6 +234,9 @@ package const(Expr)[] partsInRunOrder(const Expr e, const ref Resolution resolut
     import std.range : iota;
     import std.sumtype : match;
 
+    const(Expr)[] bounds(const RangeExpr range) => (range.start is null ? null : [*range.start]) ~ (range.end is null ? null : [*range.end]);
+    // A range that's indexed by or looped over is typed by its bounds.
+    const(Expr)[] valueOrBounds(const Expr value) => value.kind.match!((const RangeExpr range) => bounds(range), _ => [value]);
     const(Expr)[] given(const CallExpr call) => call.args.length.iota.filter!(i => !call.isMutable(i)).map!(i => call.args[i]).array;
     return e.kind.match!(
         (const SomeExpr some) => [*some.value],
@@ -242,7 +248,20 @@ package const(Expr)[] partsInRunOrder(const Expr e, const ref Resolution resolut
             foreach (i, key; literal.keys) entries ~= [key, literal.values[i]];
             return entries;
         },
-        (const RangeExpr range) => range.start is null || range.end is null ? null : [*range.start, *range.end],
+        (const RangeExpr range) => bounds(range),
+        (const ErrorExpr error) => [*error.value],
+        (const InterpolatedString interpolated) => interpolated.parts,
+        (const MemberAccess member) => (e.id in resolution.resolutions) !is null || (e.id in resolution.overloads) !is null
+            || (member.object.id in resolution.modulePaths) !is null ? null : [*member.object],
+        (const SafeMemberAccess access) => [*access.object],
+        (const AssertExpr assertion) => [*assertion.operand],
+        (const PropagateExpr propagate) => [*propagate.operand],
+        (const IndexExpr index) => *index.object ~ valueOrBounds(*index.index),
+        (const WithExpr with_) => *with_.object ~ with_.updates.map!(u => u.value).array,
+        (const IfExpr if_) => if_.condition !is null ? [*if_.condition] : if_.binding !is null ? [if_.binding.value] : null,
+        (const WhileExpr while_) => while_.condition !is null ? [*while_.condition] : [while_.binding.value],
+        (const ForExpr for_) => valueOrBounds(for_.binding.value),
+        (const MatchExpr match_) => [*match_.subject],
         (const UnaryExpr unary) => [*unary.operand],
         (const BinaryExpr binary) => binary.op == BinaryOp.And || binary.op == BinaryOp.Or || binary.op == BinaryOp.Coalesce
             ? [*binary.left] : [*binary.left, *binary.right],

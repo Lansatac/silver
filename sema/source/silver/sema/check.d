@@ -2619,6 +2619,7 @@ private final class TypeChecker
         auto form = synthesizeForm(expr, ctx, expected, within);
         if (form != Type.init)
         {
+            if (form != _types.error && unfinishedPart(expr)) form = _types.never;
             _typing.exprTypes[expr.id] = form;
             return form;
         }
@@ -2697,8 +2698,8 @@ private final class TypeChecker
         return type;
     }
 
-    /// Whether a part of the call or operator `expr` that always runs can't finish, so it's a
-    /// `Never`: it's never made.
+    /// Whether a part of `expr` that always runs before it uses their values can't finish, so it's
+    /// a `Never`: it never does.
     private bool unfinishedPart(const Expr expr)
     {
         return partsInRunOrder(expr, _resolutions, _typing).any!(p => _typing.exprTypes.get(p.id, Type.init) == _types.never);
@@ -2901,7 +2902,7 @@ private final class TypeChecker
                 foreach (chained; inner)
                 {
                     forget(chained);
-                    _typing.exprTypes[chained.id] = type;
+                    _typing.exprTypes[chained.id] = type != _types.error && unfinishedPart(chained) ? _types.never : type;
                 }
                 return type;
             },
@@ -3111,11 +3112,11 @@ private final class TypeChecker
         auto range = asRange(index.index);
         if (objectType == _types.error || objectType == _types.never)
         {
-            if (range !is null) _typing.exprTypes[index.index.id] = _types.error;
+            if (range !is null) _typing.exprTypes[index.index.id] = objectType;
             if (range is null) checkArgument(*index.index, _types.error, ctx);
             if (range !is null && range.start !is null) checkArgument(*range.start, _types.error, ctx);
             if (range !is null && range.end !is null) checkArgument(*range.end, _types.error, ctx);
-            return _types.error;
+            return objectType;
         }
         if (_types.isArray(objectType))
         {
@@ -3145,7 +3146,7 @@ private final class TypeChecker
         auto interval = taken ? Type.init
             : open ? openSliceInterval(expr, index, range, objectType, ctx)
             : synthesize(*index.index, ctx);
-        if (interval == _types.error || interval == _types.never) return _types.error;
+        if (interval == _types.error || interval == _types.never) return interval;
 
         auto given = placeholder(index.index.span);
         auto args = [*index.object, open ? given : *index.index];
@@ -3695,7 +3696,7 @@ private final class TypeChecker
     {
         if (ctx.leaves !is null) *ctx.leaves = true;
         auto operandType = _declarer.requireTyped(unwrapped(*propagate.operand, ctx, expected, true), propagate.operand.span);
-        if (operandType == _types.error) return operandType;
+        if (operandType == _types.error || operandType == _types.never) return operandType;
         auto returnType = ctx.returnType;
         auto checked = ctx.inferred is null && !ctx.testBody && returnType != _types.error;
         if (_types.isErrorUnion(operandType))
@@ -3756,7 +3757,7 @@ private final class TypeChecker
     private Type synthesizeAssert(const AssertExpr assertion, BodyContext ctx, Type expected = Type.init)
     {
         auto operandType = _declarer.requireTyped(unwrapped(*assertion.operand, ctx, expected), assertion.operand.span);
-        if (operandType == _types.error) return operandType;
+        if (operandType == _types.error || operandType == _types.never) return operandType;
         if (_types.isOption(operandType)) return _types.optionInner(operandType);
         if (_types.isErrorUnion(operandType)) return _types.successOf(operandType);
         _collector.reportError(DiagnosticCode.InvalidOperand, assertion.operand.span,
@@ -3808,6 +3809,7 @@ private final class TypeChecker
     private Type synthesizeSafeMember(const Expr expr, const SafeMemberAccess access, BodyContext ctx, Type expected)
     {
         auto objectType = _declarer.requireTyped(synthesize(*access.object, ctx), access.object.span);
+        if (objectType == _types.never) return objectType;
         if (!throughValue(objectType, access.object.span, "a field of any other value is read with `.`")) return _types.error;
 
         auto record = _types.isErrorUnion(objectType) ? _types.successOf(objectType) : _types.optionInner(objectType);
@@ -7956,10 +7958,10 @@ private final class TypeChecker
                 if (typeOf(i) == Type.init) synthesize(arg, ctx);
             }
         }
-        if (calleeType == _types.error)
+        if (calleeType == _types.error || calleeType == _types.never)
         {
             synthesizeArgs();
-            return _types.error;
+            return calleeType;
         }
         return _types[calleeType].match!(
             (const FunctionData funcData) {
@@ -8101,10 +8103,10 @@ private final class TypeChecker
         }
 
         auto held = _declarer.requireTyped(synthesize(*object, ctx), object.span);
-        if (!throughValue(held, object.span, "a function is called on any other value with `.`"))
+        if (held == _types.never || !throughValue(held, object.span, "a function is called on any other value with `.`"))
         {
             foreach (arg; call.args) synthesize(arg, ctx);
-            return _types.error;
+            return held == _types.never ? held : _types.error;
         }
         auto fallible = _types.isErrorUnion(held);
         auto value = fallible ? _types.successOf(held) : _types.optionInner(held);
@@ -8269,6 +8271,11 @@ private final class TypeChecker
     private Type synthesizeWith(const Expr expr, const WithExpr with_, BodyContext ctx)
     {
         auto objectType = _declarer.requireTyped(synthesize(*with_.object, ctx), with_.object.span);
+        if (objectType == _types.never)
+        {
+            foreach (ref update; with_.updates) synthesize(update.value, ctx);
+            return objectType;
+        }
 
         size_t[][] indexes;
         string[][] paths;
@@ -8320,6 +8327,7 @@ private final class TypeChecker
 
         rejectTypeArguments(member.typeArgs, member.member, expr.span);
         auto object = synthesize(*member.object, ctx);
+        if (object == _types.never) return object;
         auto reported = _collector.diagnostics.length;
         auto type = fieldOf(expr, member.member, object);
         if (type == _types.error) sayModuleHidden(expr, reported);
@@ -8780,7 +8788,7 @@ private final class TypeChecker
     {
         auto initializer = binding.value;
         auto optionType = _declarer.requireTyped(synthesize(initializer, ctx), initializer.span);
-        auto payload = _types.error;
+        auto payload = optionType == _types.never ? optionType : _types.error;
         if (_types.isOption(optionType))
         {
             payload = _types.optionInner(optionType);
@@ -8794,7 +8802,7 @@ private final class TypeChecker
         {
             payload = _types.successOf(optionType);
         }
-        else if (optionType != _types.error)
+        else if (optionType != _types.error && optionType != _types.never)
         {
             _collector.reportError(DiagnosticCode.InvalidOperand, initializer.span,
                 "`%s` needs an option, got `%s`".format(keyword, _types.describe(optionType)));

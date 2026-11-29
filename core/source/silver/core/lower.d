@@ -755,16 +755,17 @@ private final class Lowering
             return Expr(type, span, kind);
         }
 
-        // A form that would build a value of a part that can't finish builds nothing, and a call
-        // or an operator given one is never made: the parts run in order as far as the first.
+        // What uses the value of a part that can't finish never does: the parts run in order as far
+        // as the first such one.
         if (type == types.never)
         {
-            Stmt[] before;
-            foreach (part; _analysis.partsInRunOrder(e))
+            auto parts = _analysis.partsInRunOrder(e);
+            auto unfinished = parts.countUntil!(p => _analysis.typeOf(p.id) == types.never);
+            if (unfinished >= 0)
             {
-                auto lowered = lowerExpr(part);
-                if (lowered.type == types.never) return before.length == 0 ? lowered : make(ExprKind(Block(before, boxed(lowered))));
-                before ~= eval(lowered);
+                auto before = parts[0 .. unfinished].map!(p => eval(lowerExpr(p))).array;
+                auto last = lowerExpr(parts[unfinished]);
+                return before.length == 0 ? last : make(ExprKind(Block(before, boxed(last))));
             }
         }
 
@@ -1540,11 +1541,27 @@ private final class Lowering
             return pattern.kind.match!((const ast.VarDecl decl) => bindOrDrop(decl, whole), _ => (Stmt[]).init);
         }
         auto held = temp("tuple", whole.type);
+        // A value that never arrives has no parts, but each name still binds a local of its type.
+        if (whole.type == types.never) return let(held, whole) ~ bindEach(pattern, use(held, whole.span));
         Expr[] tests;
         Stmt[] binds;
         takeApart(pattern, use(held, whole.span), tests, binds);
         assert(tests.length == 0, "a `val` pattern matches every value of its type");
         return let(held, whole) ~ binds;
+    }
+
+    /// Each name `pattern` binds, bound to `value`.
+    private Stmt[] bindEach(const ast.Pattern pattern, Expr value)
+    {
+        return pattern.kind.match!(
+            (const ast.VarDecl decl) => bindOrDrop(decl, value),
+            (const ast.TuplePattern tuple) {
+                Stmt[] binds;
+                foreach (element; tuple.elements) binds ~= bindEach(element, value);
+                return binds;
+            },
+            (_) => assert(0, "the grammar only allows names and tuples in a `val`"),
+        );
     }
 
     private Stmt[] lowerAssign(const ast.AssignStmt assign, Span span)

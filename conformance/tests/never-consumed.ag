@@ -1,0 +1,55 @@
+// A `Never` stands wherever a value is expected, and what uses the value of a part that can't
+// finish is a `Never` too: a field read, with `.` or `?.`, a call of it, `!`, `?`, an index or
+// slice, a `with`, an interpolated string, taking it apart, and an `if`'s or `while`'s condition,
+// a `match`'s subject and what a `for` loops over. Each function returns early when run, so only
+// the early value is printed.
+type Pt(x: Int, y: Int)
+def todo(): Never => panic("todo")
+
+def field(c: Bool): Int { if c { return 1 }; (return 1).foo }
+def indexed(c: Bool): Int { if c { return 2 }; val xs = [1, 2]; xs[(return 2)] }
+def sliced(c: Bool): [Int] { if c { return [3] }; val xs = [1, 2]; xs[1..(return [3])] }
+def openSliced(c: Bool): [Int] { if c { return [4] }; val xs = [1, 2]; xs[(return [4])..] }
+def ofNever(c: Bool): Int { if c { return 5 }; (return 5)[0] }
+def tested(c: Bool): Int { if c { return 6 }; if todo() => 1 else 2 }
+def takenApart(c: Bool): Int { if c { return 7 }; val (a, (b, d)) = todo(); a + b + d }
+def matched(c: Bool): Int {
+    if c { return 8 }
+    match todo() {
+        1 => 1
+        _ => 2
+    }
+}
+def looped(c: Bool): Int { if c { return 9 }; while todo() { }; 3 }
+def iterated(c: Bool): Int { if c { return 10 }; for x in 0..todo() { }; 4 }
+def updated(c: Bool): Int { if c { return 11 }; val p: Pt = todo() with (x = 1); p.x }
+def forced(c: Bool): Int? { if c { return Some(12) }; Some((return None)!) }
+def propagated(c: Bool): Int? { if c { return Some(13) }; val v: Int = (return None)?; Some(v) }
+def bound(c: Bool): Int { if c { return 14 }; if val v = todo() => v else 0 }
+def safely(c: Bool): Int? { if c { return Some(15) }; todo()?.x }
+def safeCall(c: Bool): Int? { if c { return Some(16) }; todo()?.plus(1) }
+def method(c: Bool): Int { if c { return 17 }; (return 17).size() }
+def called(c: Bool): Int { if c { return 18 }; todo()(1) }
+def interpolated(c: Bool): String { if c { return "19" }; "a{todo()}b" }
+
+def main(): Unit {
+    printl(field(true))
+    printl(indexed(true))
+    printl(sliced(true))
+    printl(openSliced(true))
+    printl(ofNever(true))
+    printl(tested(true))
+    printl(takenApart(true))
+    printl(matched(true))
+    printl(looped(true))
+    printl(iterated(true))
+    printl(updated(true))
+    printl(forced(true))
+    printl(propagated(true))
+    printl(bound(true))
+    printl(safely(true))
+    printl(safeCall(true))
+    printl(method(true))
+    printl(called(true))
+    printl(interpolated(true))
+}
