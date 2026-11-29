@@ -2228,6 +2228,185 @@ private final class TypeChecker
         else check(assign.value, type, ctx);
         if (assignable && written) writeAround(target, ctx);
         if (assign.compound && written) checkCompoundIndices(target, assign.value);
+        if (assign.compound && assignable) checkCompoundWrites(target, assign.value);
+    }
+
+    /// `p.a[i] op= v` reads the place, works out `v`, and writes the place, so `v` can't write the
+    /// local the place is in: what was read would no longer be what's there. A bare local is its
+    /// own whole value, read once, so `x += v` isn't checked.
+    private void checkCompoundWrites(const Expr target, const Expr value)
+    {
+        if (target.kind.match!((const Identifier _) => true, _ => false)) return;
+        auto local = placeRoot(target);
+        if (local is null) return;
+        auto name = local.kind.match!((const Identifier i) => i.name, _ => "");
+        Span write;
+        if (writeOf(value, _resolutions.resolutions[local.id], write))
+        {
+            _collector.reportError(DiagnosticCode.CompoundValueWritesPlace, write,
+                "This writes `%s`, and it's in the value of a compound assignment to a place in `%s`, which is read before the value and written after it; work the value out in a `val` first"
+                    .format(name, name));
+        }
+    }
+
+    /// The name a place starts at, or null when it doesn't start at one.
+    private static const(Expr)* placeRoot(return ref const Expr place)
+    {
+        return place.kind.match!(
+            (const Identifier _) => &place,
+            (const MemberAccess access) => placeRoot(*access.object),
+            (ref const IndexExpr index) => placeRoot(*index.object),
+            (_) => null,
+        );
+    }
+
+    /// The first place in `e` that writes the local `local`: an assignment to it or to a place in
+    /// it, or a `mutable` argument that is one. A lambda can't capture a mutable local, so its body
+    /// isn't looked in.
+    private bool writeOf(const Expr e, SymbolId local, out Span where)
+    {
+        bool found;
+
+        void write(Span at)
+        {
+            found = true;
+            where = at;
+        }
+
+        bool isIn(const Expr place)
+        {
+            auto start = placeRoot(place);
+            if (start is null) return false;
+            auto symbol = start.id in _resolutions.resolutions;
+            return symbol !is null && *symbol == local;
+        }
+
+        // Nested functions can't name one another before they're declared.
+        void delegate(const Expr) visitExpr;
+
+        void visit(const(Expr)* e)
+        {
+            if (e !is null && !found) visitExpr(*e);
+        }
+
+        void all(const Expr[] exprs)
+        {
+            foreach (ref expr; exprs) visit(&expr);
+        }
+
+        void target(const Expr t)
+        {
+            if (found) return;
+            t.kind.match!(
+                (const TupleLiteral tuple) {
+                    foreach (ref element; tuple.elements) target(element);
+                },
+                (_) {
+                    if (isIn(t)) write(t.span);
+                    else visit(&t);
+                },
+            );
+        }
+
+        void visitStmt(const Stmt s)
+        {
+            s.kind.match!(
+                (const VarDecl v) => visit(&v.value),
+                (const AssignStmt a) {
+                    visit(&a.value);
+                    target(a.target);
+                },
+                (const ExprStmt e) => visit(&e.expr),
+                (const PatternDecl p) => visit(&p.value),
+                (const FunctionDecl _) {},
+            );
+        }
+
+        visitExpr = (const Expr e) {
+            e.kind.match!(
+                (const BoolLiteral _) {},
+                (const IntLiteral _) {},
+                (const FloatLiteral _) {},
+                (const StringLiteral _) {},
+                (const CharLiteral _) {},
+                (const UnitLiteral _) {},
+                (const NoneLiteral _) {},
+                (const Identifier _) {},
+                (const BreakExpr _) {},
+                (const ContinueExpr _) {},
+                (const Lambda _) {},
+                (const InterpolatedString s) => all(s.parts),
+                (const UnaryExpr u) => visit(u.operand),
+                (const BinaryExpr b) {
+                    visit(b.left);
+                    visit(b.right);
+                },
+                (const CallExpr c) {
+                    visit(c.callee);
+                    foreach (i, ref arg; c.args)
+                    {
+                        if (found) return;
+                        if (c.isMutable(i) && isIn(arg)) write(arg.span);
+                        else visit(&arg);
+                    }
+                },
+                (const MemberAccess m) => visit(m.object),
+                (const SafeMemberAccess m) => visit(m.object),
+                (const WhileExpr w) {
+                    if (w.binding !is null) visit(&w.binding.value);
+                    visit(w.condition);
+                    visit(w.body);
+                },
+                (const ForExpr f) {
+                    visit(&f.binding.value);
+                    visit(f.body);
+                },
+                (const IfExpr i) {
+                    if (i.binding !is null) visit(&i.binding.value);
+                    visit(i.condition);
+                    visit(i.trueBody);
+                    visit(i.falseBody);
+                },
+                (const BlockExpr b) {
+                    foreach (ref statement; b.statements)
+                    {
+                        if (!found) visitStmt(statement);
+                    }
+                    visit(b.value);
+                },
+                (const SomeExpr s) => visit(s.value),
+                (const PropagateExpr p) => visit(p.operand),
+                (const OkExpr o) => visit(o.value),
+                (const ErrorExpr e) => visit(e.value),
+                (const AssertExpr a) => visit(a.operand),
+                (const ReturnExpr r) => visit(r.value),
+                (const ArrayLiteral a) => all(a.elements),
+                (const MapLiteral m) {
+                    all(m.keys);
+                    all(m.values);
+                },
+                (const IndexExpr i) {
+                    visit(i.object);
+                    visit(i.index);
+                },
+                (const RangeExpr r) {
+                    visit(r.start);
+                    visit(r.end);
+                },
+                (const TupleLiteral t) => all(t.elements),
+                (const WithExpr w) {
+                    visit(w.object);
+                    foreach (ref update; w.updates) visit(&update.value);
+                },
+                (const MatchExpr m) {
+                    visit(m.subject);
+                    foreach (ref arm; m.arms) visit(&arm.body);
+                },
+            );
+        };
+
+        visitExpr(e);
+        return found;
     }
 
     /// The type a value assigned to `target` has to have, with what's read on the way synthesized,

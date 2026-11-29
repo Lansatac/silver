@@ -1,0 +1,7 @@
+// A compound assignment through a path reads the place, works out its value and writes the
+// place, so the value can't write the local the place is in.
+def main(): Unit {
+    mutable val grid = [[1, 2], [3, 4]]
+    grid[1] ~= { grid[1][0] = 77; [1] }
+    printl(grid)
+}

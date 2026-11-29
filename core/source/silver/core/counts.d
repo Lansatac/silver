@@ -1214,7 +1214,7 @@ def f(mutable xs: [Int], mutable game: Game, ys: [Int]): Unit {
 }`);
 }
 
-@("an element on the way to a place is taken out, written and put back, and a compound assignment reads it where it is unless its value can write the place")
+@("an element on the way to a place is taken out, written and put back, and a compound assignment reads it where it is")
 unittest
 {
     counted(`
@@ -1222,7 +1222,7 @@ type Game(board: [Int], score: Int)
 def f(mutable game: Game, mutable grid: [[Int]], i: Int): Unit {
     game.board[i] = 1
     grid[i][0] += 2
-    grid[i][0] += { grid[i] = [3]; 4 }
+    grid[i] ~= [3]
 }
 `, "f").should.equal(
 `def f(mutable game: Game, mutable grid: [[Int]], i: Int): Unit {
@@ -1238,15 +1238,11 @@ def f(mutable game: Game, mutable grid: [[Int]], i: Int): Unit {
     element[index.2] = value.1
     grid[index.1] = move(element)
     let index.3: Int = i
-    let index.4: Int = 0
-    let held: [Int] = dup(grid[index.3])
-    let value.2: Int = Add(grid[index.3][index.4], {
-        grid[i] = [3]
-        4
-    })
-    let mutable element.1: [Int] = move(held)
-    element.1[index.4] = value.2
-    grid[index.3] = move(element.1)
+    grid[index.3]
+    let element.1: Int = 3
+    let mutable element.2: [Int] = move(grid[index.3])
+    element.2 = Append(move(element.2), [element.1])
+    grid[index.3] = move(element.2)
 }`);
 }
 

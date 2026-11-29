@@ -1,0 +1,12 @@
+// A compound assignment through a path reads the place, works out its value and writes the
+// place, so the value can't write the local the place is in.
+def reset(mutable grid: [[Int]]): Int {
+    grid[0] = [100, 200]
+    1
+}
+
+def main(): Unit {
+    mutable val grid = [[1, 2], [3, 4]]
+    grid[0][0] += reset(mutable grid)
+    printl(grid)
+}
