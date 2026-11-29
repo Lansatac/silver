@@ -1,0 +1,13 @@
+// A lambda whose value can't finish returns what its `return`s give: the value that can't
+// finish isn't a part, and doesn't make the lambda one that never returns.
+def main(): Unit {
+    val a = (d: Int) => { return d + 3 }
+    printl(a(1))
+    val b = (d: Int) => { if d > 0 { return 4 } else { return 5 } }
+    printl(b(0))
+    val c = (d: Int) => { if d > 0 { return 4 }; panic("x") }
+    printl(c(1))
+    val e = (d: Int) => { if d > 0 { return [4] }; [panic("x")] }
+    printl(e(1))
+    printl([1, 2].map(d => { if d > 0 { return 2.5 }; panic("x") }).array())
+}
