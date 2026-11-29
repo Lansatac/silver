@@ -1,0 +1,14 @@
+// An `else if` whose condition can't finish is a `Never`, as the same `if` is on its own or in a
+// block, so the arms after it are never chosen and don't decide the chain's type.
+def todo(): Never => panic("todo")
+def run<T>(f: () -> T): T => f()
+
+def chained(k: Bool): Int => if k => return 1 else if todo() => "x" else "y"
+def braced(k: Bool): Int => if k => return 2 else { if todo() => "x" else "y" }
+def returned(k: Bool): String => run(() => { if k { return "3" } else if todo() { 3 } else { 4 } })
+
+def main(): Unit {
+    printl(chained(true))
+    printl(braced(true))
+    printl(returned(true))
+}
