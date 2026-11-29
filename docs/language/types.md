@@ -81,6 +81,8 @@ With nothing expected, such an expression is what its parts make it by the share
 
 A form that can't finish is a `Never`. One that builds a value of its parts, as an array, a dictionary, a tuple, a range, `Some` and `Ok` do, can't finish when any part can't, since it's never built: `(1, panic("no"))` is a `Never`, and its parts run in order as far as the one that doesn't finish. One that's one of its parts, as an `if`, a `match` and a block are, can't finish when none of them can.
 
+A call can't finish when an argument it's given can't, since it's never made, and so neither can an operator, which is [typed as one](#forms-are-calls): `f(1, panic("no"))` is a `Never` whatever `f` returns, and so are `[n, return 4].count()`, `(return 4) + 1` and `Some(return 4) ?? 3`. Its receiver and arguments run in order as far as that one. The others are still checked against their parameters, where one that can't finish fits any type, so `add("one", return 1)` is an error when `add` takes an `Int`. A type parameter that only such arguments reach is a `Never`, which meets any bound, since nothing is called. The right of `??`, `&&` and `||` runs only when the left says to, so `o ?? return 0` is a value.
+
 An overloaded function's call is [chosen by its own arguments](functions.md#overloading), never by the call it's an argument of, and is then one kind or the other by the function chosen.
 
 ### Where a type is expected
@@ -308,7 +310,6 @@ A function value prints as the function it comes from, without anything it captu
 - An overloaded function's call is still chosen with the expected type saying what a chosen function's type parameters are, and it has a type of its own unless only one of the functions takes as many arguments.
 - No program has been found in which two candidates would do and neither is less than the other, so that error (`T0058`) has nothing to report it yet. When no candidate does, the error is at the part that refuses the one most parts accept: what's expected first, then what a part with a type of its own gives. When they accept two of one kind alike and neither fits the other, it's at the call or the form, naming both.
 - A constructor of a member that a sum owns, as `Circle(1.0)` with `type Shape = Circle(radius: Float) | Nothing`, takes its type from where it goes among the parts of a form or the arguments of a generic function: it builds the member where that's expected and the sum otherwise, so `[Circle(1.0)]` is a `[Circle]` where one is expected and a `[Shape]` with nothing expected. Where functions of one name are chosen between it has a type of its own, the sum.
-- A call isn't a form that builds a value of its arguments, so `f(1, panic("no"))` has the type `f` returns.
 - A tuple is ordered up to eight elements. `lang` writes the conformance once for each length, since no one declaration covers them all.
 - `compare` on an integer is written once for each integer type, since a bound can't ask for an integer yet, so an error about a call of it lists them all.
 - `derivedCompare` can only be called. It isn't a function value, so `val f = derivedCompare` is an error.

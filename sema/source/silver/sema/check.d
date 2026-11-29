@@ -2575,7 +2575,7 @@ private final class TypeChecker
     {
         auto type = synthesizeExact(expr, ctx, Type.init, within);
         // A use of a generic one has already decided what it builds.
-        if (type == _types.error || genericUse(expr).found) return type;
+        if (type == _types.error || type == _types.never || genericUse(expr).found) return type;
         auto sum = _declarer.ownerOf(constructedDecl(expr));
         if (sum is null) return type;
 
@@ -2692,8 +2692,16 @@ private final class TypeChecker
             (const MatchExpr match_) => synthesizeMatch(match_, expr.span, ctx),
             (const Lambda lambda) => typeLambda(expr, lambda, null, ctx.site),
         );
+        if (type != _types.error && unfinishedPart(expr)) type = _types.never;
         _typing.exprTypes[expr.id] = type;
         return type;
+    }
+
+    /// Whether a part of the call or operator `expr` that always runs can't finish, so it's a
+    /// `Never`: it's never made.
+    private bool unfinishedPart(const Expr expr)
+    {
+        return partsInRunOrder(expr, _resolutions, _typing).any!(p => _typing.exprTypes.get(p.id, Type.init) == _types.never);
     }
 
     /// A form as the call of the generic function it's typed as (docs/language/types.md, "Forms
@@ -3647,20 +3655,23 @@ private final class TypeChecker
                 : synthesize(*binary.right, ctx);
         }
         if (leftType == _types.error || rightType == _types.error) return _types.error;
-        if (leftType == _types.emptyArray && rightType == _types.emptyArray)
+        auto unfinished = leftType == _types.never || rightType == _types.never;
+        if (leftType == _types.emptyArray && (rightType == _types.emptyArray || unfinished))
         {
             return _declarer.reportUntypedEmptyArray(binary.left.span);
         }
+        if (rightType == _types.emptyArray && unfinished) return _declarer.reportUntypedEmptyArray(binary.right.span);
 
         foreach (side, type; [leftType, rightType])
         {
-            if (!isConcatenable(type))
+            if (!isConcatenable(type) && type != _types.never)
             {
                 _collector.reportError(DiagnosticCode.InvalidOperand, side == 0 ? binary.left.span : binary.right.span,
                     "`%s` needs a String or an array, got `%s`".format(cast(string) binary.op, _types.describe(type)));
                 return _types.error;
             }
         }
+        if (unfinished) return _types.never;
         if (leftType == rightType) return leftType;
         if (isAssignable(leftType, rightType))
         {
@@ -3907,7 +3918,8 @@ private final class TypeChecker
         {
             reportOpaque(arg.span, argType, "it can't be converted to `%s`".format(_types.describe(target)), null);
         }
-        else if (argType != _types.error && !isNumeric(argType) && !(argType == _types.char_ && _types.isInteger(target)))
+        else if (argType != _types.error && argType != _types.never && !isNumeric(argType)
+            && !(argType == _types.char_ && _types.isInteger(target)))
         {
             _collector.reportError(DiagnosticCode.InvalidOperand, arg.span,
                 "`%s` can only convert a number, got `%s`".format(_types.describe(target), _types.describe(argType)));
@@ -3950,6 +3962,7 @@ private final class TypeChecker
             return synthesizeOperator(id, function_, "`%sa`".format(cast(string) unary.op), [*unary.operand], [Type.init], span, ctx);
         }
         if (operandType == Type.init) operandType = synthesize(*unary.operand, ctx);
+        if (operandType == _types.never) return operandType;
         final switch (unary.op)
         {
             case UnaryOp.Minus:
@@ -4014,7 +4027,7 @@ private final class TypeChecker
         if (hasOwnType(operand)) return synthesize(operand, ctx);
         if (isIntLiteral(operand) || isFloatLiteral(operand)) return Type.init;
         auto type = aloneType(operand, ctx);
-        if (type == _types.error || !isNumeric(type)) return Type.init;
+        if (type == _types.error || isNotNumber(type)) return Type.init;
         return synthesize(operand, ctx);
     }
 
@@ -4096,8 +4109,13 @@ private final class TypeChecker
         if (_types.isErrorUnion(optionType)) optionType = _declarer.optionOf(_types.successOf(optionType), binary.left.span);
         if (!_types.isOption(optionType))
         {
-            synthesize(*binary.right, ctx);
+            auto rightType = synthesize(*binary.right, ctx);
             if (optionType == _types.error) return optionType;
+            // What a left that can't finish leaves only says what the right is.
+            if (optionType == _types.never)
+            {
+                return _declarer.requireTyped(rightType, binary.right.span) == _types.error ? _types.error : _types.never;
+            }
             if (optionType == _types.none) return _declarer.reportUntypedNone(binary.left.span);
             _collector.reportError(DiagnosticCode.InvalidOperand, binary.left.span,
                 "`??` needs an option on its left, got `%s`".format(_types.describe(optionType)));
@@ -4237,6 +4255,19 @@ private final class TypeChecker
         {
             return synthesizeOperator(id, operatorFunction(binary.op), "`a %s b`".format(cast(string) binary.op),
                 [*binary.left, *binary.right], [leftType, rightType], span, ctx);
+        }
+        // An operand that can't finish fits whatever the other needs, and the operator is never applied.
+        if (leftType == _types.never && rightType == _types.never) return _types.never;
+        auto shortCircuits = binary.op == BinaryOp.And || binary.op == BinaryOp.Or;
+        if (leftType == _types.never && !shortCircuits)
+        {
+            leftType = _declarer.requireTyped(rightType, binary.right.span);
+            if (leftType == _types.error) return leftType;
+        }
+        else if (rightType == _types.never && !shortCircuits)
+        {
+            rightType = _declarer.requireTyped(leftType, binary.left.span);
+            if (rightType == _types.error) return rightType;
         }
         // An integer literal takes the type of the number beside it, so `x * 2` and `x == 0` work.
         // Not a Float beside an integer-only operator, or the error would blame the literal.
@@ -4651,7 +4682,7 @@ private final class TypeChecker
                     if ((func in _resolutions.resultFloors) !is null) against = Type.init;
                     bindCall(found.binding, signature, signature.ret, params, func, call, against, ctx, Span.init);
                     // Bounds don't rule a function out, but one that holds binds what its interface says.
-                    conformanceOf(func, found.binding.bound, ctx.site);
+                    conformanceOf(func, found.binding.bound, ctx.site, 0, found.binding.unfinished);
                 }
                 // A type parameter nothing has decided could be anything, so what's passed for it fits.
                 auto open = found.binding.bound.dup;
@@ -6095,10 +6126,14 @@ private final class TypeChecker
     /// calls from `site` see them, among the conformances. A bound whose type isn't in `bound` yet
     /// is left pending, and one whose interface has type arguments that aren't known yet binds them
     /// from the conformance found. `depth` is how many conformances' `when` bounds this is inside.
-    private Conformance conformanceOf(Id!FunctionDecl func, ref Substitution bound, Site site, size_t depth = 0)
+    /// `unfinished` are the type parameters that are a `Never` because nothing that reaches them
+    /// can finish. With one, the call is never made, so a `Never` satisfies any bound, and what
+    /// the bound gives is a `Never` too.
+    private Conformance conformanceOf(Id!FunctionDecl func, ref Substitution bound, Site site, size_t depth = 0,
+        const(Id!TypeParam)[] unfinished = null)
     {
         auto params = _resolutions.typeParamsOf(func);
-        if (!bound.byValue.any!(v => mentionsAny(v, params))) return conformanceOf(func, params, null, null, bound, site, depth);
+        if (!bound.byValue.any!(v => mentionsAny(v, params))) return conformanceOf(func, params, null, null, bound, site, depth, unfinished);
 
         // In a call from `func`'s own body, what `bound` says is in terms of the same type
         // parameters it binds, and the search substitutes again for the ones it finds. So the
@@ -6111,7 +6146,7 @@ private final class TypeChecker
             renaming[param.id] = _types.parameter(standIns[i].id, param.name);
             if (auto known = param.id in bound) renamed[standIns[i].id] = *known;
         }
-        auto result = conformanceOf(func, params, standIns, renaming, renamed, site, depth);
+        auto result = conformanceOf(func, params, standIns, renaming, renamed, site, depth, unfinished);
         foreach (i, param; params)
         {
             if (param.id !in bound && standIns[i].id in renamed) bound[param.id] = renamed[standIns[i].id];
@@ -6122,7 +6157,7 @@ private final class TypeChecker
     /// `conformanceOf`, with each of `func`'s type parameters `params` standing for the one
     /// `renaming` gives in `bound`, which are `open`; with no `renaming`, they stand for themselves.
     private Conformance conformanceOf(Id!FunctionDecl func, const(TypeParam)[] params, const(TypeParam)[] open,
-        Substitution renaming, ref Substitution bound, Site site, size_t depth)
+        Substitution renaming, ref Substitution bound, Site site, size_t depth, const(Id!TypeParam)[] unfinished)
     {
         Conformance result;
         auto supplied = _resolutions.boundFunctions.get(func, null);
@@ -6159,6 +6194,16 @@ private final class TypeChecker
                 if (_types.mentionsError(goal.self) || goal.args.any!(a => _types.mentionsError(a)))
                 {
                     decided[i] = true;
+                    continue;
+                }
+                if (unfinished.length > 0 && goal.self == _types.never)
+                {
+                    foreach (param; open)
+                    {
+                        if (param.id !in bound && goal.args.any!(a => _types.mentionsParameter(a, param.id))) bound[param.id] = _types.never;
+                    }
+                    decided[i] = true;
+                    progress = true;
                     continue;
                 }
                 auto found = lookUp(goal, open, bound, site, depth);
@@ -6902,6 +6947,9 @@ private final class TypeChecker
         Id!TypeParam[] undecided;
         /// Those left waiting for a lambda that needs another of them first.
         Id!TypeParam[] waiting;
+        /// Those that are a `Never` because no part that reaches them can finish, so the call is
+        /// never made and their bounds hold.
+        Id!TypeParam[] unfinished;
         /// The parts that only offer a candidate, a form's `offers`.
         bool[] offers;
         /// A form's `returns`.
@@ -7189,7 +7237,7 @@ private final class TypeChecker
             if (!resultFits(param, chosen) || !partsAccept(param, chosen, fromExpected)) return false;
             if (func.isValid && _typing.bounds.get(param.id, null).length > 0)
             {
-                auto met = conformanceOf(func, chosen, ctx.site);
+                auto met = conformanceOf(func, chosen, ctx.site, 0, b.unfinished);
                 if (met.failure !is null && met.failedParam == param.id)
                 {
                     if (unbounded == Type.init && sure(candidate)) unbounded = candidate;
@@ -7551,7 +7599,11 @@ private final class TypeChecker
             if (found == Type.init && unbounded != Type.init) found = unbounded;
             if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
             if (found == Type.init && failed) found = _types.error;
-            if (found == Type.init && unfinished(param)) found = _types.never;
+            if (found == Type.init && unfinished(param))
+            {
+                found = _types.never;
+                b.unfinished ~= param.id;
+            }
             if (found != Type.init) b.bound[param.id] = found;
             return true;
         }
@@ -7562,7 +7614,7 @@ private final class TypeChecker
         {
             if (bounded)
             {
-                conformanceOf(func, b.bound, ctx.site);
+                conformanceOf(func, b.bound, ctx.site, 0, b.unfinished);
                 foreach (param; b.undecided) b.bound.remove(param);
             }
             // Each that's left waiting for a lambda that needs another first is an error.
@@ -7666,7 +7718,7 @@ private final class TypeChecker
                 foreach (p; params) if (p.id !in binding.bound) binding.bound[p.id] = _types.error;
             }
             auto tried = binding.bound.dup;
-            auto early = conformanceOf(bounded, tried, ctx.site);
+            auto early = conformanceOf(bounded, tried, ctx.site, 0, binding.unfinished);
             if (early.failure !is null && !early.tooDeep)
             {
                 reportUnsatisfied(g.span, g.spelled, early, binding.fromExpected);
@@ -7684,7 +7736,7 @@ private final class TypeChecker
         reportUnbound(expr, g, params, sum, signature, args, typed, hasReceiver, binding.bound, expected, ctx);
         auto bound = binding.bound;
         Conformance conformance;
-        if (bounded.isValid) conformance = conformanceOf(bounded, bound, ctx.site);
+        if (bounded.isValid) conformance = conformanceOf(bounded, bound, ctx.site, 0, binding.unfinished);
         if (conformance.failure !is null) reportUnsatisfied(g.span, g.spelled, conformance, binding.fromExpected);
 
         auto paramTypes = signature.params.map!(p => _types.substitute(p, bound)).array;

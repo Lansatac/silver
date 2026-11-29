@@ -1,0 +1,6 @@
+// A call given an argument that can't finish is still checked: its other arguments have to fit.
+def add(a: Int, b: Int): Int => a + b
+
+def wrong(): Int { add("one", return 1) }
+
+def main(): Unit {}

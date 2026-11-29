@@ -217,3 +217,45 @@ package BoundSlot[] boundSlots(const Resolution resolution, const ref Typing typ
     assert(at == supplied.length, "every function a bound supplies is in a slot");
     return slots;
 }
+
+/// The parts of `e` that run every time it does, in the order they run, when it does something
+/// with all their values: the parts of a form that builds a value of them (an array, dictionary,
+/// tuple, range, `Some` and `Ok`), and the callee that's a value, the receiver and the arguments
+/// of a call or an operator, but not a `mutable` argument, which is a place, nor the right of
+/// `&&`, `||` and `??` or the arguments of `x?.f(y)`, which run only when the left says to. Empty for anything else, as an
+/// `if`, which runs only some of its parts.
+package const(Expr)[] partsInRunOrder(const Expr e, const ref Resolution resolution, const ref Typing typing)
+{
+    import std.algorithm : filter, map;
+    import std.array : array;
+    import std.range : iota;
+    import std.sumtype : match;
+
+    const(Expr)[] given(const CallExpr call) => call.args.length.iota.filter!(i => !call.isMutable(i)).map!(i => call.args[i]).array;
+    return e.kind.match!(
+        (const SomeExpr some) => [*some.value],
+        (const OkExpr ok) => [*ok.value],
+        (const ArrayLiteral literal) => literal.elements,
+        (const TupleLiteral literal) => literal.elements,
+        (const MapLiteral literal) {
+            const(Expr)[] entries;
+            foreach (i, key; literal.keys) entries ~= [key, literal.values[i]];
+            return entries;
+        },
+        (const RangeExpr range) => range.start is null || range.end is null ? null : [*range.start, *range.end],
+        (const UnaryExpr unary) => [*unary.operand],
+        (const BinaryExpr binary) => binary.op == BinaryOp.And || binary.op == BinaryOp.Or || binary.op == BinaryOp.Coalesce
+            ? [*binary.left] : [*binary.left, *binary.right],
+        (const CallExpr call) {
+            // `x?.f(y)` makes the call only when `x` has a value.
+            auto safe = call.callee.kind.match!((const SafeMemberAccess access) => access.object, _ => null);
+            if (safe !is null) return [*safe];
+            if (auto method = e.id in typing.methodCalls) return given(**method);
+            auto named = (e.id in typing.methodCallees) !is null || (e.id in typing.chosenCallees) !is null
+                || (e.id in resolution.callees) !is null || (e.id in resolution.constructions) !is null
+                || (e.id in resolution.conversions) !is null;
+            return named ? given(call) : *call.callee ~ given(call);
+        },
+        _ => null,
+    );
+}
