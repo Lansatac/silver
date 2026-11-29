@@ -1,0 +1,14 @@
+// What uses the value of a part that can't finish never does: its parts run in order as far as
+// that one, so a `with` evaluates its object and the new values before it.
+type Pt(x: Int, y: Int)
+def note<T>(s: String, v: T): T {
+    printl(s)
+    v
+}
+
+def moved(): Pt => note("object", Pt(1, 2)) with (x = note("x", 3), y = panic("y"))
+
+def main(): Unit {
+    printl("before")
+    printl(moved().x)
+}
