@@ -709,6 +709,8 @@ private final class TypeChecker
         /// check that fails fails again while those are as they were.
         bool erred;
         Seen[] beforeError;
+        /// What the lambda whose result is being worked out returned when it began.
+        InferredReturn returnedBefore;
         /// How many of `_standing` there were when it began.
         size_t standing;
     }
@@ -743,6 +745,9 @@ private final class TypeChecker
         bool leaves;
         Type returnType;
         size_t workedOut;
+        /// What its `return`s and `?`s added to what the lambda returns, while its result is
+        /// being worked out.
+        InferredReturn returned;
         /// The type and the promotion recorded for the expression itself, which what's around
         /// it may read.
         Type type, promotion;
@@ -844,6 +849,7 @@ private final class TypeChecker
         found.leaves = reading.leaves;
         found.returnType = ctx.returnType;
         found.workedOut = resultWorkedOut(ctx);
+        if (ctx.inferred !is null) found.returned = addedSince(*ctx.inferred, reading.returnedBefore);
         found.type = _typing.exprTypes.get(expr.id, Type.init);
         found.promotion = _typing.promotions.get(expr.id, Type.init);
         _remembered.require(asked) ~= found;
@@ -868,6 +874,7 @@ private final class TypeChecker
         reading.looked = reported;
         reading.standing = _standing.length;
         reading.trying = _trying;
+        if (ctx.inferred !is null) reading.returnedBefore = *ctx.inferred;
         _reading ~= &reading;
         auto inside = ctx;
         inside.leaves = &reading.leaves;
@@ -879,12 +886,41 @@ private final class TypeChecker
         return fitted;
     }
 
-    /// What the check `known` found of `expr`, without doing it again: its problems are reported
-    /// and what it read is read, but of what it recorded, only the expression's own type is.
+    /// What `now` holds that `before`, what it held earlier, didn't.
+    private static InferredReturn addedSince(const InferredReturn now, const InferredReturn before)
+    {
+        return InferredReturn(now.values[before.values.length .. $], now.types[before.types.length .. $].dup,
+            now.nones[before.nones.length .. $].dup, now.errors[before.errors.length .. $].dup,
+            now.errorSpans[before.errorSpans.length .. $].dup);
+    }
+
+    /// Adds to `into` what `added` holds that it doesn't yet: a check found again returns what it
+    /// returned, though what it once added may have been taken back with an attempt around it.
+    private static void addReturned(InferredReturn* into, const InferredReturn added)
+    {
+        foreach (i, value; added.values)
+        {
+            if (into.values.canFind!(v => v.id == value.id)) continue;
+            into.values ~= value;
+            into.types ~= added.types[i];
+        }
+        foreach (none; added.nones) if (!into.nones.canFind(none)) into.nones ~= none;
+        foreach (i, error; added.errors)
+        {
+            if (into.errorSpans.canFind(added.errorSpans[i])) continue;
+            into.errors ~= error;
+            into.errorSpans ~= added.errorSpans[i];
+        }
+    }
+
+    /// What the check `known` found of `expr`, without doing it again: its problems are reported,
+    /// what it read is read and what it returned is returned, but of what it recorded, only the
+    /// expression's own type is.
     private Fitted again(const Remembered known, const Expr expr, BodyContext ctx)
     {
         // What it read before its first error is read before that error is reported again.
         readAround(known.seen, known.leaves, ctx);
+        if (ctx.inferred !is null) addReturned(ctx.inferred, known.returned);
         foreach (problem; known.problems) _collector.report(cast() problem);
         foreach (problems; known.standing) standStatements(cast(Diagnostic[]) problems);
         if (known.type != Type.init) _typing.exprTypes[expr.id] = known.type;
@@ -1841,7 +1877,16 @@ private final class TypeChecker
         if (ctx.inferred.beside != Type.init) besideErrors(*ret.value, ctx.inferred.beside);
         if (ctx.returnType == _types.error)
         {
+            // By itself it only offers its type: what's wrong with it is reported where it's
+            // checked against the type the parts share, so in a test, as the body's arms are
+            // tried, it refuses none of their candidates.
+            auto reported = _collector.diagnostics.length;
             auto type = synthesize(*ret.value, ctx);
+            if (_testing > 0 && _collector.diagnostics[reported .. $].any!(d => d.severity == Severity.Error))
+            {
+                _collector.dropAfter(reported);
+                type = _types.error;
+            }
             ctx.inferred.values ~= *ret.value;
             ctx.inferred.types ~= type;
             return _types.never;
@@ -2710,17 +2755,31 @@ private final class TypeChecker
         ctx.toward = false;
         Fitted worst;
         auto left = false;
-        // A form that's one of its parts can't finish when none of them can, and one that builds
-        // a value of them when any can't, since it's never built.
-        auto building = !_types.isParameter(form.result) && !form.returns;
-        auto unfinished = !building && _types.isParameter(form.result) && form.parts.length > 0;
+        // When the form can't finish, and so is a `Never`, by which of three kinds it is:
+        // - one that builds a value of its parts, as an array, dictionary, tuple, range, `Some`
+        //   and `Ok` do, can't when any part can't, since the value is never built;
+        // - one that's one of its parts, as an `if`, `match` and block are, can't when none of
+        //   them can, since any that finishes gives it its value;
+        // - a body with its `return`s can't when none of them can: a `return` is a part wherever
+        //   it is, typed already, and the body's value is one only when it can finish. So the
+        //   body is checked against each candidate, with that as what its `return`s are checked
+        //   against, and never taken as what it is by itself (`Binding.returns`).
+        // A body whose errors are written has the result written, whatever it does.
+        enum Kind { builds, chooses, returns }
+        auto kind = form.returns ? Kind.returns : _types.isParameter(form.result) ? Kind.chooses : Kind.builds;
+        auto unfinished = kind == Kind.builds ? false : _types.isParameter(form.result) && form.parts.length > 0;
         void finishes(bool does)
         {
-            unfinished = building ? unfinished || !does : unfinished && !does;
+            unfinished = kind == Kind.builds ? unfinished || !does : unfinished && !does;
         }
         foreach (i, part; form.parts)
         {
-            if (!part.id.isValid) continue;
+            if (!part.id.isValid)
+            {
+                // What a `return` gives, by itself.
+                finishes(typed[i] != _types.never);
+                continue;
+            }
             auto type = _types.substitute(form.taking[i], binding.bound);
             if (typed[i] != Type.init)
             {
@@ -2756,7 +2815,7 @@ private final class TypeChecker
         }
         if (provisional) _leavesBodies[id] = left;
         if (within !is null) *within = worst;
-        auto result = unfinished && (building || !left) ? _types.never : _types.substitute(form.result, binding.bound);
+        auto result = unfinished && (kind == Kind.builds || !left) ? _types.never : _types.substitute(form.result, binding.bound);
         return _types.mentionsError(result) ? _types.error : result;
     }
 
@@ -7230,8 +7289,13 @@ private final class TypeChecker
         // Whether a part of type `type` says what a type parameter is: one that can't finish isn't
         // an argument, and what stands for a `?` counts as a bare `None` or `Error`.
         bool says(Type type) => type != _types.never && gives(type) && !_types.isFailure(type);
-        // Whether a part that can't finish reaches the type parameter being found.
-        bool unfinished;
+        // Whether every part that reaches `param` is known to be one that can't finish, which
+        // makes it a `Never`. With one that can, or may, a part that can't says nothing of it.
+        bool unfinished(const TypeParam param)
+        {
+            auto reaching = args.length.iota.filter!(i => reaches(i, param));
+            return !reaching.empty && reaching.all!(i => (b.typed[i] != Type.init ? b.typed[i] : itself[i]) == _types.never);
+        }
 
         // What the parts with a type of their own give `param`: an argument's type, and what a
         // lambda writes for its parameters and its result.
@@ -7342,7 +7406,6 @@ private final class TypeChecker
                     if (!_types.isErrorUnion(signature.params[i])) fails(_types.errorOf(found));
                     continue;
                 }
-                if (found == _types.never) unfinished = true;
                 if (!says(found)) continue;
                 auto base = givenBy(signature.params[i], found, param);
                 if (base == Type.init) continue;
@@ -7434,7 +7497,6 @@ private final class TypeChecker
         {
             unbounded = Type.init;
             madeFrom = null;
-            unfinished = false;
             Type[] fromResult = wanted(param), alone;
             // Where the result fits what's expected only with the one type the expected type
             // gives, that's what it is or nothing is, and the parts are checked against it.
@@ -7489,10 +7551,7 @@ private final class TypeChecker
             if (found == Type.init && unbounded != Type.init) found = unbounded;
             if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
             if (found == Type.init && failed) found = _types.error;
-            if (found == Type.init && (unfinished || args.length.iota.any!(i => reaches(i, param) && b.typed[i] == _types.never)))
-            {
-                found = _types.never;
-            }
+            if (found == Type.init && unfinished(param)) found = _types.never;
             if (found != Type.init) b.bound[param.id] = found;
             return true;
         }
@@ -8824,6 +8883,7 @@ private final class TypeChecker
         reading.looked = _collector.diagnostics.length;
         reading.standing = _standing.length;
         reading.trying = _trying;
+        if (ctx.inferred !is null) reading.returnedBefore = *ctx.inferred;
         _reading ~= &reading;
         auto inside = ctx;
         inside.leaves = &reading.leaves;
