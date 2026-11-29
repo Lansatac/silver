@@ -758,7 +758,8 @@ unittest
         12: "((x%s: Int) => { if x%s > 0 { return %s }; 2.5 })(1)",
         7: "((x%s: Int) => { val k%s = %s; if k%2$s > 0.5 { return 1 }; 2.5 })(1)"])
     {
-        string value = "1";
+        // The innermost value is what the shape compares it with: a `k` of `1` isn't compared with `0.5`.
+        string value = depth == 7 ? "2.5" : "1";
         foreach_reverse (i; 0 .. depth) value = format(shape, i, i, value);
         auto timer = StopWatch(AutoStart.yes);
         auto a = analyzedUntyped("    val r = " ~ value, more);

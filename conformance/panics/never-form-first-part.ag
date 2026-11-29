@@ -1,0 +1,12 @@
+// A form that can't be built runs its parts in order as far as the first that can't finish.
+def note(s: String): Int {
+    printl(s)
+    1
+}
+
+def tuple(): Int { (note("first"), panic("second"), note("third")) }
+
+def main(): Unit {
+    printl("before")
+    printl(tuple())
+}

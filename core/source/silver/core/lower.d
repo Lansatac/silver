@@ -755,6 +755,32 @@ private final class Lowering
             return Expr(type, span, kind);
         }
 
+        // A form that would build a value of a part that can't finish builds nothing: its parts
+        // run in order as far as the first of those.
+        if (type == types.never)
+        {
+            const(ast.Expr)[] parts = e.kind.match!(
+                (const ast.SomeExpr some) => [*some.value],
+                (const ast.ArrayLiteral literal) => literal.elements,
+                (const ast.TupleLiteral literal) => literal.elements,
+                (const ast.MapLiteral literal) {
+                    const(ast.Expr)[] entries;
+                    foreach (i, key; literal.keys) entries ~= [key, literal.values[i]];
+                    return entries;
+                },
+                (const ast.RangeExpr range) => [*range.start, *range.end],
+                (const ast.OkExpr ok) => [*ok.value],
+                _ => null,
+            );
+            Stmt[] before;
+            foreach (part; parts)
+            {
+                auto lowered = lowerExpr(part);
+                if (lowered.type == types.never) return before.length == 0 ? lowered : make(ExprKind(Block(before, boxed(lowered))));
+                before ~= eval(lowered);
+            }
+        }
+
         return e.kind.match!(
             (const ast.UnitLiteral _) => make(ExprKind(UnitLit())),
             (const ast.BoolLiteral literal) => make(ExprKind(BoolLit(literal.value))),

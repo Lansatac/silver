@@ -1,0 +1,24 @@
+// A form that builds a value of its parts can't finish when any of them can't, since it's never
+// built, so it's a `Never` and goes where any type is expected: an array, `Some`, `Ok`, a tuple,
+// a dictionary and a range. One that's one of its parts, as an `if` is, can't when none can.
+def array(c: Bool): Int { if c { return 1 }; [1, panic("a")] }
+def some(c: Bool): Int { if c { return 2 }; Some(panic("s")) }
+def tuple(c: Bool): Int { if c { return 3 }; (1, panic("t")) }
+def dictionary(c: Bool): Int { if c { return 4 }; ["k": panic("v")] }
+def range(c: Bool): Int { if c { return 5 }; 1..panic("to") }
+def arms(c: Bool): Int { if c { return 6 }; if c => panic("x") else panic("y") }
+def ok(c: Bool): Int ! String { if c { return 7 }; Ok(panic("o")) }
+
+// What follows one is never reached, as after an `if` whose arms all leave.
+def after(c: Bool): Int {
+    if c { return 8 }
+    (1, panic("first"));
+}
+
+// An arm that finishes is a value, so the `if` is one.
+def either(c: Bool): Int => if c => 9 else (1, panic("p"))
+
+def main(): Unit {
+    printl(array(true) + some(true) + tuple(true) + dictionary(true) + range(true) + arms(true) + after(true) + either(true))
+    printl(ok(true))
+}
