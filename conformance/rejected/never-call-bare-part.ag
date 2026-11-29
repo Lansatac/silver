@@ -1,0 +1,4 @@
+// An operand beside one that can't finish has no type to take from it.
+def bare(): Bool { (return true) == None }
+
+def main(): Unit {}

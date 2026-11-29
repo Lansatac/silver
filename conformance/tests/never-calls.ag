@@ -1,0 +1,95 @@
+// A call given an argument that can't finish is never made, so it's a `Never` and goes where
+// any type is expected: a plain call, a generic one, a method call on a receiver that can't
+// finish, a constructor, a conversion, a call through a function value and each operator.
+// Its arguments run in order as far as that one.
+type Box(value: Int)
+type Shape = Circle(radius: Float) | Nothing
+type Pair<T>(a: T, b: T)
+type V(x: Int)
+def opAdd(a: V, b: V): V => V(a.x + b.x)
+
+def note(s: String): Int {
+    printl(s)
+    1
+}
+def add(a: Int, b: Int): Int => a + b
+def two<T>(a: T, b: T): [T] => [a, b]
+
+def plain(c: Bool): String { if c { return "plain" }; add(note("plain arg"), return "plain early") }
+def generic(c: Bool): String { if c { return "generic" }; two(note("generic arg"), return "generic early") }
+def receiver(c: Bool): String { if c { return "receiver" }; [note("receiver arg"), return "receiver early"].count() }
+def chained(c: Bool): String { if c { return "chained" }; two(1, return "chained early").count() }
+def construct(c: Bool): String { if c { return "construct" }; Box(return "construct early") }
+def member(c: Bool): String { if c { return "member" }; Circle(return "member early") }
+def generic_type(c: Bool): String { if c { return "generic type" }; Pair(note("generic type arg"), return "generic type early") }
+def convert(c: Bool): String { if c { return "convert" }; UInt8(return "convert early") }
+def through(c: Bool): String {
+    if c { return "through" }
+    val f = (a: Int, b: Int) => a * b
+    f(note("through arg"), return "through early")
+}
+def concat(c: Bool, xs: [Int]): String { if c { return "concat" }; [note("concat arg"), return "concat early"] ~ xs }
+def coalesce(c: Bool): String { if c { return "coalesce" }; Some(return "coalesce early") ?? 3 }
+def arithmetic(c: Bool): String { if c { return "arithmetic" }; note("arithmetic arg") + (return "arithmetic early") }
+def negate(c: Bool): String { if c { return "negate" }; -(return "negate early") }
+def compare(c: Bool): String { if c { return "compare" }; (return "compare early") < note("never") }
+def equal(c: Bool): String { if c { return "equal" }; note("equal arg") == (return "equal early") }
+def operator(c: Bool): String { if c { return "operator" }; V(note("operator arg")) + (return "operator early") }
+def not(c: Bool): String { if c { return "not" }; !(return "not early") }
+
+def compound(c: Bool): String {
+    mutable val x = 1
+    if c { return "compound" }
+    x += return "compound early"
+    "{x}"
+}
+def append(c: Bool): String {
+    mutable val xs = [1]
+    if c { return "append" }
+    xs ~= [return "append early"]
+    "{xs}"
+}
+
+// The right of `??`, `&&` and `||` runs only when the left says to, so one that can't finish
+// leaves a value.
+def lazily(o: Int?, c: Bool): String {
+    val n = o ?? return "none"
+    val b = c && (return "and")
+    val d = !c || (return "or")
+    "{n} {b} {d}"
+}
+
+// `x?.f(y)` makes the call only when `x` has a value.
+def safely(o: Box?): String {
+    val n = o?.plus(return "safely early")
+    "{n}"
+}
+def plus(b: Box, n: Int): Int => b.value + n
+
+def main(): Unit {
+    printl(plain(true))
+    printl(plain(false))
+    printl(generic(false))
+    printl(receiver(false))
+    printl(chained(false))
+    printl(construct(false))
+    printl(member(false))
+    printl(generic_type(false))
+    printl(convert(false))
+    printl(through(false))
+    printl(concat(false, [1]))
+    printl(coalesce(false))
+    printl(arithmetic(false))
+    printl(negate(false))
+    printl(compare(false))
+    printl(equal(false))
+    printl(operator(false))
+    printl(not(false))
+    printl(lazily(Some(4), true))
+    printl(lazily(None, true))
+    printl(lazily(Some(4), false))
+    printl(compound(false))
+    printl(append(false))
+    printl(safely(None))
+    printl(safely(Some(Box(1))))
+}

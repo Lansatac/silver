@@ -1,0 +1,14 @@
+// A call given an argument that can't finish is never made: its receiver and arguments run in
+// order as far as that one.
+def note(s: String): Int {
+    printl(s)
+    1
+}
+def four(a: Int, b: Int, c: Int, d: Int): Int => a + b + c + d
+
+def called(): Int { note("receiver").four(note("first"), panic("second"), note("third")) }
+
+def main(): Unit {
+    printl("before")
+    printl(called())
+}

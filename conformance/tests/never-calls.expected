@@ -1,0 +1,34 @@
+plain
+plain arg
+plain early
+generic arg
+generic early
+receiver arg
+receiver early
+chained early
+construct early
+member early
+generic type arg
+generic type early
+convert early
+through arg
+through early
+concat arg
+concat early
+coalesce early
+arithmetic arg
+arithmetic early
+negate early
+compare early
+equal arg
+equal early
+operator arg
+operator early
+not early
+and
+none
+4 false true
+compound early
+append early
+None
+safely early
