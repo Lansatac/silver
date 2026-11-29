@@ -229,6 +229,35 @@ package BoundSlot[] boundSlots(const Resolution resolution, const ref Typing typ
 /// `if`'s arms, which run only some of the time.
 package const(Expr)[] partsInRunOrder(const Expr e, const ref Resolution resolution, const ref Typing typing)
 {
+    return partsOf(e, resolution, typing);
+}
+
+/// The parts of `assign` that run every time it does, before it assigns, in the order they run:
+/// each index of its target, from the root out and target by target, then its value, or `v` in
+/// `x op= v`, whose read of `x` uses the indices already evaluated.
+package const(Expr)[] partsInRunOrder(const AssignStmt assign)
+{
+    import std.sumtype : match;
+
+    const(Expr)[] indices(const Expr place) => place.kind.match!(
+        (const TupleLiteral targets) {
+            const(Expr)[] all;
+            foreach (target; targets.elements) all ~= indices(target);
+            return all;
+        },
+        (const MemberAccess access) => indices(*access.object),
+        (const IndexExpr index) => indices(*index.object) ~ index.index.kind.match!(
+            (const RangeExpr range) => (range.start is null ? null : [*range.start]) ~ (range.end is null ? null : [*range.end]),
+            _ => [*index.index]),
+        _ => null,
+    );
+    auto value = !assign.compound ? assign.value
+        : assign.value.kind.match!((const BinaryExpr binary) => *binary.right, _ => assign.value);
+    return indices(assign.target) ~ value;
+}
+
+private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, const ref Typing typing)
+{
     import std.algorithm : filter, map;
     import std.array : array;
     import std.range : iota;

@@ -1,0 +1,10 @@
+// A call that's never made is still chosen between overloads by its arguments, and one that
+// can't finish fits both equally well.
+def todo(): Never => panic("todo")
+def add(a: Int, b: Int): Int => a + b
+def ov(x: Int): String => "int"
+def ov(x: String): String => "str"
+
+def chosen(): String => ov(add(1, todo()))
+
+def main(): Unit {}

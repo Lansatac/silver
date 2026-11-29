@@ -1,0 +1,25 @@
+// An assignment given a part that can't finish is never made, whatever its target: an element, a
+// field, a nested element, a tuple of targets, and a compound assignment whose index or value
+// can't finish. Each function returns early when run, so only the early value is printed.
+type Pt(x: Int, y: Int)
+def todo(): Never => panic("todo")
+
+def element(c: Bool): Int { if c { return 1 }; mutable val xs = [1, 2]; xs[0] = todo(); xs[0] }
+def added(c: Bool): Int { if c { return 2 }; mutable val xs = [1, 2]; xs[0] += todo(); xs[0] }
+def addedAt(c: Bool): Int { if c { return 3 }; mutable val xs = [1, 2]; xs[todo()] += 1; xs[0] }
+def field(c: Bool): Int { if c { return 4 }; mutable val p = Pt(1, 2); p.x = todo(); p.x }
+def nested(c: Bool): Int { if c { return 5 }; mutable val g = [[1]]; g[0][todo()] = 3; g[0][0] }
+def targets(c: Bool): Int { if c { return 6 }; mutable val xs = [1, 2]; mutable val b = 0; (xs[todo()], b) = (1, 2); b }
+def values(c: Bool): Int { if c { return 7 }; mutable val a = 0; mutable val b = 0; (a, b) = (1, todo()); a }
+def appended(c: Bool): Int { if c { return 8 }; mutable val xs = [1]; xs ~= [todo()]; xs[0] }
+
+def main(): Unit {
+    printl(element(true))
+    printl(added(true))
+    printl(addedAt(true))
+    printl(field(true))
+    printl(nested(true))
+    printl(targets(true))
+    printl(values(true))
+    printl(appended(true))
+}

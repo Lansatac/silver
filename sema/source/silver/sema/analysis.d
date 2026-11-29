@@ -166,12 +166,17 @@ final class Analysis
         return null;
     }
 
-    /// The parts of `e` that run every time it does, in the order they run, when it does something
-    /// with all their values, as a form that builds a value of them, a call and an operator do.
-    /// Empty for anything else.
+    /// The parts of `e` that run every time it does, before it uses their values, in the order
+    /// they run (see `silver.sema.typing.partsInRunOrder`).
     const(Expr)[] partsInRunOrder(const Expr e) const
     {
         return silver.sema.typing.partsInRunOrder(e, _resolution, _typing);
+    }
+
+    /// The parts of `assign` that run every time it does, before it assigns, in the order they run.
+    const(Expr)[] partsInRunOrder(const AssignStmt assign) const
+    {
+        return silver.sema.typing.partsInRunOrder(assign);
     }
 
     /// What `a?.f(...)` does on `a`'s value, or null if `call` isn't one of those.

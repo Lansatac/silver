@@ -759,12 +759,10 @@ private final class Lowering
         // as the first such one.
         if (type == types.never)
         {
-            auto parts = _analysis.partsInRunOrder(e);
-            auto unfinished = parts.countUntil!(p => _analysis.typeOf(p.id) == types.never);
-            if (unfinished >= 0)
+            if (auto parts = asFarAsUnfinished(_analysis.partsInRunOrder(e)))
             {
-                auto before = parts[0 .. unfinished].map!(p => eval(lowerExpr(p))).array;
-                auto last = lowerExpr(parts[unfinished]);
+                auto before = parts[0 .. $ - 1].map!(p => eval(lowerExpr(p))).array;
+                auto last = lowerExpr(parts[$ - 1]);
                 return before.length == 0 ? last : make(ExprKind(Block(before, boxed(last))));
             }
         }
@@ -1564,8 +1562,17 @@ private final class Lowering
         );
     }
 
+    /// `parts` as far as the first whose type is `Never`, or null when none is.
+    private const(ast.Expr)[] asFarAsUnfinished(const(ast.Expr)[] parts)
+    {
+        auto unfinished = parts.countUntil!(p => _analysis.typeOf(p.id) == types.never);
+        return unfinished < 0 ? null : parts[0 .. unfinished + 1];
+    }
+
     private Stmt[] lowerAssign(const ast.AssignStmt assign, Span span)
     {
+        // An assignment given a part that can't finish is never made.
+        if (auto parts = asFarAsUnfinished(_analysis.partsInRunOrder(assign))) return parts.map!(p => eval(lowerExpr(p))).array;
         if (assign.target.kind.match!((const ast.TupleLiteral _) => true, _ => false))
         {
             return lowerTupleAssign(assign.target, assign.value, span);
