@@ -40,7 +40,8 @@ string takeArguments(string[] given)
     // In a buffer of its own, as every array on the heap has to be.
     const(void)* data;
     size_t length;
-    silver_array_append(null, 0, null, null, each.length, Slice.sizeof, 0, &data, &length, null);
+    void* header;
+    silver_array_append(null, 0, null, null, each.length, Slice.sizeof, 0, &data, &length, &header);
     arguments = (cast(Slice*) data)[0 .. length];
     foreach (i, argument; each) newString(argument, &arguments[i].data, &arguments[i].length);
     return null;

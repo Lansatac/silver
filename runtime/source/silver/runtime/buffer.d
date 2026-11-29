@@ -81,29 +81,79 @@ private Header* headerOf(const(void)* data) nothrow
 enum uint growing = 1;
 enum uint counted = 2;
 
+/// A new buffer holding `used` bytes of elements with room for `room`, with `count` as its count.
+private Header* newBuffer(size_t used, size_t room, size_t elementSize, long count) nothrow
+{
+    // A block of single bytes can't hold a pointer, so the GC needn't look through a String's text.
+    auto attributes = elementSize == 1 ? BlkAttr.NO_SCAN : BlkAttr.NONE;
+    auto block = collectable(Header.sizeof + room + slack, attributes);
+    auto made = cast(Header*) block.base;
+    made.used = used;
+    made.capacity = block.size - Header.sizeof - slack;
+    made.count = count;
+    lastBlock = made;
+    return made;
+}
+
 extern (C) nothrow:
 
-/// `(data, length)` followed by `sourceLength` elements from `source`, in place if `data` ends at
-/// its buffer's frontier with room, and otherwise in a new buffer whose frontier the result owns.
-/// A null `source` leaves the new elements for the caller to write. Lengths count elements of
-/// `elementSize` bytes, which isn't 0: arrays with nothing to store have no buffer. `flags` has
-/// `growing` to leave slack for further appends, and `counted` for an array.
-///
-/// An array comes with `header`, its buffer's, and the result's goes to `resultHeader`; a String
-/// has neither, and its buffer is found from `data`. An array's result takes over what held
-/// `data`: in place the count stays as it is, and a new buffer starts at one while the old one
-/// loses a holder. True when the elements of `data` were copied out of a buffer something else
-/// still holds: each then has one holder more, which the caller counts, since only it knows what
-/// an element is made of. When the old buffer had no other holder the elements have only moved.
-bool silver_array_append(const(void)* data, size_t length, void* header, const(void)* source, size_t sourceLength,
-    size_t elementSize, uint flags, const(void)** resultData, size_t* resultLength, void** resultHeader)
+/// The String `(data, length)` followed by `sourceLength` bytes from `source`, in place if `data`
+/// ends at its buffer's frontier with room, and otherwise in a new buffer whose frontier the
+/// result owns. A null `source` leaves the new bytes for the caller to write. `grow` leaves slack
+/// for further appends. A String carries no header, so its buffer is found from `data`, and it
+/// isn't counted: a new buffer's count says it's never written in place.
+void silver_string_append(const(char)* data, size_t length, const(char)* source, size_t sourceLength, bool grow,
+    const(char)** resultData, size_t* resultLength)
 {
-    auto given = cast(Header*) header;
     if (sourceLength == 0)
     {
         *resultData = data;
         *resultLength = length;
-        if (resultHeader !is null) *resultHeader = given;
+        return;
+    }
+    *resultLength = length + sourceLength;
+
+    // A value without elements starts a buffer of its own, wherever its pointer is.
+    if (length > 0)
+    {
+        auto old = headerOf(data);
+        if (old !is null && data + length == elementsOf(old) + old.used && old.capacity - old.used >= sourceLength)
+        {
+            if (source !is null) memcpy(elementsOf(old) + old.used, source, sourceLength);
+            old.used += sourceLength;
+            *resultData = data;
+            return;
+        }
+    }
+
+    auto total = length + sourceLength;
+    auto elements = elementsOf(newBuffer(total, grow ? total * 2 : total, 1, permanent));
+    if (length > 0) memcpy(elements, data, length);
+    if (source !is null) memcpy(elements + length, source, sourceLength);
+    *resultData = elements;
+}
+
+/// The array `(data, length)`, whose buffer's header is `header`, followed by `sourceLength`
+/// elements from `source`, in place or in a new buffer as `silver_string_append` has it, with the
+/// result's header going to `resultHeader`. Lengths count elements of `elementSize` bytes, which
+/// isn't 0: arrays with nothing to store have no buffer. `flags` has `growing` to leave slack for
+/// further appends, and `counted` for a buffer generated code counts. `header` is null for making
+/// a new array, and a header that is no buffer's has no room, so nothing is appended to it in place.
+///
+/// The result takes over what held `data`: in place the count stays as it is, and a new buffer
+/// starts at one while the old one loses a holder. True when the elements of `data` were copied
+/// out of a buffer something else still holds: each then has one holder more, which the caller
+/// counts, since only it knows what an element is made of. When the old buffer had no other holder
+/// the elements have only moved.
+bool silver_array_append(const(void)* data, size_t length, void* header, const(void)* source, size_t sourceLength,
+    size_t elementSize, uint flags, const(void)** resultData, size_t* resultLength, void** resultHeader)
+{
+    auto old = cast(Header*) header;
+    if (sourceLength == 0)
+    {
+        *resultData = data;
+        *resultLength = length;
+        *resultHeader = old;
         return false;
     }
 
@@ -115,38 +165,25 @@ bool silver_array_append(const(void)* data, size_t length, void* header, const(v
     auto copied = false;
     if (length > 0)
     {
-        auto old = given !is null ? given : headerOf(data);
-        if (old !is null && cast(const(char)*) data + existing == elementsOf(old) + old.used
-            && old.capacity - old.used >= added)
+        if (cast(const(char)*) data + existing == elementsOf(old) + old.used && old.capacity - old.used >= added)
         {
             if (source !is null) memcpy(elementsOf(old) + old.used, source, added);
             old.used += added;
             *resultData = data;
-            if (resultHeader !is null) *resultHeader = old;
+            *resultHeader = old;
             return false;
         }
-        if (given !is null)
-        {
-            copied = given.count != 1;
-            given.count--;
-        }
+        copied = old.count != 1;
+        old.count--;
     }
 
     auto total = existing + added;
-    // A block of single bytes can't hold a pointer, so the GC needn't look through a String's text.
-    auto attributes = elementSize == 1 ? BlkAttr.NO_SCAN : BlkAttr.NONE;
-    auto block = collectable(Header.sizeof + (flags & growing ? total * 2 : total) + slack, attributes);
-    auto made = cast(Header*) block.base;
-    made.used = total;
-    made.capacity = block.size - Header.sizeof - slack;
-    made.count = flags & counted ? 1 : permanent;
-    lastBlock = made;
-
+    auto made = newBuffer(total, flags & growing ? total * 2 : total, elementSize, flags & counted ? 1 : permanent);
     auto elements = elementsOf(made);
     if (existing > 0) memcpy(elements, data, existing);
     if (source !is null) memcpy(elements + existing, source, added);
     *resultData = elements;
-    if (resultHeader !is null) *resultHeader = made;
+    *resultHeader = made;
     return copied;
 }
 
@@ -157,13 +194,7 @@ bool silver_array_append(const(void)* data, size_t length, void* header, const(v
 void* silver_array_copy(const(void)* data, size_t length, size_t elementSize, void* header, void** resultHeader)
 {
     auto bytes = length * elementSize;
-    auto attributes = elementSize == 1 ? BlkAttr.NO_SCAN : BlkAttr.NONE;
-    auto block = collectable(Header.sizeof + bytes + slack, attributes);
-    auto made = cast(Header*) block.base;
-    made.used = bytes;
-    made.capacity = block.size - Header.sizeof - slack;
-    made.count = 1;
-    lastBlock = made;
+    auto made = newBuffer(bytes, bytes, elementSize, 1);
     memcpy(elementsOf(made), data, bytes);
     (cast(Header*) header).count--;
     elementCopies++;
@@ -182,5 +213,5 @@ extern (D):
 /// `text` as a String in a buffer of its own.
 void newString(const(char)[] text, const(char)** data, size_t* length) nothrow
 {
-    silver_array_append(null, 0, null, text.ptr, text.length, 1, 0, cast(const(void)**) data, length, null);
+    silver_string_append(null, 0, text.ptr, text.length, false, data, length);
 }

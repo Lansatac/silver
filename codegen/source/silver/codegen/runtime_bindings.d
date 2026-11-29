@@ -28,6 +28,7 @@ static immutable RuntimeFunction[string] runtime = [
     "silver_alloc":       RuntimeFunction("ptr",  ["i64"],
         `allockind("alloc,uninitialized") allocsize(0) "alloc-family"="silver"`, "noalias "),
     "silver_array_append": RuntimeFunction("i1", ["ptr", "i64", "ptr", "ptr", "i64", "i64", "i32", "ptr", "ptr", "ptr"]),
+    "silver_string_append": RuntimeFunction("void", ["ptr", "i64", "ptr", "i64", "i1 zeroext", "ptr", "ptr"]),
     "silver_array_copy":   RuntimeFunction("ptr", ["ptr", "i64", "i64", "ptr", "ptr"]),
     "silver_element_copies": RuntimeFunction("i64", []),
     "silver_array_format": RuntimeFunction("void", ["ptr", "i64", "ptr", "ptr"]),
