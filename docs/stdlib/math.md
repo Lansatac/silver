@@ -1,38 +1,98 @@
 # std.math
 
-Functions of `Float`s, whole powers, `factorial`, and counting bits.
+Functions of numbers: signs, integer division, powers, roots, logarithms, angles and rounding. Each has one name across the number types it makes sense for, and a call picks the version by its arguments' types.
 
 ```silver
 import std.math
 
-sqrt(2.0)               // 1.41421
-atan2(1.0, -1.0)        // 2.35619, three quarters of pi
-round(-2.5)             // -3
-powInt(3, 4)            // 81
-factorial(5)!           // 120
-countOnes(0b1011)       // 3
+abs(-3)                 // 3
+abs(-2.5)               // 2.5
+mod(-7, 3)              // 2, where -7 % 3 is -1
+pow(3, 4)               // 81, an Int
+pow(2.0, 0.5)           // 1.4142135623730951
+sqrt(2)                 // 1.4142135623730951, a Float
+atan2(1.0, -1.0)        // 2.356194490192345, three quarters of pi
+round(-2.5)             // -3.0
+isNan(0.0 / 0.0)        // true
 ```
 
-| | |
-| --- | --- |
-| Constants | `pi` |
-| Powers and logarithms | `sqrt`, `exp`, `log` (natural), `pow(base, exponent)` |
-| Angles, in radians | `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)` |
-| Whole numbers of a `Float` | `floor`, `ceil`, `round` |
-| Integers | `powInt(base, exponent)`, `factorial(n)`, `countOnes(value)` |
+`min`, `max` and `clamp` aren't here: they work on anything ordered, so they're in the prelude with [ordering](../language/types.md#smallest-and-largest). Counting and shifting bits is [`std.bits`](bits.md).
 
-- The `Float` functions follow IEEE 754 and C's library: `sqrt(-1.0)` is NaN, `log(0.0)` is negative infinity, and a NaN argument gives NaN.
-- `atan2(y, x)` is the angle from the positive x axis to the point `(x, y)`, from -pi to pi.
-- `floor`, `ceil` and `round` give a `Float`, which `Int(...)` converts. `round` takes a value halfway between two whole numbers away from zero. Each keeps the sign of a zero, so `ceil(-0.5)` is `-0.0`.
-- `powInt` is arithmetic, so it panics as `*` and `/` do: on overflow, and for 0 to a negative power. A negative exponent truncates as division does, so only 1 and -1 give anything but 0.
-- `factorial(n): Int ! Negative | Overflow` is `Negative` below 0 and `Overflow` above 20, the largest whose factorial fits an `Int`.
-- `countOnes(value: UInt): Int` is how many bits of `value` are 1. A value of another integer type is converted first, as in `countOnes(UInt(byte))`.
+## Constants
+
+`pi`, `tau` (2 pi), `e`, `infinity` and `nan`, all `Float`s. A `Float32` takes one through a conversion: `Float32(pi)`.
+
+## Signs
+
+| | Types | |
+| --- | --- | --- |
+| `abs(x)` | signed integers, floats | `x` without its sign |
+| `sign(x)` | signed integers, floats | -1, 0 or 1, in `x`'s type |
+| `copySign(magnitude, sign)` | floats | `magnitude` with the sign of `sign` |
+
+- `abs` of the most negative integer of a type has no positive counterpart, and panics with `Integer overflow`, as `-x` does.
+- On a float, `abs` and `copySign` only change the sign bit, so `abs(-0.0)` is `0.0` and `abs(nan)` is NaN. `sign` keeps the sign of a zero, `sign(-0.0)` being `-0.0`, and is NaN for NaN.
+
+## Integer division
+
+| | Types | |
+| --- | --- | --- |
+| `floorDiv(a, n)` | integers | `a / n` rounded down rather than toward zero |
+| `mod(a, n)` | integers | What's left after `floorDiv`: 0, or the sign of `n` |
+| `gcd(a, b)` | integers | The greatest common divisor, never negative; `gcd(0, 0)` is 0 |
+
+`/` and `%` truncate toward zero, as in C, so `-7 / 2` is `-3` and `-7 % 3` is `-1`. `floorDiv` and `mod` round down instead, as Python's `//` and `%` do: `floorDiv(-7, 2)` is `-4` and `mod(-7, 3)` is `2`, so `mod(i - 1, n)` steps back around a ring of `n`. The two agree with `/` and `%` when both operands are non-negative.
+
+```silver
+val previous = mod(index - 1, length(players))
+```
+
+They're arithmetic, so they panic as `/` and `%` do: by zero, and on overflow (`floorDiv` of a type's most negative value by -1, and `gcd` whose answer is that value's magnitude).
+
+## Powers, roots and logarithms
+
+| | Types | |
+| --- | --- | --- |
+| `pow(base, exponent)` | integers, floats | `base` to the power `exponent` |
+| `sqrt`, `cbrt` | floats | Square and cube roots |
+| `hypot(x, y)` | floats | `sqrt(x * x + y * y)`, without overflowing on the way |
+| `exp`, `exp2` | floats | e and 2 to the power `x` |
+| `log`, `log2`, `log10` | floats | Logarithms: natural, base 2 and base 10 |
+| `fma(a, b, c)` | floats | `a * b + c`, rounded once |
+
+- On integers, `pow` is arithmetic: it panics as `*` does on overflow, and with `Negative exponent` for an exponent below 0, since the answer wouldn't be an integer. `pow(0, 0)` is 1.
+- On floats it follows C's `pow`: `pow(2.0, -1.0)` is 0.5, and `pow(-8.0, 1.0 / 3)` is NaN, where `cbrt(-8.0)` is -2.
+
+## Angles
+
+All in radians: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sinh`, `cosh` and `tanh`, on floats. `atan2(y, x)` is the angle from the positive x axis to the point `(x, y)`, from -pi to pi.
+
+## Rounding
+
+`floor`, `ceil`, `round` and `trunc` give the whole number below, above, nearest and toward zero, in the float type they were given, which `Int(...)` converts. `round` takes a value halfway between two whole numbers away from zero, so `round(2.5)` is `3.0` and `round(-2.5)` is `-3.0`. Each keeps the sign of a zero, so `ceil(-0.5)` is `-0.0`.
+
+## Classifying floats
+
+`isNan(x)`, `isInfinite(x)` and `isFinite(x)`. `isFinite` is false for NaN and both infinities.
+
+## Floats
+
+- Every float function has a `Float` and a `Float32` version, which computes in single precision. An integer or float literal argument by itself is a `Float`: `sqrt(2)` is a `Float`, `sqrt(h)` a `Float32` for `h: Float32`.
+- They follow IEEE 754 and C's library: `sqrt(-1.0)` is NaN, `log(0.0)` is negative infinity, and a NaN argument gives NaN. They never panic.
+- `abs`, `copySign`, `sqrt`, `fma` and the rounding functions are exact: IEEE defines their result to the bit. The rest are as accurate as the platform's C library, and both backends call that same library, so a program gives the same answers interpreted and compiled on one machine.
 
 ## Open questions
 
-- The functions take and give a `Float`. A `Float32` goes through `Float(x)` and back with `Float32(...)`; versions for `Float32` can come later, under the same names, so a call picks one by its argument.
-- Whether other maths written for speed counts as arithmetic, and panics, as `powInt` does: see [Errors](../language/errors.md#open-questions).
+- `roundEven`, rounding halfway to even.
+- A type's limits and a float's epsilon (`Int.max`, `Float.epsilon`), which belong with [numeric interfaces](../language/numbers.md#open-questions) and type functions.
+- Checked, wrapping and saturating forms of `abs` and `pow`, as Rust has.
+- `isqrt`, `lcm`, `asinh`, `acosh`, `atanh`, `log1p`, `expm1`.
+- Whether the constants adapt to a `Float32` where one is expected, as a literal does.
+- Whether other maths written for speed counts as arithmetic, and panics, as `pow` on integers does: see [Errors](../language/errors.md#open-questions).
 
 ## Current implementation
 
-- Everything above is built. `sqrt`, `exp`, `log`, `sin`, `cos`, `atan` and `pow` are C's own functions, called directly when compiled and through the same library when interpreted. The rest is plain Silver in `stdlib/std/math.ag`, and `countOnes` is an intrinsic in `lang.bits`, which `std.math` forwards.
+- Built: `pi`; `sqrt`, `exp`, `log`, `pow`, the trigonometric functions but not the hyperbolic ones, `floor`, `ceil` and `round`, on `Float` only.
+- Integer powers are `powInt(base: Int, exponent: Int): Int`, where a negative exponent truncates as division does. `factorial(n): Int ! Negative | Overflow` is still there, and `std.math` forwards `countOnes` from `lang.bits`.
+- `sqrt`, `exp`, `log`, `sin`, `cos`, `atan` and `pow` are C's own functions, called directly when compiled and through the same library when interpreted. `tan`, `asin`, `acos`, `atan2`, `floor`, `ceil` and `round` are written in Silver in `stdlib/std/math.ag`.
+- Not built: every other function and constant above, `Float32` versions, and integer types other than `Int`.

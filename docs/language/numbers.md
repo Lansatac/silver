@@ -142,7 +142,7 @@ A float literal never becomes an integer type this way.
 | `~` (prefix) | bitwise not |
 | `<< >>` | shifts |
 
-`^` is xor. Silver has no power operator. [`std.math`](../stdlib/math.md) provides `pow` and `powInt`.
+`^` is xor. Silver has no power operator. [`std.math`](../stdlib/math.md) provides `pow`, for integers and floats.
 
 Each has a compound assignment form (`+=`, `+%=`, `<<=` and so on), except `%`.
 
