@@ -306,6 +306,8 @@ A function value prints as the function it comes from, without anything it captu
 
 ## Open questions
 
+- Whether an expected sum offers its number members to an operator's row. With `type M = :Int8 | :Float`, `val a: M = 1` is the `Int8`, but `val c: M = 1 / 2` is an error, since the row's `T: number` is offered the sum whole and isn't a number; it's written `M(1 / 2)` today.
+
 - Whether integers widen implicitly where a type is expected, as `Int8` to `Int` or `UInt8` to `Int16`. These would pass the rule for implicit conversions. `Int` and `UInt` wouldn't convert in either direction, and neither would `Int` to `Float`, which is inexact for large values.
 - Whether a bare `Error(e)` is typed as a call, as `Ok(e)` is. `Ok(1)` types where an `(Int ! String)?` is expected, being matched against it through the option, and `Error("x")` doesn't, since it looks for an error union directly. So `if t => Ok(1) else Error("x")` is an error there, where `if t => 1 else Error("x")` works.
 
