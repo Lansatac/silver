@@ -1,0 +1,12 @@
+// An index on the way to a compound assignment's place is evaluated before the place is read, so
+// it can write the local the place starts at, as it can in a plain assignment: only the value
+// can't (T0059).
+def main(): Unit {
+    mutable val grid = [[1, 2], [3, 4]]
+    grid[{ grid = [[5, 6]]; 0 }][1] += 1
+    printl("{grid}")
+    grid[0][{ grid[0] = [7, 8]; 1 }] += 1
+    printl("{grid}")
+    grid[{ grid ~= [[0]]; 1 }] ~= [9]
+    printl("{grid}")
+}
