@@ -1,4 +1,7 @@
-// An operand beside one that can't finish has no type to take from it.
-def empty(): [Int] { [return [1]] ~ [] }
+// An operand beside one that can't finish has no type to take from it, with nothing expected.
+def empty(): [Int] {
+    val joined = [return [1]] ~ []
+    joined
+}
 
 def main(): Unit {}

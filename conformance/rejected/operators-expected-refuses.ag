@@ -1,0 +1,6 @@
+// Operands that share a type are checked against what's expected as arguments are, so a value
+// that can't be what's expected is reported, and the literal beside it takes it.
+def main(): Unit {
+    val n = 4
+    val small: UInt8 = n + 1
+}

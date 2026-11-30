@@ -1,0 +1,5 @@
+// When no row of `??` takes the operands, the error says what the right could have been.
+def main(): Unit {
+    val m: Int? = Some(2)
+    printl(m ?? "x")
+}

@@ -1,0 +1,5 @@
+// The left of `??` is exact, so a value that isn't an option or an error union isn't made one.
+def main(): Unit {
+    val n = 4
+    printl(n ?? 0)
+}

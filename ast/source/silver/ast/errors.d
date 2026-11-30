@@ -171,6 +171,8 @@ enum DiagnosticCode : string
     NoSharedType = "T0058",
     /// The value of a compound assignment through a path that writes the local the path starts at.
     CompoundValueWritesPlace = "T0059",
+    /// `n == None` or `n != None` where `n` isn't an option, so it's always false or always true.
+    ComparedWithNone = "T0060",
 
     /// A runtime failure nothing has classified yet.
     RuntimeError = "R0001",

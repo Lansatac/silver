@@ -629,7 +629,7 @@ unittest
     analyzedMain("val s = String(None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("val s = Some(None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("printl(None == None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
-    analyzedMain("printl(None ?? 1)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
+    analyzedMain("printl(None ?? None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("if val x = None { }").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("val x: Int = None").shouldReport(DiagnosticCode.TypeMismatch, At("None", 1));
 }
@@ -722,7 +722,7 @@ unittest
     printl(x == "a")`).shouldReport(DiagnosticCode.InvalidOperand, At(`x == "a"`, 1));
     analyzedMain(`val x: UInt8? = 1
     printl(x == 300)`).shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
-    analyzedMain("printl(3 == None)").shouldReport(DiagnosticCode.InvalidOperand, At("3 == None", 1));
+    analyzedMain("printl(3 == None)").shouldReport(DiagnosticCode.ComparedWithNone, At("3 == None", 1));
     analyzed("def f(a: () -> Int, b: (() -> Int)?): Bool => b == a\ndef main(): Unit => ()").shouldHaveNoDiagnostics();
 }
 
@@ -1703,11 +1703,13 @@ unittest
     analyzedConstants("val x: Int = 99999999999999999999").shouldReport(DiagnosticCode.LiteralOutOfRange, At("99999999999999999999", 1));
 }
 
-@("literal arithmetic doesn't adapt to a constant's type, and values never convert")
+@("literal arithmetic adapts to a constant's type, and values never convert")
 unittest
 {
-    analyzedConstants("val x: UInt8 = 1 + 2").shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
-    analyzedConstants("val x: Float = 7 / 2").shouldReport(DiagnosticCode.TypeMismatch, At("7", 1));
+    auto adapted = analyzedConstants("val x: UInt8 = 1 + 2\nval y: Float = 7 / 2");
+    adapted.shouldHaveNoDiagnostics();
+    adapted.shouldHaveType("7", 1, "Float");
+    analyzedConstants("val x: UInt8 = 200 + 100").shouldReport(DiagnosticCode.ConstantEvaluationFailed, At("200", 1));
     analyzedConstants("val a: Int = 1\nval b: UInt8 = a").shouldReport(DiagnosticCode.TypeMismatch, At("a", 2));
     analyzedConstants(`val x: Int = "text"`).shouldReport(DiagnosticCode.TypeMismatch, At(`"text"`, 1));
     analyzedConstants("val x: Bool = !1").shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
@@ -2262,7 +2264,7 @@ unittest
     a.shouldDeclareType(At("empty", 1), "[UInt8]");
 
     analyzedMain(`print([1] ~ 2)`).shouldReport(DiagnosticCode.InvalidOperand, At("2", 1));
-    analyzedMain(`print([[1]] ~ [1])`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 2));
+    analyzedMain(`print([[1]] ~ [1])`).shouldReport(DiagnosticCode.InvalidOperand, At("[[1]] ~ [1]", 1));
     analyzedMain(`val a = [1]
     val b = ["a"]
     print(a ~ b)`).shouldReport(DiagnosticCode.InvalidOperand, At("a ~ b", 1));

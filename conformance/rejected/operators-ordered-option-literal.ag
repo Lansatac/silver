@@ -1,0 +1,5 @@
+// `<` takes its operands exactly, so a literal beside an option is not made `Some(18)`.
+def main(): Unit {
+    val age: Int? = Some(20)
+    printl(age < 18)
+}

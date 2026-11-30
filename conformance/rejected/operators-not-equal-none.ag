@@ -1,0 +1,5 @@
+// `n != None` with an `n` that isn't an option is always true.
+def main(): Unit {
+    val n = 4
+    printl(n != None)
+}

@@ -1,0 +1,5 @@
+// `-a` is `neg<T: signed>`, so an unsigned value keeps its own error.
+def main(): Unit {
+    val small: UInt8 = 3
+    printl(-small)
+}

@@ -453,14 +453,11 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 ## Current implementation
 
 - The type a call is expected to have takes part in choosing: it binds each candidate's type parameters, can rule a candidate out, and the choice is made again without it when nothing fits because of it. So `val b: Box<Int?> = wrap(None)` works by it, and an overloaded call inside another is chosen with the outer parameter's type expected where there is one.
-- An operator, a comparison, `~` and `??` aren't typed as the [calls](types.md#forms-are-calls) they're described as; each has code of its own, which [Types](types.md#current-implementation) lists the differences of.
 - A nested function can call itself and those declared before it, but not one declared after it.
 - An `opEquals`, `opHash` or `opString` for `Ref` isn't used.
 - Nested `def`s of one name in a block are overloads of each other, and are the only functions of the name a call in their scope considers (see the open question): a nested `def` hides the module's functions and imports of its name even when none of the block's fits. They are never found by a method call `x.f()` or by an operator, as a single nested `def` isn't. A nested `def` has no type parameters, so the choice is by the arguments alone, as for any call of non-generic functions. Two that take the same parameter types are `T0035`, a `def` beside a `val` or parameter of the name is `S0001`. As a value, an overloaded nested `def` needs the exact function type expected, as module-level overloads do.
-- Arithmetic on literals is an `Int`, as [Numbers](numbers.md#current-implementation) describes, so `f(1 + 2)` doesn't fit an `f(x: UInt8)`.
 - A call fits a parameter in the steps its result takes and those its worst-fitting argument took, so `wide(id(1))` with `wide(x: Int)` and `wide(x: UInt8)` calls `wide(Int)`, as `wide(1)` does.
 - Typing a call with nothing expected to choose among functions that fit alike is tried for any argument a lambda's body would decide, whether or not that is what made them fit alike.
-- An arithmetic or bitwise operator's literal operand takes the type its operator function's parameter asks for, but arithmetic made of literals doesn't: `p * (1 + 2)` passes an `Int`, so it needs an `opMul` that takes one.
 - An operator finds the module-level functions and a bound's, as `x[i]` does, so a nested `def opAdd` or a local `val opMul` holding a function is found by a written call `opAdd(a, b)` but not by `a + b`, and likewise for the bitwise operators. An `opAdd` of another arity is an ordinary function, and a nested `def` of an operator function's name isn't checked for taking only numbers.
 - Two native functions of one name in a module have to bind different C symbols, and two intrinsics can't share a name.
 - A `mutable` first parameter is rejected for a method call. A later `mutable` argument is fine.

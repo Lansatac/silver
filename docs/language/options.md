@@ -107,5 +107,4 @@ Whether the result is wrapped again depends on the types as the code is written,
 
 ## Current implementation
 
-- `a ?? b` is typed by the form of `b`, not by what it can be: the result is `T?` when `b` is written as `Some(...)` or `None` or is any other option, and otherwise `T`, with `b` checked against `T`. So with `aa: (Int?)?`, `aa ?? Some(1)` is an `(Int?)?`, and `m ?? id(None)` is an error. `a` is typed first, by itself, so `Some(1) ?? small` and `Some(1) ?? 2.5` are errors.
 - `Some` can't be passed as a function value.

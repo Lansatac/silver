@@ -1,0 +1,102 @@
+// Each operator is typed as the call of its row (types.md, "Forms are calls"), so its literals take
+// the type the operator is expected to be, and its operands share a type as a generic call's do.
+def id<T>(x: T): T => x
+def u(x: UInt8): String => "u(UInt8)"
+def u(x: Float): String => "u(Float)"
+def parseInt(text: String): Int? => if text == "1" => Some(1) else None
+def fa(ok: Bool): Int ! String => if ok => 3 else Error("no")
+def bytes(xs: [UInt8]): String => "bytes {xs}"
+
+type V(x: Int8)
+def opMul(v: V, k: Float): V => V(Int8(Float(v.x) * k))
+
+def main(): Unit {
+    val small: UInt8 = 3
+    val n = 4
+    val m: Int? = Some(2)
+    val f32: Float32 = 1.5
+
+    // add<T: number>(a: T, b: T): T, for + - * / %.
+    val a: UInt8? = 1 + 2
+    val b: (Int?)? = 1 + 2
+    val c: Float = 1 / 2
+    val d: Float32 = 1 / 2
+    printl("{a} {b} {c} {d}")
+    printl(1 + 1.5)
+    printl(7 % 2)
+    printl(7.5 % 2)
+    printl(small - 1)
+    printl(2 * small)
+    printl(f32 * 2)
+    printl(n / 3)
+    val i: UInt8 = id(1 + 2)
+    printl(i)
+    printl(u(200 + 50))
+    val g: UInt8 = 250 - (1 + 2) * 3
+    printl(g)
+    mutable val total: UInt8 = 1
+    total += 2
+    total *= 3
+    printl(total)
+
+    // wrappingAdd<T: integer>(a: T, b: T): T, for +% -% *%.
+    val w: UInt8 = 250 +% 10
+    printl(w)
+    printl(small -% 5)
+
+    // and<T: integer>(a: T, b: T): T, for & | ^.
+    val o: UInt8 = 1 | 2
+    val x: Int8 = 6 & 3
+    printl("{o} {x} {small ^ 1} {5 & n}")
+
+    // neg<T: signed>(x: T): T and not<T: integer>(x: T): T.
+    val z: UInt8 = ~1
+    val y: Int8 = -(1 + 2)
+    printl("{z} {y} {-n} {~small} {-f32}")
+
+    // shl<T: integer, N: integer>(a: T, n: N): T, the amount a type of its own.
+    val s: UInt8 = 1 << 2
+    printl("{s} {small << small} {n >> 1} {1 << small}")
+
+    // eq<T>(a: T, b: T): Bool, for == and !=.
+    printl("{m == 2} {2 == m} {m != None} {n == m} {Some(1) == None} {(1 + 2) == small}")
+
+    // lt<T: Ord>(!a: T, !b: T): Bool, for < <= > >=.
+    printl("{small < 4} {1 < 2.5} {m < Some(3)} {n >= 4}")
+    printl("a" <= "b")
+
+    // concat<T>(a: [T], b: [T]): [T], and (a: String, b: String): String.
+    val ys: [UInt8] = id([1] ~ [2])
+    printl(ys)
+    printl([1] ~ [2.5])
+    printl(bytes([1] ~ [2, 3]))
+    mutable val zs: [UInt8] = [1]
+    zs ~= [2]
+    printl(zs)
+    printl("a" ~ "b")
+
+    // ??'s rows, in order: (!a: T?, b: T): T, (!a: T?, b: T?): T?, then the same for T ! E.
+    val p = Some(1) ?? small
+    val q: UInt8 = p
+    printl(q)
+    printl(Some(1) ?? 2.5)
+    printl(m ?? 5)
+    printl(m ?? None)
+    printl(fa(false) ?? 0)
+    printl(parseInt("x") ?? None)
+    val r: Int? = parseInt("x") ?? None ?? Some(3)
+    printl(r)
+    printl(parseInt("1") ?? parseInt("x") ?? 0)
+
+    // Typed and mixed operands where an option is expected, and a literal with a sign, read by
+    // its value, beside `-` of a value.
+    val t: Int? = n + 1
+    val v: UInt8? = small * 2
+    val lowest: Int8 = -(128)
+    val flipped: Int8? = -(lowest + 1)
+    printl("{t} {v} {lowest} {flipped} {-(1)}")
+
+    // An operand that isn't a number by itself calls the operator function, whose literal or
+    // arithmetic of literals takes its parameter's type.
+    printl(V(2) * (1 + 2))
+}

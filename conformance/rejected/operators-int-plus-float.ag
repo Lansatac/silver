@@ -1,0 +1,5 @@
+// Two numbers with types of their own never convert, whatever literals would do.
+def main(): Unit {
+    val n = 4
+    printl(n + 1.5)
+}

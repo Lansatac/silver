@@ -360,9 +360,10 @@ unittest
     assert(none.collector.diagnostics[0].message.canFind("`300` doesn't fit in `UInt8`"), none.collector.diagnostics[0].message);
     // A lone function takes it as its parameter, and the range check reports it once.
     analyzedWith("def k32(x: Float32): Unit => ()", "    k32(1e40)").shouldReport(DiagnosticCode.LiteralOutOfRange, At("1e40", 1));
-    // Arithmetic on literals fits by its type, not its value.
-    analyzedWith("def u(x: UInt8): Unit => ()\ndef u(x: Float): Unit => ()", "    u(200 + 100)")
-        .shouldReport(DiagnosticCode.NoMatchingOverload, At("u", 3));
+    // Arithmetic on literals fits by its type, not its value: each literal fits a `UInt8`.
+    auto sum = analyzedWith("def u(x: UInt8): Unit => ()\ndef u(x: Float): Unit => ()", "    u(200 + 100)");
+    sum.shouldHaveNoDiagnostics();
+    sum.shouldCall(At("u", 3), At("u", 1));
 }
 
 @("a literal reads as what checking made it, so wrapping it doesn't change the function chosen")

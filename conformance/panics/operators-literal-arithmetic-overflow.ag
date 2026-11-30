@@ -1,0 +1,10 @@
+// Arithmetic on literals takes the type expected of it: u(200 + 50) calls u(UInt8), each literal
+// fitting one, and 200 + 100 as a UInt8 overflows.
+def u(x: UInt8): String => "u(UInt8) {x}"
+def u(x: Float): String => "u(Float) {x}"
+
+def main(): Unit {
+    printl(u(200 + 50))
+    val y: UInt8 = 200 + 100
+    printl(y)
+}

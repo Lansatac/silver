@@ -1,2 +1,1 @@
-T0033: No `opShl` takes these arguments:
-    opShl(Flags, Flags) argument 2 is `Int`, not `Flags`
+T0001: Type `Int` is not assignable to type `Flags`

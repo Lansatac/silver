@@ -1,0 +1,5 @@
+// `n == None` with an `n` that isn't an option types, by making `n` one, and is always false.
+def main(): Unit {
+    val n = 4
+    printl(n == None)
+}

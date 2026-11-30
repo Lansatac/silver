@@ -1,0 +1,5 @@
+// A bare `None` on the left is the same.
+def main(): Unit {
+    val n = 4
+    printl(None == n)
+}
