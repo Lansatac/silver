@@ -147,7 +147,9 @@ if n < 0 => Error("neg") else if n == 0 => None else n     // Int? ! String, wha
 
 ### Forms are calls
 
-Each form is typed exactly as a call of the function beside it, so `same(a, b)` for `same<T>(a: T, b: T): [T]` types whenever `[a, b]` does, with the same elements. `number` and `integer` stand for the built-in number types. A parameter marked `!` is *exact*: its argument's type has to be the parameter's type itself, with no promotion, though a literal still adapts.
+Each form is typed exactly as a call of the function beside it, so `same(a, b)` for `same<T>(a: T, b: T): [T]` types whenever `[a, b]` does, with the same elements. `number` stands for the built-in number types, `integer` for the integer ones and `signed` for those that can be negative. A parameter marked `!` is *exact*: its argument's type has to be the parameter's type itself, with no promotion, though a literal still adapts.
+
+An operator's row is used when every operand is a built-in number by itself, a literal included. Otherwise the operator calls its [operator function](functions.md#operator-functions), chosen among those in scope by overloading, and the row isn't one of the candidates. So with `opSub(a: V, b: Int8)`, `V(1) - 200` is that function's call alone, and the `200` is reported as out of range for an `Int8`; with `opMul(v: V, k: Float)`, `V(1) * (1 + 2)` passes `3.0`.
 
 | Form | Typed as |
 |---|---|
@@ -158,20 +160,25 @@ Each form is typed exactly as a call of the function beside it, so `same(a, b)` 
 | `a..b` | `interval<T: integer>(a: T, b: T): Interval<T>` |
 | `(e)`, `{ e }` | `id<T>(x: T): T` |
 | `Some(e)`, `Ok(e)` | `some<T>(x: T): T?`, `ok<T, E>(x: T): T ! E` |
-| `a + b` and the other arithmetic | `add<T: number>(a: T, b: T): T`, beside the [operator functions](functions.md#operator-functions) in scope |
-| `-a`, `a << n` | `neg<T: number>(x: T): T`, `shl<T: integer, N: integer>(a: T, n: N): T` |
-| `a == b` | `eq<T>(a: T, b: T): Bool` |
-| `a < b` and the other comparisons | `lt<T: Ord>(!a: T, !b: T): Bool` |
+| `a + b`, `a - b`, `a * b`, `a / b`, `a % b` | `add<T: number>(a: T, b: T): T` |
+| `a +% b`, `a -% b`, `a *% b` | `wrappingAdd<T: integer>(a: T, b: T): T` |
+| `a & b`, `a \| b`, `a ^ b` | `and<T: integer>(a: T, b: T): T` |
+| `-a`, `~a` | `neg<T: signed>(x: T): T`, `not<T: integer>(x: T): T` |
+| `a << n`, `a >> n` | `shl<T: integer, N: integer>(a: T, n: N): T` |
+| `a == b`, `a != b` | `eq<T>(a: T, b: T): Bool` |
+| `a < b`, `<=`, `>`, `>=` | `lt<T: Ord>(!a: T, !b: T): Bool` |
 | `a ~ b` | `concat<T>(a: [T], b: [T]): [T]`, and `(a: String, b: String): String` |
-| `a ?? b` | `(!a: T?, b: T): T`, then `(!a: T?, b: T?): T?`, and the same two for `!a: T ! E` |
+| `a ?? b` | `(!a: T?, b: T): T`, then `(!a: T?, b: T?): T?`, then `(!a: T ! E, b: T): T`, then `(!a: T ! E, b: T?): T?` |
 
 - An `if`, `else if`, `else` chain is one form, whose arms are all the arguments of one `choose`, as a `match`'s are. An `if` written in an arm's braces or parentheses is a form of its own.
 - A part that can't finish, because it ends in `return`, `break`, `continue`, `tail`, `fail` or `panic(...)`, isn't an argument, and a block's earlier statements don't count.
 - In a lambda whose result is inferred, a `fail e` and an `x?` on an error union each count as a bare `Error`, and an `x?` on an option as a `None`.
-- `??` tries its functions in the order written, so `x ?? fail e` is the payload.
+- `??` tries its functions in the order written, so `x ?? fail e` is the payload. When none takes the operands, the error says what `b` could have been: with `m: Int?`, `m ?? "x"` is reported as a `String` where an `Int` or an `Int?` is expected, and `fa() ?? fb()` with both `Int ! E` as an `Int ! E` where an `Int` or an `Int?` is.
+- `==` and `!=` compare with the type's own equality (its `opEquals`), which is never a candidate beside `eq`. `<` and the other comparisons use the type's conformance to `Ord`.
+- `-1` and `-(1)` are literals, read by their value as any literal is; `-n` is `neg`.
 - `x!` and `x?` pass the expected type into `x` with the layer they remove (see [Errors](errors.md#whats-expected-of-the-operand)), and `?.` and `for` have their own rules.
-- An exact parameter is why `age < 18` with `age: Int?` is an error and not a comparison with `Some(18)`, and so are `age < (18)` and `n ?? 0` with `n: Int`. `!`, `number` and `integer` can't be written in a program.
-- `n == None` with `n: Int` types, by the option of group 3, and is always false. It's reported as that, not as a type error.
+- An exact parameter is why `age < 18` with `age: Int?` is an error and not a comparison with `Some(18)`, and so are `age < (18)` and `n ?? 0` with `n: Int`. `!`, `number`, `integer` and `signed` can't be written in a program.
+- `n == None` with `n: Int` types, by the option of group 3, and is always false, so it's an error that says so, with a code of its own: `n` is an `Int`, never `None`. `n != None` is always true and reported the same way, and so is `None == n`. Only a bare `None` on one side does this.
 
 How a generic function's type parameters are found from this is under [Inference](generics.md#inference), how functions of one name are chosen between under [Overloading](functions.md#overloading), and what an expression does before a `.` under [Method-call syntax](functions.md#method-call-syntax).
 
