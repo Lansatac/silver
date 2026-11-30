@@ -393,3 +393,10 @@ unittest
     analyzed(g ~ "def main(): Unit { val d = -(g(\"s\") + 1) }").shouldReport(DiagnosticCode.TypeMismatch, At("\"s\"", 1));
 }
 
+
+@("an operator whose operand is a generic call already reported as wrong reports nothing more")
+unittest
+{
+    enum g = "def g(x: Int): Int => x\ndef id<T>(x: T): T => x\n";
+    analyzed(g ~ "def main(): Unit { val b = id(g(\"s\")) + 1 }").shouldReport(DiagnosticCode.TypeMismatch, At("\"s\"", 1));
+}
