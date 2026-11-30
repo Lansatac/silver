@@ -383,3 +383,13 @@ unittest
     analyzed("def opAnd<T>(a: T, b: T): T => a\ndef opNot(a: String, b: String): Int => 1\ndef main(): Unit => print(~1)")
         .shouldHaveNoDiagnostics();
 }
+
+@("an operator whose operand is an operator already reported as wrong reports nothing more")
+unittest
+{
+    enum g = "def g(x: Int): Int => x\n";
+    analyzed(g ~ "def main(): Unit { val a = g(\"s\") * 2 - 3 }").shouldReport(DiagnosticCode.TypeMismatch, At("\"s\"", 1));
+    analyzed(g ~ "def main(): Unit { val c = (g(\"s\") + 1) * 2 }").shouldReport(DiagnosticCode.TypeMismatch, At("\"s\"", 1));
+    analyzed(g ~ "def main(): Unit { val d = -(g(\"s\") + 1) }").shouldReport(DiagnosticCode.TypeMismatch, At("\"s\"", 1));
+}
+
