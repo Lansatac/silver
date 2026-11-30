@@ -53,7 +53,7 @@ val five = { grid[0] = [10, 20]; 5 }
 grid[0][1] += five                        // fine
 ```
 
-The value can read the place, as in `grid[0] ~= grid[0]`, and write any other local. A compound assignment to a local on its own, `x += v`, has no such rule.
+The value can read the place, as in `grid[0] ~= grid[0]`, and write any other local. An index on the way to the place runs before the place is read, so it can write the local, as in a plain assignment. The rule is the same for a compound assignment to a local on its own, as `x += { x = 5; 1 }` and `xs ~= { xs = [9]; [3] }` are errors too ([operator functions](functions.md#operator-functions)).
 
 Two elements can be swapped with a [tuple of targets](tuples.md#assigning-parts): `(xs[i], xs[j]) = (xs[j], xs[i])`.
 

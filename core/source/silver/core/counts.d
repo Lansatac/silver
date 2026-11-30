@@ -1171,7 +1171,7 @@ def f(mutable xs: [Int], ys: [Int]): Int {
 }`);
 }
 
-@("assigning a local drops what it held once the new value is worked out, and ~= takes it out instead unless the right side can write it")
+@("assigning a local drops what it held once the new value is worked out, and ~= takes it out instead")
 unittest
 {
     counted(`
@@ -1179,7 +1179,6 @@ type Game(board: [Int], score: Int)
 def f(mutable xs: [Int], mutable game: Game, ys: [Int]): Unit {
     xs = ys
     xs ~= ys
-    xs ~= { xs = ys; [1] }
     game.board = ys
     game.board ~= [2]
     game.score = 3
@@ -1190,27 +1189,13 @@ def f(mutable xs: [Int], mutable game: Game, ys: [Int]): Unit {
     drop(xs)
     xs = next
     xs = Append(move(xs), ys)
-    let next.1: [Int] = {
-        let kept: [Int] = dup(xs)
-        let kept.1: [Int] = {
-            let next.2: [Int] = dup(ys)
-            drop(xs)
-            xs = next.2
-            [1]
-        }
-        let value: [Int] = Append(kept, kept.1)
-        drop(kept.1)
-        value
-    }
-    drop(xs)
-    xs = next.1
-    let value.1: [Int] = ys
+    let value: [Int] = ys
     drop(game.0)
-    game = game with .0 = dup(value.1)
-    let value.2: [Int] = Append(move(game.0), [2])
-    game = game with .0 = move(value.2)
-    let value.3: Int = 3
-    game = game with .1 = value.3
+    game = game with .0 = dup(value)
+    let value.1: [Int] = Append(move(game.0), [2])
+    game = game with .0 = move(value.1)
+    let value.2: Int = 3
+    game = game with .1 = value.2
 }`);
 }
 

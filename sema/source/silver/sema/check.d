@@ -2228,24 +2228,24 @@ private final class TypeChecker
         else check(assign.value, type, ctx);
         if (assignable && written) writeAround(target, ctx);
         if (assign.compound && written) checkCompoundIndices(target, assign.value);
-        if (assign.compound && assignable) checkCompoundWrites(target, assign.value);
+        if (assign.compound && assignable) checkCompoundWrites(assign);
     }
 
-    /// `p.a[i] op= v` reads the place, works out `v`, and writes the place, so `v` can't write the
-    /// local the place is in: what was read would no longer be what's there. A bare local is its
-    /// own whole value, read once, so `x += v` isn't checked.
-    private void checkCompoundWrites(const Expr target, const Expr value)
+    /// `x op= v` reads `x`, or the place in it, works out `v`, and writes it, so `v` can't write
+    /// the local the target starts at: what was read would no longer be what's there. The target's
+    /// indices run before the read, so a write in one is like a write in a plain assignment's.
+    private void checkCompoundWrites(const AssignStmt assign)
     {
-        if (target.kind.match!((const Identifier _) => true, _ => false)) return;
-        auto local = placeRoot(target);
+        auto local = placeRoot(assign.target);
         if (local is null) return;
         auto name = local.kind.match!((const Identifier i) => i.name, _ => "");
+        auto whole = assign.target.kind.match!((const Identifier _) => true, _ => false);
         Span write;
-        if (writeOf(value, _resolutions.resolutions[local.id], write))
+        if (writeOf(partsInRunOrder(assign)[$ - 1], _resolutions.resolutions[local.id], write))
         {
             _collector.reportError(DiagnosticCode.CompoundValueWritesPlace, write,
-                "This writes `%s`, and it's in the value of a compound assignment to a place in `%s`, which is read before the value and written after it; work the value out in a `val` first"
-                    .format(name, name));
+                "This writes `%s`, and it's in the value of a compound assignment to %s`%s`, which is read before the value and written after it; work the value out in a `val` first"
+                    .format(name, whole ? "" : "a place in ", name));
         }
     }
 

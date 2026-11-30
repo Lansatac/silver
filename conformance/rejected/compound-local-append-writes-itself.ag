@@ -1,0 +1,6 @@
+// The same holds for ~= to a local: the array it held would be read before the value replaced it.
+def main(): Unit {
+    mutable val xs = [1, 2]
+    xs ~= { xs = [9]; [3] }
+    printl(xs)
+}
