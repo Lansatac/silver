@@ -519,3 +519,14 @@ private def mergeSorted<A>(items: [A], before: (A, A) -> Bool): [A] {
     }
     from
 }
+
+
+def inspect<R: Range<T>, T>(r: R): R {
+    printl(array(r))
+    r
+}
+
+def inspect<R: Range<T>, T>(r: R, label: String): R {
+    printl("{label}: {array(r)}")
+    r
+}
