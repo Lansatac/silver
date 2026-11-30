@@ -238,6 +238,19 @@ private struct Counting
         return owed;
     }
 
+    /// Takes the drop of all of `local` out of `drops`, and says whether there was one. A drop of
+    /// a part of it, as `remaining` makes, isn't one.
+    private static bool takeDrop(ref Stmt[] drops, const Local local)
+    {
+        foreach (i, ref s; drops)
+        {
+            if (s.kind.match!((ref Drop d) => localOf(d.value), (ref _) => cast(const(Local)) null) !is local) continue;
+            drops = drops[0 .. i] ~ drops[i + 1 .. $];
+            return true;
+        }
+        return false;
+    }
+
     private static Stmt let(Local local, Expr value)
     {
         return Stmt(value.span, StmtKind(Let(local, value)));
@@ -372,13 +385,7 @@ private struct Counting
         // A local dropped as soon as its value has been read hands the value on instead.
         if (auto local = localOf(value.expr))
         {
-            foreach (i, ref s; drops)
-            {
-                auto dropped = s.kind.match!((ref Drop d) => localOf(d.value), (ref _) => cast(const(Local)) null);
-                if (dropped !is local) continue;
-                drops = drops[0 .. i] ~ drops[i + 1 .. $];
-                return Value(after(drops, value.expr), held);
-            }
+            if (takeDrop(drops, local)) return Value(after(drops, value.expr), held);
         }
         auto owned = handingOn(own(value), drops);
         if (drops.length == 0) return Value(owned, held);
@@ -448,14 +455,7 @@ private struct Counting
                     }
                     if (auto local = localOf(*dup.value))
                     {
-                        foreach (i, ref s; drops)
-                        {
-                            auto dropped = s.kind.match!((ref Drop d) => localOf(d.value), (ref _) => cast(const(Local)) null);
-                            if (dropped !is local) continue;
-                            if (named(local) != 1) break;
-                            drops = drops[0 .. i] ~ drops[i + 1 .. $];
-                            return *dup.value;
-                        }
+                        if (named(local) == 1 && takeDrop(drops, local)) return *dup.value;
                     }
                     Local whole;
                     Step[] path;
@@ -466,17 +466,10 @@ private struct Counting
                         *before ~= path;
                         return *dup.value;
                     }
-                    if (whole in partly) return part;
-                    foreach (i, ref s; drops)
-                    {
-                        auto dropped = s.kind.match!((ref Drop d) => localOf(d.value), (ref _) => cast(const(Local)) null);
-                        if (dropped !is whole) continue;
-                        drops = drops[0 .. i] ~ drops[i + 1 .. $];
-                        handed[whole] = [path];
-                        partlyHanded ~= whole;
-                        return *dup.value;
-                    }
-                    return part;
+                    if (whole in partly || !takeDrop(drops, whole)) return part;
+                    handed[whole] = [path];
+                    partlyHanded ~= whole;
+                    return *dup.value;
                 },
                 (ref Construct construct) => node(Construct(construct.fields.map!(field => stored(field)).array)),
                 (ref ArrayLit literal) => node(ArrayLit(literal.elements.map!(element => stored(element)).array)),
