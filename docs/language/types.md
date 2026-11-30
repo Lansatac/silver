@@ -275,6 +275,20 @@ Jack < Ace        // true
 - It takes two values of a declared type. A tuple, an array or an option is ordered already, and anything else has no members or fields to go by.
 - It's called like a function, so a `compare` can use it for part of its answer and decide the rest itself.
 
+### Smallest and largest
+
+`min(a, b)`, `max(a, b)` and `clamp(x, low, high)` take two or three values of one ordered type, and the prelude has them, so `min("pear", "apple")` is `"apple"` and `x.clamp(0, 10)` keeps `x` between 0 and 10.
+
+```silver
+min(3, 7)               // 3
+max(Jack, Ace)          // Ace
+clamp(15, 0, 10)        // 10
+```
+
+- Of two values that compare `Equal`, `min` and `max` give the first, as [`min(range)` and `max(range)`](../stdlib/range.md#ordering) do.
+- `clamp` is `low` when `x` is before it, `high` when `x` is after it, and `x` otherwise. A `high` before `low` is a mistake in the program, and panics with `clamp's low is after its high`.
+- On two `Float`s or two `Float32`s, written outside generic code, they follow IEEE 754's `minimum` and `maximum`: NaN if either is NaN, and `-0.0` before `0.0`, so `min(nan, 1.0)` and `max(nan, 1.0)` are both NaN. A NaN usually means something already went wrong, and passing it on shows that. `clamp` of NaN is NaN, and a NaN bound panics as a `high` before `low` does. Where the floats are a type parameter, as in `min(range)`, they use the total order above, as `<` does.
+
 ### Ordering and equality
 
 `==` never calls `compare`: [equality belongs to the type](#equality-and-ordering), and ordering is a conformance. The two should agree, so that `compare(a, b) == Equal` exactly when `a == b`, and nothing checks that they do. `derivedCompare` agrees with structural equality. The one built-in exception is NaN, which `compare` puts equal to itself and `==` doesn't.
@@ -323,3 +337,4 @@ A function value prints as the function it comes from, without anything it captu
 - `compare` on an integer is written once for each integer type, since a bound can't ask for an integer yet, so an error about a call of it lists them all.
 - `derivedCompare` can only be called. It isn't a function value, so `val f = derivedCompare` is an error.
 - `Ord`, `Ordering` and its members, `compare` and `derivedCompare` are declared in `lang.ord`, which `lang` forwards, and the compiler finds them there by name.
+- `min`, `max` and `clamp` of two or three values aren't built.

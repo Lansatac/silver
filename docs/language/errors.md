@@ -225,14 +225,14 @@ A function that changes a `mutable` parameter and then returns an error has stil
 A function in the standard library that can't do its job returns an option or an error. The caller chooses, with `!`, whether a failure is a bug.
 
 ```silver
-import std.math
+import std.json
 
-val a = factorial(5)!                    // the caller knows
-val b = factorial(count - used)?         // the caller doesn't, and passes it on
-val c = factorial(count - used) ?? 1     // or chooses a value
+val a = parse(configText)!               // the caller knows it's valid
+val b = parse(request.body)?             // the caller doesn't, and passes it on
+val c = parse(cached) ?? Null            // or chooses a value
 ```
 
-The exceptions are the operations the language itself defines as panicking. An arithmetic operator inside a library function behaves as it does anywhere, and so do the functions that are those operations by another name: `at`, `opIndex` and `opIndexAssign` in `lang`, and `powInt` in `std.math`, which is exponentiation without a symbol. Using a `Ref` from inside its own `update` is a misuse of the cell, and panics too. `panic` and `assert` are there to panic.
+The exceptions are the operations the language itself defines as panicking. An arithmetic operator inside a library function behaves as it does anywhere, and so do the functions that are those operations by another name: `at`, `opIndex` and `opIndexAssign` in `lang`, and in `std.math` `abs`, `floorDiv`, `mod`, `gcd` and `pow` on integers, which are negation, division and exponentiation without a symbol. `clamp` panics when its bounds are the wrong way round, a mistake in the program rather than a failure to do its job. Using a `Ref` from inside its own `update` is a misuse of the cell, and panics too. `panic` and `assert` are there to panic.
 
 ### IoError
 
@@ -301,7 +301,7 @@ error: Missing(port)
 ## Open questions
 
 - How a function names a list of errors it receives, as a helper that describes a `Negative | Overflow` would. A list is written only after `!` today, so the helper takes a declared sum.
-- Whether other maths written for speed counts as arithmetic under the standard library's rule, as `powInt` does.
+- Whether other maths written for speed counts as arithmetic under the standard library's rule, as `pow` on integers does.
 - A record of where an error was passed on by `?`, printed when it reaches `main` or a `!`.
 
 Two proposals build on this: [checked operations](../proposals/checked-operations.md), a form of the built-in operations that yields an option where they'd panic, and [recovering from a panic](../proposals/recover.md).
