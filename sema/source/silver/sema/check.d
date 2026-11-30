@@ -685,6 +685,8 @@ private final class TypeChecker
         ubyte open;
         /// Whether lambdas' bodies that the call's type doesn't depend on are left untyped.
         bool provisional;
+        /// Which of an operator's rows, counted from 1, a test tried it as.
+        ubyte row;
     }
 
     /// The type a check read a local as having.
@@ -2816,10 +2818,8 @@ private final class TypeChecker
             (const StringLiteral _) => _types.string_,
             (const CharLiteral _) => _types.char_,
             (const InterpolatedString interpolated) => synthesizeInterpolated(interpolated, ctx),
-            (const UnaryExpr unary) => synthesizeUnary(expr.id, unary, expr.span, ctx),
-            (const BinaryExpr binary) => binary.op == BinaryOp.Concat || binary.op == BinaryOp.Append
-                ? synthesizeConcat(expr, binary, ctx)
-                : synthesizeBinary(expr.id, binary, expr.span, ctx),
+            (const UnaryExpr unary) => synthesizeUnary(unary, ctx),
+            (const BinaryExpr binary) => synthesizeBinary(binary, ctx),
             (const CallExpr call) => expr.id in _resolutions.conversions
                 ? synthesizeConversion(call, _declarer.builtinType(_resolutions.conversions[expr.id]), expr.span, ctx)
                 : refusePrintedError(expr, call, deriveOrder(expr, call, placeExpect(expr, isMethodCall(expr.id, *call.callee)
@@ -2924,6 +2924,14 @@ private final class TypeChecker
     /// `within` is as for `synthesizeExact`.
     private Type formed(Id!Expr id, Span at, Form form, Type expected, BodyContext ctx, Fitted* within = null)
     {
+        return formParts(id, form, formBinding(id, at, form, expected, ctx), ctx, within);
+    }
+
+    /// The type parameters of the form at `at` found as a generic call's are, as for `formed`.
+    /// Whether what each part is by itself is found without its lambdas' bodies is the binding's
+    /// `lazily`, which `formParts` then reads.
+    private Binding formBinding(Id!Expr id, Span at, Form form, Type expected, BodyContext ctx)
+    {
         auto provisional = id.isValid && id == _provisional && _trials == 0;
         if (provisional) _provisional = Id!Expr.init;
         auto signature = FunctionData(form.taking.idup, form.result);
@@ -2934,12 +2942,19 @@ private final class TypeChecker
         binding.lazily = provisional;
         const call = CallExpr(null, cast(Expr[]) form.parts);
         bindCall(binding, signature, form.result, form.params, Id!FunctionDecl.init, call, expected, ctx, at, true);
-        auto typed = binding.typed;
         foreach (param; form.params)
         {
-            if (param.id !in binding.bound) binding.bound[param.id] = unsaid(param, form, typed, at, ctx);
+            if (param.id !in binding.bound) binding.bound[param.id] = unsaid(param, form, binding.typed, at, ctx);
         }
+        return binding;
+    }
 
+    /// The form's type once `binding` has found its type parameters: each part is checked
+    /// against what its parameter became, as `applyGeneric` does for a call.
+    private Type formParts(Id!Expr id, Form form, Binding binding, BodyContext ctx, Fitted* within = null)
+    {
+        auto provisional = binding.lazily;
+        auto typed = binding.typed;
         ctx.toward = false;
         Fitted worst;
         auto left = false;
@@ -3103,6 +3118,7 @@ private final class TypeChecker
             }
             return type;
         }
+        if (isOperatorForm(expr)) return synthesizeOperatorForm(expr, ctx, expected, within);
         return expr.kind.match!(
             (const IfExpr if_) => if_.falseBody is null ? Type.init : chain(expr, if_, false, expected, ctx, within),
             (const MatchExpr match_) {
@@ -3528,29 +3544,10 @@ private final class TypeChecker
     }
 
     /// `a < b` and the like on anything but two numbers, Strings or Chars, which the machine
-    /// compares: the two are one type already, and its conformance to `Ord` says how they compare.
-    private Type synthesizeOrdered(Id!Expr id, const BinaryExpr binary, Span span, Type leftType, Type rightType, BodyContext ctx)
+    /// compares: the two are `leftType` already, and its conformance to `Ord` says how they compare.
+    private Type synthesizeOrdered(Id!Expr id, const BinaryExpr binary, Span span, Type leftType, BodyContext ctx)
     {
         auto op = cast(string) binary.op;
-        if (leftType == _types.none && rightType == _types.none) return _declarer.reportUntypedNone(binary.left.span);
-        if (leftType == _types.emptyArray && rightType == _types.emptyArray)
-        {
-            return _declarer.reportUntypedEmptyArray(binary.left.span);
-        }
-        if (leftType == _types.emptyDictionary && rightType == _types.emptyDictionary)
-        {
-            return _declarer.reportUntypedEmptyDictionary(binary.left.span);
-        }
-        if (leftType != rightType)
-        {
-            // Unlike `==`, a value isn't wrapped to meet an option: `None` is before every `Some`,
-            // so that would quietly give a missing value a side.
-            auto wraps = _types.isOption(leftType) != _types.isOption(rightType);
-            _collector.reportError(DiagnosticCode.InvalidOperand, span,
-                "`%s` can't compare `%s` and `%s`%s".format(op, _types.describe(leftType), _types.describe(rightType),
-                    wraps ? "; `None` is before every `Some`, so write the `Some(...)` out, or take the value out of the option first" : ""));
-            return _types.error;
-        }
         auto ord = ordDecl();
         auto function_ = orderingFunction(binary.op);
         Conformance found;
@@ -3808,15 +3805,10 @@ private final class TypeChecker
         );
     }
 
-    /// An array literal, or a `~` of them: what takes its element type from what it's checked against.
+    /// An array literal, which takes its element type from what it's checked against.
     private bool isArraySyntax(const Expr expr)
     {
-        return expr.kind.match!(
-            (const ArrayLiteral _) => true,
-            (const BinaryExpr binary) => binary.op == BinaryOp.Concat
-                && isArraySyntax(*binary.left) && isArraySyntax(*binary.right),
-            _ => false,
-        );
+        return expr.kind.match!((const ArrayLiteral _) => true, _ => false);
     }
 
     private void recordConcat(const Expr expr, const BinaryExpr binary)
@@ -3835,58 +3827,6 @@ private final class TypeChecker
                 : [expr],
             _ => [expr],
         );
-    }
-
-    /// `a ~ b` or `a ~= b`. A side that's written as an array takes its element type from the other.
-    private Type synthesizeConcat(const Expr expr, const BinaryExpr binary, BodyContext ctx)
-    {
-        recordConcat(expr, binary);
-        Type leftType, rightType;
-        if (isArraySyntax(*binary.left) && !isArraySyntax(*binary.right))
-        {
-            rightType = synthesize(*binary.right, ctx);
-            leftType = _types.isArray(rightType) ? check(*binary.left, rightType, ctx) : synthesize(*binary.left, ctx);
-        }
-        else
-        {
-            leftType = synthesize(*binary.left, ctx);
-            rightType = _types.isArray(leftType) && isArraySyntax(*binary.right)
-                ? check(*binary.right, leftType, ctx)
-                : synthesize(*binary.right, ctx);
-        }
-        if (leftType == _types.error || rightType == _types.error) return _types.error;
-        auto unfinished = leftType == _types.never || rightType == _types.never;
-        if (leftType == _types.emptyArray && (rightType == _types.emptyArray || unfinished))
-        {
-            return _declarer.reportUntypedEmptyArray(binary.left.span);
-        }
-        if (rightType == _types.emptyArray && unfinished) return _declarer.reportUntypedEmptyArray(binary.right.span);
-
-        foreach (side, type; [leftType, rightType])
-        {
-            if (!isConcatenable(type) && type != _types.never)
-            {
-                _collector.reportError(DiagnosticCode.InvalidOperand, side == 0 ? binary.left.span : binary.right.span,
-                    "`%s` needs a String or an array, got `%s`".format(cast(string) binary.op, _types.describe(type)));
-                return _types.error;
-            }
-        }
-        if (unfinished) return _types.never;
-        if (leftType == rightType) return leftType;
-        if (isAssignable(leftType, rightType))
-        {
-            coerce(*binary.left, leftType, rightType);
-            return rightType;
-        }
-        if (isAssignable(rightType, leftType))
-        {
-            coerce(*binary.right, rightType, leftType);
-            return leftType;
-        }
-        _collector.reportError(DiagnosticCode.InvalidOperand, expr.span,
-            "`%s` can't combine `%s` and `%s`".format(cast(string) binary.op,
-                _types.describe(leftType), _types.describe(rightType)));
-        return _types.error;
     }
 
     /// `x?`, which returns `None` from the enclosing function, so that has to return an option, or
@@ -4154,31 +4094,16 @@ private final class TypeChecker
         );
     }
 
-    private Type synthesizeUnary(Id!Expr id, const UnaryExpr unary, Span span, BodyContext ctx)
+    /// `!a`, `+a`, and `-a` or `+a` on a number literal, which is a literal of its own. The other
+    /// prefix operators are forms (`synthesizeOperatorForm`).
+    private Type synthesizeUnary(const UnaryExpr unary, BodyContext ctx)
     {
-        auto function_ = operatorFunction(unary.op);
-        auto operandType = function_ is null ? synthesize(*unary.operand, ctx) : operandType(*unary.operand, ctx);
-        if (isLeftToOperator(*unary.operand, operandType))
-        {
-            return synthesizeOperator(id, function_, "`%sa`".format(cast(string) unary.op), [*unary.operand], [Type.init], span, ctx);
-        }
-        if (operandType == Type.init) operandType = synthesize(*unary.operand, ctx);
+        auto operandType = synthesize(*unary.operand, ctx);
         if (operandType == _types.never) return operandType;
         final switch (unary.op)
         {
             case UnaryOp.Minus:
-                if (callsOperator(operandType)) return synthesizeOperator(id, function_, "`-a`", [*unary.operand], [operandType], span, ctx);
-                auto isLiteral = (*unary.operand).kind.match!((const IntLiteral _) => true, _ => false);
-                if (isLiteral)
-                {
-                    _negatedLiterals[unary.operand.id] = true;
-                }
-                else if (_types.isInteger(operandType) && !_types.integerOf(operandType).signed)
-                {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, unary.operand.span,
-                        "`%s` can't be negated".format(_types.describe(operandType)));
-                    return _types.error;
-                }
+                if ((*unary.operand).kind.match!((const IntLiteral _) => true, _ => false)) _negatedLiterals[unary.operand.id] = true;
                 goto case;
             case UnaryOp.Plus:
                 if (operandType == _types.error) return _types.error;
@@ -4190,83 +4115,440 @@ private final class TypeChecker
                 }
                 return operandType;
             case UnaryOp.BitNot:
-                if (operandType == _types.error) return _types.error;
-                if (callsOperator(operandType)) return synthesizeOperator(id, function_, "`~a`", [*unary.operand], [operandType], span, ctx);
-                if (!_types.isInteger(operandType))
-                {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, unary.operand.span,
-                        "`%s` needs an integer, got `%s`".format(cast(string) unary.op, _types.describe(operandType)));
-                    return _types.error;
-                }
-                return operandType;
+                assert(0, "a form");
             case UnaryOp.Not:
                 requireAssignable(operandType, _types.bool_, unary.operand.span);
                 return _types.bool_;
         }
     }
 
-    /// Whether arithmetic on operands of these types is a call of an operator function: it is
-    /// unless they're all numbers, which the machine does it for.
-    private bool callsOperator(Type[] operands...)
+    /// Whether `expr` is an operator typed as the call of its row or of its operator function: any
+    /// but `&&`, `||`, prefix `!` and `+`, and a number literal with a sign.
+    private static bool isOperatorForm(const Expr expr)
     {
-        return !operands.any!(t => t == _types.error) && operands.any!(t => isNotNumber(t));
+        static bool literal(const Expr e) => e.kind.match!(
+            (const IntLiteral _) => true,
+            (const FloatLiteral _) => true,
+            (const UnaryExpr u) => (u.op == UnaryOp.Minus || u.op == UnaryOp.Plus) && literal(*u.operand),
+            _ => false,
+        );
+        return expr.kind.match!(
+            (const BinaryExpr binary) => binary.op != BinaryOp.And && binary.op != BinaryOp.Or,
+            (const UnaryExpr unary) => (unary.op == UnaryOp.Minus || unary.op == UnaryOp.BitNot) && !literal(expr),
+            _ => false,
+        );
     }
 
-    /// Whether `type` is one an arithmetic operator's function is called for: not a number, and
-    /// not `Never`, which fits any parameter.
-    private bool isNotNumber(Type type)
+    /// Whether `expr` is an operator whose row's result names its type parameter, so that it takes
+    /// its type from where it goes: any but a comparison, whose result is a `Bool`.
+    private static bool takesOperatorType(const Expr expr)
     {
-        return !isNumeric(type) && type != _types.never;
+        return isOperatorForm(expr) && expr.kind.match!(
+            (const BinaryExpr binary) => !isComparison(binary.op),
+            _ => true,
+        );
     }
 
-    /// The type of an operand of arithmetic, or `Type.init` for one that isn't typed first: a
-    /// number literal, since what it is beside a number can't be said until the other is typed,
-    /// and one with no type of its own that isn't a number with nothing expected, which is left
-    /// to the operator function as an argument is.
-    private Type operandType(const Expr operand, BodyContext ctx)
+    private static bool isComparison(BinaryOp op)
     {
-        if (hasOwnType(operand)) return synthesize(operand, ctx);
-        if (isIntLiteral(operand) || isFloatLiteral(operand)) return Type.init;
-        auto type = aloneType(operand, ctx);
-        if (type == _types.error || isNotNumber(type)) return Type.init;
-        return synthesize(operand, ctx);
+        with (BinaryOp) return op == Equal || op == NotEqual || op == Less || op == LessEqual || op == Greater
+            || op == GreaterEqual;
     }
 
-    /// Whether `operand`, which `operandType` gave `type`, is left to an operator function.
-    private bool isLeftToOperator(const Expr operand, Type type)
-    {
-        return type == Type.init && !isIntLiteral(operand) && !isFloatLiteral(operand);
-    }
+    /// Which built-in numbers the type parameter of an operator's row can be: `number`, `integer`
+    /// and `signed` in docs/language/types.md, "Forms are calls", or any type.
+    private enum Numbers { any, number, integer, signed }
 
-    /// An arithmetic operation that means a call of the operator function `name`, chosen as a call
-    /// of it with the operands would be, so a literal operand takes the type its parameter asks for.
-    private Type synthesizeOperator(Id!Expr id, string name, string syntax, const(Expr)[] args, Type[] operands, Span span,
-        BodyContext ctx)
+    /// Whether `type` is one of `numbers`. A `Never` is, since nothing is computed with it.
+    private bool isOf(Numbers numbers, Type type)
     {
-        auto typed = operands.dup;
-        string[] shown;
-        // What an operand is for a message: its type, or what it would be with nothing expected.
-        Type seen(size_t i)
+        if (type == _types.never) return true;
+        final switch (numbers)
         {
-            if (operands[i] != Type.init) return operands[i];
-            auto type = alone(args[i], ctx);
-            return type == _types.error ? Type.init : type;
+            case Numbers.any: return true;
+            case Numbers.number: return isNumeric(type);
+            case Numbers.integer: return _types.isInteger(type);
+            case Numbers.signed: return _types.isFloat(type) || _types.isInteger(type) && _types.integerOf(type).signed;
         }
-        foreach (i, arg; args)
+    }
+
+    /// `numbers` as an error names one.
+    private static string named(Numbers numbers)
+    {
+        final switch (numbers)
         {
-            if (!hasOwnType(arg)) typed[i] = Type.init;
-            auto type = seen(i);
-            shown ~= type == Type.init ? "this operand" : "`" ~ _types.describe(type) ~ "`";
+            case Numbers.any: return "a value";
+            case Numbers.number: return "a number";
+            case Numbers.integer: return "an integer";
+            case Numbers.signed: return "a signed number";
         }
+    }
+
+    /// An operator, typed as the call beside it in docs/language/types.md, "Forms are calls".
+    /// `expected` and `within` are as for a generic call.
+    private Type synthesizeOperatorForm(const Expr expr, BodyContext ctx, Type expected, Fitted* within)
+    {
+        return expr.kind.match!(
+            (const UnaryExpr unary) => synthesizeArithmetic(expr, cast(string) unary.op, operatorFunction(unary.op),
+                unary.op == UnaryOp.Minus ? Numbers.signed : Numbers.integer, [*unary.operand], ctx, expected, within),
+            (const BinaryExpr binary) {
+                final switch (binary.op)
+                {
+                    case BinaryOp.Add, BinaryOp.Subtract, BinaryOp.Multiply, BinaryOp.Divide, BinaryOp.Modulo:
+                        return synthesizeArithmetic(expr, cast(string) binary.op, operatorFunction(binary.op), Numbers.number,
+                            [*binary.left, *binary.right], ctx, expected, within);
+                    case BinaryOp.WrappingAdd, BinaryOp.WrappingSubtract, BinaryOp.WrappingMultiply,
+                        BinaryOp.BitAnd, BinaryOp.BitOr, BinaryOp.BitXor, BinaryOp.ShiftLeft, BinaryOp.ShiftRight:
+                        return synthesizeArithmetic(expr, cast(string) binary.op, operatorFunction(binary.op), Numbers.integer,
+                            [*binary.left, *binary.right], ctx, expected, within);
+                    case BinaryOp.Equal, BinaryOp.NotEqual:
+                        return synthesizeEquality(expr, binary, ctx, within);
+                    case BinaryOp.Less, BinaryOp.LessEqual, BinaryOp.Greater, BinaryOp.GreaterEqual:
+                        return synthesizeOrdering(expr, binary, ctx, within);
+                    case BinaryOp.Concat, BinaryOp.Append:
+                        return synthesizeConcat(expr, binary, ctx, expected, within);
+                    case BinaryOp.Coalesce:
+                        return synthesizeCoalesce(expr, binary, ctx, expected, within);
+                    case BinaryOp.And, BinaryOp.Or:
+                        assert(0, "not an operator form");
+                }
+            },
+            (_) => assert(0, "not an operator form"),
+        );
+    }
+
+    /// What each of `operands` is by itself: its own type, which it's typed with now and is also
+    /// in `own`, or what it is with nothing expected, found by a test.
+    private Type[] operandsAlone(const(Expr)[] operands, BodyContext ctx, out Type[] own)
+    {
+        own = new Type[operands.length];
+        auto seen = new Type[operands.length];
+        foreach (i, operand; operands)
+        {
+            if (hasOwnType(operand)) seen[i] = own[i] = synthesize(operand, ctx);
+            else seen[i] = alone(operand, ctx);
+        }
+        return seen;
+    }
+
+    /// Types each of `operands` that hasn't a type of its own, which `own` says, where something
+    /// is already wrong, so nothing more is reported of it.
+    private Type operandsWrong(const(Expr)[] operands, const(Type)[] own, BodyContext ctx)
+    {
+        foreach (i, operand; operands)
+        {
+            if (own[i] == Type.init) checkArgument(operand, _types.error, ctx);
+        }
+        return _types.error;
+    }
+
+    /// `a op b`, `-a` or `~a`: the call of the operator's row when every operand is a built-in
+    /// number by itself, a literal included, and otherwise of its operator function `function_`,
+    /// if it has one. The row's type parameters are `numbers`, and a shift's amount has one of its own.
+    private Type synthesizeArithmetic(const Expr expr, string op, string function_, Numbers numbers,
+        const(Expr)[] operands, BodyContext ctx, Type expected, Fitted* within)
+    {
+        Type[] own;
+        auto seen = operandsAlone(operands, ctx, own);
+        if (own.canFind(_types.error)) return operandsWrong(operands, own, ctx);
+        auto syntax = operands.length == 1 ? "`%sa`".format(op) : "`a %s b`".format(op);
+        if (function_ !is null && !seen.all!(t => isNumeric(t) || t == _types.never))
+        {
+            return synthesizeOperator(expr.id, function_, syntax, operands, own, seen, expr.span, ctx);
+        }
+        if (seen.canFind(_types.error)) return operandsWrong(operands, own, ctx);
+        // A number that isn't one the row takes keeps an error of its own, at the operand.
+        foreach (i, operand; operands)
+        {
+            if (isOf(numbers, seen[i])) continue;
+            operandsWrong(operands, own, ctx);
+            _collector.reportError(DiagnosticCode.InvalidOperand, operand.span, numbers == Numbers.signed && isNumeric(seen[i])
+                ? "`%s` can't be negated".format(_types.describe(seen[i]))
+                : "`%s` needs %s, got `%s`".format(op, named(numbers), _types.describe(seen[i])));
+            return _types.error;
+        }
+        auto shift = op == "<<" || op == ">>";
+        const(TypeParam)[] params = [formParam("Operands of `%s`".format(op))];
+        if (shift) params ~= formParam("Amounts of `%s`".format(op));
+        auto types = params.map!(p => _declarer.parameterType(p)).array;
+        auto form = Form(operands, operands.length.iota.map!(i => types[shift ? i : 0]).array, types[0], params, own);
+        Substitution bound;
+        return rowCalled(expr, op, form, numbers, seen, "combine", ctx, expected, within, bound);
+    }
+
+    /// The operator `op`'s `form`, whose operands are `seen` by themselves, typed as the call of
+    /// its row, whose first type parameter is one of `numbers`, with what its type parameters
+    /// became in `bound`. When the operands share no type, it's the operator's own error, which
+    /// says what it can't `combine`. When they do, and what's expected is what an operand refuses,
+    /// that's reported as for an argument. An operand with no type to give, as a bare `None`, is
+    /// reported as it would be anywhere.
+    private Type rowCalled(const Expr expr, string op, Form form, Numbers numbers, const(Type)[] seen, string combine,
+        BodyContext ctx, Type expected, Fitted* within, out Substitution bound)
+    {
+        if (!seen.all!(t => gives(t)))
+        {
+            auto binding = formBinding(expr.id, expr.span, form, expected, ctx);
+            bound = binding.bound;
+            return formParts(expr.id, form, binding, ctx, within);
+        }
+        auto begun = beginAttempt(ctx);
+        auto binding = formBinding(expr.id, expr.span, form, expected, ctx);
+        auto numbered = isOf(numbers, binding.bound.get(form.params[0].id, _types.error));
+        auto shares = !failed(begun) && numbered && form.parts.length.iota.all!(i => partAccepts(form, binding, i, ctx));
+        if (shares) keep(begun);
+        else takeBack(begun);
+        if (!shares)
+        {
+            if (expected == Type.init || !gives(alone(expr, ctx)))
+            {
+                foreach (i, part; form.parts)
+                {
+                    if (form.typed[i] == Type.init) synthesize(part, ctx);
+                }
+                _collector.reportError(DiagnosticCode.InvalidOperand, expr.span, "`%s` can't %s %-(`%s`%| and %)"
+                    .format(op, combine, seen.map!(t => _types.describe(t))));
+                return _types.error;
+            }
+            // A number the row doesn't take, as a `Float` for `1 & 2`, is refused as the whole;
+            // otherwise a part that refuses what's expected is reported, as an argument would be.
+            binding = formBinding(expr.id, expr.span, form, numbered ? expected : Type.init, ctx);
+        }
+        bound = binding.bound;
+        return formParts(expr.id, form, binding, ctx, within);
+    }
+
+    /// Whether the part at `i` of `form` accepts what its parameter became in `binding`, found by
+    /// a test when it has no type of its own.
+    private bool partAccepts(Form form, Binding binding, size_t i, BodyContext ctx)
+    {
+        auto type = _types.substitute(form.taking[i], binding.bound);
+        if (_types.mentionsError(type)) return true;
+        auto typed = binding.typed[i];
+        if (typed != Type.init) return typed == _types.never || _types.mentionsError(typed) || isAssignable(typed, type);
+        auto part = form.parts[i];
+        // A literal out of range for the type is reported by the range check, and is no refusal.
+        auto test = tried(Asked(part.id, type, _trials > 0), ctx, () => checkArgument(part, type, ctx));
+        return !test.failed || test.fitted.misfit;
+    }
+
+    /// Whether `part`, checked already, fits as it is: it wasn't promoted to fit, as an exact
+    /// parameter requires. A bare `None`, `[]` or `[:]` is what it lands in.
+    private bool unpromoted(const Expr part)
+    {
+        return (part.id in _typing.promotions) is null || isBareLiteralType(_typing.exprTypes.get(part.id, Type.init));
+    }
+
+    /// `a == b` or `a != b`: `eq<T>(a: T, b: T): Bool`, with the type's own equality.
+    private Type synthesizeEquality(const Expr expr, const BinaryExpr binary, BodyContext ctx, Fitted* within)
+    {
+        auto op = cast(string) binary.op;
+        const(Expr)[] operands = [*binary.left, *binary.right];
+        auto lambda = writtenLambda(*binary.left);
+        if (lambda is null) lambda = writtenLambda(*binary.right);
+        auto param = formParam("Operands of `%s`".format(op));
+        auto type = _declarer.parameterType(param);
+        if (lambda !is null)
+        {
+            // What the lambda's parameters would be is beside the point, so only this is reported.
+            auto collector = _collector;
+            _collector = new Collector;
+            formed(expr.id, expr.span, Form(operands, [type, type], _types.bool_, [param]), Type.init, ctx);
+            _collector = collector;
+            _collector.reportError(DiagnosticCode.LambdaInComparison, lambda.span,
+                "This lambda is equal to nothing else, since a function value is equal only to one made by the same "
+                    ~ "function or lambda; compare a named function, or a value made earlier");
+            return _types.error;
+        }
+        Type[] own;
+        auto seen = operandsAlone(operands, ctx, own);
+        if (own.canFind(_types.error)) return operandsWrong(operands, own, ctx);
+        Substitution bound;
+        auto result = rowCalled(expr, op, Form(operands, [type, type], _types.bool_, [param], own), Numbers.any, seen,
+            "compare", ctx, Type.init, within, bound);
+        // A bare `None` beside what was made an option to meet it, which is never `None`.
+        foreach (side; 0 .. 2)
+        {
+            if (result == _types.error || !operands[side].kind.match!((const NoneLiteral _) => true, _ => false)) continue;
+            if (unpromoted(operands[1 - side])) continue;
+            _collector.reportError(DiagnosticCode.ComparedWithNone, expr.span,
+                "This `%s` is always %s: the other side is `%s`, which is never `None`"
+                    .format(op, binary.op == BinaryOp.Equal ? "false" : "true", _types.describe(seen[1 - side])));
+            return _types.error;
+        }
+        return result;
+    }
+
+    /// `a < b`, `<=`, `>` or `>=`: `lt<T: Ord>(!a: T, !b: T): Bool`. Numbers, Strings and Chars
+    /// the machine compares; any other type by its conformance to `Ord`.
+    private Type synthesizeOrdering(const Expr expr, const BinaryExpr binary, BodyContext ctx, Fitted* within)
+    {
+        auto op = cast(string) binary.op;
+        const(Expr)[] operands = [*binary.left, *binary.right];
+        Type[] own;
+        auto seen = operandsAlone(operands, ctx, own);
+        if (own.canFind(_types.error)) return operandsWrong(operands, own, ctx);
+        auto param = formParam("Operands of `%s`".format(op));
+        auto type = _declarer.parameterType(param);
+        Substitution bound;
+        auto result = rowCalled(expr, op, Form(operands, [type, type], _types.bool_, [param], own), Numbers.any, seen, "compare", ctx,
+            Type.init, within, bound);
+        if (result == _types.error || result == _types.never) return result;
+        if (!operands.all!(o => unpromoted(o)))
+        {
+            // A value isn't wrapped to meet an option: `None` is before every `Some`, so that would
+            // quietly give a missing value a side.
+            auto wraps = _types.isOption(seen[0]) != _types.isOption(seen[1]);
+            _collector.reportError(DiagnosticCode.InvalidOperand, expr.span,
+                "`%s` can't compare `%s` and `%s`%s".format(op, _types.describe(seen[0]), _types.describe(seen[1]),
+                    wraps ? "; `None` is before every `Some`, so write the `Some(...)` out, or take the value out of the option first" : ""));
+            return _types.error;
+        }
+        auto compared = bound.get(param.id, _types.error);
+        if (compared == _types.never || isOrdered(compared)) return result;
+        return synthesizeOrdered(expr.id, binary, expr.span, compared, ctx);
+    }
+
+    /// `a ~ b` or `a ~= b`: `concat<T>(a: [T], b: [T]): [T]`, or `(a: String, b: String): String`
+    /// when an operand is a `String` by itself.
+    private Type synthesizeConcat(const Expr expr, const BinaryExpr binary, BodyContext ctx, Type expected, Fitted* within)
+    {
+        recordConcat(expr, binary);
+        auto op = cast(string) binary.op;
+        const(Expr)[] operands = [*binary.left, *binary.right];
+        Type[] own;
+        auto seen = operandsAlone(operands, ctx, own);
+        if (own.canFind(_types.error)) return operandsWrong(operands, own, ctx);
+        // One that's nothing by itself, as `[None]` is, may be what the other makes it.
+        foreach (i, operand; operands)
+        {
+            if (isConcatenable(seen[i]) || seen[i] == _types.never || seen[i] == _types.error) continue;
+            operandsWrong(operands, own, ctx);
+            _collector.reportError(DiagnosticCode.InvalidOperand, operand.span,
+                "`%s` needs a String or an array, got `%s`".format(op, _types.describe(seen[i])));
+            return _types.error;
+        }
+        if (seen.canFind(_types.string_))
+        {
+            if (seen.any!(t => t != _types.string_ && t != _types.never && t != _types.error))
+            {
+                operandsWrong(operands, own, ctx);
+                _collector.reportError(DiagnosticCode.InvalidOperand, expr.span, "`%s` can't combine %-(`%s`%| and %)"
+                    .format(op, seen.map!(t => _types.describe(t))));
+                return _types.error;
+            }
+            foreach (i, operand; operands)
+            {
+                if (own[i] == Type.init) check(operand, _types.string_, ctx);
+            }
+            return _types.string_;
+        }
+        auto param = formParam("Elements of `%s`".format(op));
+        auto array = _types.array(_declarer.parameterType(param));
+        Substitution bound;
+        return rowCalled(expr, op, Form(operands, [array, array], array, [param], own), Numbers.any, seen, "combine", ctx,
+            expected, within, bound);
+    }
+
+    /// `a ?? b`, typed as the first of its four rows that takes the operands (docs/language/types.md,
+    /// "Forms are calls"): with `a` an option, `(!a: T?, b: T): T` and then `(!a: T?, b: T?): T?`,
+    /// and with `a` an error union, the same with `T ! E` for `a`.
+    private Type synthesizeCoalesce(const Expr expr, const BinaryExpr binary, BodyContext ctx, Type expected, Fitted* within)
+    {
+        const(Expr)[] operands = [*binary.left, *binary.right];
+        Type[] own;
+        auto seen = operandsAlone(operands, ctx, own);
+        if (own.canFind(_types.error)) return operandsWrong(operands, own, ctx);
+        auto left = seen[0];
+        auto option = _types.isOption(left) || left == _types.none || left == _types.never || left == _types.error;
+        if (!option && !_types.isErrorUnion(left) && !_types.isFailure(left))
+        {
+            operandsWrong(operands, own, ctx);
+            _collector.reportError(DiagnosticCode.InvalidOperand, binary.left.span,
+                "`??` needs an option on its left, got `%s`".format(_types.describe(left)));
+            return _types.error;
+        }
+        auto value = formParam("Values of `??`");
+        auto errors = formParam("Errors of `??`");
+        auto type = _declarer.parameterType(value);
+        auto fallible = _types.errorUnion(type, _declarer.parameterType(errors));
+        const(TypeParam)[] params = option ? [value] : [value, errors];
+        auto whole = option ? _types.option(type) : fallible;
+        Form[2] rows = [Form(operands, [whole, type], type, params, own),
+            Form(operands, [whole, _types.option(type)], _types.option(type), params, own)];
+
+        // Each row is asked by a test, and the first that takes the operands is checked for real.
+        auto provisional = _provisional;
+        _provisional = Id!Expr.init;
+        ptrdiff_t takes(Type against)
+        {
+            foreach (k, row; rows)
+            {
+                auto asked = Asked(expr.id, against, _trials > 0, 0, false, cast(ubyte) (k + 1));
+                auto test = tried(asked, ctx, () => remembering(asked, expr, ctx, (inside) {
+                    Fitted fitted;
+                    auto type = formParts(expr.id, row, formBinding(expr.id, expr.span, row, against, inside), inside, &fitted);
+                    if (!unpromoted(*binary.left)) _collector.reportError(DiagnosticCode.InvalidOperand, expr.span, "inexact");
+                    // A literal out of range is reported by the range check, and refuses no row.
+                    return Fitted(type, fitted.steps, fitted.reading);
+                }));
+                if (!test.failed) return k;
+            }
+            return -1;
+        }
+        auto chosen = left == _types.error ? 0 : takes(expected);
+        // A row that takes the operands with nothing expected, whose result is then what's reported.
+        if (chosen < 0 && expected != Type.init)
+        {
+            chosen = takes(Type.init);
+            if (chosen >= 0) expected = Type.init;
+        }
+        _provisional = provisional;
+        if (chosen < 0)
+        {
+            auto payload = option ? (_types.isOption(left) ? _types.optionInner(left) : Type.init)
+                : _types.isErrorUnion(left) ? _types.successOf(left) : Type.init;
+            auto right = seen[1];
+            if (payload == Type.init || !gives(right) || right == _types.never)
+            {
+                chosen = 0;
+            }
+            else
+            {
+                foreach (i, operand; operands)
+                {
+                    if (own[i] == Type.init) synthesize(operand, ctx);
+                }
+                _collector.reportError(DiagnosticCode.TypeMismatch, binary.right.span,
+                    "This is `%s` where `%s` or `%s` is expected, for `??` on `%s`".format(_types.describe(right),
+                        _types.describe(payload), _types.describe(_types.option(payload)), _types.describe(left)));
+                return _types.error;
+            }
+        }
+        auto row = rows[chosen];
+        auto result = formParts(expr.id, row, formBinding(expr.id, expr.span, row, expected, ctx), ctx, within);
+        if (result != _types.error && !unpromoted(*binary.left))
+        {
+            _collector.reportError(DiagnosticCode.InvalidOperand, binary.left.span,
+                "`??` needs an option on its left, got `%s`".format(_types.describe(left)));
+            return _types.error;
+        }
+        return result;
+    }
+
+    /// An operation that means a call of the operator function `name`, chosen as a call of it with
+    /// the operands would be, so a literal operand takes the type its parameter asks for. `own` is
+    /// each operand's own type, if it has one, and `seen` what each is by itself.
+    private Type synthesizeOperator(Id!Expr id, string name, string syntax, const(Expr)[] args, Type[] own,
+        const(Type)[] seen, Span span, BodyContext ctx)
+    {
+        auto shown = seen.map!(t => _types.mentionsError(t) ? "this operand" : "`" ~ _types.describe(t) ~ "`").array;
         // An operand that isn't a number is what's reported, as it was when only numbers had operators.
-        auto blamed = args.length.iota.filter!(i => operands[i] == Type.init ? isLeftToOperator(args[i], operands[i])
-            : isNotNumber(operands[i]));
+        auto blamed = args.length.iota.filter!(i => !isNumeric(seen[i]) && seen[i] != _types.never);
         // `+` doesn't join strings or arrays, so say what does.
         string hint;
         if (name == "opAdd")
         {
-            auto joined = args.length.iota.map!(i => seen(i))
-                .filter!(t => t == _types.string_ || t != Type.init && _types.isArray(t));
+            auto joined = seen.filter!(t => t == _types.string_ || _types.isArray(t) || t == _types.emptyArray);
             if (!joined.empty)
             {
                 auto what = joined.front == _types.string_ ? "strings" : "arrays";
@@ -4274,7 +4556,7 @@ private final class TypeChecker
             }
         }
         auto at = Expr(id, span, ExprKind(Identifier(name)));
-        auto function_ = syntaxFunction(at, args[blamed.front].span, name, syntax, args, typed, ctx, true, shown, hint);
+        auto function_ = syntaxFunction(at, args[blamed.front].span, name, syntax, args, own.dup, ctx, true, shown, hint);
         if (!function_.found) return _types.error;
         _typing.operators[id] = function_.use;
         noteSyntaxUse(ctx.site, span, function_);
@@ -4291,99 +4573,10 @@ private final class TypeChecker
         );
     }
 
-    /// `Ok(x)` or `Error(e)`, written out, which takes its type from what it's checked against.
-    private bool isErrorUnionSyntax(const Expr expr)
-    {
-        return expr.kind.match!(
-            (const OkExpr _) => true,
-            (const ErrorExpr _) => true,
-            _ => false,
-        );
-    }
-
-    /// `a ?? b`. A `b` that's written as an option, or has `a`'s type, keeps the option, and
-    /// anything else has to fit `T`, so the result is `T` and the fallback is never missing.
-    private Type synthesizeCoalesce(const BinaryExpr binary, BodyContext ctx)
-    {
-        auto optionType = synthesize(*binary.left, ctx);
-        // An error union's error is dropped, so the result types are an option's.
-        if (_types.isErrorUnion(optionType)) optionType = _declarer.optionOf(_types.successOf(optionType), binary.left.span);
-        if (!_types.isOption(optionType))
-        {
-            auto rightType = synthesize(*binary.right, ctx);
-            if (optionType == _types.error) return optionType;
-            // What a left that can't finish leaves only says what the right is.
-            if (optionType == _types.never)
-            {
-                return _declarer.requireTyped(rightType, binary.right.span) == _types.error ? _types.error : _types.never;
-            }
-            if (optionType == _types.none) return _declarer.reportUntypedNone(binary.left.span);
-            _collector.reportError(DiagnosticCode.InvalidOperand, binary.left.span,
-                "`??` needs an option on its left, got `%s`".format(_types.describe(optionType)));
-            return _types.error;
-        }
-
-        auto inner = _types.optionInner(optionType);
-        if (isOptionSyntax(*binary.right))
-        {
-            check(*binary.right, optionType, ctx);
-            return optionType;
-        }
-        if (isArraySyntax(*binary.right) || isTupleLiteral(*binary.right) || isDictionaryLiteral(*binary.right))
-        {
-            check(*binary.right, inner, ctx);
-            return inner;
-        }
-        auto rightType = synthesize(*binary.right, ctx);
-        if (rightType == inner) return inner;
-        if (_types.isOption(rightType) || rightType == _types.none)
-        {
-            coerce(*binary.right, rightType, optionType);
-            return optionType;
-        }
-        coerce(*binary.right, rightType, inner);
-        return inner;
-    }
-
     /// A tuple written out, which takes its element types from what it's checked against.
     private bool isTupleLiteral(const Expr expr)
     {
         return expr.kind.match!((const TupleLiteral _) => true, _ => false);
-    }
-
-    /// Synthesizes both sides of a comparison. A side written as `Some`, `None`, an array or `a..b` is
-    private void synthesizeCompared(const BinaryExpr binary, out Type leftType, out Type rightType, BodyContext ctx)
-    {
-        bool takesType(const Expr expr) => isOptionSyntax(expr) || isErrorUnionSyntax(expr) || isArraySyntax(expr)
-            || isTupleLiteral(expr) || isDictionaryLiteral(expr) || asRange(&expr) !is null || genericUse(expr).found;
-        bool givesType(Type type) => _types.isOption(type) || _types.isErrorUnion(type) || _types.isArray(type) || _types.isTuple(type)
-            || declOf(type).isValid;
-
-        if (takesType(*binary.left) && !takesType(*binary.right))
-        {
-            rightType = synthesize(*binary.right, ctx);
-            leftType = givesType(rightType) ? check(*binary.left, rightType, ctx) : synthesize(*binary.left, ctx);
-            return;
-        }
-        leftType = synthesize(*binary.left, ctx);
-        rightType = givesType(leftType) && takesType(*binary.right)
-            ? check(*binary.right, leftType, ctx)
-            : synthesize(*binary.right, ctx);
-    }
-
-    /// Whether `expr`, of type `type`, can become `target` when compared with it: an option, or
-    /// the array a `[]` takes on.
-    private bool promotes(const Expr expr, Type type, Type target)
-    {
-        const(Type)[] tied;
-        auto literalFits = (isIntLiteral(expr) || isFloatLiteral(expr))
-            && (literalTarget(expr, layerCore(target), tied) != Type.init || tied.length > 0);
-        if (_declarer.isSum(target)) return isAssignable(type, target) || literalFits;
-        if (type == _types.emptyArray && _types.isArray(target)) return true;
-        if (type == _types.emptyDictionary && isDictionary(target)) return true;
-        if (_types.isErrorUnion(target)) return isAssignable(type, target) || literalFits;
-        if (!_types.isOption(target) || _types.isOption(type) && !isAssignable(type, target)) return false;
-        return isAssignable(type, target) || literalFits;
     }
 
     private Type innermost(Type option)
@@ -4392,209 +4585,13 @@ private final class TypeChecker
         return option;
     }
 
-    private Type synthesizeBinary(Id!Expr id, const BinaryExpr binary, Span span, BodyContext ctx)
+    /// `a && b` or `a || b`.
+    private Type synthesizeBinary(const BinaryExpr binary, BodyContext ctx)
     {
-        if (binary.op == BinaryOp.Coalesce) return synthesizeCoalesce(binary, ctx);
-
-        Type leftType, rightType;
-        if (binary.op == BinaryOp.Equal || binary.op == BinaryOp.NotEqual)
-        {
-            auto lambda = writtenLambda(*binary.left);
-            if (lambda is null) lambda = writtenLambda(*binary.right);
-            if (lambda is null)
-            {
-                synthesizeCompared(binary, leftType, rightType, ctx);
-            }
-            else
-            {
-                // What the lambda's parameters would be is beside the point, so only this is reported.
-                auto collector = _collector;
-                _collector = new Collector;
-                synthesizeCompared(binary, leftType, rightType, ctx);
-                _collector = collector;
-                _collector.reportError(DiagnosticCode.LambdaInComparison, lambda.span,
-                    "This lambda is equal to nothing else, since a function value is equal only to one made by the same "
-                        ~ "function or lambda; compare a named function, or a value made earlier");
-                return _types.error;
-            }
-        }
-        else if (binary.op == BinaryOp.Less || binary.op == BinaryOp.LessEqual || binary.op == BinaryOp.Greater
-            || binary.op == BinaryOp.GreaterEqual)
-        {
-            synthesizeCompared(binary, leftType, rightType, ctx);
-        }
-        else if (operatorFunction(binary.op) !is null)
-        {
-            // An operand left to the operator function is typed by the call if it's made, as an
-            // argument is, so it isn't synthesized first; neither is a literal that's beside what
-            // isn't a number.
-            leftType = operandType(*binary.left, ctx);
-            rightType = operandType(*binary.right, ctx);
-            auto calls = isLeftToOperator(*binary.left, leftType) || isLeftToOperator(*binary.right, rightType)
-                || (leftType != Type.init && isNotNumber(leftType)) || (rightType != Type.init && isNotNumber(rightType));
-            if (calls)
-            {
-                if (leftType == _types.error || rightType == _types.error)
-                {
-                    if (leftType == Type.init) checkArgument(*binary.left, _types.error, ctx);
-                    if (rightType == Type.init) checkArgument(*binary.right, _types.error, ctx);
-                    return _types.error;
-                }
-                return synthesizeOperator(id, operatorFunction(binary.op), "`a %s b`".format(cast(string) binary.op),
-                    [*binary.left, *binary.right], [leftType, rightType], span, ctx);
-            }
-            if (leftType == Type.init) leftType = synthesize(*binary.left, ctx);
-            if (rightType == Type.init) rightType = synthesize(*binary.right, ctx);
-        }
-        else
-        {
-            leftType = synthesize(*binary.left, ctx);
-            rightType = synthesize(*binary.right, ctx);
-        }
-        if (leftType == _types.error || rightType == _types.error) return _types.error;
-        if (operatorFunction(binary.op) !is null && callsOperator(leftType, rightType))
-        {
-            return synthesizeOperator(id, operatorFunction(binary.op), "`a %s b`".format(cast(string) binary.op),
-                [*binary.left, *binary.right], [leftType, rightType], span, ctx);
-        }
-        // An operand that can't finish fits whatever the other needs, and the operator is never applied.
-        if (leftType == _types.never && rightType == _types.never) return _types.never;
-        auto shortCircuits = binary.op == BinaryOp.And || binary.op == BinaryOp.Or;
-        if (leftType == _types.never && !shortCircuits)
-        {
-            leftType = _declarer.requireTyped(rightType, binary.right.span);
-            if (leftType == _types.error) return leftType;
-        }
-        else if (rightType == _types.never && !shortCircuits)
-        {
-            rightType = _declarer.requireTyped(leftType, binary.left.span);
-            if (rightType == _types.error) return rightType;
-        }
-        // An integer literal takes the type of the number beside it, so `x * 2` and `x == 0` work.
-        // Not a Float beside an integer-only operator, or the error would blame the literal.
-        with (BinaryOp)
-        {
-            auto integerOnly = [BitAnd, BitOr, BitXor, ShiftLeft, ShiftRight,
-                WrappingAdd, WrappingSubtract, WrappingMultiply].canFind(binary.op);
-            bool adaptsTo(Type t) => integerOnly ? _types.isInteger(t) : isNumeric(t);
-            auto isShift = binary.op == ShiftLeft || binary.op == ShiftRight;
-            if (adaptsTo(leftType) && isIntLiteral(*binary.right) && !isIntLiteral(*binary.left))
-            {
-                rightType = adaptLiteral(*binary.right, leftType);
-            }
-            else if (!isShift && adaptsTo(rightType) && isIntLiteral(*binary.left) && !isIntLiteral(*binary.right))
-            {
-                leftType = adaptLiteral(*binary.left, rightType);
-            }
-            else if (!integerOnly && leftType == _types.float32 && isFloatLiteral(*binary.right))
-            {
-                rightType = adaptLiteral(*binary.right, leftType);
-            }
-            else if (!integerOnly && rightType == _types.float32 && isFloatLiteral(*binary.left))
-            {
-                leftType = adaptLiteral(*binary.left, rightType);
-            }
-        }
-        final switch (binary.op)
-        {
-            case BinaryOp.BitAnd:
-            case BinaryOp.BitOr:
-            case BinaryOp.BitXor:
-            case BinaryOp.ShiftLeft:
-            case BinaryOp.ShiftRight:
-            case BinaryOp.WrappingAdd:
-            case BinaryOp.WrappingSubtract:
-            case BinaryOp.WrappingMultiply:
-                if (!_types.isInteger(leftType))  {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, binary.left.span,
-                        "`%s` needs an integer, got `%s`".format(cast(string) binary.op, _types.describe(leftType)));
-                    return _types.error;
-                }
-                if (!_types.isInteger(rightType)) {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, binary.right.span,
-                        "`%s` needs an integer, got `%s`".format(cast(string) binary.op, _types.describe(rightType)));
-                    return _types.error;
-                }
-                if (binary.op != BinaryOp.ShiftLeft && binary.op != BinaryOp.ShiftRight && leftType != rightType)
-                {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, span,
-                        "`%s` can't combine `%s` and `%s`".format(cast(string) binary.op, _types.describe(leftType), _types.describe(rightType)));
-                    return _types.error;
-                }
-                return leftType;
-            case BinaryOp.Add:
-            case BinaryOp.Subtract:
-            case BinaryOp.Multiply:
-            case BinaryOp.Divide:
-            case BinaryOp.Modulo:
-                if (!isNumeric(leftType))  {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, binary.left.span,
-                        "`%s` needs a number, got `%s`".format(cast(string) binary.op, _types.describe(leftType)));
-                    return _types.error;
-                }
-                if (!isNumeric(rightType)) {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, binary.right.span,
-                        "`%s` needs a number, got `%s`".format(cast(string) binary.op, _types.describe(rightType)));
-                    return _types.error;
-                }
-                if (leftType != rightType)
-                {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, span,
-                        "`%s` can't combine `%s` and `%s`".format(cast(string) binary.op, _types.describe(leftType), _types.describe(rightType)));
-                    return _types.error;
-                }
-                return leftType;
-            case BinaryOp.Less:
-            case BinaryOp.LessEqual:
-            case BinaryOp.Greater:
-            case BinaryOp.GreaterEqual:
-                if (!isOrdered(leftType) || !isOrdered(rightType))
-                {
-                    return synthesizeOrdered(id, binary, span, leftType, rightType, ctx);
-                }
-                if (leftType != rightType)
-                {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, span,
-                        "`%s` can't compare `%s` and `%s`".format(cast(string) binary.op, _types.describe(leftType), _types.describe(rightType)));
-                    return _types.error;
-                }
-                return _types.bool_;
-            case BinaryOp.And:
-            case BinaryOp.Or:
-                requireAssignable(leftType, _types.bool_, binary.left.span);
-                requireAssignable(rightType, _types.bool_, binary.right.span);
-                return _types.bool_;
-            case BinaryOp.Equal:
-            case BinaryOp.NotEqual:
-                if (leftType == _types.none && rightType == _types.none) return _declarer.reportUntypedNone(binary.left.span);
-                if (leftType == _types.emptyArray && rightType == _types.emptyArray)
-                {
-                    return _declarer.reportUntypedEmptyArray(binary.left.span);
-                }
-                if (leftType == _types.emptyDictionary && rightType == _types.emptyDictionary)
-                {
-                    return _declarer.reportUntypedEmptyDictionary(binary.left.span);
-                }
-                if (leftType != rightType && promotes(*binary.right, rightType, leftType))
-                {
-                    rightType = coerce(*binary.right, rightType, leftType);
-                }
-                else if (leftType != rightType && promotes(*binary.left, leftType, rightType))
-                {
-                    leftType = coerce(*binary.left, leftType, rightType);
-                }
-                if (leftType != rightType)
-                {
-                    _collector.reportError(DiagnosticCode.InvalidOperand, span,
-                        "`%s` can't compare `%s` and `%s`".format(cast(string) binary.op, _types.describe(leftType), _types.describe(rightType)));
-                    return _types.error;
-                }
-                return _types.bool_;
-            case BinaryOp.Coalesce:
-            case BinaryOp.Concat:
-            case BinaryOp.Append:
-                assert(0, "handled above");
-        }
+        assert(binary.op == BinaryOp.And || binary.op == BinaryOp.Or, "an operator form");
+        requireAssignable(synthesize(*binary.left, ctx), _types.bool_, binary.left.span);
+        requireAssignable(synthesize(*binary.right, ctx), _types.bool_, binary.right.span);
+        return _types.bool_;
     }
 
     private Type synthesizeCall(const Expr expr, const CallExpr call, BodyContext ctx, Type expected, Fitted* within = null)
@@ -7214,7 +7211,7 @@ private final class TypeChecker
             (const MapLiteral literal) => literal.keys.length > 0,
             (const TupleLiteral _) => true,
             (const RangeExpr range) => range.start !is null && range.end !is null,
-            _ => false,
+            _ => takesOperatorType(expr),
         );
     }
 
@@ -8758,36 +8755,42 @@ private final class TypeChecker
             if (typed[i] == Type.init && hasOwnType(arg)) typed[i] = synthesize(arg, ctx);
         }
         auto call = CallExpr(null, cast(Expr[]) args);
-        Candidates fitting;
-        Trial[][] trials;
-        Trial[][] tried;
-        foreach (group; lookup.groups)
+        // An operator whose function is the only one taking as many operands calls it as if there
+        // were no others, as a call of it would, so what's wrong is reported at the operand.
+        auto taking = lookup.groups.joiner.filter!(f => signatureOf(f).params.length == args.length).array;
+        Id!FunctionDecl function_;
+        if (shown !is null && taking.length == 1) function_ = cast() taking[0];
+        else
         {
-            Trial[] fits;
-            Trial[] all;
-            foreach (f; group)
+            Candidates fitting;
+            Trial[][] tried;
+            foreach (group; lookup.groups)
             {
-                auto trial = arityTrial(Candidate(f), args.length, 0);
-                if (trial.fitsAll) fitTrial(trial, call, typed, null, false, ctx, Type.init);
-                all ~= trial;
-                if (trial.fitsAll) fits ~= trial;
+                Trial[] fits;
+                Trial[] all;
+                foreach (f; group)
+                {
+                    auto trial = arityTrial(Candidate(f), args.length, 0);
+                    if (trial.fitsAll) fitTrial(trial, call, typed, null, false, ctx, Type.init);
+                    all ~= trial;
+                    if (trial.fitsAll) fits ~= trial;
+                }
+                tried ~= all;
+                fitting.groups ~= fits.map!(t => t.candidate.func).array;
             }
-            trials ~= fits;
-            tried ~= all;
-            fitting.groups ~= fits.map!(t => t.candidate.func).array;
-        }
-        fitting.sources = lookup.sources.dup;
-        auto reportable = !typed.any!(t => t != Type.init && _types.mentionsError(t));
-        if (fitting.count == 0)
-        {
-            if (!required) return SyntaxUse.init;
-            typeTheRest();
-            if (reportable) reportNoOverload(span, name, tried);
-            return failed;
-        }
+            fitting.sources = lookup.sources.dup;
+            auto reportable = !typed.any!(t => t != Type.init && _types.mentionsError(t));
+            if (fitting.count == 0)
+            {
+                if (!required) return SyntaxUse.init;
+                typeTheRest();
+                if (reportable) reportNoOverload(span, name, tried);
+                return failed;
+            }
 
-        auto named = Expr(Id!Expr.init, span, ExprKind(Identifier(name)));
-        auto function_ = chooseFunction(named, name, null, fitting, call, typed, false, ctx).func;
+            auto named = Expr(Id!Expr.init, span, ExprKind(Identifier(name)));
+            function_ = chooseFunction(named, name, null, fitting, call, typed, false, ctx).func;
+        }
         if (!function_.isValid)
         {
             typeTheRest();
@@ -9085,7 +9088,6 @@ private final class TypeChecker
             (const NoneLiteral _) => _declarer.membersOf(sum).filter!(m => _types.isOption(m)).array,
             (const ArrayLiteral _) => _declarer.membersOf(sum).filter!(m => _types.isArray(m)).array,
             (const MapLiteral _) => _declarer.membersOf(sum).filter!(m => isDictionary(m)).array,
-            (const BinaryExpr _) => isArraySyntax(expr) ? _declarer.membersOf(sum).filter!(m => _types.isArray(m)).array : null,
             (const TupleLiteral literal) => _declarer.membersOf(sum)
                 .filter!(m => _types.isTuple(m) && _types.tupleElements(m).length == literal.elements.length).array,
             _ => (const(Type)[]).init,
@@ -9246,29 +9248,21 @@ private final class TypeChecker
             return promoted(fitted(expr, _types.optionInner(expected), ctx));
         }
         auto asDictionary = isDictionary(expected) && isDictionaryLiteral(expr);
-        // An empty array or dictionary is what's expected, and `~` is passed down, so that its
-        // sides are.
+        // An empty array or dictionary is what's expected.
         if (isArray || asDictionary)
         {
             auto passedDown = expr.kind.match!(
                 (const ArrayLiteral _) => isArray,
                 (const MapLiteral _) => asDictionary,
-                (const BinaryExpr _) => isArray && isArraySyntax(expr),
                 _ => false,
             );
             if (passedDown)
             {
-                // The whole fits as its worst-fitting part does.
                 auto worst = Fitted(expected);
                 auto whole = expr.kind.match!(
                     (const ArrayLiteral _) => worst,
                     (const MapLiteral literal) => worst.then(builtDictionary(expr, literal, expected, ctx), 0),
-                    (const BinaryExpr binary) {
-                        recordConcat(expr, binary);
-                        worst = worst.and(fitted(*binary.left, expected, ctx));
-                        return worst.and(fitted(*binary.right, expected, ctx));
-                    },
-                    (_) => assert(0, "only an empty array or dictionary and `~` are passed down"),
+                    (_) => assert(0, "only an empty array or dictionary is passed down"),
                 );
                 _typing.exprTypes[expr.id] = whole.type;
                 return whole;

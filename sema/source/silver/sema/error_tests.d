@@ -149,7 +149,7 @@ unittest
     a.shouldDeclareType(At("bare", 1), "Int ! Negative | ParseError");
     analyzedErrors(`val c = true
     val wider = if c => lookup("k") ?? None else parse("1")`)
-        .shouldReport(DiagnosticCode.TypeMismatch, At("if c", 1));
+        .shouldReport(DiagnosticCode.TypeMismatch, At(`lookup("k") ?? None`, 1));
 }
 
 @("an error union can't be left unused, though _ drops it")

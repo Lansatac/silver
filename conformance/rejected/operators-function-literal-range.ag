@@ -1,0 +1,7 @@
+// With one `opSub` the operator is its call alone, so a literal it can't hold is out of range.
+type V(x: Int8)
+def opSub(a: V, b: Int8): V => V(a.x - b)
+
+def main(): Unit {
+    printl(V(1) - 200)
+}

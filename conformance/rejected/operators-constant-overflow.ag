@@ -1,0 +1,6 @@
+// Arithmetic on literals takes a constant's type, so it can overflow there.
+val limit: UInt8 = 200 + 100
+
+def main(): Unit {
+    printl(limit)
+}

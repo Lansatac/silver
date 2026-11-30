@@ -1,0 +1,80 @@
+// An operator types the operands it's given as a function of its row's signature does, here
+// written without `!`, which a program can't write: each pair below is bound with nothing
+// expected, and then shown to be the same type both ways.
+def add<T>(a: T, b: T): T => b
+def shl<T, N>(a: T, n: N): T => a
+def eq<T>(a: T, b: T): Bool => a == b
+def lt<T: Ord>(a: T, b: T): Bool => a < b
+def concat<T>(a: [T], b: [T]): [T] => a ~ b
+def joined(a: String, b: String): String => a ~ b
+def orValue<T>(a: T?, b: T): T => a ?? b
+def orOption<T>(a: T?, b: T?): T? => a ?? b
+def orValueOf<T, E>(a: T ! E, b: T): T => a ?? b
+def orOptionOf<T, E>(a: T ! E, b: T?): T? => a ?? b
+def parseInt(text: String): Int? => if text == "1" => Some(1) else None
+def fa(): Int ! String => Error("no")
+
+def main(): Unit {
+    val small: UInt8 = 3
+    val n = 4
+    val m: Int? = Some(2)
+    val f32: Float32 = 1.5
+
+    val a1 = add(1, 1.5)
+    val a2 = 1 + 1.5
+    val b1 = add(small, 1)
+    val b2 = small + 1
+    val c1 = add(1, small)
+    val c2 = 5 - small
+    val d1 = add(f32, 2.5)
+    val d2 = f32 * 2.5
+    val e1 = add(n, 2)
+    val e2 = n / 2
+    val g1 = add(1, 2)
+    val g2 = 1 | 2
+    val w1 = add(small, 200)
+    val w2 = small +% 200
+    val floats: [Float] = [a1, a2]
+    val bytes: [UInt8] = [b1, b2, c1, c2, w1, w2]
+    val singles: [Float32] = [d1, d2]
+    val ints: [Int] = [e1, e2, g1, g2]
+    printl("{floats} {bytes} {singles} {ints}")
+
+    val h1 = shl(small, 2)
+    val h2 = small << 2
+    val k1 = shl(1, small)
+    val k2 = 1 >> small
+    val shifted: [UInt8] = [h1, h2]
+    val counted: [Int] = [k1, k2]
+    printl("{shifted} {counted}")
+
+    printl("{eq(m, 2)} {m == 2} {eq(n, m)} {n == m} {eq(Some(1), None)} {Some(1) == None} {eq(small, 3)} {small != 3}")
+    printl("{lt(small, 2)} {small < 2} {lt(1, 2.5)} {1 < 2.5} {lt(f32, 2)} {f32 >= 2}")
+
+    val l1 = concat([1], [2.5])
+    val l2 = [1] ~ [2.5]
+    val l3 = concat([small], [2])
+    val l4 = [small] ~ [2]
+    val s1 = joined("a", "b")
+    val s2 = "a" ~ "b"
+    val floatArrays: [[Float]] = [l1, l2]
+    val byteArrays: [[UInt8]] = [l3, l4]
+    val strings: [String] = [s1, s2]
+    printl("{floatArrays} {byteArrays} {strings}")
+
+    val o1 = orValue(Some(1), small)
+    val o2 = Some(1) ?? small
+    val p1 = orOption(m, None)
+    val p2 = m ?? None
+    val q1 = orValueOf(fa(), 0)
+    val q2 = fa() ?? 0
+    val r1 = orOptionOf(fa(), parseInt("1"))
+    val r2 = fa() ?? parseInt("1")
+    val t1 = orValue(Some(1), 2.5)
+    val t2 = Some(1) ?? 2.5
+    val fallbacks: [UInt8] = [o1, o2]
+    val options: [Int?] = [p1, p2, r1, r2]
+    val values: [Int] = [q1, q2]
+    val mixed: [Float] = [t1, t2]
+    printl("{fallbacks} {options} {values} {mixed}")
+}

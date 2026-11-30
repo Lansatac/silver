@@ -311,10 +311,8 @@ A function value prints as the function it comes from, without anything it captu
 
 ## Current implementation
 
-- [A type of its own](#a-type-of-its-own), where a type is expected and the shared type are built as described for calls of generic functions and for arrays, dictionaries, tuples, the arms of an `if` or `match`, what a lambda returns, ranges, parentheses, blocks, `Some` and `Ok`. The operators aren't typed as calls yet. For them what's built is an earlier set of rules that gives the same answers in most programs, and differs in these:
-  - Arithmetic made only of literals has a type of its own, an `Int`, as [Numbers](numbers.md#current-implementation) describes, so `id(1 + 2)` is an `Int` wherever it goes, and `val x: UInt8? = 1 + 2` is an error.
-  - `~` and `??` have a type of their own, and so has `x?.f()` whatever `x` is. So `id([1] ~ [2])` isn't a `[UInt8]` where one is expected, and `Some(1) ?? small` with `small: UInt8` is an error.
-  - `n == None` with `n: Int` is a type error.
+- [A type of its own](#a-type-of-its-own), where a type is expected and the shared type are built as described, for calls of generic functions and for every form, the operators included. `x?.f()` has a type of its own whatever `x` is.
+- An operator's own errors are kept where the shared type's report would say less: operands that share no type are "`+` can't combine `Int` and `Float`" at the operator, a number its row doesn't take is reported at that operand, and `<` beside an option says why it doesn't wrap the other side.
 - A lambda that writes every parameter's type has a type of its own when its result is written or its body has one, so it isn't asked what it could be where a generic function's type parameters are found or functions of one name are chosen between.
 - An overloaded function's call is still chosen with the expected type saying what a chosen function's type parameters are, and it has a type of its own unless only one of the functions takes as many arguments.
 - No program has been found in which two candidates would do and neither is less than the other, so that error (`T0058`) has nothing to report it yet. When no candidate does, the error is at the part that refuses the one most parts accept: what's expected first, then what a part with a type of its own gives. When they accept two of one kind alike and neither fits the other, it's at the call or the form, naming both.

@@ -1,0 +1,5 @@
+// Parentheses are `id`, which the exact operand of `<` gives no option to either.
+def main(): Unit {
+    val age: Int? = Some(20)
+    printl(age < (18))
+}

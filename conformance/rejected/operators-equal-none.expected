@@ -1,0 +1,1 @@
+T0060: This `==` is always false: the other side is `Int`, which is never `None`

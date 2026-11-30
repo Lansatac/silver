@@ -234,7 +234,10 @@ unittest
     analyzed(point ~ "def main(): Unit => print(P(1) / 2)").shouldReport(DiagnosticCode.InvalidOperand, At("P(1)", 1));
     analyzed(point ~ "def main(): Unit => print(2 * P(1))").shouldReport(DiagnosticCode.InvalidOperand, At("P(1)", 1));
     analyzed(point ~ "def main(): Unit => print(-P(1))").shouldReport(DiagnosticCode.InvalidOperand, At("P(1)", 1));
-    analyzed(point ~ "def main(): Unit => print(P(1) * 1.5)").shouldReport(DiagnosticCode.NoMatchingOverload, At("P(1) * 1.5", 1));
+    // The only `opMul` is called as if there were no other, so the operand is what's wrong.
+    analyzed(point ~ "def main(): Unit => print(P(1) * 1.5)").shouldReport(DiagnosticCode.TypeMismatch, At("1.5", 1));
+    analyzed(point ~ "def opMul(p: P, q: P): P => p\ndef main(): Unit => print(P(1) * 1.5)")
+        .shouldReport(DiagnosticCode.NoMatchingOverload, At("P(1) * 1.5", 1));
     // The wrapping operators have no function, and are as they were.
     analyzed(point ~ "def main(): Unit => print(P(1) +% P(1))").shouldReport(DiagnosticCode.InvalidOperand, At("P(1)", 1));
     // Two numbers are built in, whatever functions are in scope.
@@ -280,8 +283,11 @@ unittest
     analyzed(v ~ "def opDiv(a: V, b: (Int8?)?): V => a\ndef main(): Unit => print(V(1) / Some(None))").shouldHaveNoDiagnostics();
     analyzed(v ~ "def opDiv(a: V, f: (Int) -> Int): V => a\ndef main(): Unit => print(V(1) / (x => x + 1))").shouldHaveNoDiagnostics();
     analyzed(v ~ "def opSub(a: V, b: Int8): V => a\ndef main(): Unit => print(V(1) - 100)").shouldHaveNoDiagnostics();
-    // A literal that doesn't fit by its value makes the function no candidate.
-    auto range = analyzed(v ~ "def opSub(a: V, b: Int8): V => a\ndef main(): Unit => print(V(1) - 200)");
+    // A lone function takes a literal as its parameter, and the range check reports it, as for a
+    // call of it; among several, a literal that doesn't fit by its value makes one no candidate.
+    analyzed(v ~ "def opSub(a: V, b: Int8): V => a\ndef main(): Unit => print(V(1) - 200)")
+        .shouldReport(DiagnosticCode.LiteralOutOfRange, At("200", 1));
+    auto range = analyzed(v ~ "def opSub(a: V, b: Int8): V => a\ndef opSub(a: V, b: V): V => a\ndef main(): Unit => print(V(1) - 200)");
     range.shouldReport(DiagnosticCode.NoMatchingOverload, At("V(1) - 200", 1));
     assert(range.collector.diagnostics[0].message.canFind("`200` doesn't fit in `Int8`"), range.collector.diagnostics[0].message);
     analyzed(v ~ "def opNeg(a: [Float]): V => V(1)\ndef main(): Unit => print(-[1, 2.5])").shouldHaveNoDiagnostics();
@@ -370,7 +376,7 @@ unittest
     analyzed(flags ~ "def main(): Unit => print(F(1) & F(2))").shouldReport(DiagnosticCode.InvalidOperand, At("F(1)", 1));
     analyzed(flags ~ "def main(): Unit => print(~F(1))").shouldReport(DiagnosticCode.InvalidOperand, At("F(1)", 1));
     analyzed(flags ~ "def main(): Unit => print(F(1) << 2)").shouldReport(DiagnosticCode.InvalidOperand, At("F(1)", 1));
-    analyzed(flags ~ "def main(): Unit => print(F(1) | 2)").shouldReport(DiagnosticCode.NoMatchingOverload, At("F(1) | 2", 1));
+    analyzed(flags ~ "def main(): Unit => print(F(1) | 2)").shouldReport(DiagnosticCode.TypeMismatch, At("2", 1));
     analyzed(flags ~ "def main(): Unit => print(1.5 & 2.5)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
     analyzed("def opShl(a: Int, n: UInt8): Int => a\ndef main(): Unit {}").shouldReport(DiagnosticCode.InvalidOperatorFunction, At("opShl", 1));
     analyzed("def opNot(a: UInt8): UInt8 => a\ndef main(): Unit {}").shouldReport(DiagnosticCode.InvalidOperatorFunction, At("opNot", 1));

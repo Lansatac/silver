@@ -1,0 +1,7 @@
+// An error union on the right is neither the payload nor its option.
+def fa(): Int ! String => 1
+def fb(): Int ! String => 2
+
+def main(): Unit {
+    printl(fa() ?? fb())
+}

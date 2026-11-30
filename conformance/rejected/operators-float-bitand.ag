@@ -1,0 +1,5 @@
+// A Float is a number, so `&` on one keeps its own error, and `1.0` stays a Float.
+def main(): Unit {
+    val f = 1.5
+    printl(f & 1.0)
+}

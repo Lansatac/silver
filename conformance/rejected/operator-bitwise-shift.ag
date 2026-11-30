@@ -1,4 +1,4 @@
-// A shift's amount keeps its own type, so an `opShl` that takes flags isn't called for a shift by an Int.
+// A shift's amount keeps its own type, so the only `opShl`, which takes flags for it, refuses an Int.
 type Flags(bits: UInt32)
 def opShl(a: Flags, b: Flags): Flags => Flags(a.bits << b.bits)
 

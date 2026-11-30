@@ -1,0 +1,30 @@
+// An operator given an operand that can't finish is a call never made, so a `Never`, whatever
+// its row; the right of `??` runs only when the left says to, so it leaves a value.
+def plus(): Int => (return 4) + 1
+def shifted(): Int => 1 << (return 1)
+def coalesced(): Int => Some(return 4) ?? 3
+def joined(a: Int, xs: [Int]): [Int] => [a, return [9]] ~ xs
+def fallback(o: Int?): Int => o ?? return 0
+def negated(): Int => -(return 7)
+def ordered(): Bool => (return false) < 3
+def text(): String => "a" ~ (return "z")
+def failing(o: Int?): Int ! String {
+    val x = o ?? fail "none"
+    x
+}
+def small(): UInt8 => (return 2) * 1
+
+def main(): Unit {
+    printl(plus())
+    printl(shifted())
+    printl(coalesced())
+    printl(joined(1, [2]))
+    printl(fallback(None))
+    printl(fallback(Some(5)))
+    printl(negated())
+    printl(ordered())
+    printl(text())
+    printl(failing(None))
+    printl(failing(Some(8)))
+    printl(small())
+}
