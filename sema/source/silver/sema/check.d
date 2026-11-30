@@ -4242,6 +4242,13 @@ private final class TypeChecker
         return _types.error;
     }
 
+    /// Whether an operand is by itself something other than a number: not a number, not `Never`,
+    /// and not an error already reported.
+    private bool isRealNonNumber(Type t)
+    {
+        return !isNumeric(t) && t != _types.never && t != _types.error;
+    }
+
     /// `a op b`, `-a` or `~a`: the call of the operator's row when every operand is a built-in
     /// number by itself, a literal included, and otherwise of its operator function `function_`,
     /// if it has one. The row's type parameters are `numbers`, and a shift's amount has one of its own.
@@ -4252,7 +4259,7 @@ private final class TypeChecker
         auto seen = operandsAlone(operands, ctx, own);
         if (own.canFind(_types.error)) return operandsWrong(operands, own, ctx);
         auto syntax = operands.length == 1 ? "`%sa`".format(op) : "`a %s b`".format(op);
-        if (function_ !is null && !seen.all!(t => isNumeric(t) || t == _types.never))
+        if (function_ !is null && seen.any!(t => isRealNonNumber(t)))
         {
             return synthesizeOperator(expr.id, function_, syntax, operands, own, seen, expr.span, ctx);
         }
@@ -4267,7 +4274,8 @@ private final class TypeChecker
                 : "`%s` needs %s, got `%s`".format(op, named(numbers), _types.describe(seen[i])));
             return _types.error;
         }
-        auto shift = op == "<<" || op == ">>";
+        auto shift = expr.kind.match!((const BinaryExpr binary) => binary.op == BinaryOp.ShiftLeft || binary.op == BinaryOp.ShiftRight,
+            _ => false);
         const(TypeParam)[] params = [formParam("Operands of `%s`".format(op))];
         if (shift) params ~= formParam("Amounts of `%s`".format(op));
         auto types = params.map!(p => _declarer.parameterType(p)).array;
@@ -4543,7 +4551,7 @@ private final class TypeChecker
     {
         auto shown = seen.map!(t => _types.mentionsError(t) ? "this operand" : "`" ~ _types.describe(t) ~ "`").array;
         // An operand that isn't a number is what's reported, as it was when only numbers had operators.
-        auto blamed = args.length.iota.filter!(i => !isNumeric(seen[i]) && seen[i] != _types.never);
+        auto blamed = args.length.iota.filter!(i => isRealNonNumber(seen[i]));
         // `+` doesn't join strings or arrays, so say what does.
         string hint;
         if (name == "opAdd")
