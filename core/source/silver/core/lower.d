@@ -12,7 +12,6 @@ import silver.ast : discardName, Id, Span;
 import silver.core.abi : crossesAlike, hostConvention;
 import silver.core.counts : insertCounts;
 import silver.core.layout : ValueLayout;
-import silver.core.walk : writesAny;
 import silver.core.nodes;
 import silver.core.slots : numberLocals;
 import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, ConstChar, ConstFloat32, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
@@ -1744,15 +1743,13 @@ private final class Lowering
         auto value = lowerExpr(assign.value);
         if (!assign.compound) return assignPlace(assign.target, value);
         // `p.xs ~= ys` gives the place what it held, extended, so the left side is taken out of it.
-        // For a field, sema has refused a right side that writes the local; `xs ~= ys` on a local
-        // itself may have one, and then the left side stays where it is.
+        // Sema has refused a right side that writes the local the place starts at.
         Step[] steps;
         auto root = placeOf(assign.target, steps);
         auto taken = value.kind.match!(
             (ref Prim prim) {
                 if (prim.op != PrimOp.Append || !layout.holdsArrays(value.type) || !isRead(prim.args[0], root, steps)) return false;
                 if (isBoxedPath(root.type, steps)) return false;
-                if (steps.length == 0 && writesAny(prim.args[1], [root], (const Expr _, size_t i) => true)) return false;
                 prim.args = [moved(prim.args[0]), prim.args[1]];
                 return true;
             },

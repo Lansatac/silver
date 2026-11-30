@@ -1,0 +1,7 @@
+// A compound assignment to a local reads it, works out its value and writes it, so the value
+// can't write the local, as for a place in it.
+def main(): Unit {
+    mutable val x = 1
+    x += { x = 5; 1 }
+    printl(x)
+}

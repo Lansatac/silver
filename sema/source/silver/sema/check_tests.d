@@ -2895,11 +2895,12 @@ def main(): Unit {
 }`).shouldHaveNoDiagnostics();
 }
 
-@("the value of a compound assignment through a path can't write the local the path starts at")
+@("the value of a compound assignment can't write the local its target starts at")
 unittest
 {
     auto start = "type Board(rows: [[Int]], turn: Int)
 def reset(mutable rows: [[Int]]): Int => 1
+def bump(mutable n: Int): Int => n
 "
         ~ "def main(): Unit {
     mutable val grid = [[1, 2]]
@@ -2907,6 +2908,7 @@ def reset(mutable rows: [[Int]]): Int => 1
 "
         ~ "    mutable val board = Board([[1]], 0)
     mutable val x = 1
+    mutable val xs = [1]
 ";
     analyzed(start ~ "    grid[0][1] += { grid[0] = [3, 4]; 5 }
 }")
@@ -2926,13 +2928,24 @@ def reset(mutable rows: [[Int]]): Int => 1
     analyzed(start ~ "    board.rows[0][0] += if x > 0 { (x, board.turn) = (2, 1); 3 } else 4
 }")
         .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("board", 3));
-    // Reading the place, writing another local, a local on its own and a plain assignment are as they were.
+    // A local on its own is read before the value as well.
+    analyzed(start ~ "    x += { x = 5; 1 }
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("x", 3));
+    analyzed(start ~ "    xs ~= { xs = [9]; [3] }
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("xs", 3));
+    analyzed(start ~ "    x += bump(mutable x)
+}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("x", 3));
+    // Reading the place, writing another local, writing it in an index and a plain assignment are allowed.
     analyzed(start ~ "    grid[0][1] *= grid[0][0]
     grid[0] ~= grid[0]
     grid[0][0] += { other[0][0] = 1; 2 }
 "
         ~ "    grid[0][0] += reset(mutable other)
-    x += { x = 5; 1 }
+    grid[{ grid = [[5, 6]]; 0 }][1] += 1
+    x += x + xs[0]
     grid[0][1] = { grid[0] = [1, 2]; 5 }
 }")
         .shouldHaveNoDiagnostics();
