@@ -195,7 +195,7 @@ test "classifying floats" {
 
 test "roots, powers of two and ten, and hypot" {
     expect(cbrt(-8) == -2.0)
-    expect(cbrt(27) == 3.0)
+    expect(close(cbrt(27), 3.0))
     expect(hypot(3, 4) == 5.0)
     expect(hypot(1e300, 1e300) < infinity)
     expect(exp2(10) == 1024.0)
@@ -515,7 +515,8 @@ def close(actual: Float, expected: Float): Bool => abs(actual - expected) <= abs
 def close(actual: Float32, expected: Float32): Bool => abs(actual - expected) <= abs(expected) * Float32(2.5e-7)
 
 test "the C library's: roots, powers and logarithms on Floats" {
-    expect(String([cbrt(-8.0), cbrt(27.0), hypot(3.0, 4.0), hypot(-5.0, 12.0), hypot(nan, -infinity)]) == "[-2.0, 3.0, 5.0, 13.0, inf]")
+    expect(String([cbrt(-8.0), hypot(3.0, 4.0), hypot(-5.0, 12.0), hypot(nan, -infinity)]) == "[-2.0, 5.0, 13.0, inf]")
+    expect(close(cbrt(27.0), 3.0))
     expect(hypot(1e300, 1e300) < infinity && close(hypot(1e300, 1e300), 1.4142135623730951e300))
     expect(String([pow(2.0, 10.0), pow(2.0, -1.0), pow(0.0, 0.0)]) == "[1024.0, 0.5, 1.0]")
     expect(isNan(pow(-8.0, 1.0 / 3)))

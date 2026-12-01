@@ -45,12 +45,15 @@ jobs:
 
       # Runs as the runner's user, who owns the checkout.
       # The in-memory /tmp with exec is the one the dev container sets up (devcontainer.json).
+      # One dmd at a time, as on Windows: in parallel the build peaked at the runner's 16 GB, about
+      # 7 GB a dmd, and the runner was killed.
       - name: Test
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -e HOME=/ci-home \
+            -e SILVER_REDUB_PARALLEL=no \
             -v "$RUNNER_TEMP/home:/ci-home" \
             -v "$GITHUB_WORKSPACE:/code" \
             -w /code \
