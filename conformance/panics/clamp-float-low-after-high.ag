@@ -1,0 +1,4 @@
+def main(): Unit {
+    printl(clamp(0.5, 1.0, 0.0))
+    printl("unreachable")
+}

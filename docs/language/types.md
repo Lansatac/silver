@@ -337,4 +337,4 @@ A function value prints as the function it comes from, without anything it captu
 - `compare` on an integer is written once for each integer type, since a bound can't ask for an integer yet, so an error about a call of it lists them all.
 - `derivedCompare` can only be called. It isn't a function value, so `val f = derivedCompare` is an error.
 - `Ord`, `Ordering` and its members, `compare` and `derivedCompare` are declared in `lang.ord`, which `lang` forwards, and the compiler finds them there by name.
-- `min`, `max` and `clamp` of two or three values aren't built.
+- `min`, `max` and `clamp` are in `lang.ord`, generic over `Ord` and calling `compare`. The `Float` and `Float32` overloads of `min` and `max` are the intrinsics `minimum` and `maximum`, `llvm.minimum` and `llvm.maximum` compiled and the same rule written in D in the interpreter; their `clamp` checks for a NaN bound first. A call with a float and a literal, as `min(x, 1.0)`, takes the float overload, and `min(range)` in `std.range` is another function of the same name, chosen by its one argument.

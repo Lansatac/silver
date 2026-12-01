@@ -45,6 +45,9 @@ enum Intrinsic
     uncheckedString,
     hash,
     countOnes,
+    /// IEEE 754's `minimum` and `maximum` of two `Float`s or two `Float32`s.
+    minimum,
+    maximum,
     /// Lowering expands a call of it from the `DerivedOrder` sema worked out.
     derivedCompare,
     /// `lang.c`'s conversions between a String and a `CString`, each copying.

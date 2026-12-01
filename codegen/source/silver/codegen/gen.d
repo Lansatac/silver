@@ -1805,8 +1805,8 @@ private final class Generator
             case Intrinsic.fromCString:
                 return emitFromCString(call.args[0]);
             case Intrinsic.length, Intrinsic.get, Intrinsic.set, Intrinsic.update, Intrinsic.assert_, Intrinsic.expect, Intrinsic.uncheckedChar:
-            case Intrinsic.hash, Intrinsic.countOnes:
-                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, and the others operations on a Cell");
+            case Intrinsic.hash, Intrinsic.countOnes, Intrinsic.minimum, Intrinsic.maximum:
+                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, `minimum` and `maximum` a Minimum and a Maximum, and the others operations on a Cell");
             case Intrinsic.derivedCompare:
                 assert(0, "lowering expands `derivedCompare` into calls of `compare`");
             case Intrinsic.panics:
@@ -2116,6 +2116,11 @@ private final class Generator
             case PrimOp.CountOnes:
                 useIntrinsic("declare i64 @llvm.ctpop.i64(i64)");
                 return _function.result("call i64 @llvm.ctpop.i64(i64 %s)".format(operands[0]));
+            case PrimOp.Minimum, PrimOp.Maximum:
+                auto name = "llvm.%s.%s".format(prim.op == PrimOp.Minimum ? "minimum" : "maximum",
+                    operandType == types.float32 ? "f32" : "f64");
+                useIntrinsic("declare %s @%s(%s, %s)".format(type, name, type, type));
+                return _function.result("call %s @%s(%s %s, %s %s)".format(type, name, type, operands[0], type, operands[1]));
             case PrimOp.Concat, PrimOp.Append, PrimOp.Format, PrimOp.Hash:
                 assert(0, "handled by the caller");
         }
