@@ -2,6 +2,7 @@ module silver.ast.nodes;
 
 import std.range : iota;
 import std.sumtype;
+import std.traits : EnumMembers;
 
 import silver.ast.span;
 
@@ -332,6 +333,20 @@ string operatorFunction(UnaryOp op)
         case UnaryOp.BitNot: return "opNot";
         default: return null;
     }
+}
+
+/// How many operands the operator function `name` takes, or 0 when `name` isn't one.
+size_t operatorFunctionArity(string name)
+{
+    foreach (op; EnumMembers!UnaryOp)
+    {
+        if (operatorFunction(op) == name) return 1;
+    }
+    foreach (op; EnumMembers!BinaryOp)
+    {
+        if (operatorFunction(op) == name) return 2;
+    }
+    return 0;
 }
 
 struct UnaryExpr

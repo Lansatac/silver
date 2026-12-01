@@ -4563,6 +4563,12 @@ private final class TypeChecker
                 hint = "`+` adds numbers, and `~` joins %s, as in `a ~ b`".format(what);
             }
         }
+        else if (args.length == 2 && seen.all!(t => t == _types.bool_))
+        {
+            if (name == "opAnd") hint = "`&` is for integers; to combine two `Bool`s, write `&&`";
+            else if (name == "opOr") hint = "`|` is for integers; to combine two `Bool`s, write `||`";
+            else if (name == "opXor") hint = "`^` is for integers; two `Bool`s differ when `a != b`";
+        }
         auto at = Expr(id, span, ExprKind(Identifier(name)));
         auto function_ = syntaxFunction(at, args[blamed.front].span, name, syntax, args, own.dup, ctx, true, shown, hint);
         if (!function_.found) return _types.error;
