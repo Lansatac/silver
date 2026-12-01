@@ -3081,6 +3081,17 @@ unittest
     inLang("intrinsic def panic(message: String): Never").length.should.equal(0);
 }
 
+@("intrinsics of one name can be overloaded by their parameter types, but not repeated")
+unittest
+{
+    inLang("intrinsic def min(a: Float, b: Float): Float
+intrinsic def min(a: Float32, b: Float32): Float32").length
+        .should.equal(0);
+    inLang("intrinsic def min(a: Float, b: Float): Float
+intrinsic def min(x: Float, y: Float): Float")
+        .should.equal([DiagnosticCode.DuplicateOverload]);
+}
+
 @("assert takes a Bool and optionally a String message, and can only be called")
 unittest
 {

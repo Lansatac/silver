@@ -5631,19 +5631,13 @@ private final class TypeChecker
     {
         auto first = _resolutions.declarations.functions[earlier];
         string problem;
-        // Lowering expands `assert` and `expect` from what's written, telling their forms apart by their arguments.
-        auto shownForms = (later.name == "assert" || later.name == "expect") && first.params.length != later.params.length;
         if (later.testName !is null)
         {
             _collector.reportError(DiagnosticCode.DuplicateDeclaration, later.nameSpan,
                 "There's already a test named \"%s\" in this module".format(later.testName));
             return true;
         }
-        if (first.kind == FunctionKind.intrinsic && later.kind == FunctionKind.intrinsic && !shownForms)
-        {
-            problem = "`%s` is already an intrinsic, and an intrinsic's name says which one it is";
-        }
-        else if (first.kind == FunctionKind.native && later.kind == FunctionKind.native && first.symbol == later.symbol)
+        if (first.kind == FunctionKind.native && later.kind == FunctionKind.native && first.symbol == later.symbol)
         {
             problem = "`%s` already binds the C symbol `" ~ later.symbol ~ "`; give this one another with `native(\"...\")`";
         }
