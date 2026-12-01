@@ -1,0 +1,1 @@
+T0005: `a | b` calls `opOr`, and no `opOr` here takes `Bool` and `Bool`; `|` is for integers; to combine two `Bool`s, write `||`

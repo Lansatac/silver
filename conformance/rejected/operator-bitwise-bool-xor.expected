@@ -1,0 +1,1 @@
+T0005: `a ^ b` calls `opXor`, and no `opXor` here takes `Bool` and `Bool`; `^` is for integers; two `Bool`s differ when `a != b`
