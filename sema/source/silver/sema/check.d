@@ -7158,6 +7158,26 @@ private final class TypeChecker
 
     /// Whether a bound of `func` gives `param`: it's a type argument that the interface of
     /// another type parameter's bound decides, as `T` in `R: Range<T>`.
+    /// In a trial, binds as open each of `params` that a bound gives from one bound to a type a
+    /// trial left open, which the conformance can't say anything of.
+    private void opensThroughBounds(ref Substitution bound, const(TypeParam)[] params)
+    {
+        bool gives(const TypeParam bounded, const TypeParam one) => _typing.bounds.get(bounded.id, null)
+            .any!(b => resultOnlyParameters(b.decl).any!(index => index < b.args.length
+                && _types.mentionsParameter(b.args[index], one.id)));
+        for (auto changed = true; changed;)
+        {
+            changed = false;
+            foreach (one; params)
+            {
+                if (one.id in bound) continue;
+                if (!params.any!(q => q.id != one.id && q.id in bound && _types.mentionsError(bound[q.id]) && gives(q, one))) continue;
+                bound[one.id] = _types.error;
+                changed = true;
+            }
+        }
+    }
+
     private bool givenByBound(Id!FunctionDecl func, const(TypeParam)[] params, const TypeParam param)
     {
         if (!func.isValid) return false;
@@ -7380,6 +7400,9 @@ private final class TypeChecker
         // The parts each candidate of group 3 was made from. One made only from parts whose
         // types are provisional is a candidate only if one of them is that type for certain.
         size_t[][Type] madeFrom;
+        // In a trial, whether a part that reaches the type parameter being found is one whose type
+        // the trial left open, as a call whose result a lambda decides is.
+        bool leftOpen;
         bool sure(Type candidate)
         {
             auto parts = candidate in madeFrom;
@@ -7600,6 +7623,7 @@ private final class TypeChecker
                 errors = errors == Type.init ? error : mergedErrors(errors, error);
             }
             madeFrom = null;
+            leftOpen = false;
             size_t[][Type] basedOn;
             foreach (i, arg; args)
             {
@@ -7635,6 +7659,7 @@ private final class TypeChecker
                     if (!_types.isErrorUnion(signature.params[i])) fails(_types.errorOf(found));
                     continue;
                 }
+                if (trial && found != Type.init && _types.mentionsError(found)) leftOpen = true;
                 if (!says(found)) continue;
                 auto base = givenBy(signature.params[i], found, param);
                 if (base == Type.init) continue;
@@ -7780,6 +7805,8 @@ private final class TypeChecker
             if (found == Type.init && unbounded != Type.init) found = unbounded;
             if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
             if (found == Type.init && failed) found = _types.error;
+            // What a trial left open stays open in what takes its type from it.
+            if (found == Type.init && leftOpen) found = _types.error;
             if (found == Type.init && unfinished(param))
             {
                 found = _types.never;
@@ -7797,6 +7824,8 @@ private final class TypeChecker
             {
                 conformanceOf(func, b.bound, ctx.site, 0, b.unfinished);
                 foreach (param; b.undecided) b.bound.remove(param);
+                // What a trial left open stays open in what a bound gives from it.
+                if (trial) opensThroughBounds(b.bound, params);
             }
             // Each that's left waiting for a lambda that needs another first is an error.
             auto open = params.filter!(p => pending(p) && !givenByBound(func, params, p)).array;
