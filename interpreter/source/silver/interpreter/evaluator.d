@@ -1041,8 +1041,32 @@ final class Evaluator
             case PrimOp.Multiply: return Value(lhs * rhs);
             case PrimOp.Divide: return Value(lhs / rhs);
             case PrimOp.Modulo: return Value(lhs % rhs);
+            case PrimOp.Minimum: return Value(ieeeMinimum(lhs, rhs));
+            case PrimOp.Maximum: return Value(ieeeMaximum(lhs, rhs));
             default: return compare(op, lhs, rhs);
         }
+    }
+
+    /// IEEE 754's `minimum`: NaN if either is NaN, and `-0.0` before `0.0`, as `llvm.minimum` is.
+    private static T ieeeMinimum(T)(T a, T b)
+    {
+        import std.math : copysign;
+
+        if (a != a) return a;
+        if (b != b) return b;
+        if (a == b) return copysign(T(1), a) < 0 ? a : b;
+        return a < b ? a : b;
+    }
+
+    /// IEEE 754's `maximum`, the mirror of `ieeeMinimum`.
+    private static T ieeeMaximum(T)(T a, T b)
+    {
+        import std.math : copysign;
+
+        if (a != a) return a;
+        if (b != b) return b;
+        if (a == b) return copysign(T(1), a) < 0 ? b : a;
+        return a > b ? a : b;
     }
 
     /// A `Float32` is held as the `double` it widens to, which is exact. Each result is stored in a
@@ -1070,6 +1094,12 @@ final class Evaluator
                 break;
             case PrimOp.Modulo:
                 result = lhs % rhs;
+                break;
+            case PrimOp.Minimum:
+                result = ieeeMinimum(lhs, rhs);
+                break;
+            case PrimOp.Maximum:
+                result = ieeeMaximum(lhs, rhs);
                 break;
             default:
                 return compare(op, lhs, rhs);
@@ -1405,8 +1435,8 @@ final class Evaluator
                 auto text = fromCString(args[0].as!Handle.address);
                 return text is null ? Value(Record(0, null)) : Value(Record(1, [Value(text)]));
             case Intrinsic.length, Intrinsic.get, Intrinsic.set, Intrinsic.update, Intrinsic.assert_, Intrinsic.expect, Intrinsic.uncheckedChar:
-            case Intrinsic.hash, Intrinsic.countOnes:
-                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, and the others operations on a Cell");
+            case Intrinsic.hash, Intrinsic.countOnes, Intrinsic.minimum, Intrinsic.maximum:
+                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, `minimum` and `maximum` a Minimum and a Maximum, and the others operations on a Cell");
             case Intrinsic.derivedCompare:
                 assert(0, "lowering expands `derivedCompare` into calls of `compare`");
             case Intrinsic.panics:

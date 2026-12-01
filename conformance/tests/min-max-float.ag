@@ -1,0 +1,51 @@
+// min and max of two Floats or two Float32s follow IEEE 754's minimum and maximum: NaN if either is
+// NaN, and -0.0 before 0.0.
+
+def main(): Unit {
+    val nan = 0.0 / 0.0
+    val x: Float = 2.5
+    printl(min(x, 1.0))
+    printl(max(x, 1.0))
+    printl(min(1, x))
+    printl(min(nan, 1.0))
+    printl(max(nan, 1.0))
+    printl(min(1.0, nan))
+    printl(max(1.0, nan))
+    printl(min(nan, nan))
+    printl(min(-0.0, 0.0))
+    printl(min(0.0, -0.0))
+    printl(max(-0.0, 0.0))
+    printl(max(0.0, -0.0))
+    printl(min(-0.0, -0.0))
+    printl(max(0.0, 0.0))
+    printl(min(-1.5, -2.5))
+    printl(max(-1.5, -2.5))
+    printl(min(-1.0 / 0.0, 3.0))
+    printl(max(1.0 / 0.0, 3.0))
+
+    val y: Float32 = 2.5
+    val n32: Float32 = Float32(nan)
+    val z32: Float32 = 0.0
+    printl(min(y, 1.0))
+    printl(max(y, 1.0))
+    printl(min(n32, y))
+    printl(max(y, n32))
+    printl(min(-z32, z32))
+    printl(max(z32, -z32))
+    printl(min(Float32(0.1), Float32(0.2)))
+
+    printl(clamp(2.5, 0.0, 1.0))
+    printl(clamp(-2.5, 0.0, 1.0))
+    printl(clamp(0.5, 0.0, 1.0))
+    printl(clamp(nan, 0.0, 1.0))
+    printl(clamp(-0.0, 0.0, 1.0))
+    printl(clamp(y, 0.0, 1.0))
+    printl(clamp(n32, 0.0, 1.0))
+    printl(clamp(Float32(3.5), 1.0, 2.0))
+    printl(clamp(1.0 / 0.0, 0.0, 1.0))
+
+    val bounds = [0.5, 1.5, nan].map(v => clamp(v, 1.0, 2.0)).array()
+    printl(bounds)
+    printl([3.0, nan, 1.0].min())
+    printl([3.0, nan, 1.0].max())
+}
