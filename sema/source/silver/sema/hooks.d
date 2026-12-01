@@ -117,8 +117,7 @@ package void checkTypeHooks(Modules)(Modules modules, ref Typing typing, const r
     // its operator, which is built in for them.
     void checkArithmetic(const FunctionDecl f)
     {
-        auto arity = ["opNeg", "opNot"].canFind(f.name) ? 1
-            : ["opAdd", "opSub", "opMul", "opDiv", "opRem", "opAnd", "opOr", "opXor", "opShl", "opShr"].canFind(f.name) ? 2 : 0;
+        auto arity = operatorFunctionArity(f.name);
         if (arity == 0 || f.testName !is null || f.kind != FunctionKind.ordinary) return;
         auto declared = SymbolId(f.id) in typing.symbolTypes;
         if (declared is null || types.mentionsError(*declared)) return;

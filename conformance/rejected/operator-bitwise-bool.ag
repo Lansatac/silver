@@ -1,0 +1,6 @@
+// `&`, `|` and `^` on two Bools point at `&&`, `||` and `!=`.
+def main(): Unit {
+    val a = true & false
+    val b = true | false
+    val c = true ^ false
+}
