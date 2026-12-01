@@ -1,0 +1,7 @@
+import std.math
+
+def main(): Unit {
+    printl(1)
+    printl(pow(2, -1))
+    printl("unreachable")
+}

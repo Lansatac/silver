@@ -1,0 +1,28 @@
+import std.math
+
+def main(): Unit {
+    printl(abs(-3))
+    printl(sign(-9))
+    printl(sign(0))
+    printl(floorDiv(-7, 2))
+    printl(mod(-7, 3))
+    printl(mod(7, -3))
+    printl(gcd(-12, 18))
+    printl(gcd(0, 0))
+    printl(pow(2, 10))
+    printl(pow(0, 0))
+    printl(pow(-2, 63) == -9223372036854775807 - 1)
+    val small: Int8 = -5
+    printl(abs(small))
+    printl(pow(small, 3))
+    val byte: UInt8 = 200
+    printl(gcd(byte, 150))
+    printl(mod(byte, 7))
+    printl(floorDiv(byte, 7))
+    printl(pow(2.0, 0.5))
+    printl(pow(2.0, -1))
+    val smallest: Int8 = -128
+    printl(gcd(smallest, 6))
+    printl(floorDiv(smallest, 3))
+    printl(mod(smallest, -3))
+}

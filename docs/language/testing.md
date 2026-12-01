@@ -80,9 +80,9 @@ test "first element" {
 `panics(work)` runs `work`, a function taking nothing, and gives a `String?`: the message of the panic that ended it, or `None` if it returned. Whatever `work` returns is dropped. Like `expect`, it's available only in test code.
 
 ```silver
-test "powInt panics as arithmetic does" {
-    expect(panics(() => powInt(2, 63)) == "Integer overflow")
-    expect(panics(() => powInt(2, 10)) == None)
+test "pow panics as arithmetic does" {
+    expect(panics(() => pow(2, 63)) == "Integer overflow")
+    expect(panics(() => pow(2, 10)) == None)
 }
 ```
 
@@ -91,7 +91,7 @@ The message is the panic's own, without `panic: ` or where it happened, so a tes
 It's an ordinary value, so `expect` reports a wrong or missing panic as it reports anything else:
 
 ```
-powers.ag(2,5): Expectation failed: panics(() => powInt(2, 3)) == "Integer overflow"
+powers.ag(2,5): Expectation failed: panics(() => pow(2, 3)) == "Integer overflow"
     left: None
     right: Some(Integer overflow)
 ```
