@@ -1,4 +1,4 @@
-import std.math
+native def sqrt(x: Float): Float
 
 def apply(f: (Float) -> Float, x: Float): Float => f(x)
 

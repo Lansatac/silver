@@ -1,5 +1,5 @@
 // `pow` with a base the compiler can see must give what it gives with one it can't.
-import std.math
+native def pow(base: Float, exponent: Float): Float
 
 def main(): Unit {
     val hidden = [2.0]
