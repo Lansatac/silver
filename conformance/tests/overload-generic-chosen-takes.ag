@@ -1,0 +1,23 @@
+// An overloaded call is chosen by its own arguments and is then one kind or the other by the
+// function chosen (docs/language/types.md, "A type of its own"): when the chosen function's result
+// names a type parameter, the call takes its type from where it goes, as a lone generic call
+// does. So wrapping it in `id`, an array, an `if` or a block agrees with writing it directly.
+type Box<T>(v: T)
+
+def id<T>(x: T): T => x
+def wrap<T>(x: T): Box<T> => Box(x)
+def wrap(s: String): Box<String> => Box(s)
+
+def main(): Unit {
+    val c = true
+    val direct: Box<Int?> = wrap(1)
+    val through: Box<Int?> = id(wrap(1))
+    val method: Box<Int?> = id(1.wrap())
+    val inArray: [Box<Int?>] = [wrap(1)]
+    val inIf: Box<Int?> = if c => wrap(1) else wrap(2)
+    val inBlock: Box<Int?> = {
+        wrap(1)
+    }
+    val none: Box<Int?> = id(wrap(None))
+    printl("{direct.v} {through.v} {method.v} {inArray[0].v} {inIf.v} {inBlock.v} {none.v}")
+}
