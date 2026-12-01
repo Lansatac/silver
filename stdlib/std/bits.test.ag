@@ -1,0 +1,8 @@
+import std.bits
+
+test "countOnes" {
+    expect(countOnes(0) == 0)
+    expect(countOnes(0b1011) == 3)
+    expect(countOnes(0xFF) == 8)
+    expect(countOnes(0xFFFFFFFFFFFFFFFF) == 64)
+}

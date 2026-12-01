@@ -1,5 +1,5 @@
 // `countOnes` counts the bits of a `UInt` that are 1.
-import std.math
+import std.bits
 
 def slow(value: UInt): Int {
     mutable val left = value

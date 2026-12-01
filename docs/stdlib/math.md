@@ -93,6 +93,6 @@ All in radians: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sin
 ## Current implementation
 
 - Built: `pi`; `sqrt`, `exp`, `log`, `pow`, the trigonometric functions but not the hyperbolic ones, `floor`, `ceil` and `round`, on `Float` only.
-- Integer powers are `powInt(base: Int, exponent: Int): Int`, where a negative exponent truncates as division does. `factorial(n): Int ! Negative | Overflow` is still there, and `std.math` forwards `countOnes` from `lang.bits`.
+- Integer powers are `powInt(base: Int, exponent: Int): Int`, where a negative exponent truncates as division does. `factorial(n): Int ! Negative | Overflow` is still there.
 - `sqrt`, `exp`, `log`, `sin`, `cos`, `atan` and `pow` are C's own functions, called directly when compiled and through the same library when interpreted. `tan`, `asin`, `acos`, `atan2`, `floor`, `ceil` and `round` are written in Silver in `stdlib/std/math.ag`.
 - Not built: every other function and constant above, `Float32` versions, and integer types other than `Int`.
