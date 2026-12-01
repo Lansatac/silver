@@ -1,23 +1,23 @@
-import std.math
 import std.ref
 
+def power(base: Int, exponent: Int): Int => if exponent == 0 => 1 else base * power(base, exponent - 1)
 def boom(n: Int): Int => if n > 0 => panic("boom {n}") else n
 
 def forever(n: Int): Int => 1 + forever(n + 1)
 
 test "a panic's message comes back without its location" {
-    expect(panics(() => pow(2, 63)) == "Integer overflow")
+    expect(panics(() => power(2, 63)) == "Integer overflow")
     expect(panics(() => boom(3)) == "boom 3")
     expect(panics(() => [1, 2][5]) == "Index is out of range")
 }
 
 test "work that returns gives None" {
-    expect(panics(() => pow(2, 3)) == None)
+    expect(panics(() => power(2, 3)) == None)
     expect(panics(() => printl("ran")) == None)
 }
 
 test "a failed expectation shows what happened instead" {
-    expect(panics(() => pow(2, 3)) == "Integer overflow")
+    expect(panics(() => power(2, 3)) == "Integer overflow")
     expect(panics(() => boom(1)) == "Integer overflow")
 }
 

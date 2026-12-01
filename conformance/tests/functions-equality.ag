@@ -1,9 +1,10 @@
 // Two function values are equal when they come from the same function, or the same lambda with
 // equal captures.
 
-import std.math
 import std.ref
 import functions_equality_support.shapes
+
+native def sqrt(x: Float): Float
 
 type Point(x: Int, y: Int)
 type Handler = Click(run: (Int) -> Int) | Ignore
@@ -42,9 +43,7 @@ def main(): Unit {
     val showInt2: (Int) -> String = show
     printl(showInt == showInt2)
     printl(Point == Point)
-    val root: (Float) -> Float = sqrt
-    val sameRoot: (Float) -> Float = sqrt
-    printl(root == sameRoot)
+    printl(sqrt == sqrt)
     printl(area == areaFunction())
 
     printl("lambdas")

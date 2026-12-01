@@ -454,3 +454,125 @@ test "gcd panics only when the answer doesn't fit" {
     expect(panics(() => gcd(m, m)) == "Integer overflow")
     expect(panics(() => gcd(m, 0)) == "Integer overflow")
 }
+
+// Each prints as written where IEEE fixes the answer to the bit; String gives the same digits as printing.
+test "exactly: the constants" {
+    expect(String([pi, tau, e, infinity, -infinity]) == "[3.141592653589793, 6.283185307179586, 2.718281828459045, inf, -inf]")
+    expect(isNan(nan))
+}
+
+test "exactly: abs, copySign and sign on Floats" {
+    expect(String([abs(-2.5), abs(2.5), abs(-0.0), abs(-infinity)]) == "[2.5, 2.5, 0.0, inf]")
+    expect(isNan(abs(nan)))
+    expect(String(copySign(1.0, abs(copySign(nan, -1.0)))) == "1.0")
+    expect(String([copySign(3.0, -0.0), copySign(-3.0, 0.0), copySign(0.0, -1.0), copySign(infinity, -2.0)]) == "[-3.0, 3.0, -0.0, -inf]")
+    expect(String(copySign(1.0, copySign(nan, -1.0))) == "-1.0")
+    expect(String([sign(-2.5), sign(2.5), sign(0.0), sign(-0.0), sign(-infinity)]) == "[-1.0, 1.0, 0.0, -0.0, -1.0]")
+    expect(isNan(sign(nan)))
+}
+
+test "exactly: sqrt and fma on Floats" {
+    expect(String([sqrt(2.0), sqrt(16.0), sqrt(0.0), sqrt(-0.0), sqrt(infinity)]) == "[1.4142135623730951, 4.0, 0.0, -0.0, inf]")
+    expect(isNan(sqrt(-1.0)) && isNan(sqrt(nan)))
+    // A single rounding keeps what two would lose: 0.1 * 10 rounds to exactly 1.
+    expect(String([fma(0.1, 10.0, -1.0), 0.1 * 10.0 - 1.0]) == "[5.551115123125783e-17, 0.0]")
+    expect(String([fma(2.0, 3.0, 4.0), fma(1e308, 10.0, -infinity)]) == "[10.0, -inf]")
+    expect(isNan(fma(infinity, 0.0, 1.0)))
+}
+
+test "exactly: rounding Floats" {
+    expect(String([floor(2.7), floor(-2.7), floor(-0.0), floor(0.5), floor(-0.5)]) == "[2.0, -3.0, -0.0, 0.0, -1.0]")
+    expect(String([ceil(2.1), ceil(-2.1), ceil(-0.5), ceil(0.0), ceil(0.2)]) == "[3.0, -2.0, -0.0, 0.0, 1.0]")
+    expect(String([trunc(2.7), trunc(-2.7), trunc(-0.5), trunc(0.5), trunc(1e300)]) == "[2.0, -2.0, -0.0, 0.0, 1e300]")
+    expect(String([round(2.5), round(-2.5), round(0.5), round(-0.5), round(1.5), round(-0.3)]) == "[3.0, -3.0, 1.0, -1.0, 2.0, -0.0]")
+    expect(String([round(0.49999999999999994), round(4503599627370495.5), floor(4503599627370497.0)]) == "[0.0, 4503599627370496.0, 4503599627370497.0]")
+    expect(String([floor(infinity), ceil(-infinity), round(infinity), trunc(-infinity)]) == "[inf, -inf, inf, -inf]")
+    expect(isNan(floor(nan)) && isNan(ceil(nan)) && isNan(trunc(nan)) && isNan(round(nan)))
+}
+
+test "exactly: classifying Floats" {
+    expect(String([isNan(1.0), isNan(infinity), isNan(nan)]) == "[false, false, true]")
+    expect(String([isInfinite(infinity), isInfinite(-infinity), isInfinite(nan), isInfinite(1e308)]) == "[true, true, false, false]")
+    expect(String([isFinite(1e308), isFinite(-0.0), isFinite(infinity), isFinite(-infinity), isFinite(nan)]) == "[true, true, false, false, false]")
+}
+
+test "exactly: the Float32 versions" {
+    val h: Float32 = -2.5
+    val zero: Float32 = 0.0
+    val big: Float32 = Float32(infinity)
+    val notANumber: Float32 = Float32(nan)
+    expect(String([abs(h), abs(-zero), copySign(h, zero), copySign(zero, h), sign(h), sign(-zero)]) == "[2.5, 0.0, 2.5, -0.0, -1.0, -0.0]")
+    expect(String([sqrt(Float32(2)), sqrt(h), sqrt(big)]) == "[1.4142135, nan, inf]")
+    // 0.1 as a Float32 times 10 is just over 1, and only one rounding keeps the difference.
+    expect(String([fma(Float32(0.1), 10, -1), Float32(0.1) * 10 - 1]) == "[1.4901161e-8, 0.0]")
+    expect(String([floor(h), ceil(h), trunc(h), round(h), round(-h), ceil(Float32(-0.5))]) == "[-3.0, -2.0, -2.0, -3.0, 3.0, -0.0]")
+    expect(String([round(Float32(0.49999997)), floor(Float32(8388607.5)), round(Float32(8388606.5))]) == "[0.0, 8388607.0, 8388607.0]")
+    expect(String([isNan(notANumber), isInfinite(big), isInfinite(-big), isFinite(big), isFinite(notANumber), isFinite(h)]) == "[true, true, true, false, false, true]")
+    expect(isNan(round(notANumber)))
+}
+
+// Exact where every C library is, and otherwise within a unit or two of the last place, since
+// C libraries may differ in the last bit.
+def close(actual: Float, expected: Float): Bool => abs(actual - expected) <= abs(expected) * 4e-16
+def close(actual: Float32, expected: Float32): Bool => abs(actual - expected) <= abs(expected) * Float32(2.5e-7)
+
+test "the C library's: roots, powers and logarithms on Floats" {
+    expect(String([cbrt(-8.0), cbrt(27.0), hypot(3.0, 4.0), hypot(-5.0, 12.0), hypot(nan, -infinity)]) == "[-2.0, 3.0, 5.0, 13.0, inf]")
+    expect(hypot(1e300, 1e300) < infinity && close(hypot(1e300, 1e300), 1.4142135623730951e300))
+    expect(String([pow(2.0, 10.0), pow(2.0, -1.0), pow(0.0, 0.0)]) == "[1024.0, 0.5, 1.0]")
+    expect(isNan(pow(-8.0, 1.0 / 3)))
+    expect(String([exp(0.0), exp2(10.0), exp2(-1.0), log(1.0), log(0.0), log2(1024.0), log10(1000.0)]) == "[1.0, 1024.0, 0.5, 0.0, -inf, 10.0, 3.0]")
+    expect(isNan(log(-1.0)) && isNan(sqrt(-1.0)) && isNan(exp(nan)))
+    expect(close(exp(1.0), e) && close(log(e), 1.0) && close(log2(10.0), 3.321928094887362) && close(log10(2.0), 0.3010299956639812))
+}
+
+test "the C library's: angles on Floats" {
+    expect(String([sin(0.0), sin(-0.0), cos(0.0), tan(0.0), tan(-0.0), atan(0.0), asin(0.0), acos(1.0)]) == "[0.0, -0.0, 1.0, 0.0, -0.0, 0.0, 0.0, 0.0]")
+    expect(close(tan(1.0), 1.5574077246549023) && close(asin(0.5), 0.5235987755982989) && close(acos(0.5), 1.0471975511965979))
+    expect(close(atan(1.0), pi / 4) && close(asin(1.0), pi / 2) && close(acos(-1.0), pi) && close(sin(1e22), -0.8522008497671888))
+    expect(isNan(asin(2.0)) && isNan(acos(-2.0)) && isNan(tan(infinity)))
+    expect(String([atan2(0.0, 1.0), atan2(-0.0, 1.0), atan2(0.0, 0.0), atan2(-0.0, 0.0)]) == "[0.0, -0.0, 0.0, -0.0]")
+    expect(close(atan2(1.0, -1.0), 2.356194490192345) && close(atan2(-0.0, -1.0), -pi) && close(atan2(1.0, 0.0), pi / 2))
+    expect(close(atan2(infinity, -infinity), 3 * pi / 4) && isNan(atan2(nan, 1.0)))
+    expect(String([sinh(0.0), sinh(-0.0), cosh(0.0), tanh(0.0), tanh(infinity), tanh(-infinity), cosh(-infinity)]) == "[0.0, -0.0, 1.0, 0.0, 1.0, -1.0, inf]")
+    expect(close(sinh(1.0), 1.1752011936438014) && close(cosh(1.0), 1.5430806348152437) && close(tanh(0.5), 0.46211715726000974))
+}
+
+test "the C library's: the Float32 versions" {
+    val h: Float32 = 0.5
+    val eight: Float32 = 8
+    expect(String([cbrt(-eight), hypot(Float32(3), 4), pow(h, 2), exp2(eight), log2(eight), exp(Float32(0)), log(Float32(1))]) == "[-2.0, 5.0, 0.25, 256.0, 3.0, 1.0, 0.0]")
+    expect(String([sin(Float32(0)), cos(Float32(0)), tan(Float32(-0.0)), asin(Float32(0)), acos(Float32(1)), atan2(Float32(0), 1)]) == "[0.0, 1.0, -0.0, 0.0, 0.0, 0.0]")
+    expect(String([sinh(Float32(0)), cosh(Float32(0)), tanh(Float32(infinity)), log10(Float32(100))]) == "[0.0, 1.0, 1.0, 2.0]")
+    expect(close(sin(h), Float32(0.47942555)) && close(cos(h), Float32(0.87758255)) && close(tan(h), Float32(0.5463025)))
+    expect(close(asin(h), Float32(0.5235988)) && close(acos(h), Float32(1.0471976)) && close(atan(h), Float32(0.4636476)))
+    expect(close(atan2(h, -h), Float32(2.3561945)) && close(exp(h), Float32(1.6487212)) && close(log(h), Float32(-0.6931472)))
+    expect(close(sinh(h), Float32(0.5210953)) && close(cosh(h), Float32(1.127626)) && close(tanh(h), Float32(0.46211717)))
+    expect(close(pow(h, h), Float32(0.70710677)) && close(hypot(h, h), Float32(0.70710677)) && close(cbrt(h), Float32(0.7937005)))
+    // A Float32 squared fits a Float, so hypot doesn't overflow where the squares would.
+    expect(hypot(Float32(2e38), Float32(2e38)) < Float32(infinity))
+}
+
+test "the integer functions on a few types at once" {
+    expect(mod(7, -3) == -2)
+    expect(pow(-2, 63) == -9223372036854775807 - 1)
+    val small: Int8 = -5
+    expect(abs(small) == 5)
+    expect(pow(small, 3) == -125)
+    val byte: UInt8 = 200
+    expect(gcd(byte, 150) == 50)
+    expect(mod(byte, 7) == 4)
+    expect(floorDiv(byte, 7) == 28)
+    val smallest: Int8 = -128
+    expect(gcd(smallest, 6) == 2)
+    expect(floorDiv(smallest, 3) == -43)
+    expect(mod(smallest, -3) == -2)
+}
+
+test "the integer functions panic on every signed width" {
+    val int16: Int16 = -32768
+    val int32: Int32 = -2147483648
+    expect(panics(() => floorDiv(int16, -1)) == "Integer overflow")
+    expect(panics(() => gcd(int32, int32)) == "Integer overflow")
+    expect(panics(() => mod(7, 0)) == "Division by zero")
+}

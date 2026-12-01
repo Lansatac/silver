@@ -3,3 +3,9 @@ import std.range
 test "flatten" {
     expect(flatten([[1, 2], [3, 4]]).array() == [1, 2, 3, 4])
 }
+test "min and max of floats use the total order, where NaN is after everything" {
+    expect([3.0, 0.0 / 0.0, 1.0].min() == Some(1.0))
+    expect(String([3.0, 0.0 / 0.0, 1.0].max()) == "Some(nan)")
+    expect([4, 1, 3].min() == Some(1))
+    expect([4, 1, 3].max() == Some(4))
+}

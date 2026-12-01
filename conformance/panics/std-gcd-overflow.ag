@@ -1,8 +1,0 @@
-import std.math
-
-def main(): Unit {
-    val smallest: Int32 = -2147483648
-    printl(1)
-    printl(gcd(smallest, smallest))
-    printl("unreachable")
-}

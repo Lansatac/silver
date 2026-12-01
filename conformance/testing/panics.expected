@@ -1,5 +1,5 @@
 FAIL "a failed expectation shows what happened instead" at panics.ag(19,6)
-    panics.ag(20,5): Expectation failed: panics(() => pow(2, 3)) == "Integer overflow"
+    panics.ag(20,5): Expectation failed: panics(() => power(2, 3)) == "Integer overflow"
         left: None
         right: Some(Integer overflow)
     panics.ag(21,5): Expectation failed: panics(() => boom(1)) == "Integer overflow"

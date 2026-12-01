@@ -1,0 +1,71 @@
+// A user type's order is in conformance/tests/min-max-clamp.ag, since a companion can't declare a
+// conformance.
+
+def smallest<T: Ord>(a: T, b: T): T => min(a, b)
+def largest<T: Ord>(a: T, b: T): T => max(a, b)
+
+test "min, max and clamp of two or three ordered values" {
+    expect(min(3, 7) == 3)
+    expect(max(3, 7) == 7)
+    expect(min(-5, -9) == -9)
+    expect(min("pear", "apple") == "apple")
+    expect(max("pear", "apple") == "pear")
+    expect(min('a', 'b') == 'a')
+    expect(max((1, "b"), (1, "a")) == (1, "b"))
+    expect(min(UInt8(3), 9) == 3)
+
+    expect(clamp(15, 0, 10) == 10)
+    expect(clamp(-3, 0, 10) == 0)
+    expect(clamp(4, 0, 10) == 4)
+    expect(15.clamp(0, 10) == 10)
+    expect(clamp("m", "a", "f") == "f")
+    expect(clamp(5, 5, 5) == 5)
+}
+
+// String gives the digits printing would, the sign of a zero and NaN included.
+test "through a type parameter, a float uses the total order, where NaN is after everything" {
+    val nan = 0.0 / 0.0
+    expect(String([smallest(nan, 1.0), largest(nan, 1.0), smallest(-0.0, 0.0), largest(0.0, -0.0)]) == "[1.0, nan, -0.0, 0.0]")
+    expect(String(smallest(Float32(nan), 1.0)) == "1.0")
+}
+
+test "min and max are values once the type says which" {
+    val lower: (Int, Int) -> Int = min
+    expect(lower(8, 2) == 2)
+}
+
+test "min and max of two floats are IEEE 754's minimum and maximum" {
+    val nan = 0.0 / 0.0
+    val x: Float = 2.5
+    expect(String([min(x, 1.0), max(x, 1.0), min(1, x)]) == "[1.0, 2.5, 1.0]")
+    expect(String([min(nan, 1.0), max(nan, 1.0), min(1.0, nan), max(1.0, nan), min(nan, nan)]) == "[nan, nan, nan, nan, nan]")
+    expect(String([min(-0.0, 0.0), min(0.0, -0.0), max(-0.0, 0.0), max(0.0, -0.0), min(-0.0, -0.0), max(0.0, 0.0)])
+        == "[-0.0, -0.0, 0.0, 0.0, -0.0, 0.0]")
+    expect(String([min(-1.5, -2.5), max(-1.5, -2.5), min(-1.0 / 0.0, 3.0), max(1.0 / 0.0, 3.0)]) == "[-2.5, -1.5, -inf, inf]")
+
+    val y: Float32 = 2.5
+    val n32: Float32 = Float32(nan)
+    val z32: Float32 = 0.0
+    expect(String([min(y, 1.0), max(y, 1.0), min(n32, y), max(y, n32), min(-z32, z32), max(z32, -z32), min(Float32(0.1), Float32(0.2))])
+        == "[1.0, 2.5, nan, nan, -0.0, 0.0, 0.1]")
+}
+
+test "clamp of floats" {
+    val nan = 0.0 / 0.0
+    val y: Float32 = 2.5
+    val n32: Float32 = Float32(nan)
+    expect(String([clamp(2.5, 0.0, 1.0), clamp(-2.5, 0.0, 1.0), clamp(0.5, 0.0, 1.0), clamp(nan, 0.0, 1.0), clamp(-0.0, 0.0, 1.0)])
+        == "[1.0, 0.0, 0.5, nan, 0.0]")
+    expect(String([clamp(y, 0.0, 1.0), clamp(n32, 0.0, 1.0), clamp(Float32(3.5), 1.0, 2.0)]) == "[1.0, nan, 2.0]")
+    expect(clamp(1.0 / 0.0, 0.0, 1.0) == 1.0)
+    expect(String([clamp(0.5, 1.0, 2.0), clamp(1.5, 1.0, 2.0), clamp(nan, 1.0, 2.0)]) == "[1.0, 1.5, nan]")
+}
+
+test "clamp panics when low is after high, or a bound is NaN" {
+    val nan = 0.0 / 0.0
+    expect(panics(() => clamp(5, 0, 10)) == None)
+    expect(panics(() => clamp(5, 10, 0)) == "clamp's low is after its high")
+    expect(panics(() => clamp(0.5, 1.0, 0.0)) == "clamp's low is after its high")
+    expect(panics(() => clamp(0.5, 0.0, nan)) == "clamp's low is after its high")
+    expect(panics(() => clamp(Float32(0.5), Float32(nan), 1.0)) == "clamp's low is after its high")
+}

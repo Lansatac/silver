@@ -1,8 +1,0 @@
-import std.math
-
-def main(): Unit {
-    val smallest: Int16 = -32768
-    printl(1)
-    printl(floorDiv(smallest, -1))
-    printl("unreachable")
-}

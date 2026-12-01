@@ -1,8 +1,0 @@
-import std.math
-
-def main(): Unit {
-    val base: UInt8 = 2
-    printl(1)
-    printl(pow(base, 8))
-    printl("unreachable")
-}

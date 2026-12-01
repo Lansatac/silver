@@ -1,7 +1,0 @@
-import std.math
-
-def main(): Unit {
-    printl(1)
-    printl(mod(7, 0))
-    printl("unreachable")
-}
