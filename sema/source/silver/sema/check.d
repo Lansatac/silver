@@ -7029,28 +7029,25 @@ private final class TypeChecker
     }
 
     /// A call has a type of its own unless it's of a generic function or constructor whose result
-    /// names one of its type parameters, which is read off the signature. A call of an overloaded
-    /// function has one, being chosen by its own arguments, unless only one of the functions
-    /// takes as many, which is then called as if there were no others.
+    /// names one of its type parameters, which is read off the signature. A call of overloaded
+    /// functions is chosen by its own arguments and is then one kind or the other by the function
+    /// chosen, so it has one when none of the functions taking as many arguments could make it
+    /// the other: one that would be the other is checked with what's expected after it's chosen,
+    /// as any call without a type of its own is, and one that's chosen with a type of its own is
+    /// then accepted as that.
     private bool callHasOwnType(const Expr expr, const CallExpr call)
     {
         if (expr.id in _resolutions.conversions) return true;
-        Id!FunctionDecl sole(const Candidates candidates, size_t count)
+        bool namesNone(const Candidate c) => !c.func.isValid
+            || !mentionsAny(signatureOf(c.func).ret, _resolutions.typeParamsOf(c.func));
+        auto method = isMethodCall(expr.id, *call.callee);
+        if (method || call.callee.id in _resolutions.overloads)
         {
-            auto taking = candidates.all.joiner.filter!(c => signatureOf(c).params.length == count).array;
-            return taking.length == 1 ? cast() taking[0].func : Id!FunctionDecl.init;
-        }
-        bool namesNone(Id!FunctionDecl func) => !func.isValid
-            || !mentionsAny(signatureOf(func).ret, _resolutions.typeParamsOf(func));
-        if (isMethodCall(expr.id, *call.callee))
-        {
-            auto written = call.callee.kind.match!((const MemberAccess access) => access.typeArgs.length > 0, _ => true);
-            auto lookup = expr.id in _resolutions.methodLookups;
-            return written || lookup is null || namesNone(sole(distinct(*lookup), call.args.length + 1));
-        }
-        if (auto candidates = call.callee.id in _resolutions.overloads)
-        {
-            return typeArgsOf(*call.callee).length > 0 || namesNone(sole(distinct(*candidates), call.args.length));
+            auto written = method
+                ? call.callee.kind.match!((const MemberAccess access) => access.typeArgs.length > 0, _ => true)
+                : typeArgsOf(*call.callee).length > 0;
+            auto taking = takingAsMany(expr, call);
+            return written || taking is null || taking.all!(c => namesNone(c));
         }
         auto g = genericNamed(*call.callee);
         if (!g.found || g.writes || !_types.isFunction(g.type)) return true;
@@ -9427,26 +9424,10 @@ private final class TypeChecker
     {
         return expr.kind.match!(
             (const CallExpr call) {
-                const(Candidates)* among;
-                const(Id!FunctionDecl)* chosen;
-                auto count = call.args.length;
-                if (auto method = expr.id in _typing.methodCallees)
-                {
-                    among = expr.id in _resolutions.methodLookups;
-                    chosen = method;
-                    count++;
-                }
-                else if (auto plain = expr.id in _typing.chosenCallees)
-                {
-                    among = call.callee.id in _resolutions.overloads;
-                    chosen = plain;
-                }
-                if (among is null) return null;
-                const(Id!FunctionDecl)[] taking;
-                foreach (f; among.groups.joiner)
-                {
-                    if (signatureOf(f).params.length == count && !taking.canFind(f)) taking ~= f;
-                }
+                auto chosen = expr.id in _typing.methodCallees;
+                if (chosen is null) chosen = expr.id in _typing.chosenCallees;
+                if (chosen is null) return null;
+                auto taking = takingAsMany(expr, call).filter!(c => c.func.isValid).map!(c => c.func).array;
                 bool gives(const Id!FunctionDecl f)
                 {
                     auto ret = signatureOf(f).ret;
@@ -9458,6 +9439,22 @@ private final class TypeChecker
             },
             _ => null,
         );
+    }
+
+    /// The functions a call of a name with several, or a method call, could invoke that take as
+    /// many arguments as it passes, the receiver among them; null for any other call.
+    private const(Candidate)[] takingAsMany(const Expr expr, const CallExpr call)
+    {
+        const(Candidates)* among;
+        auto count = call.args.length;
+        if (isMethodCall(expr.id, *call.callee))
+        {
+            among = expr.id in _resolutions.methodLookups;
+            count++;
+        }
+        else among = call.callee.id in _resolutions.overloads;
+        if (among is null) return null;
+        return distinct(*among).all.joiner.filter!(c => signatureOf(c).params.length == count).array;
     }
 
     /// Reports `expr`, of `type`, when an error-union layer of `expected` lists it as an error and
