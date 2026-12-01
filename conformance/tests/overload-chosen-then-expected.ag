@@ -1,0 +1,40 @@
+// An overloaded call is chosen by its arguments alone, with nothing expected, and what's
+// expected then counts only for the chosen function's type parameters (docs/language/functions.md,
+// "Overloading"). So the choice is the same written directly, through `id`, in parentheses, as a
+// method call, and inside a call of one function or of several.
+type Box<T>(v: T)
+
+def id<T>(x: T): T => x
+def wrap<T>(x: T): Box<T> => Box(x)
+def wrap(s: String): Box<String> => Box(s)
+def ov(x: Int8): String => "ov(Int8)"
+def ov(x: Int): String => "ov(Int)"
+def k<T>(x: [T]): T => x[0]
+def k<T>(x: T): String => "k(T)"
+def out(x: String): String => "out(String)"
+def out(x: Int): String => "out(Int)"
+def lone(x: Int): String => "lone(Int)"
+
+def main(): Unit {
+    // `wrap(None)` fails wrap(String) by its argument; wrap<T> stays a candidate and is then
+    // checked with what's expected.
+    val b: Box<Int?> = wrap(None)
+    val c: Box<Int?> = wrap(5)
+    val d: Box<Int?> = 5.wrap()
+    printl("{b.v} {c.v} {d.v}")
+
+    val direct: String = ov(1)
+    val through: String = id(ov(1))
+    val bracketed: String = (ov(1))
+    val method: String = 1.ov()
+    printl("{direct} {through} {bracketed} {method}")
+
+    val first: Int = k([1])
+    val firstThrough: Int = id(k([1]))
+    val firstBracketed: Int = (k([1]))
+    val firstMethod: Int = [1].k()
+    printl("{first} {firstThrough} {firstBracketed} {firstMethod}")
+
+    // k([T]) is chosen whatever the call it's passed to.
+    printl("{out(k([1]))} {lone(k([1]))} {out(k(1))}")
+}

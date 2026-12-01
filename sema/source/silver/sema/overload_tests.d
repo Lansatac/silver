@@ -242,13 +242,41 @@ unittest
     a.shouldCall(At("f", 5), At("f", 2));
 }
 
-@("overload choice binds a function's type parameters as the call of it would, the expected type too")
+@("overload choice binds a function's type parameters as the call of it would with nothing expected")
 unittest
 {
-    // What the expected type binds rules out the generic function, whose argument couldn't be it.
-    auto a = analyzedWith("def g<T>(x: T): [T] => [x]\ndef g(x: Int?): [String] => []", "    val xs: [String] = g(1)");
-    a.shouldHaveNoDiagnostics();
-    a.shouldCall(At("g", 3), At("g", 2));
+    // The expected type takes no part: `g(1)` is `g<T>(T)` by its argument, and is then checked
+    // with what's expected as a call of it alone would be, so the `1` isn't a `String`.
+    enum decls = "def g<T>(x: T): [T] => [x]\ndef g(x: Int?): [String] => []";
+    auto a = analyzedWith(decls, "    val xs: [String] = g(1)");
+    a.shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
+    a.shouldCall(At("g", 3), At("g", 1));
+    analyzedWith(decls, "    val xs: [Int?] = g(1)").shouldHaveNoDiagnostics();
+}
+
+@("a call's result that isn't what's expected says which function its arguments chose")
+unittest
+{
+    enum decls = "def sq(x: Float): Float => x * x\ndef sq(x: Float32): Float32 => x * x\n"
+        ~ "def id<T>(x: T): T => x\ndef one(x: Int): Int => x";
+    foreach (body, at; ["    val u: Float32 = sq(2.0)": At("sq", 3), "    val u: Float32 = 2.0.sq()": At("2.0", 1),
+        "    val u: Float32 = id(sq(2.0))": At("sq", 3)])
+    {
+        auto a = analyzedWith(decls, body);
+        a.shouldReport(DiagnosticCode.TypeMismatch, at);
+        assert(a.collector.diagnostics[0].message == "Type `Float` is not assignable to type `Float32`; "
+            ~ "its arguments choose `sq(Float)`, whatever is expected", a.collector.diagnostics[0].message);
+    }
+    // A function that's the only one of its name says nothing more, and nor does a call where no
+    // other function would have given what's expected.
+    auto lone = analyzedWith(decls, "    val u: Float32 = one(2)");
+    lone.shouldReport(DiagnosticCode.TypeMismatch, At("one", 2));
+    assert(lone.collector.diagnostics[0].message == "Type `Int` is not assignable to type `Float32`",
+        lone.collector.diagnostics[0].message);
+    auto neither = analyzedWith(decls, "    val u: String = sq(2.0)");
+    neither.shouldReport(DiagnosticCode.TypeMismatch, At("sq", 3));
+    assert(neither.collector.diagnostics[0].message == "Type `Float` is not assignable to type `String`",
+        neither.collector.diagnostics[0].message);
 }
 
 @("fewer promotion steps beat more, counting each layer and each injection")

@@ -1,0 +1,8 @@
+// What is expected binds only the function chosen, so it never rules a generic candidate out:
+// `k([1])` is `k<T>([T])` by its argument, and an `Int`, which isn't a `String`.
+def k<T>(x: [T]): T => x[0]
+def k<T>(x: T): String => "other"
+
+def main(): Unit {
+    val s: String = k([1])
+}

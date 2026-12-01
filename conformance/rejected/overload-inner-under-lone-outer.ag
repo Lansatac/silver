@@ -1,0 +1,9 @@
+// An overloaded call passed to a function that has no overloads is chosen by its own arguments,
+// as it is when that function has overloads: `k([1])` is `k<T>([T])`, though `out` takes a `String`.
+def k<T>(x: [T]): T => x[0]
+def k<T>(x: T): String => "other"
+def out(x: String): String => x
+
+def main(): Unit {
+    val s = out(k([1]))
+}

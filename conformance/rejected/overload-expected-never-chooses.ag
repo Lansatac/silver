@@ -1,0 +1,8 @@
+// The type a call is expected to have never chooses the function: `sq(2.0)` is `sq(Float)`
+// whatever is expected (docs/language/functions.md, "Overloading").
+def sq(x: Float): Float => x * x
+def sq(x: Float32): Float32 => x * x
+
+def main(): Unit {
+    val u: Float32 = sq(2.0)
+}

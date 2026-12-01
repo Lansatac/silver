@@ -4616,7 +4616,7 @@ private final class TypeChecker
         {
             typed = new Type[call.args.length];
             auto chosen = chooseFunction(*call.callee, spelling(*call.callee), typeArgsOf(*call.callee), distinct(*candidates),
-                call, typed, false, ctx, expected);
+                call, typed, false, ctx);
             if (!chosen.isValid)
             {
                 _typing.exprTypes[call.callee.id] = _types.error;
@@ -4698,18 +4698,16 @@ private final class TypeChecker
         int[] readings;
         /// Why it doesn't fit, or null when it does.
         string problem;
-        /// Whether what doesn't fit is an argument, against what the expected type binds.
-        bool againstExpected;
 
         bool fitsAll() const => problem is null;
     }
 
-    /// Chooses which of `candidates` a call of `name` invokes, reporting it when none or several
-    /// do. Each argument with a type of its own is synthesized first, once, and its type is left
-    /// in `typed`; the rest are tried against each candidate, and checked once one is chosen.
+    /// Chooses which of `candidates` a call of `name` invokes, by its arguments alone, reporting it
+    /// when none or several do. Each argument with a type of its own is synthesized first, once,
+    /// and its type is left in `typed`; the rest are tried against each candidate, and checked once
+    /// one is chosen. What the call is expected to be counts only for the chosen function.
     private Candidate chooseFunction(const Expr name, string spelled, const(TypeExpr)[] written,
-        const Candidates candidates, const CallExpr call, Type[] typed, bool hasReceiver, BodyContext ctx,
-        Type expected = Type.init)
+        const Candidates candidates, const CallExpr call, Type[] typed, bool hasReceiver, BodyContext ctx)
     {
         auto args = call.args;
         Trial[][] groups;
@@ -4731,14 +4729,14 @@ private final class TypeChecker
             if (typed[i] == Type.init && (call.isMutable(i) || hasOwnType(arg))) typed[i] = synthesize(arg, ctx);
         }
         auto writtenTypes = written.map!(w => quietlyResolved(w)).array;
-        Trial[][] fitAll(Type against)
+        Trial[][] fitAll()
         {
             auto tried = groups.map!(g => g.dup).array;
             foreach (ref group; tried)
             {
                 foreach (ref trial; group)
                 {
-                    if (trial.fitsAll) fitTrial(trial, call, typed, writtenTypes, hasReceiver, ctx, against);
+                    if (trial.fitsAll) fitTrial(trial, call, typed, writtenTypes, hasReceiver, ctx);
                 }
             }
             return tried;
@@ -4747,10 +4745,7 @@ private final class TypeChecker
         auto tied = false;
         Candidate ranked(bool report)
         {
-            auto tried = fitAll(expected);
-            // When what the expected type binds leaves nothing fitting the arguments, the choice is made
-            // without it, so the argument is reported against the chosen function, as for a lone one.
-            if (!tried.joiner.any!(t => t.fitsAll) && tried.joiner.any!(t => t.againstExpected)) tried = fitAll(Type.init);
+            auto tried = fitAll();
             auto own = tried[0].filter!(t => t.fitsAll).array;
             auto imported = mergedImports(tried[1 .. $]);
             // An argument whose type is already an error fits anything, so it would only add to it.
@@ -4853,29 +4848,26 @@ private final class TypeChecker
     }
 
     /// Fills in how well each argument fits `trial`'s function, or why one doesn't, binding its
-    /// type parameters as a call of it alone would, in a trial that records nothing. An argument
-    /// with a type in `typed` is fitted by it, and one without is checked against its parameter
-    /// as that call would check it. How well an argument fits is read from what the arguments
-    /// bind; the expected type, if any, binds too, and the arguments have to suit what it binds,
-    /// but it doesn't say how well. Bounds are checked once a function is chosen, so a failing one
-    /// doesn't keep it from fitting.
+    /// type parameters as a call of it alone with nothing expected would, in a trial that records
+    /// nothing. An argument with a type in `typed` is fitted by it, and one without is checked
+    /// against its parameter as that call would check it. Bounds are checked once a function is
+    /// chosen, so a failing one doesn't keep it from fitting.
     private void fitTrial(ref Trial trial, const CallExpr call, const(Type)[] typed, const(Type)[] written, bool hasReceiver,
-        BodyContext ctx, Type expected)
+        BodyContext ctx)
     {
         auto params = typeParamsOf(trial.candidate);
         auto signature = signatureOf(trial.candidate);
         auto func = trial.candidate.func;
         // An integer literal is tried even when it's been synthesized, so it still adapts.
         bool tried(size_t i) => typed[i] == Type.init || isIntLiteral(call.args[i]) && call.args[i].id.isValid;
-        /// What binding against an expected type found, and how each tried argument then fitted
-        /// and read.
+        /// What binding found, and how each tried argument then fitted and read.
         static struct Tried
         {
             Binding binding;
             Fit[] fits;
             int[] readings;
         }
-        Tried bindAgainst(Type against)
+        Tried bind()
         {
             Tried found;
             foreach (i, type; written) found.binding.bound[params[i].id] = type;
@@ -4888,11 +4880,7 @@ private final class TypeChecker
                 // A nested def isn't generic, so there's nothing to bind.
                 if (func.isValid)
                 {
-                    // A trial records nothing, so it doesn't work out a result from the body. A result written
-                    // as an interface name then says nothing the expected type could bind, whether or not
-                    // it's been worked out elsewhere, so the choice doesn't depend on the order of checking.
-                    if ((func in _resolutions.resultFloors) !is null) against = Type.init;
-                    bindCall(found.binding, signature, signature.ret, params, func, call, against, ctx, Span.init);
+                    bindCall(found.binding, signature, signature.ret, params, func, call, Type.init, ctx, Span.init);
                     // Bounds don't rule a function out, but one that holds binds what its interface says.
                     conformanceOf(func, found.binding.bound, ctx.site, 0, found.binding.unfinished);
                 }
@@ -4931,7 +4919,7 @@ private final class TypeChecker
                 : "%s has to be passed as `mutable`".format(argument(i));
             return;
         }
-        auto plain = bindAgainst(Type.init);
+        auto plain = bind();
         foreach (i, arg; call.args)
         {
             auto param = _types.substitute(signature.params[i], plain.binding.bound);
@@ -4945,24 +4933,14 @@ private final class TypeChecker
             if (tried(i)) trial.readings[i] = plain.readings[i];
         }
 
-        auto binding = expected == Type.init ? plain : bindAgainst(expected);
-        // Every argument has to fit what's bound in the end. A promotion into a sum binds nothing,
-        // so a parameter that still mentions a type parameter takes no member of a sum here.
+        // A promotion into a sum binds nothing, so a parameter that still mentions a type parameter
+        // takes no member of a sum here.
         foreach (i; 0 .. call.args.length)
         {
-            auto param = _types.substitute(signature.params[i], binding.binding.bound);
-            auto fit = tried(i) ? binding.fits[i] : typedFit(typed[i], param, params, call.isMutable(i), false);
-            if (fit != Fit.none) continue;
-            auto plainParam = _types.substitute(signature.params[i], plain.binding.bound);
-            if (expected == Type.init || !tried(i) && typedFit(typed[i], plainParam, params, call.isMutable(i), false) == Fit.none)
-            {
-                trial.problem = misfit(i, plainParam);
-                return;
-            }
-            auto given = binding.binding.fromExpected.filter!(p => _types.mentionsParameter(signature.params[i], p)).array;
-            trial.problem = misfit(i, param) ~ (given.length == 1
-                ? ", which the expected type gives `%s`".format(_resolutions.declarations.typeParams[given[0]].name) : "");
-            trial.againstExpected = true;
+            if (tried(i)) continue;
+            auto param = _types.substitute(signature.params[i], plain.binding.bound);
+            if (typedFit(typed[i], param, params, call.isMutable(i), false) != Fit.none) continue;
+            trial.problem = misfit(i, param);
             return;
         }
     }
@@ -8378,7 +8356,7 @@ private final class TypeChecker
         }
         else if (receiver != _types.error)
         {
-            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed, true, ctx, expected).func;
+            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed, true, ctx).func;
         }
         if (!function_.isValid)
         {
@@ -8779,7 +8757,7 @@ private final class TypeChecker
                 foreach (f; group)
                 {
                     auto trial = arityTrial(Candidate(f), args.length, 0);
-                    if (trial.fitsAll) fitTrial(trial, call, typed, null, false, ctx, Type.init);
+                    if (trial.fitsAll) fitTrial(trial, call, typed, null, false, ctx);
                     all ~= trial;
                     if (trial.fitsAll) fits ~= trial;
                 }
@@ -9438,8 +9416,48 @@ private final class TypeChecker
             _typing.promotions[expr.id] = expected;
             return expected;
         }
-        requireAssignable(type, expected, expr.span, site);
+        requireAssignable(type, expected, expr.span, site, isAssignable(type, expected) ? null : chosenBy(expr, expected));
         return type;
+    }
+
+    /// For a call that chose among functions taking as many arguments, one of the others giving
+    /// what's expected, which it chose, as a mismatch with `expected` says, since its arguments
+    /// alone decided it; null otherwise.
+    private string chosenBy(const Expr expr, Type expected)
+    {
+        return expr.kind.match!(
+            (const CallExpr call) {
+                const(Candidates)* among;
+                const(Id!FunctionDecl)* chosen;
+                auto count = call.args.length;
+                if (auto method = expr.id in _typing.methodCallees)
+                {
+                    among = expr.id in _resolutions.methodLookups;
+                    chosen = method;
+                    count++;
+                }
+                else if (auto plain = expr.id in _typing.chosenCallees)
+                {
+                    among = call.callee.id in _resolutions.overloads;
+                    chosen = plain;
+                }
+                if (among is null) return null;
+                const(Id!FunctionDecl)[] taking;
+                foreach (f; among.groups.joiner)
+                {
+                    if (signatureOf(f).params.length == count && !taking.canFind(f)) taking ~= f;
+                }
+                bool gives(const Id!FunctionDecl f)
+                {
+                    auto ret = signatureOf(f).ret;
+                    return !mentionsAny(ret, _resolutions.typeParamsOf(f)) && isAssignable(ret, expected);
+                }
+                if (!taking.any!(f => f != *chosen && gives(f))) return null;
+                return "; its arguments choose `%s`, whatever is expected"
+                    .format(overloadLabel(*chosen, acrossModules(taking)));
+            },
+            _ => null,
+        );
     }
 
     /// Reports `expr`, of `type`, when an error-union layer of `expected` lists it as an error and
@@ -9941,7 +9959,7 @@ private final class TypeChecker
         );
     }
 
-    private void requireAssignable(Type from, Type to, Span span, Site site = Site.init)
+    private void requireAssignable(Type from, Type to, Span span, Site site = Site.init, string chosen = null)
     {
         if (isAssignable(from, to)) return;
         // An error in a type has been reported. In a trial it's a part that's still open, and the
@@ -9958,7 +9976,7 @@ private final class TypeChecker
             if (item != Type.init && isAssignable(item, _types.arrayElement(to))) collect = "; `.array()` collects it into one";
         }
         _collector.reportError(DiagnosticCode.TypeMismatch, span,
-            "Type `%s` is not assignable to type `%s`%s%s".format(_types.describe(from), _types.describe(to), opaque, collect));
+            "Type `%s` is not assignable to type `%s`%s%s%s".format(_types.describe(from), _types.describe(to), opaque, collect, chosen));
     }
 
     /// What `type` gives as a `Range`, or through the range its `Iterable` gives, as `site` sees
