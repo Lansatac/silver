@@ -1,0 +1,4 @@
+// ^ on two Bools points at !=.
+def main(): Unit {
+    val a = true ^ false
+}

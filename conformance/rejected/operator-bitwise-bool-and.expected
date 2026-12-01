@@ -1,0 +1,1 @@
+T0005: `a & b` calls `opAnd`, and no `opAnd` here takes `Bool` and `Bool`; `&` is for integers; to combine two `Bool`s, write `&&`
