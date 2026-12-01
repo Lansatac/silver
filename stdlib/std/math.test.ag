@@ -576,3 +576,9 @@ test "the integer functions panic on every signed width" {
     expect(panics(() => gcd(int32, int32)) == "Integer overflow")
     expect(panics(() => mod(7, 0)) == "Division by zero")
 }
+
+// copySign reads a NaN's sign bit, so the NaN that 0.0 / 0.0 makes has to have one sign whether or
+// not the compiler folds the division.
+test "copySign of the NaN from 0.0 / 0.0 doesn't depend on optimizing" {
+    expect(copySign(1.0, 0.0 / 0.0) == copySign(1.0, nan))
+}
