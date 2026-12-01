@@ -7156,8 +7156,6 @@ private final class TypeChecker
         return given is null ? Type.init : *given;
     }
 
-    /// Whether a bound of `func` gives `param`: it's a type argument that the interface of
-    /// another type parameter's bound decides, as `T` in `R: Range<T>`.
     /// In a trial, binds as open each of `params` that a bound gives from one bound to a type a
     /// trial left open, which the conformance can't say anything of.
     private void opensThroughBounds(ref Substitution bound, const(TypeParam)[] params)
@@ -7178,6 +7176,8 @@ private final class TypeChecker
         }
     }
 
+    /// Whether a bound of `func` gives `param`: it's a type argument that the interface of
+    /// another type parameter's bound decides, as `T` in `R: Range<T>`.
     private bool givenByBound(Id!FunctionDecl func, const(TypeParam)[] params, const TypeParam param)
     {
         if (!func.isValid) return false;
