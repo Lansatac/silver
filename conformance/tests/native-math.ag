@@ -1,10 +1,17 @@
-import std.math
+// Natives named like C's maths functions call them, in both backends.
+native def sqrt(x: Float): Float
+native def exp(x: Float): Float
+native def log(x: Float): Float
+native def sin(x: Float): Float
+native def cos(x: Float): Float
+native def atan(x: Float): Float
+native def pow(base: Float, exponent: Float): Float
 
 def main(): Unit {
     val root = sqrt(2.0) * sqrt(2.0) - 2.0
     printl(root * root < 1e-24)
     printl(sqrt(16.0))
-    printl(std.math.sqrt(9.0))
+    printl(sqrt(9.0))
     val nan = sqrt(-1.0)
     printl(nan != nan)
 

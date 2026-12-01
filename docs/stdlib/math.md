@@ -32,6 +32,7 @@ isNan(0.0 / 0.0)        // true
 
 - `abs` of the most negative integer of a type has no positive counterpart, and panics with `Integer overflow`, as `-x` does.
 - On a float, `abs` and `copySign` only change the sign bit, so `abs(-0.0)` is `0.0` and `abs(nan)` is NaN. `sign` keeps the sign of a zero, `sign(-0.0)` being `-0.0`, and is NaN for NaN.
+- A NaN's sign isn't specified, as in IEEE 754 and C: arithmetic can give a NaN either sign, and optimizing can change which, so `0.0 / 0.0` may be a different NaN interpreted, compiled and optimized. So `copySign(x, y)` with a NaN `y` is `x` or `-x`, and the NaN that `abs`, `sign` or `copySign` gives for a NaN may have either sign. Each is still NaN where it's said to be. `nan` is one constant, so it's the same NaN on every backend of one platform, but its sign isn't specified either.
 
 ## Integer division
 

@@ -198,7 +198,7 @@ printl(1e300 * 1e300) // inf
 
 - Values from `1e-4` up to below `1e16` are written out with a `.`, ending in `.0` when there's no fraction.
 - Others are written with an exponent, as `1.5e-7` or `1e16`, with no `+` and no leading zeros in the exponent.
-- Infinities print as `inf` and `-inf`, and every NaN as `nan`, whatever its sign bit.
+- Infinities print as `inf` and `-inf`, and every NaN as `nan`, whatever its sign bit, which isn't specified (see [`copySign`](../stdlib/math.md#signs)).
 
 A `Float32` prints the same way, as the shortest text that reads back as the same `Float32`. It has fewer digits to show than a `Float` has, so the text can differ from a `Float`'s for the same number:
 
