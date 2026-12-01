@@ -218,5 +218,5 @@ Apart from the infinities and NaN, the text is a Float literal in Silver and a n
 ## Current implementation
 
 - A float literal's range is checked once checking is done, since its type isn't final before, so Core and the backends never see an infinite literal.
-- `std.math` is `Float`-only: a `Float32` goes through `Float(x)` and back. `parseFloat` returns a `Float`.
+- `parseFloat` returns a `Float`; there's no `Float32` version.
 - A `Float32` is a 32-bit `float` in compiled code. The interpreter holds it as the `double` it widens to, rounded to a `float` after every operation, so both compute in single precision.

@@ -42,7 +42,9 @@ def main(): Unit {
     val showInt2: (Int) -> String = show
     printl(showInt == showInt2)
     printl(Point == Point)
-    printl(sqrt == sqrt)
+    val root: (Float) -> Float = sqrt
+    val sameRoot: (Float) -> Float = sqrt
+    printl(root == sameRoot)
     printl(area == areaFunction())
 
     printl("lambdas")

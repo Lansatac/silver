@@ -2668,10 +2668,6 @@ private final class Lowering
                 return hash.type == types.never ? hash : prim(PrimOp.Hash, types.uint_, hash);
             case Intrinsic.countOnes:
                 return prim(PrimOp.CountOnes, types.int_, args[0]);
-            case Intrinsic.min:
-                return prim(PrimOp.Minimum, args[0].type, args[0], args[1]);
-            case Intrinsic.max:
-                return prim(PrimOp.Maximum, args[0].type, args[0], args[1]);
             case Intrinsic.assert_, Intrinsic.expect:
                 assert(0, "`assert` and `expect` are expanded from what's written, and sema rejects them as values");
             case Intrinsic.derivedCompare:
@@ -2687,6 +2683,8 @@ private final class Lowering
             case Intrinsic.readWhole, Intrinsic.writeWhole, Intrinsic.exists, Intrinsic.readEnvironment:
             case Intrinsic.bytes, Intrinsic.uncheckedString, Intrinsic.toCString, Intrinsic.fromCString:
             case Intrinsic.elementCopies:
+            case Intrinsic.min, Intrinsic.max, Intrinsic.abs, Intrinsic.copySign, Intrinsic.sqrt, Intrinsic.fma:
+            case Intrinsic.floor, Intrinsic.ceil, Intrinsic.trunc, Intrinsic.round:
                 break;
         }
         return Expr(signature.ret, span, ExprKind(IntrinsicCall(intrinsic, args)));

@@ -6,6 +6,6 @@ def main(): Unit {
     printl(apply(sqrt, 16.0))
     val raise: (Float, Float) -> Float = pow
     printl(raise(2.0, 10.0))
-    val roots = [sqrt, exp]
+    val roots: [(Float) -> Float] = [sqrt, exp]
     printl(roots[0](81.0))
 }

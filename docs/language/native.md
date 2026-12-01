@@ -5,7 +5,7 @@ A native function is implemented outside Silver and reached through the platform
 ```silver
 module std.math
 
-native def sqrt(x: Float): Float
+native def sin(x: Float): Float
 native("atan2") def angle(y: Float, x: Float): Float
 ```
 

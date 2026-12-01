@@ -92,7 +92,6 @@ All in radians: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sin
 
 ## Current implementation
 
-- Built: `pi`; `sqrt`, `exp`, `log`, `pow`, the trigonometric functions but not the hyperbolic ones, `floor`, `ceil` and `round`, on `Float` only.
-- Built on integers: `abs` and `sign` on `Int`, `Int8`, `Int16` and `Int32`, and `floorDiv`, `mod`, `gcd` and `pow` on those and `UInt`, `UInt8`, `UInt16` and `UInt32`, in Silver. Each type has its own overload, written out the same way, until numeric interfaces can say it once. A call with only literals picks `Int`, so `pow(2, 10)` is an `Int` and `pow(2.0, 10)` a `Float`; the arguments of an integer call are all the one type. `gcd` works on negatives, so it panics only when its answer doesn't fit.
-- `sqrt`, `exp`, `log`, `sin`, `cos`, `atan` and `pow` are C's own functions, called directly when compiled and through the same library when interpreted. `tan`, `asin`, `acos`, `atan2`, `floor`, `ceil` and `round` are written in Silver in `stdlib/std/math.ag`.
-- Not built: every other function and constant above, `Float32` versions, and the integer types besides the eight above.
+- Everything above is built. The integer functions have one overload per type, written out the same way in `stdlib/std/math.ag`, until numeric interfaces can say them once; a call with only literals picks `Int` or `Float`, so `pow(2, 10)` is an `Int` and `pow(2.0, 10)` a `Float`. `gcd` works on negatives, so it panics only when its answer doesn't fit.
+- `abs` and `copySign` on floats, `sqrt`, `fma`, `floor`, `ceil`, `trunc` and `round` are intrinsics in `lang.math`, which `std.math` forwards, as `min` and `max` on floats are in `lang.ord`. Compiled, each is LLVM's intrinsic of the name (`llvm.fabs`, `llvm.round`, ...) at `f64` or `f32`; interpreted, C's function of the name. The other float functions are C's own, `sinf` and the like for `Float32`, called directly when compiled and found in the same C library when interpreted. `sign`, `isNan`, `isInfinite` and `isFinite` are Silver.
+- The `Float32` `hypot` computes as a `Float` and rounds the result, since Windows' C library has no `hypotf`.

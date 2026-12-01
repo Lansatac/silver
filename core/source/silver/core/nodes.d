@@ -251,10 +251,6 @@ enum PrimOp
     Hash,
     /// How many bits of a `UInt` are set, as an `Int`.
     CountOnes,
-    /// IEEE 754's `minimum` and `maximum` of two `Float`s or two `Float32`s: NaN if either is NaN,
-    /// and `-0.0` before `0.0`.
-    Minimum,
-    Maximum,
 }
 
 struct Prim

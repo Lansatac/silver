@@ -1,0 +1,26 @@
+// Not forwarded by `lang`: `std.math` forwards it.
+module lang.math
+
+// IEEE 754 defines each of these to the bit, so the compiler does them with LLVM's own operations.
+
+// Only the sign bit changes, so `abs(-0.0)` is `0.0` and the result of a NaN is NaN.
+intrinsic def abs(x: Float): Float
+intrinsic def abs(x: Float32): Float32
+intrinsic def copySign(magnitude: Float, sign: Float): Float
+intrinsic def copySign(magnitude: Float32, sign: Float32): Float32
+
+intrinsic def sqrt(x: Float): Float
+intrinsic def sqrt(x: Float32): Float32
+// `a * b + c`, rounded once.
+intrinsic def fma(a: Float, b: Float, c: Float): Float
+intrinsic def fma(a: Float32, b: Float32, c: Float32): Float32
+
+// Each keeps the sign of a zero, and `round` takes a halfway value away from zero.
+intrinsic def floor(x: Float): Float
+intrinsic def floor(x: Float32): Float32
+intrinsic def ceil(x: Float): Float
+intrinsic def ceil(x: Float32): Float32
+intrinsic def trunc(x: Float): Float
+intrinsic def trunc(x: Float32): Float32
+intrinsic def round(x: Float): Float
+intrinsic def round(x: Float32): Float32

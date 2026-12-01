@@ -1041,9 +1041,35 @@ final class Evaluator
             case PrimOp.Multiply: return Value(lhs * rhs);
             case PrimOp.Divide: return Value(lhs / rhs);
             case PrimOp.Modulo: return Value(lhs % rhs);
-            case PrimOp.Minimum: return Value(ieeeMinimum(lhs, rhs));
-            case PrimOp.Maximum: return Value(ieeeMaximum(lhs, rhs));
             default: return compare(op, lhs, rhs);
+        }
+    }
+
+    /// One of the float intrinsics on `args` in `T`, a `float` for a `Float32`, by C's own functions,
+    /// whose results are exact as LLVM's are. Not D's `fma`, which computes in `real` and so rounds twice.
+    private static T floatOperation(T)(Intrinsic intrinsic, Value[] args)
+    {
+        import core.stdc.math : ceil, ceilf, copysign, copysignf, fabs, fabsf, floor, floorf, fma, fmaf, round, roundf,
+            sqrt, sqrtf, trunc, truncf;
+
+        static if (is(T == float)) alias sqrtOf = sqrtf, fmaOf = fmaf, absOf = fabsf, copySignOf = copysignf,
+            floorOf = floorf, ceilOf = ceilf, truncOf = truncf, roundOf = roundf;
+        else alias sqrtOf = sqrt, fmaOf = fma, absOf = fabs, copySignOf = copysign,
+            floorOf = floor, ceilOf = ceil, truncOf = trunc, roundOf = round;
+        T operand(size_t i) => cast(T) args[i].as!double;
+        switch (intrinsic)
+        {
+            case Intrinsic.min: return ieeeMinimum(operand(0), operand(1));
+            case Intrinsic.max: return ieeeMaximum(operand(0), operand(1));
+            case Intrinsic.abs: return absOf(operand(0));
+            case Intrinsic.copySign: return copySignOf(operand(0), operand(1));
+            case Intrinsic.sqrt: return sqrtOf(operand(0));
+            case Intrinsic.fma: return fmaOf(operand(0), operand(1), operand(2));
+            case Intrinsic.floor: return floorOf(operand(0));
+            case Intrinsic.ceil: return ceilOf(operand(0));
+            case Intrinsic.trunc: return truncOf(operand(0));
+            case Intrinsic.round: return roundOf(operand(0));
+            default: assert(0, "not a float intrinsic");
         }
     }
 
@@ -1094,12 +1120,6 @@ final class Evaluator
                 break;
             case PrimOp.Modulo:
                 result = lhs % rhs;
-                break;
-            case PrimOp.Minimum:
-                result = ieeeMinimum(lhs, rhs);
-                break;
-            case PrimOp.Maximum:
-                result = ieeeMaximum(lhs, rhs);
                 break;
             default:
                 return compare(op, lhs, rhs);
@@ -1435,8 +1455,12 @@ final class Evaluator
                 auto text = fromCString(args[0].as!Handle.address);
                 return text is null ? Value(Record(0, null)) : Value(Record(1, [Value(text)]));
             case Intrinsic.length, Intrinsic.get, Intrinsic.set, Intrinsic.update, Intrinsic.assert_, Intrinsic.expect, Intrinsic.uncheckedChar:
-            case Intrinsic.hash, Intrinsic.countOnes, Intrinsic.min, Intrinsic.max:
-                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, `min` and `max` a Minimum and a Maximum, and the others operations on a Cell");
+            case Intrinsic.hash, Intrinsic.countOnes:
+                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, and the others operations on a Cell");
+            case Intrinsic.min, Intrinsic.max, Intrinsic.abs, Intrinsic.copySign, Intrinsic.sqrt, Intrinsic.fma:
+            case Intrinsic.floor, Intrinsic.ceil, Intrinsic.trunc, Intrinsic.round:
+                return same(e.type, _program.types.float32) ? Value(cast(double) floatOperation!float(call.intrinsic, args))
+                    : Value(floatOperation!double(call.intrinsic, args));
             case Intrinsic.derivedCompare:
                 assert(0, "lowering expands `derivedCompare` into calls of `compare`");
             case Intrinsic.panics:

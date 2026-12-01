@@ -1805,13 +1805,50 @@ private final class Generator
             case Intrinsic.fromCString:
                 return emitFromCString(call.args[0]);
             case Intrinsic.length, Intrinsic.get, Intrinsic.set, Intrinsic.update, Intrinsic.assert_, Intrinsic.expect, Intrinsic.uncheckedChar:
-            case Intrinsic.hash, Intrinsic.countOnes, Intrinsic.min, Intrinsic.max:
-                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, `min` and `max` a Minimum and a Maximum, and the others operations on a Cell");
+            case Intrinsic.hash, Intrinsic.countOnes:
+                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, and the others operations on a Cell");
+            case Intrinsic.min, Intrinsic.max, Intrinsic.abs, Intrinsic.copySign, Intrinsic.sqrt, Intrinsic.fma:
+            case Intrinsic.floor, Intrinsic.ceil, Intrinsic.trunc, Intrinsic.round:
+                return emitFloatOperation(e, call);
             case Intrinsic.derivedCompare:
                 assert(0, "lowering expands `derivedCompare` into calls of `compare`");
             case Intrinsic.panics:
                 return emitPanics(call.args[0], e.span);
         }
+    }
+
+    /// One of the float intrinsics as the LLVM intrinsic that does it, at `f64` or `f32`.
+    private Fragment emitFloatOperation(const Expr e, const IntrinsicCall call)
+    {
+        import std.algorithm : all;
+        import std.conv : to;
+
+        auto types = _program.types;
+        auto type = e.type;
+        // Sema checks an intrinsic only by its name, so `lang` declares these only for floats.
+        assert(type == types.float_ || type == types.float32, "the float intrinsics are declared only for Float and Float32");
+        assert(call.args.all!(a => a.type == type || a.type == types.never), "a float intrinsic's arguments are of its type");
+        string name;
+        switch (call.intrinsic)
+        {
+            case Intrinsic.min: name = "minimum"; break;
+            case Intrinsic.max: name = "maximum"; break;
+            case Intrinsic.abs: name = "fabs"; break;
+            case Intrinsic.copySign: name = "copysign"; break;
+            default: name = call.intrinsic.to!string; break;
+        }
+        const(string)[][] operands;
+        auto arguments = emitAll(call.args, operands);
+        auto llType = llvmType(type, e.span);
+        auto full = "llvm.%s.%s".format(name, type == types.float32 ? "f32" : "f64");
+        string[] params, passed;
+        foreach (i, held; operands)
+        {
+            params ~= llType;
+            passed ~= "%s %s".format(llType, operandsOf(call.args[i], held, 1)[0]);
+        }
+        useIntrinsic("declare %s @%s(%s)".format(llType, full, params.join(", ")));
+        return arguments.then(_function.result("call %s @%s(%s)".format(llType, full, passed.join(", "))));
     }
 
     /// `silver_print`, `silver_printl`, `silver_eprint` or `silver_eprintl` of the String lowering formatted the value to.
@@ -2116,12 +2153,6 @@ private final class Generator
             case PrimOp.CountOnes:
                 useIntrinsic("declare i64 @llvm.ctpop.i64(i64)");
                 return _function.result("call i64 @llvm.ctpop.i64(i64 %s)".format(operands[0]));
-            case PrimOp.Minimum, PrimOp.Maximum:
-                assert(isFloat, "`min` and `max` are declared only for Float and Float32");
-                auto name = "llvm.%s.%s".format(prim.op == PrimOp.Minimum ? "minimum" : "maximum",
-                    operandType == types.float32 ? "f32" : "f64");
-                useIntrinsic("declare %s @%s(%s, %s)".format(type, name, type, type));
-                return _function.result("call %s @%s(%s %s, %s %s)".format(type, name, type, operands[0], type, operands[1]));
             case PrimOp.Concat, PrimOp.Append, PrimOp.Format, PrimOp.Hash:
                 assert(0, "handled by the caller");
         }
