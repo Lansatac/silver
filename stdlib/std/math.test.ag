@@ -1,9 +1,6 @@
 // Imported so that qualified names reach the module as they would from an importer.
 import std.math
 
-def infinity(): Float => 1.0 / 0.0
-def nan(): Float => 0.0 / 0.0
-def isNan(x: Float): Bool => x != x
 def isNegativeZero(x: Float): Bool => x == 0 && 1 / x < 0
 def isPositiveZero(x: Float): Bool => x == 0 && 1 / x > 0
 
@@ -30,7 +27,7 @@ test "sqrt, exp and log" {
 test "outside a function's domain the result is NaN" {
     expect(isNan(sqrt(-1)))
     expect(isNan(log(-1)))
-    expect(log(0) == -infinity())
+    expect(log(0) == -infinity)
 }
 
 test "trigonometry" {
@@ -49,7 +46,7 @@ test "trigonometry" {
     expect(isNegativeZero(asin(-0.0)))
     expect(isNan(asin(2)))
     expect(isNan(acos(-2)))
-    expect(isNan(asin(nan())))
+    expect(isNan(asin(nan)))
 }
 
 test "asin and acos undo sin and cos across their domain" {
@@ -82,14 +79,14 @@ test "atan2 by the sign of zero" {
 }
 
 test "atan2 of infinities and NaN" {
-    expect(near(atan2(infinity(), 1), pi / 2))
-    expect(near(atan2(infinity(), infinity()), pi / 4))
-    expect(near(atan2(infinity(), -infinity()), 3 * pi / 4))
-    expect(near(atan2(-infinity(), infinity()), -pi / 4))
-    expect(near(atan2(1, -infinity()), pi))
-    expect(isPositiveZero(atan2(1, infinity())))
-    expect(isNan(atan2(nan(), 1)))
-    expect(isNan(atan2(1, nan())))
+    expect(near(atan2(infinity, 1), pi / 2))
+    expect(near(atan2(infinity, infinity), pi / 4))
+    expect(near(atan2(infinity, -infinity), 3 * pi / 4))
+    expect(near(atan2(-infinity, infinity), -pi / 4))
+    expect(near(atan2(1, -infinity), pi))
+    expect(isPositiveZero(atan2(1, infinity)))
+    expect(isNan(atan2(nan, 1)))
+    expect(isNan(atan2(1, nan)))
 }
 
 // dmd's std.math got these wrong; libm doesn't.
@@ -129,13 +126,13 @@ test "rounding keeps a zero's sign, including a zero that's the result of roundi
 }
 
 test "rounding passes through what's too large for an Int, or not a number" {
-    expect(floor(infinity()) == infinity())
-    expect(ceil(-infinity()) == -infinity())
-    expect(round(infinity()) == infinity())
+    expect(floor(infinity) == infinity)
+    expect(ceil(-infinity) == -infinity)
+    expect(round(infinity) == infinity)
     expect(floor(1e300) == 1e300)
-    expect(isNan(floor(nan())))
-    expect(isNan(ceil(nan())))
-    expect(isNan(round(nan())))
+    expect(isNan(floor(nan)))
+    expect(isNan(ceil(nan)))
+    expect(isNan(round(nan)))
     expect(floor(4503599627370497.0) == 4503599627370497.0)
     expect(floor(4503599627370495.5) == 4503599627370495.0)
 }
@@ -148,6 +145,105 @@ test "pow" {
     expect(near(pow(10.0, 300) / 1e300, 1))
     expect(isNan(pow(-8.0, 0.5)))
     expect(std.math.pow(1.5, 2) == 2.25)
+}
+
+test "the constants" {
+    expect(tau == 2 * pi)
+    expect(near(log(e), 1))
+    expect(infinity > 1e308)
+    expect(-infinity < -1e308)
+    expect(isNan(nan))
+    expect(Float32(pi) == Float32(3.1415927))
+}
+
+test "abs, copySign and sign on floats keep track of a zero's sign" {
+    expect(abs(-2.5) == 2.5)
+    expect(isPositiveZero(abs(-0.0)))
+    expect(abs(-infinity) == infinity)
+    expect(isNan(abs(nan)))
+    expect(copySign(2.0, -0.0) == -2.0)
+    expect(isNegativeZero(copySign(0.0, -3.0)))
+    expect(sign(-3.5) == -1.0)
+    expect(sign(0.25) == 1.0)
+    expect(isNegativeZero(sign(-0.0)))
+    expect(isPositiveZero(sign(0.0)))
+    expect(sign(infinity) == 1.0)
+    expect(isNan(sign(nan)))
+}
+
+test "trunc rounds toward zero" {
+    expect(trunc(2.7) == 2.0)
+    expect(trunc(-2.7) == -2.0)
+    expect(isNegativeZero(trunc(-0.7)))
+    expect(trunc(infinity) == infinity)
+    expect(isNan(trunc(nan)))
+}
+
+test "fma rounds once" {
+    expect(fma(2, 3, 4) == 10.0)
+    expect(fma(0.1, 10, -1) == 5.551115123125783e-17)
+    expect(0.1 * 10 - 1 == 0.0)
+}
+
+test "classifying floats" {
+    expect(!isNan(infinity))
+    expect(isInfinite(infinity) && isInfinite(-infinity))
+    expect(!isInfinite(nan) && !isInfinite(1e308))
+    expect(isFinite(0) && isFinite(-1e308))
+    expect(!isFinite(nan) && !isFinite(infinity) && !isFinite(-infinity))
+}
+
+test "roots, powers of two and ten, and hypot" {
+    expect(cbrt(-8) == -2.0)
+    expect(cbrt(27) == 3.0)
+    expect(hypot(3, 4) == 5.0)
+    expect(hypot(1e300, 1e300) < infinity)
+    expect(exp2(10) == 1024.0)
+    expect(log2(1024) == 10.0)
+    expect(log10(1000) == 3.0)
+    expect(log10(0) == -infinity)
+    expect(isNan(cbrt(nan)))
+}
+
+test "hyperbolic functions" {
+    expect(sinh(0) == 0.0)
+    expect(isNegativeZero(sinh(-0.0)))
+    expect(cosh(0) == 1.0)
+    expect(tanh(infinity) == 1.0)
+    expect(tanh(-infinity) == -1.0)
+    expect(near(sinh(1), 1.1752011936438014))
+    expect(near(cosh(1), 1.5430806348152437))
+    expect(near(tanh(0.5), 0.46211715726000974))
+}
+
+test "a Float32 argument picks the Float32 version" {
+    val h: Float32 = 2
+    val root: Float32 = sqrt(h)
+    val power: Float32 = pow(h, 2)
+    val angle: Float32 = atan2(h, 1)
+    val whole: Float32 = round(Float32(2.5))
+    val fused: Float32 = fma(Float32(0.1), 10, -1)
+    expect(root == Float32(1.4142135))
+    expect(power == 4)
+    expect(abs(angle - Float32(1.1071488)) <= Float32(1e-7))
+    expect(whole == 3)
+    expect(fused == Float32(1.4901161e-8))
+    expect(abs(-h) == h)
+    expect(sign(-h) == -1)
+    expect(copySign(h, -h) == -h)
+    expect(isNan(sqrt(-h)))
+    expect(isFinite(h) && !isFinite(Float32(infinity)) && isInfinite(Float32(-infinity)))
+    expect(hypot(Float32(3), 4) == 5)
+    expect(hypot(Float32(2e38), Float32(2e38)) < Float32(infinity))
+}
+
+test "the float functions are values too" {
+    val f: (Float32) -> Float32 = floor
+    val g: (Float) -> Float = sqrt
+    val h: (Float32, Float32) -> Float32 = pow
+    expect(f(Float32(2.5)) == 2)
+    expect(g(16) == 4.0)
+    expect(h(2, 3) == 8)
 }
 
 test "pow on integers" {

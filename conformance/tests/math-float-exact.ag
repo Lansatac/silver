@@ -1,0 +1,48 @@
+// std.math's exact float functions, on Float and Float32: their results are defined to the bit, so
+// both backends print the same digits on every platform.
+import std.math
+
+def main(): Unit {
+    printl([pi, tau, e, infinity, -infinity])
+    printl(isNan(nan))
+
+    printl([abs(-2.5), abs(2.5), abs(-0.0), abs(-infinity)])
+    printl(isNan(abs(nan)))
+    printl(copySign(1.0, abs(copySign(nan, -1.0))))
+    printl([copySign(3.0, -0.0), copySign(-3.0, 0.0), copySign(0.0, -1.0), copySign(infinity, -2.0)])
+    printl(copySign(1.0, copySign(nan, -1.0)))
+    printl([sign(-2.5), sign(2.5), sign(0.0), sign(-0.0), sign(-infinity)])
+    printl(isNan(sign(nan)))
+
+    printl([sqrt(2.0), sqrt(16.0), sqrt(0.0), sqrt(-0.0), sqrt(infinity)])
+    printl([isNan(sqrt(-1.0)), isNan(sqrt(nan))])
+    // A single rounding keeps what two would lose: 0.1 * 10 rounds to exactly 1.
+    printl([fma(0.1, 10.0, -1.0), 0.1 * 10.0 - 1.0])
+    printl([fma(2.0, 3.0, 4.0), fma(1e308, 10.0, -infinity)])
+    printl(isNan(fma(infinity, 0.0, 1.0)))
+
+    printl([floor(2.7), floor(-2.7), floor(-0.0), floor(0.5), floor(-0.5)])
+    printl([ceil(2.1), ceil(-2.1), ceil(-0.5), ceil(0.0), ceil(0.2)])
+    printl([trunc(2.7), trunc(-2.7), trunc(-0.5), trunc(0.5), trunc(1e300)])
+    printl([round(2.5), round(-2.5), round(0.5), round(-0.5), round(1.5), round(-0.3)])
+    printl([round(0.49999999999999994), round(4503599627370495.5), floor(4503599627370497.0)])
+    printl([floor(infinity), ceil(-infinity), round(infinity), trunc(-infinity)])
+    printl([isNan(floor(nan)), isNan(ceil(nan)), isNan(trunc(nan)), isNan(round(nan))])
+
+    printl([isNan(1.0), isNan(infinity), isNan(nan)])
+    printl([isInfinite(infinity), isInfinite(-infinity), isInfinite(nan), isInfinite(1e308)])
+    printl([isFinite(1e308), isFinite(-0.0), isFinite(infinity), isFinite(-infinity), isFinite(nan)])
+
+    val h: Float32 = -2.5
+    val zero: Float32 = 0.0
+    val big: Float32 = Float32(infinity)
+    val notANumber: Float32 = Float32(nan)
+    printl([abs(h), abs(-zero), copySign(h, zero), copySign(zero, h), sign(h), sign(-zero)])
+    printl([sqrt(Float32(2)), sqrt(h), sqrt(big)])
+    // 0.1 as a Float32 times 10 is just over 1, and only one rounding keeps the difference.
+    printl([fma(Float32(0.1), 10, -1), Float32(0.1) * 10 - 1])
+    printl([floor(h), ceil(h), trunc(h), round(h), round(-h), ceil(Float32(-0.5))])
+    printl([round(Float32(0.49999997)), floor(Float32(8388607.5)), round(Float32(8388606.5))])
+    printl([isNan(notANumber), isInfinite(big), isInfinite(-big), isFinite(big), isFinite(notANumber), isFinite(h)])
+    printl(isNan(round(notANumber)))
+}

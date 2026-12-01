@@ -45,9 +45,19 @@ enum Intrinsic
     uncheckedString,
     hash,
     countOnes,
-    /// IEEE 754's `minimum` and `maximum` of two `Float`s or two `Float32`s.
+    /// Operations on `Float`s or `Float32`s whose result IEEE 754 fixes to the bit, which compiled code
+    /// does with LLVM's own: `min` and `max` (IEEE's `minimum` and `maximum`) in `lang.ord`, the rest
+    /// in `lang.math`.
     min,
     max,
+    abs,
+    copySign,
+    sqrt,
+    fma,
+    floor,
+    ceil,
+    trunc,
+    round,
     /// Lowering expands a call of it from the `DerivedOrder` sema worked out.
     derivedCompare,
     /// `lang.c`'s conversions between a String and a `CString`, each copying.
@@ -102,7 +112,7 @@ unittest
     assert(*intrinsicNamed("length") == Intrinsic.length);
     assert(*intrinsicNamed("printl") == Intrinsic.printl);
     assert(*intrinsicNamed("assert") == Intrinsic.assert_);
-    assert(intrinsicNamed("sqrt") is null);
+    assert(intrinsicNamed("sin") is null);
 }
 
 @("C's long is the target's width")

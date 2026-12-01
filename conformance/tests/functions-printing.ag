@@ -17,7 +17,8 @@ def show(x: String): String => "string"
 def main(): Unit {
     printl(increment)
     printl(Point)
-    printl(sqrt)
+    val root: (Float) -> Float = sqrt
+    printl(root)
     printl(area)
 
     // A generic instance, with its type arguments as written.

@@ -872,6 +872,37 @@ unittest
     optimized.should.equal(plain);
 }
 
+// IEEE defines these to the bit, so LLVM may fold them and the answer can't differ from the library's.
+@("std.math's exact float functions are LLVM's intrinsics, at f64 and f32")
+unittest
+{
+    auto source = "import std.math\n"
+        ~ "def main(): Unit {\n    val hidden = [-2.5, 0.1]\n    val h = Float32(hidden[0])\n"
+        ~ "    printl([abs(hidden[0]), copySign(hidden[1], hidden[0]), sqrt(hidden[1]), fma(hidden[1], 10.0, -1.0)])\n"
+        ~ "    printl([floor(hidden[0]), ceil(hidden[0]), trunc(hidden[0]), round(hidden[0]), min(hidden[0], 1.0), max(hidden[0], 1.0)])\n"
+        ~ "    printl([abs(h), copySign(h, h), sqrt(-h), fma(h, h, h), floor(h), ceil(h), trunc(h), round(h), min(h, h), max(h, h)])\n}";
+    auto ir = generateSource(source);
+    foreach (operation; ["fabs", "sqrt", "floor", "ceil", "trunc", "round"])
+    {
+        ir.should.contain("declare double @llvm.%s.f64(double)".format(operation));
+        ir.should.contain("declare float @llvm.%s.f32(float)".format(operation));
+    }
+    foreach (operation; ["copysign", "minimum", "maximum"])
+    {
+        ir.should.contain("declare double @llvm.%s.f64(double, double)".format(operation));
+        ir.should.contain("declare float @llvm.%s.f32(float, float)".format(operation));
+    }
+    ir.should.contain("declare double @llvm.fma.f64(double, double, double)");
+    ir.should.contain("declare float @llvm.fma.f32(float, float, float)");
+
+    Run plain, optimized;
+    if (!compileAndRun(source, plain) || !compileAndRun(source, optimized, Optimization.full)) return;
+    plain.output.should.equal("[2.5, -0.1, 0.31622776601683794, 5.551115123125783e-17]\n"
+        ~ "[-3.0, -2.0, -2.0, -3.0, -2.5, 1.0]\n"
+        ~ "[2.5, -2.5, 1.5811388, 3.75, -3.0, -2.0, -2.0, -3.0, -2.5, -2.5]\n");
+    optimized.should.equal(plain);
+}
+
 // Room claimed at the frontier and then not filled is lost, and the next append copies the array.
 @("appending a literal asks for room only after any element that can leave has been evaluated")
 unittest

@@ -3076,7 +3076,7 @@ unittest
     analyzed("import stdx\ndef main(): Unit { }", ["stdx.ag": "module stdx\nintrinsic def printl<T>(value: T): Unit"])
         .shouldReport(DiagnosticCode.IntrinsicOutsideLang, At("printl", 1, "stdx"));
 
-    inLang("intrinsic def sqrt(x: Float): Float").should.equal([DiagnosticCode.UnknownIntrinsic]);
+    inLang("intrinsic def sin(x: Float): Float").should.equal([DiagnosticCode.UnknownIntrinsic]);
     inLang("intrinsic alias CWord").should.equal([DiagnosticCode.UnknownIntrinsic]);
     inLang("intrinsic def panic(message: String): Never").length.should.equal(0);
 }
