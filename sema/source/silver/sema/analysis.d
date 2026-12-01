@@ -459,13 +459,6 @@ final class Analysis
         );
     }
 
-    /// The operands of the `~` chain `concat` heads, flattened, so that `a ~ b ~ c` is one
-    /// allocation. The `~`s nested inside it are only reached through this.
-    const(Expr)[] concatOperands(Id!Expr concat) const
-    {
-        return _typing.concatOperands[concat];
-    }
-
     /// The declared type `decl` introduces.
     Type typeOf(Id!TypeDecl decl) const
     {

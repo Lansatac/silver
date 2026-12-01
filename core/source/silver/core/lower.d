@@ -1084,6 +1084,29 @@ private final class Lowering
         }
     }
 
+    /// The operands of the `~` chain `head` starts, in either grouping, so that `a ~ b ~ c` is one
+    /// allocation. The `~`s nested inside it are only reached through this.
+    private const(ast.Expr)[] concatOperands(const ast.Expr head)
+    {
+        const(ast.Expr)[] operands;
+        void add(const ast.Expr e)
+        {
+            e.kind.match!(
+                (const ast.BinaryExpr binary) {
+                    if (binary.op != ast.BinaryOp.Concat) operands ~= e;
+                    else
+                    {
+                        add(*binary.left);
+                        add(*binary.right);
+                    }
+                },
+                (_) { operands ~= e; },
+            );
+        }
+        add(head);
+        return operands;
+    }
+
     private Expr lowerBinary(const ast.BinaryExpr binary, const ast.Expr e, Type type)
     {
         auto span = e.span;
@@ -1096,10 +1119,8 @@ private final class Lowering
             case ast.BinaryOp.Or:
                 return Expr(type, span, ExprKind(If(boxed(lowerExpr(*binary.left)), boxed(boolLiteral(true, span)),
                     boxed(lowerExpr(*binary.right)))));
-            // Sema flattens a chain of `~` into one list of operands, so it's one allocation.
             case ast.BinaryOp.Concat:
-                return Expr(type, span, ExprKind(Prim(PrimOp.Concat,
-                    _analysis.concatOperands(e.id).map!(o => lowerExpr(o)).array)));
+                return Expr(type, span, ExprKind(Prim(PrimOp.Concat, concatOperands(e).map!(o => lowerExpr(o)).array)));
             case ast.BinaryOp.Coalesce:
                 return lowerCoalesce(binary, type, span);
             default:
@@ -3624,6 +3645,23 @@ def f(a: String, b: String): String {
     s = Append(s, b)
     s
 }`);
+}
+
+@("a ~ chain is one Concat in either grouping, and checking and lowering it stay linear in its length")
+unittest
+{
+    import std.datetime.stopwatch : AutoStart, StopWatch;
+    import std.range : repeat;
+
+    auto grouped = loweredFunction(`def f(a: String, b: String, c: String): String => a ~ (b ~ c)`, "f");
+    print(grouped.program).should.equal(`def f(a: String, b: String, c: String): String Concat(a, b, c)`);
+
+    // std.string's powersOfFive is a chain of 651; recording each node's flattened subtree was cubic.
+    enum links = 2000;
+    auto timer = StopWatch(AutoStart.yes);
+    auto long_ = loweredFunction(format("def f(a: String): String => %-(%s ~ %)", "a".repeat(links)), "f");
+    print(long_.program).should.equal(format("def f(a: String): String Concat(%-(%s, %))", "a".repeat(links)));
+    assert(timer.peek.total!"seconds" < 5, format("took %s", timer.peek));
 }
 
 @("an element assignment names its local, and a compound one evaluates the index once")

@@ -36,7 +36,6 @@ package struct Typing
     /// What each `if type` asks its type to satisfy, by the `if`: the bounds written, then what
     /// they require, in the order of its functions.
     SideTable!(Id!Expr, Bound[]) testBounds;
-    SideTable!(Id!Expr, const(Expr)[]) concatOperands;
     SideTable!(Id!Expr, const(CallExpr)*) methodCalls;
     SideTable!(Id!Expr, Id!FunctionDecl) methodCallees;
     /// For each `a?.f(...)`, by the call, what the call gives on `a`'s value.
