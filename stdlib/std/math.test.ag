@@ -289,6 +289,17 @@ test "floorDiv and mod panic as / and % do" {
     expect(panics(() => mod(u, u)) == "Division by zero")
 }
 
+test "mod of the most negative value by -1 is 0, which fits" {
+    val a: Int8 = -128
+    val b: Int16 = -32768
+    val c: Int32 = -2147483648
+    val d: Int = -9223372036854775807 - 1
+    expect(mod(a, -1) == 0)
+    expect(mod(b, -1) == 0)
+    expect(mod(c, -1) == 0)
+    expect(mod(d, -1) == 0)
+}
+
 test "gcd" {
     expect(gcd(12, 18) == 6)
     expect(gcd(18, 12) == 6)
