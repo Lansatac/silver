@@ -21,4 +21,4 @@ A value of another integer type is converted first, as in `countOnes(UInt(byte))
 
 ## Current implementation
 
-- Not built as a module: `countOnes` is reached through `std.math`, which forwards `lang.bits`, where it's an intrinsic.
+- `std/bits.ag` forwards `lang.bits`, where `countOnes` is an intrinsic.

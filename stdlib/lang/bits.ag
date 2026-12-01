@@ -1,4 +1,4 @@
-// Not forwarded by `lang`: `std.math` forwards it.
+// Not forwarded by `lang`: `std.bits` forwards it.
 module lang.bits
 
 // How many bits of `value` are 1.

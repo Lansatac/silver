@@ -57,7 +57,7 @@ The modules of `std` are described in `stdlib/`, one file to a module, in the sa
 | [std.char](stdlib/char.md) | Questions about characters, ASCII case | Implemented |
 | [std.range](stdlib/range.md) | Adapters, sources, `Sized` and `Indexed`, `Seq`, consumers, ordering | Partial: `sum` and `reversed` aren't built |
 | [std.math](stdlib/math.md) | Signs, integer division, powers, roots, logarithms, angles, rounding, on every number type | Partial: `Float` functions and `powInt` only, with `factorial` still there |
-| [std.bits](stdlib/bits.md) | Counting an integer's bits | Partial: `countOnes` is reached through `std.math` |
+| [std.bits](stdlib/bits.md) | Counting an integer's bits | Implemented |
 | [std.random](stdlib/random.md) | Generators behind an `Rng` interface, SplitMix64 and xoshiro256++ | Partial: one generator, SplitMix64, and no interface |
 | [std.time](stdlib/time.md) | Dates, times, moments, durations, offsets, clocks, parsing and printing | Implemented, without named time zones |
 | [std.file](stdlib/file.md) | Reading and writing a file whole | Implemented |
