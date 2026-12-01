@@ -1,0 +1,8 @@
+import std.math
+
+def main(): Unit {
+    val smallest: Int8 = -128
+    printl(1)
+    printl(abs(smallest))
+    printl("unreachable")
+}

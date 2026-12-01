@@ -141,37 +141,209 @@ test "rounding passes through what's too large for an Int, or not a number" {
 }
 
 test "pow" {
-    expect(pow(2, 10) == 1024.0)
+    expect(pow(2.0, 10) == 1024.0)
     expect(near(pow(2, 0.5), 1.4142135623730951))
-    expect(pow(2, -1) == 0.5)
-    expect(pow(0, 0) == 1.0)
-    expect(near(pow(10, 300) / 1e300, 1))
-    expect(isNan(pow(-8, 0.5)))
+    expect(pow(2.0, -1) == 0.5)
+    expect(pow(0.0, 0) == 1.0)
+    expect(near(pow(10.0, 300) / 1e300, 1))
+    expect(isNan(pow(-8.0, 0.5)))
     expect(std.math.pow(1.5, 2) == 2.25)
 }
 
-test "powInt" {
-    expect(powInt(2, 10) == 1024)
-    expect(powInt(2, 0) == 1)
-    expect(powInt(0, 0) == 1)
-    expect(powInt(0, 5) == 0)
-    expect(powInt(-2, 3) == -8)
-    expect(powInt(-2, 4) == 16)
-    expect(powInt(3, 39) == 4052555153018976267)
-    expect(powInt(2, 62) == 4611686018427387904)
-    expect(powInt(-2, 63) == -9223372036854775807 - 1)
-    expect(powInt(9223372036854775807, 1) == 9223372036854775807)
+test "pow on integers" {
+    expect(pow(2, 10) == 1024)
+    expect(pow(2, 0) == 1)
+    expect(pow(0, 0) == 1)
+    expect(pow(0, 5) == 0)
+    expect(pow(-2, 3) == -8)
+    expect(pow(-2, 4) == 16)
+    expect(pow(3, 39) == 4052555153018976267)
+    expect(pow(2, 62) == 4611686018427387904)
+    expect(pow(-2, 63) == -9223372036854775807 - 1)
+    expect(pow(9223372036854775807, 1) == 9223372036854775807)
 }
 
-test "powInt's negative exponent truncates like division" {
-    expect(powInt(2, -1) == 0)
-    expect(powInt(1, -5) == 1)
-    expect(powInt(-1, -3) == -1)
-    expect(powInt(-1, -4) == 1)
-    expect(powInt(1, -9223372036854775807 - 1) == 1)
+test "pow on every integer type" {
+    val a: Int8 = 2
+    val b: Int16 = -3
+    val c: Int32 = 10
+    val d: UInt = 3
+    val e: UInt8 = 2
+    val f: UInt16 = 2
+    val g: UInt32 = 10
+    expect(pow(a, 6) == 64)
+    expect(pow(b, 3) == -27)
+    expect(pow(c, 9) == 1000000000)
+    expect(pow(d, 40) == 12157665459056928801)
+    expect(pow(e, 7) == 128)
+    expect(pow(f, 15) == 32768)
+    expect(pow(g, 9) == 1000000000)
+    expect(panics(() => pow(a, 7)) == "Integer overflow")
+    expect(panics(() => pow(e, 8)) == "Integer overflow")
+    expect(panics(() => pow(g, 10)) == "Integer overflow")
 }
 
-test "powInt panics as arithmetic does" {
-    expect(panics(() => powInt(2, 63)) == "Integer overflow")
-    expect(panics(() => powInt(0, -1)) == "Division by zero")
+test "pow's last square isn't taken" {
+    val a: Int8 = -2
+    expect(pow(a, 7) == -128)
+}
+
+test "pow panics as arithmetic does" {
+    expect(panics(() => pow(2, 63)) == "Integer overflow")
+    expect(panics(() => pow(2, 10)) == None)
+    expect(panics(() => pow(2, -1)) == "Negative exponent")
+    expect(panics(() => pow(0, -1)) == "Negative exponent")
+    expect(panics(() => pow(1, -1)) == "Negative exponent")
+}
+
+test "a literal call picks Int" {
+    val x = pow(2, 10)
+    val y = abs(-3)
+    expect(x == 1024)
+    expect(y == 3)
+    val b: Int8 = -5
+    val small = abs(b)
+    expect(small == 5)
+    expect(pow(2.0, 0.5) == pow(2, 0.5))
+}
+
+test "abs and sign" {
+    expect(abs(-3) == 3)
+    expect(abs(3) == 3)
+    expect(abs(0) == 0)
+    expect(abs(-9223372036854775807) == 9223372036854775807)
+    expect(sign(-9) == -1)
+    expect(sign(0) == 0)
+    expect(sign(9) == 1)
+    val a: Int8 = -128
+    val b: Int16 = -32768
+    val c: Int32 = -2147483648
+    expect(abs(a + 1) == 127)
+    expect(sign(a) == -1)
+    expect(sign(b) == -1)
+    expect(sign(c) == -1)
+    expect(abs(b + 1) == 32767)
+    expect(abs(c + 1) == 2147483647)
+    expect(panics(() => abs(a)) == "Integer overflow")
+    expect(panics(() => abs(b)) == "Integer overflow")
+    expect(panics(() => abs(c)) == "Integer overflow")
+    expect(panics(() => abs(-9223372036854775807 - 1)) == "Integer overflow")
+}
+
+test "floorDiv and mod round down" {
+    expect(floorDiv(7, 2) == 3)
+    expect(floorDiv(-7, 2) == -4)
+    expect(floorDiv(7, -2) == -4)
+    expect(floorDiv(-7, -2) == 3)
+    expect(floorDiv(-6, 2) == -3)
+    expect(floorDiv(0, -5) == 0)
+    expect(mod(7, 3) == 1)
+    expect(mod(-7, 3) == 2)
+    expect(mod(7, -3) == -2)
+    expect(mod(-7, -3) == -1)
+    expect(mod(-6, 3) == 0)
+    expect(mod(0, -3) == 0)
+    expect(mod(-1, 5) == 4)
+}
+
+test "floorDiv and mod on every integer type" {
+    val a: Int8 = -7
+    val b: Int8 = 2
+    val c: Int16 = -7
+    val d: Int16 = 3
+    val e: Int32 = -7
+    val f: Int32 = 2
+    expect(floorDiv(a, b) == -4)
+    expect(mod(a, b) == 1)
+    expect(floorDiv(c, d) == -3)
+    expect(mod(c, d) == 2)
+    expect(floorDiv(e, f) == -4)
+    expect(mod(e, f) == 1)
+    val g: UInt8 = 7
+    val h: UInt8 = 2
+    val i: UInt16 = 7
+    val j: UInt16 = 3
+    val k: UInt32 = 7
+    val l: UInt32 = 3
+    val m: UInt = 7
+    val n: UInt = 3
+    expect(floorDiv(g, h) == 3)
+    expect(mod(g, h) == 1)
+    expect(floorDiv(i, j) == 2)
+    expect(mod(i, j) == 1)
+    expect(floorDiv(k, l) == 2)
+    expect(mod(k, l) == 1)
+    expect(floorDiv(m, n) == 2)
+    expect(mod(m, n) == 1)
+}
+
+test "floorDiv and mod panic as / and % do" {
+    val a: Int8 = -128
+    val z: Int = 0
+    expect(panics(() => floorDiv(7, z)) == "Division by zero")
+    expect(panics(() => mod(7, z)) == "Division by zero")
+    expect(panics(() => floorDiv(a, -1)) == "Integer overflow")
+    expect(panics(() => floorDiv(-9223372036854775807 - 1, -1)) == "Integer overflow")
+    val u: UInt8 = 0
+    expect(panics(() => floorDiv(u, u)) == "Division by zero")
+    expect(panics(() => mod(u, u)) == "Division by zero")
+}
+
+test "gcd" {
+    expect(gcd(12, 18) == 6)
+    expect(gcd(18, 12) == 6)
+    expect(gcd(-12, 18) == 6)
+    expect(gcd(12, -18) == 6)
+    expect(gcd(-12, -18) == 6)
+    expect(gcd(7, 13) == 1)
+    expect(gcd(0, 5) == 5)
+    expect(gcd(5, 0) == 5)
+    expect(gcd(-5, 0) == 5)
+    expect(gcd(0, 0) == 0)
+    expect(gcd(1071, 462) == 21)
+}
+
+test "gcd on every integer type" {
+    val a: Int8 = -12
+    val b: Int8 = 18
+    val c: Int16 = 12
+    val d: Int16 = -18
+    val e: Int32 = -12
+    val f: Int32 = -18
+    expect(gcd(a, b) == 6)
+    expect(gcd(c, d) == 6)
+    expect(gcd(e, f) == 6)
+    val g: UInt8 = 12
+    val h: UInt8 = 18
+    val i: UInt16 = 12
+    val j: UInt16 = 18
+    val k: UInt32 = 0
+    val l: UInt32 = 18
+    val m: UInt = 12
+    val n: UInt = 18
+    expect(gcd(g, h) == 6)
+    expect(gcd(i, j) == 6)
+    expect(gcd(k, l) == 18)
+    expect(gcd(k, k) == 0)
+    expect(gcd(m, n) == 6)
+}
+
+test "gcd panics only when the answer doesn't fit" {
+    val a: Int8 = -128
+    val m = -9223372036854775807 - 1
+    val six: Int8 = 6
+    val one: Int8 = -1
+    val half: Int8 = 64
+    expect(gcd(a, six) == 2)
+    expect(gcd(six, a) == 2)
+    expect(gcd(a, one) == 1)
+    expect(gcd(a, half) == 64)
+    expect(panics(() => gcd(a, a)) == "Integer overflow")
+    val zero: Int8 = 0
+    expect(panics(() => gcd(a, zero)) == "Integer overflow")
+    expect(panics(() => gcd(zero, a)) == "Integer overflow")
+    expect(gcd(m, 6) == 2)
+    expect(gcd(m, -1) == 1)
+    expect(panics(() => gcd(m, m)) == "Integer overflow")
+    expect(panics(() => gcd(m, 0)) == "Integer overflow")
 }
