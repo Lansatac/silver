@@ -70,7 +70,7 @@ def floorDiv(a: Int, n: Int): Int {
 }
 
 def mod(a: Int, n: Int): Int {
-    val rest = a % n
+    val rest = if n == -1 => 0 else a % n
     if rest != 0 && (rest < 0) != (n < 0) => rest + n else rest
 }
 
@@ -92,7 +92,7 @@ def floorDiv(a: Int8, n: Int8): Int8 {
 }
 
 def mod(a: Int8, n: Int8): Int8 {
-    val rest = a % n
+    val rest = if n == -1 => 0 else a % n
     if rest != 0 && (rest < 0) != (n < 0) => rest + n else rest
 }
 
@@ -114,7 +114,7 @@ def floorDiv(a: Int16, n: Int16): Int16 {
 }
 
 def mod(a: Int16, n: Int16): Int16 {
-    val rest = a % n
+    val rest = if n == -1 => 0 else a % n
     if rest != 0 && (rest < 0) != (n < 0) => rest + n else rest
 }
 
@@ -136,7 +136,7 @@ def floorDiv(a: Int32, n: Int32): Int32 {
 }
 
 def mod(a: Int32, n: Int32): Int32 {
-    val rest = a % n
+    val rest = if n == -1 => 0 else a % n
     if rest != 0 && (rest < 0) != (n < 0) => rest + n else rest
 }
 
