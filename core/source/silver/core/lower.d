@@ -2668,9 +2668,9 @@ private final class Lowering
                 return hash.type == types.never ? hash : prim(PrimOp.Hash, types.uint_, hash);
             case Intrinsic.countOnes:
                 return prim(PrimOp.CountOnes, types.int_, args[0]);
-            case Intrinsic.minimum:
+            case Intrinsic.min:
                 return prim(PrimOp.Minimum, args[0].type, args[0], args[1]);
-            case Intrinsic.maximum:
+            case Intrinsic.max:
                 return prim(PrimOp.Maximum, args[0].type, args[0], args[1]);
             case Intrinsic.assert_, Intrinsic.expect:
                 assert(0, "`assert` and `expect` are expanded from what's written, and sema rejects them as values");

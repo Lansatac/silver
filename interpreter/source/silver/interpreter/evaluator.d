@@ -1435,8 +1435,8 @@ final class Evaluator
                 auto text = fromCString(args[0].as!Handle.address);
                 return text is null ? Value(Record(0, null)) : Value(Record(1, [Value(text)]));
             case Intrinsic.length, Intrinsic.get, Intrinsic.set, Intrinsic.update, Intrinsic.assert_, Intrinsic.expect, Intrinsic.uncheckedChar:
-            case Intrinsic.hash, Intrinsic.countOnes, Intrinsic.minimum, Intrinsic.maximum:
-                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, `minimum` and `maximum` a Minimum and a Maximum, and the others operations on a Cell");
+            case Intrinsic.hash, Intrinsic.countOnes, Intrinsic.min, Intrinsic.max:
+                assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, `min` and `max` a Minimum and a Maximum, and the others operations on a Cell");
             case Intrinsic.derivedCompare:
                 assert(0, "lowering expands `derivedCompare` into calls of `compare`");
             case Intrinsic.panics:
