@@ -3811,24 +3811,6 @@ private final class TypeChecker
         return expr.kind.match!((const ArrayLiteral _) => true, _ => false);
     }
 
-    private void recordConcat(const Expr expr, const BinaryExpr binary)
-    {
-        if (binary.op == BinaryOp.Concat)
-        {
-            _typing.concatOperands[expr.id] = concatChain(*binary.left) ~ concatChain(*binary.right);
-        }
-    }
-
-    private const(Expr)[] concatChain(const Expr expr)
-    {
-        return expr.kind.match!(
-            (const BinaryExpr binary) => binary.op == BinaryOp.Concat
-                ? concatChain(*binary.left) ~ concatChain(*binary.right)
-                : [expr],
-            _ => [expr],
-        );
-    }
-
     /// `x?`, which returns `None` from the enclosing function, so that has to return an option, or
     /// in a test's own body stops the test.
     private Type synthesizePropagate(const PropagateExpr propagate, Span span, BodyContext ctx, Type expected = Type.init)
@@ -4420,7 +4402,6 @@ private final class TypeChecker
     /// when an operand is a `String` by itself.
     private Type synthesizeConcat(const Expr expr, const BinaryExpr binary, BodyContext ctx, Type expected, Fitted* within)
     {
-        recordConcat(expr, binary);
         auto op = cast(string) binary.op;
         const(Expr)[] operands = [*binary.left, *binary.right];
         Type[] own;
