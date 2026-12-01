@@ -1,7 +1,8 @@
 // A function value prints as the function it comes from, never what it captured.
 
-import std.math
 import functions_printing_support.shapes
+
+native def sqrt(x: Float): Float
 
 type Point(x: Int, y: Int)
 type Box<T>(item: T)
@@ -17,8 +18,7 @@ def show(x: String): String => "string"
 def main(): Unit {
     printl(increment)
     printl(Point)
-    val root: (Float) -> Float = sqrt
-    printl(root)
+    printl(sqrt)
     printl(area)
 
     // A generic instance, with its type arguments as written.
