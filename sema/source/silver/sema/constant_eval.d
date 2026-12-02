@@ -10,7 +10,7 @@ import silver.sema.constant;
 import silver.sema.floatliteral : float32Of, floatOfInteger;
 import silver.sema.resolve;
 import silver.sema.type;
-import silver.sema.typing : Typing;
+import silver.sema.typing : Provision, SharedProvider, Typing;
 
 /// The value of each constant in `modules` that has one, and in `markerValues` the values of each
 /// marker that gives its sum's shared fields some, from what checking recorded in `typing`.
@@ -105,14 +105,22 @@ private struct ConstantEvaluator
         if (results.length == values.length) _markerValues[marker] = results;
     }
 
-    /// The marker `value` is, or holds as a sum, or an invalid ID if it isn't one.
-    private Id!TypeDecl markerOf(const ConstValue value)
+    /// The member `value` is, or holds as a sum, or an invalid ID if it isn't a declared type's.
+    private Id!TypeDecl memberOf(const ConstValue value)
     {
         return value.match!(
-            (const ConstPromoted promoted) => markerOf(promoted.value[0]),
+            (const ConstPromoted promoted) => memberOf(promoted.value[0]),
             (const ConstBuilt built) => _types[built.type].match!((const NominalData n) => n.decl, _ => Id!TypeDecl.init),
             _ => Id!TypeDecl.init,
         );
+    }
+
+    /// How the member `value` is provides its sum's shared fields, or null for a member that
+    /// doesn't, which is already reported.
+    private const(SharedProvider)* providerOf(const ConstValue value, out Id!TypeDecl member)
+    {
+        member = memberOf(value);
+        return member.isValid ? member in _typing.sharedProviders : null;
     }
 
     private void evaluateNamedConstants(const Expr expr)
@@ -153,8 +161,15 @@ private struct ConstantEvaluator
         evaluateNamedConstants(object);
         if (auto value = constantValue(object))
         {
-            auto marker = markerOf(*value);
-            if (marker.isValid) evaluateMarker(marker, object.span);
+            Id!TypeDecl member;
+            auto provider = providerOf(*value, member);
+            if (provider is null) return;
+            final switch (provider.provision)
+            {
+                case Provision.markerValues:
+                    evaluateMarker(member, object.span);
+                    break;
+            }
         }
     }
 
@@ -266,11 +281,16 @@ private struct ConstantEvaluator
     {
         auto object = constantValue(*access.object);
         if (object is null) return null;
-        auto marker = markerOf(*object);
-        if (!marker.isValid) return null;
-        evaluateMarker(marker, access.object.span);
-        auto values = marker in _markerValues;
-        return values is null ? null : &(*values)[_typing.sharedFieldReads[expr.id]];
+        Id!TypeDecl member;
+        auto provider = providerOf(*object, member);
+        if (provider is null) return null;
+        final switch (provider.provision)
+        {
+            case Provision.markerValues:
+                evaluateMarker(member, access.object.span);
+                auto values = member in _markerValues;
+                return values is null ? null : &(*values)[_typing.sharedFieldReads[expr.id]];
+        }
     }
 
     private const(ConstValue)* interpolatedConstantValue(const InterpolatedString interpolated)

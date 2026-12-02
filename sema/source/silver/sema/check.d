@@ -1339,7 +1339,7 @@ private final class TypeChecker
                     ~ "`%s` is a type of its own").format(decl.name, names, decl.name, printTypeExpr(member.type));
             }
             if (problem !is null) _collector.reportError(DiagnosticCode.InvalidSumMember, member.type.span, problem);
-            if (marker.isValid && member.hasValues) _typing.sharedFields[marker] = fields;
+            if (marker.isValid && member.hasValues) _typing.sharedProviders[marker] = SharedProvider(decl.id, Provision.markerValues);
         }
     }
 
@@ -1414,11 +1414,14 @@ private final class TypeChecker
     }
 
     /// The shared fields a value of `type` has: its own when it's a sum with them, and its sum's
-    /// when it's one of that sum's markers.
+    /// when it's a member that provides them.
     private const(FieldInfo)[] sharedFieldsOf(Type type)
     {
         return _types[type].match!(
-            (const NominalData nominal) => _typing.sharedFields.get(nominal.decl, null),
+            (const NominalData nominal) {
+                if (auto provider = nominal.decl in _typing.sharedProviders) return _typing.sharedFields[provider.sum];
+                return _typing.sharedFields.get(nominal.decl, null);
+            },
             _ => null,
         );
     }

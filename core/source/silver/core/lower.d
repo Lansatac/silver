@@ -14,7 +14,7 @@ import silver.core.counts : insertCounts;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
 import silver.core.slots : numberLocals;
-import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
+import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, Provision, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
     Bound, OptionData, Substitution, SymbolId, TupleData, Type, TypeTable, Witness;
 
 /// A parameter's local name. Discarded ones get a name no Silver identifier can have, so several
@@ -102,6 +102,13 @@ enum instanceNestingLimit = 64;
 
 /// A function with its type arguments, which are empty for one that isn't generic, and the
 /// instance behind each function its bounds declare, as `Lowering.witnessId` numbers them.
+/// A sum with shared fields and the index of one of them, whose function reads it.
+private struct SharedFieldKey
+{
+    Type sum;
+    size_t index;
+}
+
 private struct InstanceKey
 {
     Id!(ast.FunctionDecl) decl;
@@ -318,6 +325,7 @@ private final class Lowering
     /// The functions lowering makes up, by what they're for, so each is made once.
     private size_t[Type] _equalities;
     private size_t[Type] _formats;
+    private size_t[SharedFieldKey] _sharedFieldReads;
     private size_t[Type] _hashes;
     private size_t _hashCombine = noFunction;
     /// A constructor used as a value, by its type and the function type it has.
@@ -1032,24 +1040,50 @@ private final class Lowering
     }
 
     /// The shared field `index` of `object`, a value of a sum with shared fields or of one of its
-    /// markers: the value its marker gives, by which member it is.
+    /// members: on a sum, a call of the function that reads it; on a member, what the member gives.
     private Expr sharedField(Expr object, size_t index, Type type, Span span)
     {
-        Expr given(Type marker)
+        if (_analysis.membersOf(object.type).length > 0)
         {
-            auto decl = types[marker].match!((const NominalData n) => n.decl, _ => assert(0, "a marker is a declared type"));
-            return constantUse(_analysis.markerValuesOf(decl)[index], type, span);
+            return Expr(type, span, ExprKind(Call(sharedFieldFunction(object.type, index), [object])));
         }
+        return Expr(type, span, ExprKind(Block([eval(object)], boxed(provided(object.type, index, type, span)))));
+    }
 
-        auto members = _analysis.membersOf(object.type);
-        if (members.length == 0) return Expr(type, span, ExprKind(Block([eval(object)], boxed(given(object.type)))));
-        auto held = temp("marker", object.type);
-        Expr chain = given(members[$ - 1]);
+    /// Shared field `index` of a value of `member`, which provides it, as an expression of `type`.
+    private Expr provided(Type member, size_t index, Type type, Span span)
+    {
+        auto decl = declOf(member);
+        final switch (_analysis.providerOf(decl).provision)
+        {
+            case Provision.markerValues:
+                return constantUse(_analysis.markerValuesOf(decl)[index], type, span);
+        }
+    }
+
+    /// The function reading shared field `index` of a value of the sum `sum`: what its member gives,
+    /// by which member it is, built afresh at each call.
+    private size_t sharedFieldFunction(Type sum, size_t index)
+    {
+        auto key = SharedFieldKey(sum, index);
+        if (auto existing = key in _sharedFieldReads) return *existing;
+        auto slot = reserveSlot();
+        _sharedFieldReads[key] = slot;
+
+        auto span = _span;
+        auto field = sharedFieldType(sum, index);
+        auto value = new Local("value", sum);
+        auto members = _analysis.membersOf(sum);
+        Expr body = provided(members[$ - 1], index, field, span);
         foreach_reverse (i; 0 .. members.length - 1)
         {
-            chain = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), i)), boxed(given(members[i])), boxed(chain))));
+            body = Expr(field, span, ExprKind(If(boxed(isMember(use(value, span), i)), boxed(provided(members[i], index, field, span)),
+                boxed(body))));
         }
-        return Expr(type, span, ExprKind(Block([let(held, object)], boxed(chain))));
+        auto name = _analysis.sharedFieldsOf(declOf(sum))[index].name;
+        functions[slot] = Function("shared." ~ types.describe(sum) ~ "." ~ name, _moduleName, [value], null, field, body,
+            FunctionOrigin.derived);
+        return slot;
     }
 
     /// What one use of a constant has built of the parts it holds more than once.
@@ -1369,8 +1403,7 @@ private final class Lowering
     /// The type of the shared field `index` of a value of `type`.
     private Type sharedFieldType(Type type, size_t index)
     {
-        auto decl = types[type].match!((const NominalData n) => n.decl, _ => assert(0, "only a declared type shares fields"));
-        return _analysis.sharedFieldsOf(decl)[index].type;
+        return _analysis.sharedFieldsOf(declOf(type))[index].type;
     }
 
     /// `None` as a value of `type`, an option or a sum with an option member.

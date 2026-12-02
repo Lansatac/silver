@@ -1581,7 +1581,11 @@ private final class NameResolver
                     {
                         resolveTypeExpr(member.type, declScope);
                         if (!type.isPrivate) reportPrivateType(member.type, "a public sum's members");
-                        foreach (value; member.values) resolveExpr(value, _moduleScopes[name]);
+                        // Types refuse values on a sum with no shared fields, without looking at them.
+                        if (type.sharedFields.length > 0)
+                        {
+                            foreach (value; member.values) resolveExpr(value, _moduleScopes[name]);
+                        }
                     }
                     bool[string] seen;
                     foreach (field; type.fields ~ type.sharedFields)

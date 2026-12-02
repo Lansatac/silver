@@ -554,10 +554,17 @@ final class Analysis
         return _typing.markerValues[marker];
     }
 
-    /// The shared fields of the sum `sum`, or of the sum the marker `sum` belongs to.
+    /// The shared fields of the sum `sum`, or of the sum whose member `sum` provides them.
     const(FieldInfo)[] sharedFieldsOf(Id!TypeDecl sum) const
     {
+        if (auto provider = sum in _typing.sharedProviders) return _typing.sharedFields[provider.sum];
         return _typing.sharedFields[sum];
+    }
+
+    /// How `member`, a member of a sum with shared fields, provides them.
+    SharedProvider providerOf(Id!TypeDecl member) const
+    {
+        return _typing.sharedProviders[member];
     }
 
     /// For each update of the `with` expression `with_`, the field index of each step of its path.

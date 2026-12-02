@@ -17,6 +17,8 @@ package struct Typing
     SideTable!(Id!Expr, size_t) fieldIndexes;
     /// The shared fields of each sum that has them, by the sum.
     SideTable!(Id!TypeDecl, FieldInfo[]) sharedFields;
+    /// How each member of a sum with shared fields provides them, by the member.
+    SideTable!(Id!TypeDecl, SharedProvider) sharedProviders;
     /// For each read of a shared field, by the read, which of its sum's shared fields it is.
     SideTable!(Id!Expr, size_t) sharedFieldReads;
     /// The values each marker of a sum with shared fields gives them, by the marker, for a marker
@@ -92,6 +94,19 @@ package struct Typing
 }
 
 struct FieldInfo { string name; Type type; }
+
+/// How a member of the sum `sum` provides its shared fields.
+struct SharedProvider
+{
+    Id!TypeDecl sum;
+    Provision provision;
+}
+
+enum Provision
+{
+    /// A marker, by the values it gives, which `Typing.markerValues` holds.
+    markerValues,
+}
 
 /// A function that syntax calls, such as `for` or `x[i]`, and what its type parameters stand for,
 /// in terms of the type parameters of the function the syntax is in.
