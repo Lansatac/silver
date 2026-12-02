@@ -221,12 +221,13 @@ private def parseObject(text: String, data: [UInt8], mutable at: Int, depth: Int
         fail Failure("nested more than {maxDepth} deep")
     }
     at += 1
-    mutable val members: [String: Json] = [:]
+    val bodyStart = at
     skipSpace(data, mutable at)
     if at < length(data) && data[at] == 125 {
         at += 1
-        return members
+        return [:]
     }
+    mutable val pairs: [(String, Json)] = []
     while true {
         skipSpace(data, mutable at)
         if at == length(data) {
@@ -235,18 +236,13 @@ private def parseObject(text: String, data: [UInt8], mutable at: Int, depth: Int
         if data[at] != 34 {
             fail Failure("expected a key in quotes")
         }
-        val keyAt = at
         val key = parseString(text, data, mutable at)?
-        if contains(members, key) {
-            at = keyAt
-            fail Failure("duplicate key {key}")
-        }
         skipSpace(data, mutable at)
         if at == length(data) || data[at] != 58 {
             fail Failure("expected : after the key")
         }
         at += 1
-        members[key] = parseValue(text, data, mutable at, depth)?
+        pairs ~= [(key, parseValue(text, data, mutable at, depth)?)]
         skipSpace(data, mutable at)
         if at == length(data) {
             fail Failure("missing closing }")
@@ -254,6 +250,11 @@ private def parseObject(text: String, data: [UInt8], mutable at: Int, depth: Int
         val b = data[at]
         if b == 125 {
             at += 1
+            val members = dictionary(pairs)
+            if length(members) < length(pairs) {
+                at = bodyStart
+                findDuplicateKey(text, data, mutable at, depth)?
+            }
             return members
         }
         if b != 44 {
@@ -261,7 +262,28 @@ private def parseObject(text: String, data: [UInt8], mutable at: Int, depth: Int
         }
         at += 1
     }
-    members
+    [:]
+}
+
+// Re-scans an object that already succeeded syntactically to report the first duplicate key at its offset.
+private def findDuplicateKey(text: String, data: [UInt8], mutable at: Int, depth: Int): Unit ! Failure {
+    mutable val seen: [String: Bool] = [:]
+    while true {
+        skipSpace(data, mutable at)
+        val keyAt = at
+        val key = parseString(text, data, mutable at)?
+        val count = length(seen)
+        seen[key] = true
+        if length(seen) == count {
+            at = keyAt
+            fail Failure("duplicate key {key}")
+        }
+        skipSpace(data, mutable at)
+        at += 1
+        _ = parseValue(text, data, mutable at, depth)?
+        skipSpace(data, mutable at)
+        at += 1
+    }
 }
 
 // A string, for `at` on its opening quote. Without escapes it's one slice of the text.

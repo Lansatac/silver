@@ -87,6 +87,8 @@ test "an object keeps its members in order" {
 test "an object can't name a key twice" {
     expect(parse("\{\"a\": 1, \"a\": 2}") == Error(JsonError("duplicate key a", 1, 10)))
     expect(parse("\{\"a\": \{\"b\": 1, \"b\": 1}}") == Error(JsonError("duplicate key b", 1, 16)))
+    expect(parse("\{\"a\": \{\"x\": 1}, \"b\": 2, \"a\": 3}") == Error(JsonError("duplicate key a", 1, 25)))
+    expect(parse("\{\"a\\nb\": 1, \"a\\u000ab\": 2}") == Error(JsonError("duplicate key a\nb", 1, 13)))
 }
 
 test "parse rejects bad objects" {

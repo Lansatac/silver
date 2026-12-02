@@ -173,4 +173,22 @@ def main(): Unit {
     printl(left[-2])
     printl(right[-2])
     printl(length(whole))
+
+    // Bulk construction across order trie boundaries, branching, and hash-collision duplicates.
+    printl(dictionary([(1, "one")]))
+    for size in [32, 33, 1025] {
+        mutable val bulkPairs: [(Int, Int)] = []
+        mutable val bulkKeys: [Int] = []
+        for i in 0..size {
+            bulkPairs ~= [(i * 7, i * 21)]
+            bulkKeys ~= [i * 7]
+        }
+        val built = dictionary(bulkPairs)
+        mutable val branchA = built
+        mutable val branchB = built
+        branchA[-1] = -3
+        branchB[-2] = -6
+        printl(checkAgainst(built, bulkKeys) && length(branchA) == size + 1 && branchA[-2] == None && branchB[-2] == Some(-6) && keys(branchA).array() == bulkKeys ~ [-1])
+    }
+    printl(dictionary([(Clash("a"), 1), (Clash("b"), 2), (Clash("a"), 3)]))
 }

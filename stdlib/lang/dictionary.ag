@@ -42,6 +42,11 @@ private def bitAt(index: UInt): UInt {
     one << index
 }
 private def below(bitmap: UInt, bit: UInt): Int => countOnes(bitmap & (bit - 1))
+private def appended<T>(items: [T], item: T): [T] {
+    mutable val extended = items
+    extended ~= [item]
+    extended
+}
 private def inserted<T>(items: [T], at: Int, item: T): [T] => items[0..at] ~ [item] ~ items[at..]
 private def removed<T>(items: [T], at: Int): [T] => items[0..at] ~ items[(at + 1)..]
 private def replaced<T>(items: [T], at: Int, item: T): [T] {
@@ -125,10 +130,10 @@ private def place<K>(node: Order<K>, shift: Int, number: Int, spot: Order<K>): O
     Fork(bitmap, children) => {
         val bit = bitAt((UInt(number) >> shift) & 31)
         val at = below(bitmap, bit)
-        if shift == 0 { return Fork(bitmap | bit, inserted(children, at, spot)) }
+        if shift == 0 { return Fork(bitmap | bit, appended(children, spot)) }
         if bitmap & bit == 0 {
             val forks: [Order<K>] = []
-            return Fork(bitmap | bit, inserted(children, at, place(Fork(0, forks), shift - 5, number, spot)))
+            return Fork(bitmap | bit, appended(children, place(Fork(0, forks), shift - 5, number, spot)))
         }
         Fork(bitmap, replaced(children, at, place(children[at], shift - 5, number, spot)))
     }
@@ -249,13 +254,178 @@ def without<K, V>(d: Dictionary<K, V>, key: K): Dictionary<K, V> {
 def update<K, V>(d: Dictionary<K, V>, key: K, default: V, change: (V) -> V): Dictionary<K, V> =>
     opIndexAssign(d, key, change(d[key] ?? default))
 
-// A dictionary of the pairs `range` gives, a later pair replacing an earlier one of the same key.
-def dictionary<C: Iterable<R>, R: Range<(K, V)>, K, V>(pairs: C): Dictionary<K, V> {
+private type Entry<K, V>(code: UInt, held: Held<K, V>)
+private type SortKey(rev: UInt, index: Int)
+
+// Reorders `code`'s 5-bit hash chunks (and top 4 bits) from low-first to high-first so sorting
+// puts every level's children contiguous and in bitmap order.
+private def chunkOrder(code: UInt): UInt =>
+    ((code & 31) << 59) |
+    (((code >> 5) & 31) << 54) |
+    (((code >> 10) & 31) << 49) |
+    (((code >> 15) & 31) << 44) |
+    (((code >> 20) & 31) << 39) |
+    (((code >> 25) & 31) << 34) |
+    (((code >> 30) & 31) << 29) |
+    (((code >> 35) & 31) << 24) |
+    (((code >> 40) & 31) << 19) |
+    (((code >> 45) & 31) << 14) |
+    (((code >> 50) & 31) << 9) |
+    (((code >> 55) & 31) << 4) |
+    (code >> 60)
+
+private def chunkAt(rev: UInt, shift: Int): UInt =>
+    if shift == 60 => rev & 15 else (rev >> (59 - shift)) & 31
+
+private def swap(mutable items: [SortKey], a: Int, b: Int): Unit {
+    val tmp = items[a]
+    items[a] = items[b]
+    items[b] = tmp
+}
+
+private def sortByHash(mutable items: [SortKey], loInit: Int, hiInit: Int): Unit {
+    mutable val lo = loInit
+    mutable val hi = hiInit
+    while hi - lo >= 16 {
+        val mid = lo + ((hi - lo) >> 1)
+        if items[mid].rev < items[lo].rev { swap(mutable items, lo, mid) }
+        if items[hi].rev < items[lo].rev { swap(mutable items, lo, hi) }
+        if items[hi].rev < items[mid].rev { swap(mutable items, mid, hi) }
+        val pivot = items[mid].rev
+        mutable val lt = lo
+        mutable val i = lo
+        mutable val gt = hi
+        while i <= gt {
+            val r = items[i].rev
+            if r < pivot {
+                swap(mutable items, lt, i)
+                lt += 1
+                i += 1
+            } else if r > pivot {
+                swap(mutable items, i, gt)
+                gt -= 1
+            } else {
+                i += 1
+            }
+        }
+        if lt - lo < hi - gt {
+            if lo < lt - 1 { sortByHash(mutable items, lo, lt - 1) }
+            lo = gt + 1
+        } else {
+            if gt + 1 < hi { sortByHash(mutable items, gt + 1, hi) }
+            hi = lt - 1
+        }
+    }
+    for i in (lo + 1)..(hi + 1) {
+        val item = items[i]
+        mutable val j = i
+        while j > lo && items[j - 1].rev > item.rev {
+            items[j] = items[j - 1]
+            j -= 1
+        }
+        items[j] = item
+    }
+}
+
+private def buildSlot<K, V>(entries: [Entry<K, V>], sorted: [SortKey], start: Int, end: Int, shift: Int): Slot<K, V>? {
+    if end - start == 1 {
+        val entry = entries[sorted[start].index]
+        return Some(One(entry.code, entry.held))
+    }
+    if sorted[start].rev == sorted[end - 1].rev {
+        val first = entries[sorted[start].index]
+        if end - start == 2 {
+            val second = entries[sorted[start + 1].index].held
+            if first.held.key == second.key { return None }
+            return Some(Same(first.code, [first.held, second]))
+        }
+        mutable val all: [Held<K, V>] = []
+        for i in start..end {
+            val held = entries[sorted[i].index].held
+            for prev in all {
+                if prev.key == held.key { return None }
+            }
+            all ~= [held]
+        }
+        return Some(Same(first.code, all))
+    }
+    mutable val bitmap: UInt = 0
+    mutable val children: [Slot<K, V>] = []
+    mutable val i = start
+    while i < end {
+        val chunk = chunkAt(sorted[i].rev, shift)
+        mutable val j = i + 1
+        while j < end && chunkAt(sorted[j].rev, shift) == chunk {
+            j += 1
+        }
+        if val child = buildSlot(entries, sorted, i, j, shift + 5) {
+            bitmap = bitmap | bitAt(chunk)
+            children ~= [child]
+        } else {
+            return None
+        }
+        i = j
+    }
+    Some(Many(bitmap, children))
+}
+
+private def buildOrder<K>(spots: [Order<K>]): (Order<K>, Int) {
+    mutable val nodes = spots
+    mutable val orderShift = 0
+    while length(nodes) > 32 {
+        mutable val nextNodes: [Order<K>] = []
+        mutable val i = 0
+        val total = length(nodes)
+        while i < total {
+            val end = if i + 32 < total => i + 32 else total
+            val count = end - i
+            val mask = (UInt(1) << UInt(count)) - 1
+            nextNodes ~= [Fork(mask, nodes[i..end])]
+            i = end
+        }
+        nodes = nextNodes
+        orderShift += 5
+    }
+    val mask = (UInt(1) << UInt(length(nodes))) - 1
+    (Fork(mask, nodes), orderShift)
+}
+
+private def dictionarySlow<K, V>(entries: [Entry<K, V>]): Dictionary<K, V> {
     mutable val d = empty<K, V>()
-    for (key, value) in iterate(pairs) {
-        d = opIndexAssign(d, key, value)
+    for entry in entries {
+        d = opIndexAssign(d, entry.held.key, entry.held.value)
     }
     d
+}
+
+// A dictionary of the pairs `range` gives, a later pair replacing an earlier one of the same key.
+def dictionary<C: Iterable<R>, R: Range<(K, V)>, K, V>(pairs: C): Dictionary<K, V> {
+    mutable val entries: [Entry<K, V>] = []
+    mutable val spots: [Order<K>] = []
+    mutable val sortKeys: [SortKey] = []
+    mutable val number = 0
+    for (key, value) in iterate(pairs) {
+        if key != key {
+            panic("A dictionary's key has to be equal to itself, and this one isn't, so it could never be found")
+        }
+        val code = hash(key)
+        entries ~= [Entry(code, Held(key, value, number))]
+        spots ~= [Spot(code, key)]
+        sortKeys ~= [SortKey(chunkOrder(code), number)]
+        number += 1
+    }
+    val n = length(entries)
+    if n == 0 { return empty<K, V>() }
+    if n == 1 {
+        val e = entries[0]
+        return Dictionary(One(e.code, e.held), Fork(1, spots), 0, 1, 1)
+    }
+    sortByHash(mutable sortKeys, 0, n - 1)
+    if val slots = buildSlot(entries, sortKeys, 0, n, 0) {
+        val (order, orderShift) = buildOrder(spots)
+        return Dictionary(slots, order, orderShift, n, n)
+    }
+    dictionarySlow(entries)
 }
 
 // The entries of a dictionary from one place on, which is what looping over it steps.

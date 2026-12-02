@@ -61,3 +61,8 @@ true
 None
 Some(-6)
 1200
+[1: one]
+true
+true
+true
+[Clash(a): 3, Clash(b): 2]
