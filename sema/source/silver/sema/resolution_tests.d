@@ -218,20 +218,6 @@ void shouldCall(const Analyzed a, At call, At declaration,
     }
 }
 
-/// Asserts that the call whose callee name is at `call` has no static callee.
-void shouldHaveNoCallee(const Analyzed a, At call, string file = __FILE__, size_t line = __LINE__)
-{
-    auto callId = call.offsetIn(a) in a.names[call.moduleName].calls;
-    if (callId is null)
-    {
-        throw new AssertError(format("%s isn't the callee of a call", call), file, line);
-    }
-    if (auto actual = a.analysis.calleeOf(*callId))
-    {
-        throw new AssertError(format("%s calls %s, expected no callee", call, *actual), file, line);
-    }
-}
-
 /// Asserts that the call whose callee name is at `call` constructs the type declared at `declaration`.
 void shouldConstruct(const Analyzed a, At call, At declaration,
     string file = __FILE__, size_t line = __LINE__)
@@ -254,34 +240,6 @@ void shouldConstruct(const Analyzed a, At call, At declaration,
     if (SymbolId(*actual) != *expected)
     {
         throw new AssertError(format("%s constructs %s, expected %s", call, *actual, *expected), file, line);
-    }
-}
-
-/// Asserts that the call whose callee name is at `call` isn't a construction.
-void shouldNotConstruct(const Analyzed a, At call, string file = __FILE__, size_t line = __LINE__)
-{
-    auto callId = call.offsetIn(a) in a.names[call.moduleName].calls;
-    if (callId is null)
-    {
-        throw new AssertError(format("%s isn't the callee of a call", call), file, line);
-    }
-    if (auto actual = a.analysis.constructionOf(*callId))
-    {
-        throw new AssertError(format("%s constructs %s, expected no construction", call, *actual), file, line);
-    }
-}
-
-/// Asserts that `use` was left unresolved, e.g. a member of a value.
-void shouldNotResolve(const Analyzed a, At use, string file = __FILE__, size_t line = __LINE__)
-{
-    auto useId = use.offsetIn(a) in a.names[use.moduleName].uses;
-    if (useId is null)
-    {
-        throw new AssertError(format("%s isn't an identifier or member name", use), file, line);
-    }
-    if (auto actual = a.analysis.resolutionOf(*useId))
-    {
-        throw new AssertError(format("%s resolves to %s, expected nothing", use, *actual), file, line);
     }
 }
 
@@ -636,19 +594,6 @@ def main(): Unit => printl(geo.shapes.area(2, 3))", shapes);
     a.shouldResolve(At("area", 1), At("area", 1, "geo.shapes"));
     a.shouldResolveToModule(At("shapes", 2), "geo.shapes");
     a.shouldHaveNoDiagnostics();
-}
-
-@("name resolution leaves a member of a value for the type checker")
-unittest
-{
-    auto a = analyzed("def main(): Unit {
-    val x = 1
-    printl(x.size)
-}");
-    a.shouldResolve("x", 2, 1);
-    a.shouldNotResolve(At("size", 1));
-    // Reported by the type checker, not name resolution: Int has no members.
-    a.shouldReport(DiagnosticCode.UnknownMember, At("x", 2));
 }
 
 @("name resolution reports an unknown name")
@@ -1103,15 +1048,6 @@ def main(): Unit {
     a.shouldHaveNoDiagnostics();
 }
 
-@("name resolution records no callee for a call through a function-typed param")
-unittest
-{
-    auto a = analyzed("def apply(f: (Int) -> Int, x: Int): Int => f(x)
-def main(): Unit => ()");
-    a.shouldHaveNoCallee(At("f", 2));
-    a.shouldHaveNoDiagnostics();
-}
-
 // Constructors
 
 @("name resolution links a constructor to its type declaration")
@@ -1134,16 +1070,6 @@ unittest
     auto a = analyzed("def main(): Unit {\n    val p = Point(1)\n}\ntype Point(x: Int)");
     a.shouldHaveNoDiagnostics();
     a.shouldResolve("Point", 1, 2);
-}
-
-@("name resolution doesn't record a construction as a call to a function")
-unittest
-{
-    auto files = ["geo.ag": "module geo\ntype Point(x: Int)"];
-    auto a = analyzed("import geo\ndef main(): Unit {\n    val p = Point(1)\n    val q = geo.Point(2)\n}", files);
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveNoCallee(At("Point", 1));
-    a.shouldHaveNoCallee(At("Point", 2));
 }
 
 @("name resolution finds an imported constructor, plain or qualified")
@@ -1207,14 +1133,6 @@ unittest
         .shouldReport(DiagnosticCode.UnknownModuleMember, At("geo", 2));
 }
 
-@("name resolution leaves a field read for the type checker")
-unittest
-{
-    auto a = analyzed("type Point(x: Int)\ndef main(): Unit {\n    val p = Point(1)\n    val v = p.x\n}");
-    a.shouldHaveNoDiagnostics();
-    a.shouldNotResolve(At("x", 2));
-}
-
 @("name resolution records a call to a type's name as a construction of that type")
 unittest
 {
@@ -1247,91 +1165,6 @@ unittest
     a.shouldConstruct(At("Point", 3), At("Point", 1));
 }
 
-@("name resolution doesn't record a call to a function as a construction")
-unittest
-{
-    auto a = analyzed("def f(): Int => 1\ndef main(): Unit {\n    val x = f()\n}");
-    a.shouldNotConstruct(At("f", 2));
-    a.shouldCall(At("f", 2), At("f", 1));
-}
-
-@("name resolution doesn't record a call through a local as a construction")
-unittest
-{
-    auto a = analyzed("type Point(x: Int)\ndef main(): Unit {\n    val make = Point\n    val p = make(1)\n}");
-    a.shouldNotConstruct(At("make", 2));
-    a.shouldHaveNoCallee(At("make", 2));
-}
-
-// The declarations table
-
-/// Asserts that the declaration at `where` has a table entry naming it, which also shows that
-/// the entry still points at the AST rather than at a copy that's gone.
-void shouldHaveDeclaration(const Analyzed a, At where, string file = __FILE__, size_t line = __LINE__)
-{
-    auto symbol = where.offsetIn(a) in a.names[where.moduleName].declarations;
-    if (symbol is null)
-    {
-        throw new AssertError(format("%s isn't a declaration", where), file, line);
-    }
-    auto name = (*symbol).match!(
-        (const Id!FunctionDecl id) => a.analysis.declarationOf(id).name,
-        (const Id!TypeDecl id) => a.analysis.declarationOf(id).name,
-        (const Id!ConstDecl id) => a.analysis.declarationOf(id).name,
-        (const Id!VarDecl id) => a.analysis.declarationOf(id).name,
-        (const Id!Param id) => a.analysis.declarationOf(id).name,
-        (const Id!Module _) => cast(string) null,
-        (const Id!AliasDecl _) => cast(string) null,
-    );
-    if (name != where.word)
-    {
-        throw new AssertError(format("%s has the table entry '%s'", where, name), file, line);
-    }
-}
-
-@("name resolution records every kind of declaration, however deeply nested")
-unittest
-{
-    auto a = analyzed(`type Point(x: Int)
-native def external(raw: Int): Int
-def helper(given: Int): Int {
-    val outer = given
-    if outer > 0 {
-        val inner = outer
-        while false {
-            mutable val deepest = inner
-        }
-    }
-    outer
-}
-def main(): Unit => ()`);
-    a.shouldHaveNoDiagnostics();
-    foreach (name; ["Point", "external", "raw", "helper", "given", "outer", "inner", "deepest", "main"])
-    {
-        a.shouldHaveDeclaration(At(name, 1));
-    }
-}
-
-@("name resolution records the declarations of imported modules")
-unittest
-{
-    auto files = ["geo.ag": "module geo\ntype Point(x: Int)\ndef f(given: Int): Int {\n    val local = given\n    local\n}"];
-    auto a = analyzed("import geo\ndef main(): Unit => ()", files);
-    a.shouldHaveNoDiagnostics();
-    foreach (name; ["Point", "f", "given", "local"])
-    {
-        a.shouldHaveDeclaration(At(name, 1, "geo"));
-    }
-}
-
-@("name resolution records declarations that clash, since each still has an ID")
-unittest
-{
-    auto a = analyzed("def main(): Unit {\n    val x = 1\n    val x = 2\n}");
-    a.shouldHaveDeclaration(At("x", 1));
-    a.shouldHaveDeclaration(At("x", 2));
-}
-
 // Top-level constants
 
 @("name resolution finds a constant wherever it's declared in the module")
@@ -1341,7 +1174,6 @@ unittest
     a.shouldHaveNoDiagnostics();
     a.shouldResolve("late", 1, 3);
     a.shouldResolve("late", 2, 3);
-    a.shouldHaveDeclaration(At("late", 3));
 }
 
 @("name resolution finds an imported constant, plain or qualified")

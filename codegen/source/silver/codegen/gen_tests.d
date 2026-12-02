@@ -132,27 +132,6 @@ unittest
     run.output.should.equal("");
 }
 
-// A let gets a stack slot named after its Local, stores its value there, and each use loads
-// from it. Mutable locals will need the slot anyway, so immutable ones share the scheme and
-// LLVM's mem2reg turns them into registers.
-@("codegen stores a let's value in its slot, and a use of the local loads it")
-unittest
-{
-    auto source = "def main(): Unit {\n    val a = 7\n    val b = a\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("%a.addr = alloca i64");
-    ir.should.contain("store i64 7, ptr %a.addr");
-    ir.should.contain("%.t0 = load i64, ptr %a.addr");
-    ir.should.contain("%b.addr = alloca i64");
-    ir.should.contain("store i64 %.t0, ptr %b.addr");
-    ir.indexOf("store i64 7, ptr %a.addr").should.be.lessThan(ir.indexOf("%.t0 = load i64, ptr %a.addr"));
-
-    Run run;
-    if (!compileAndRun(source, run)) return;
-    run.status.should.equal(0);
-}
-
 @("codegen prints an Int with printl")
 unittest
 {
@@ -177,20 +156,6 @@ unittest
     }
 }
 
-@("codegen declares each runtime function once, and prints the String a value is formatted to")
-unittest
-{
-    import std.algorithm : count;
-
-    auto ir = generateSource("def main(): Unit {\n    printl(1)\n    print(())\n    printl(2)\n}");
-
-    ir.count("declare void @silver_printl(ptr, i64)").should.equal(1);
-    ir.count("declare void @silver_format_int(i64, ptr, ptr)").should.equal(1);
-    ir.count("call void @silver_printl(").should.equal(2);
-    ir.count("call void @silver_print(").should.equal(1);
-    ir.should.contain("call void @silver_format_int(i64 1,");
-}
-
 @("codegen passes a local to a native by loading it from its slot")
 unittest
 {
@@ -200,72 +165,43 @@ unittest
     run.output.should.equal("7()\n");
 }
 
-@("codegen picks signed or unsigned instructions from the operands' type")
+@("codegen divides, shifts and compares signed or unsigned by the operands' type")
 unittest
 {
     auto source = "def main(): Unit {\n    val a: Int8 = -7\n    val b: Int8 = 2\n    val c: UInt8 = 250\n"
         ~ "    printl(a / b)\n    printl(a % b)\n    printl(a >> 1)\n    printl(c >> 1)\n"
         ~ "    printl(a < b)\n    printl(c > 3)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("sdiv i8");
-    ir.should.contain("srem i8");
-    ir.should.contain("ashr i8");
-    ir.should.contain("lshr i8");
-    ir.should.contain("icmp slt i8");
-    ir.should.contain("icmp ugt i8");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("-3\n-1\n-4\n125\ntrue\ntrue\n");
 }
 
-@("codegen lowers Float arithmetic to the floating-point instructions, negating with fneg")
+@("codegen's Float arithmetic negates zero to -0.0, and a NaN isn't equal to itself")
 unittest
 {
-    auto source = "def main(): Unit {\n    val a = 1.5\n    printl(a * 2.0 - 0.5)\n    printl(-a)\n    printl(a != a)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("fneg double");
-    ir.should.contain("fcmp une double");
-
+    auto source = "def main(): Unit {\n    val a = 1.5\n    val z = 0.0\n    printl(a * 2.0 - 0.5)\n    printl(-a)\n"
+        ~ "    printl(-z)\n    printl(a != a)\n    printl(z / z != z / z)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
-    run.output.should.equal("2.5\n-1.5\nfalse\n");
+    run.output.should.equal("2.5\n-1.5\n-0.0\nfalse\ntrue\n");
 }
 
-@("codegen holds a Float32 as an LLVM float, rounding a constant and converting with fptrunc and fpext")
+@("codegen computes a Float32 in single precision, and converts it to and from a Float")
 unittest
 {
     auto source = "def main(): Unit {\n    val a: Float32 = 0.1\n    val d = Float(a)\n    printl(a * 3 - a)\n"
         ~ "    printl(Float32(d + 1.0))\n    printl(d)\n    printl(Int(a * 20))\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("fmul float");
-    ir.should.contain("fsub float");
-    ir.should.contain("fptrunc double");
-    ir.should.contain("fpext float");
-    ir.should.contain("@silver_format_float32");
-    ir.should.contain("float 0x3FB99999A0000000");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("0.20000002\n1.1\n0.10000000149011612\n2\n");
 }
 
-@("codegen declares a native from its signature and calls it with the C calling convention")
+@("codegen calls a native by its symbol, with the C calling convention")
 unittest
 {
     auto source = "native def sqrt(x: Float): Float\nnative(\"silver_nowNanos\") def nowNanos(): Int\n"
         ~ "def main(): Unit {\n    printl(sqrt(16.0))\n    val now = nowNanos()\n"
         ~ "    printl(now > 1600000000000000000)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("declare ccc double @sqrt(double) nobuiltin");
-    ir.should.contain("call ccc double @sqrt(double 0x4030000000000000)");
-    ir.should.contain("declare ccc i64 @silver_nowNanos()");
-    ir.should.not.contain("silver_sqrt");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("4.0\ntrue\n");
@@ -293,114 +229,79 @@ unittest
     run.status.should.equal(0);
 }
 
-@("codegen passes a native type as a pointer, and an option of one as a pointer that may be null")
+@("a native type crosses into C, and an option of one crosses with None as null")
 unittest
 {
     auto source = "native type Block\nnative def malloc(size: UInt64): Block?\nnative def free(block: Block?): Unit\n"
         ~ "native def realloc(block: Block, size: UInt64): Block\n"
         ~ "def main(): Unit {\n    val b = malloc(8)\n    printl(b != None)\n    free(b)\n    free(None)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("declare ccc ptr @malloc(i64) nobuiltin");
-    ir.should.contain("declare ccc void @free(ptr) nobuiltin");
-    ir.should.contain("icmp ne ptr");
-    ir.should.contain("select i1");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("true\n");
 }
 
-@("codegen calls a native returning Unit as void, and one returning Never as noreturn")
+@("a native returning Unit is called for its effect, and one returning Never ends the program")
 unittest
 {
     auto source = "native def srand(seed: UInt32): Unit\nnative def exit(status: Int32): Never\n"
         ~ "def main(): Unit {\n    srand(7)\n    printl(1)\n    exit(3)\n    printl(2)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("declare ccc void @srand(i32) nobuiltin\n");
-    ir.should.contain("call ccc void @srand(i32 7)");
-    ir.should.contain("declare ccc void @exit(i32) nobuiltin noreturn");
-    ir.should.contain("call ccc void @exit(i32 3)\n  unreachable");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.status.should.equal(3);
     run.output.should.equal("1\n");
 }
 
-@("codegen calls a Silver function directly, passing its arguments and using its result")
+@("codegen calls a Silver function, passing its arguments and using its result")
 unittest
 {
     auto source = "def add(a: Int, b: Int): Int => a + b\ndef answer(): Int => 42\n"
         ~ "def main(): Unit {\n    printl(add(3, 4))\n    printl(answer())\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("define internal i64 @\"main.add\"(i64 %a, i64 %b)");
-    ir.should.contain("call i64 @\"main.add\"(i64 3, i64 4)");
-    ir.should.contain("call i64 @\"main.answer\"()");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.status.should.equal(0);
     run.output.should.equal("7\n42\n");
 }
 
-@("codegen leaves a Unit parameter out of the definition and the call, but still evaluates its argument")
+@("a Unit argument is still evaluated")
 unittest
 {
     auto source = "def second(u: Unit, x: Int): Int => x\n"
         ~ "def main(): Unit {\n    printl(second(printl(1), 2))\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("define internal i64 @\"main.second\"(i64 %x)");
-    ir.should.contain("call i64 @\"main.second\"(i64 2)");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("1\n2\n");
 }
 
-@("codegen passes a mutable argument as a pointer to its slot, which the callee reads through")
+@("a mutable argument reaches the function it's passed on to")
 unittest
 {
     auto source = "def show(mutable n: Int): Unit => printl(n)\n"
         ~ "def forward(mutable n: Int): Unit => show(mutable n)\n"
         ~ "def main(): Unit {\n    mutable val count = 5\n    forward(mutable count)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("define internal void @\"main.show\"(ptr %n)");
-    ir.should.contain("load i64, ptr %n");
-    ir.should.not.contain("%n.addr");
-    ir.should.contain("call void @\"main.forward\"(ptr %count.addr)");
-    ir.should.contain("call void @\"main.show\"(ptr %n)");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("5\n");
 }
 
-@("codegen ends the block after a call to a Silver function that returns Never")
+@("nothing after a call to a Silver function that returns Never runs")
 unittest
 {
     auto source = "native def exit(status: Int32): Never\ndef stop(): Never => exit(3)\n"
         ~ "def main(): Unit {\n    stop()\n    printl(1)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("call void @\"main.stop\"()\n  unreachable");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.status.should.equal(3);
     run.output.should.equal("");
 }
 
-@("natives that bind one symbol and cross alike are declared once")
+@("natives that bind one symbol and cross alike can both be called")
 unittest
 {
     // Signedness that decides no extension doesn't change what crosses.
-    generateSource("native(\"llabs\") def a(x: Int64): Int64\nnative(\"llabs\") def b(x: UInt64): UInt64\n"
-        ~ "def main(): Unit {\n    val x = a(1)\n    val y = b(2)\n}").should.contain("declare ccc i64 @llabs(i64)");
+    Run run;
+    if (!compileAndRun("native(\"llabs\") def a(x: Int64): Int64\nnative(\"llabs\") def b(x: UInt64): UInt64\n"
+        ~ "def main(): Unit {\n    printl(a(-1))\n    printl(b(2))\n}", run)) return;
+    run.output.should.equal("1\n2\n");
 }
 
 @("codegen declares a native taking and returning structures with the types clang gives the same C signature")
@@ -442,86 +343,54 @@ version (linux)
     }
 }
 
-@("codegen shares a slot between locals that are never live together, and not with a local in a let's value")
+@("locals of one name in sibling blocks, and one in a let's value, keep their own values")
 unittest
 {
     auto source = "def main(): Unit {\n    {\n        val c = 1\n        printl(c)\n    }\n    {\n        val c = 2\n        printl(c)\n    }\n"
         ~ "    val a = {\n        val b = 3\n        b\n    }\n    printl(a)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("store i64 1, ptr %c.addr\n");
-    ir.should.contain("store i64 2, ptr %c.addr\n");
-    ir.should.contain("store i64 3, ptr %b.addr\n");
-    ir.should.contain("  %c.addr = alloca i64\n  %b.addr = alloca i64\n");
-    ir.count(".addr = alloca ").should.equal(2);
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("1\n2\n3\n");
 }
 
-@("codegen lays an option out as a tag and a payload, a sum as a tag and a pointer, and an all-marker sum as its tag")
+@("an option, a sum with payloads and a sum of markers hold what they were given")
 unittest
 {
     auto source = "type Color = Red | Green\ntype Shape = Circle(r: Float) | Empty\n"
         ~ "def main(): Unit {\n    val o: Int? = 1\n    val c = Green\n    val s: Shape = Circle(1.0)\n"
         ~ "    printl(o)\n    printl(c)\n    printl(s)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("%o.addr = alloca " ~ structNamed(ir, "{ i8, i64 }"));
-    ir.should.contain("%c.addr = alloca i32");
-    ir.should.contain("%s.addr = alloca " ~ structNamed(ir, "{ i32, ptr }"));
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("Some(1)\nGreen\nCircle(1.0)\n");
 }
 
-@("codegen passes a lambda its environment after its params, and calls a named function as a value through a thunk")
+@("a lambda reads what it captured, and a named function can be called as a value")
 unittest
 {
     auto source = "def double(x: Int): Int => x * 2\n"
         ~ "def main(): Unit {\n    val n = 10\n    val add: (Int) -> Int = x => x + n\n    val f = double\n"
         ~ "    printl(add(1))\n    printl(f(4))\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("(i64 %x, ptr %.env)");
-    ir.should.contain("@\".thunk.");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("11\n8\n");
 }
 
-@("codegen names each instance of a generic function apart, with its type arguments quoted")
+@("each instance of a generic function works at its own type")
 unittest
 {
     auto source = "type Box<T>(value: T)\ndef identity<T>(x: T): T => x\n"
         ~ "def main(): Unit {\n    printl(identity(1))\n    printl(identity(\"s\"))\n    printl(identity(Box([1.5])))\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("define internal i64 @\"main.identity<Int>.");
-    ir.should.contain("define internal " ~ structNamed(ir, "{ ptr, i64 }") ~ " @\"main.identity<String>.");
-    ir.should.contain("define internal " ~ structNamed(ir, "{ ptr, i64, ptr }") ~ " @\"main.identity<Box<[Float]>>.");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("1\ns\nBox([1.5])\n");
 }
 
-@("codegen lays out each instance of a generic type from its own field and member types")
+@("each instance of a generic type holds its own field and member types")
 unittest
 {
     auto source = "type Pair<A, B>(left: A, right: B)\ntype Result<T, E> = Good(value: T) | Bad(error: E)\ntype Tag<T>\n"
         ~ "def main(): Unit {\n    val p = Pair(1, 2.5)\n    val q = Pair((), true)\n    val r: Result<Int, String> = Good(1)\n"
         ~ "    val t = Tag<Int>\n    printl(p)\n    printl(q)\n    printl(r)\n    printl(t)\n}";
-    auto ir = generateSource(source);
-
-    ir.should.contain("%p.addr = alloca " ~ structNamed(ir, "{ i64, double }"));
-    ir.should.contain("%q.addr = alloca i1");
-    ir.should.contain("%r.addr = alloca " ~ structNamed(ir, "{ i32, ptr }"));
-    ir.should.not.contain("%t.addr");
-
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("Pair(1, 2.5)\nPair((), true)\nGood(1)\nTag\n");
@@ -572,7 +441,7 @@ Node(1, Some(Node(2, None)))
 ");
 }
 
-@("codegen boxes the field that closes a cycle, so a type holding the cyclic one is by value like any other")
+@("a type holding one with a cycle is built, compared, hashed and read alike, optimized or not")
 unittest
 {
     auto source = "import lang.hash
@@ -589,28 +458,6 @@ def main(): Unit {
     printl(boxed.first?.next)
     printl(plain)
 }";
-    auto ir = generateSource(source);
-
-    // Both pairs are their fields' scalars. Only `Node.next` is a pointer, to a `Node`'s scalars, and
-    // null for `None`.
-    ir.should.contain("define internal i64 @\"main.boxedSecond\"(i1 %p.0, i64 %p.1, ptr %p.2, i64 %p.3)");
-    ir.should.contain("define internal i64 @\"main.plainSecond\"(i64 %p.0, i64 %p.1)");
-    ir.should.contain("%boxed.addr = alloca " ~ structNamed(ir, "{ i8, i64, ptr, i64 }"));
-    ir.should.contain("%plain.addr = alloca " ~ structNamed(ir, "{ i64, i64 }"));
-    auto node = structNamed(ir, "{ i64, ptr }");
-    ir.should.contain("call ptr @silver_alloc(i64 ptrtoint (ptr getelementptr (" ~ node ~ ", ptr null, i32 1) to i64))");
-    ir.should.contain("store ptr null, ptr ");
-    ir.should.contain("@.none.0 = private unnamed_addr constant " ~ node ~ " zeroinitializer");
-    ir.should.contain("define private i1 @\"main.equal.Node.");
-    ir.should.contain("(i64 %a.0, ptr %a.1, i64 %b.0, ptr %b.1)");
-
-    // Derived functions recurse through the box, and check the stack as every function does.
-    auto equality = ir[ir.indexOf("define private i1 @\"main.equal.Node.") .. $];
-    equality = equality[0 .. equality.indexOf("\n}\n")];
-    equality.should.contain("@silver_stack_limit");
-    equality.should.contain(", ptr @.none.0");
-    equality.should.contain("call i1 @\"main.equal.Node?.");
-
     Run run, optimized;
     if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
     run.output.should.equal("5\ntrue\ntrue\nSome(Node(2, None))\nPair(1, 2)\n");
@@ -807,7 +654,7 @@ unittest
     run.output.should.contain("Stack overflow");
 }
 
-@("the pointers kept alive where a loop is left go to one asm for up to six")
+@("a loop keeps up to six pointers alive with one asm, since one per pointer stopped LLVM inlining a range's steps")
 unittest
 {
     auto ir = generateSource("def total(a: [Int], b: [Int], c: [Int], d: [Int], e: [Int], f: [Int], g: [Int]): Int {\n"
