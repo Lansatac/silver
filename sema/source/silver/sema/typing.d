@@ -17,8 +17,11 @@ package struct Typing
     SideTable!(Id!Expr, size_t) fieldIndexes;
     /// The shared fields of each sum that has them, by the sum.
     SideTable!(Id!TypeDecl, FieldInfo[]) sharedFields;
-    /// How each member of a sum with shared fields provides them, by the member.
-    SideTable!(Id!TypeDecl, SharedProvider) sharedProviders;
+    /// How each member of a sum with shared fields provides them, by the sum, in the order of its
+    /// members.
+    SideTable!(Id!TypeDecl, SharedProvider[]) sharedProviders;
+    /// The sum each marker with values gives them for, by the marker.
+    SideTable!(Id!TypeDecl, Id!TypeDecl) markerSums;
     /// For each read of a shared field, by the read, which of its sum's shared fields it is.
     SideTable!(Id!Expr, size_t) sharedFieldReads;
     /// The values each marker of a sum with shared fields gives them, by the marker, for a marker
@@ -95,15 +98,16 @@ package struct Typing
 
 struct FieldInfo { string name; Type type; }
 
-/// How a member of the sum `sum` provides its shared fields.
+/// How a member of a sum provides its shared fields.
 struct SharedProvider
 {
-    Id!TypeDecl sum;
     Provision provision;
 }
 
 enum Provision
 {
+    /// A member that can't provide them, which is reported.
+    none,
     /// A marker, by the values it gives, which `Typing.markerValues` holds.
     markerValues,
 }

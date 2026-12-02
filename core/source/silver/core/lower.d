@@ -14,7 +14,7 @@ import silver.core.counts : insertCounts;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
 import silver.core.slots : numberLocals;
-import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, Provision, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
+import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, Provision, SharedProvider, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
     Bound, OptionData, Substitution, SymbolId, TupleData, Type, TypeTable, Witness;
 
 /// A parameter's local name. Discarded ones get a name no Silver identifier can have, so several
@@ -1040,24 +1040,31 @@ private final class Lowering
     }
 
     /// The shared field `index` of `object`, a value of a sum with shared fields or of one of its
-    /// members: on a sum, a call of the function that reads it; on a member, what the member gives.
+    /// markers: on a sum, a call of the function that reads it; on a marker, the value it gives.
     private Expr sharedField(Expr object, size_t index, Type type, Span span)
     {
         if (_analysis.membersOf(object.type).length > 0)
         {
             return Expr(type, span, ExprKind(Call(sharedFieldFunction(object.type, index), [object])));
         }
-        return Expr(type, span, ExprKind(Block([eval(object)], boxed(provided(object.type, index, type, span)))));
+        auto marker = declOf(object.type);
+        auto sum = _analysis.sumOfMarker(marker);
+        auto member = _analysis.membersOf(_analysis.base.typeOf(sum)).countUntil(object.type);
+        auto provider = _analysis.sharedProvidersOf(sum)[member];
+        auto held = new Local("held", object.type);
+        return Expr(type, span, ExprKind(Block([let(held, object)], boxed(provided(use(held, span), provider, index, type, span)))));
     }
 
-    /// Shared field `index` of a value of `member`, which provides it, as an expression of `type`.
-    private Expr provided(Type member, size_t index, Type type, Span span)
+    /// Shared field `index` of `value`, a value of a member that provides it as `provider` says, as
+    /// an expression of `type`.
+    private Expr provided(Expr value, SharedProvider provider, size_t index, Type type, Span span)
     {
-        auto decl = declOf(member);
-        final switch (_analysis.providerOf(decl).provision)
+        final switch (provider.provision)
         {
+            case Provision.none:
+                assert(0, "sema reports a member that can't provide the shared fields");
             case Provision.markerValues:
-                return constantUse(_analysis.markerValuesOf(decl)[index], type, span);
+                return constantUse(_analysis.markerValuesOf(declOf(value.type))[index], type, span);
         }
     }
 
@@ -1074,11 +1081,12 @@ private final class Lowering
         auto field = sharedFieldType(sum, index);
         auto value = new Local("value", sum);
         auto members = _analysis.membersOf(sum);
-        Expr body = provided(members[$ - 1], index, field, span);
+        auto providers = _analysis.sharedProvidersOf(declOf(sum));
+        Expr arm(size_t i) => provided(payload(use(value, span), i), providers[i], index, field, span);
+        Expr body = arm(members.length - 1);
         foreach_reverse (i; 0 .. members.length - 1)
         {
-            body = Expr(field, span, ExprKind(If(boxed(isMember(use(value, span), i)), boxed(provided(members[i], index, field, span)),
-                boxed(body))));
+            body = Expr(field, span, ExprKind(If(boxed(isMember(use(value, span), i)), boxed(arm(i)), boxed(body))));
         }
         auto name = _analysis.sharedFieldsOf(declOf(sum))[index].name;
         functions[slot] = Function("shared." ~ types.describe(sum) ~ "." ~ name, _moduleName, [value], null, field, body,

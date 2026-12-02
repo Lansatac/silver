@@ -1317,9 +1317,11 @@ private final class TypeChecker
         _typing.sharedFields[decl.id] = fields;
 
         auto names = fields.map!(f => f.name).join(", ");
+        SharedProvider[] providers;
         foreach (member; decl.members)
         {
             auto marker = memberDecl(member);
+            auto provision = Provision.none;
             string problem;
             if (member.hasValues && member.values.length != fields.length)
             {
@@ -1339,8 +1341,14 @@ private final class TypeChecker
                     ~ "`%s` is a type of its own").format(decl.name, names, decl.name, printTypeExpr(member.type));
             }
             if (problem !is null) _collector.reportError(DiagnosticCode.InvalidSumMember, member.type.span, problem);
-            if (marker.isValid && member.hasValues) _typing.sharedProviders[marker] = SharedProvider(decl.id, Provision.markerValues);
+            if (marker.isValid && member.hasValues)
+            {
+                provision = Provision.markerValues;
+                _typing.markerSums[marker] = decl.id;
+            }
+            if (_declarer.memberTypeOf(member) !is null) providers ~= SharedProvider(provision);
         }
+        _typing.sharedProviders[decl.id] = providers;
     }
 
     /// The declaration a sum member names, or an invalid ID if it doesn't name one.
@@ -1419,7 +1427,7 @@ private final class TypeChecker
     {
         return _types[type].match!(
             (const NominalData nominal) {
-                if (auto provider = nominal.decl in _typing.sharedProviders) return _typing.sharedFields[provider.sum];
+                if (auto sum = nominal.decl in _typing.markerSums) return _typing.sharedFields[*sum];
                 return _typing.sharedFields.get(nominal.decl, null);
             },
             _ => null,

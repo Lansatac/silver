@@ -105,22 +105,36 @@ private struct ConstantEvaluator
         if (results.length == values.length) _markerValues[marker] = results;
     }
 
-    /// The member `value` is, or holds as a sum, or an invalid ID if it isn't a declared type's.
-    private Id!TypeDecl memberOf(const ConstValue value)
+    /// The member `value` is, or holds as a sum, or null if it isn't a construction.
+    private const(ConstBuilt)* builtMember(ref const ConstValue value)
     {
         return value.match!(
-            (const ConstPromoted promoted) => memberOf(promoted.value[0]),
-            (const ConstBuilt built) => _types[built.type].match!((const NominalData n) => n.decl, _ => Id!TypeDecl.init),
-            _ => Id!TypeDecl.init,
+            (const ConstPromoted promoted) => builtMember(promoted.value[0]),
+            (const ref ConstBuilt built) => &built,
+            _ => null,
         );
     }
 
-    /// How the member `value` is provides its sum's shared fields, or null for a member that
-    /// doesn't, which is already reported.
-    private const(SharedProvider)* providerOf(const ConstValue value, out Id!TypeDecl member)
+    /// How the member `value` is provides the shared fields of `object`'s sum, with that member,
+    /// or null for a member that doesn't, which is already reported.
+    private const(SharedProvider)* providerOf(const Expr object, ref const ConstValue value, out const(ConstBuilt)* member)
     {
-        member = memberOf(value);
-        return member.isValid ? member in _typing.sharedProviders : null;
+        import std.algorithm : countUntil;
+
+        member = builtMember(value);
+        if (member is null) return null;
+        auto sum = _types[_typing.exprTypes[object.id]].match!((const NominalData n) => n.decl, _ => Id!TypeDecl.init);
+        if (auto owner = sum in _typing.markerSums) sum = *owner;
+        auto providers = sum in _typing.sharedProviders;
+        if (providers is null) return null;
+        auto index = _typing.members.get(sum, null).countUntil(member.type);
+        return index < 0 ? null : &(*providers)[index];
+    }
+
+    /// The declaration of the member `built` is.
+    private Id!TypeDecl declOf(const ConstBuilt built)
+    {
+        return _types[built.type].match!((const NominalData n) => n.decl, _ => Id!TypeDecl.init);
     }
 
     private void evaluateNamedConstants(const Expr expr)
@@ -161,13 +175,15 @@ private struct ConstantEvaluator
         evaluateNamedConstants(object);
         if (auto value = constantValue(object))
         {
-            Id!TypeDecl member;
-            auto provider = providerOf(*value, member);
+            const(ConstBuilt)* member;
+            auto provider = providerOf(object, *value, member);
             if (provider is null) return;
             final switch (provider.provision)
             {
+                case Provision.none:
+                    break;
                 case Provision.markerValues:
-                    evaluateMarker(member, object.span);
+                    evaluateMarker(declOf(*member), object.span);
                     break;
             }
         }
@@ -281,14 +297,17 @@ private struct ConstantEvaluator
     {
         auto object = constantValue(*access.object);
         if (object is null) return null;
-        Id!TypeDecl member;
-        auto provider = providerOf(*object, member);
+        const(ConstBuilt)* member;
+        auto provider = providerOf(*access.object, *object, member);
         if (provider is null) return null;
         final switch (provider.provision)
         {
+            case Provision.none:
+                return null;
             case Provision.markerValues:
-                evaluateMarker(member, access.object.span);
-                auto values = member in _markerValues;
+                auto marker = declOf(*member);
+                evaluateMarker(marker, access.object.span);
+                auto values = marker in _markerValues;
                 return values is null ? null : &(*values)[_typing.sharedFieldReads[expr.id]];
         }
     }

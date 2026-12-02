@@ -33,6 +33,8 @@ package final class Declarer
     /// What sums' members with type arguments resolved to when those were recorded, so that
     /// `declareSum` doesn't resolve them, or report them, a second time.
     private Type[typeof(TypeExpr.id)] _memberTypes;
+    /// What each member `declareSum` accepted is, by its type expression.
+    private Type[typeof(TypeExpr.id)] _acceptedMembers;
     /// The sum that declared each member it owns, which is what its constructor produces.
     package Type[Id!TypeDecl] _owners;
 
@@ -40,6 +42,12 @@ package final class Declarer
     const(Type)* ownerOf(Id!TypeDecl decl) const
     {
         return decl in _owners;
+    }
+
+    /// The type `member` is in its sum, or null for one that isn't a member, which is reported.
+    package const(Type)* memberTypeOf(const SumMember member) const
+    {
+        return member.type.id in _acceptedMembers;
     }
 
     package Type resolveType(const TypeExpr type)
@@ -708,6 +716,7 @@ package final class Declarer
                 continue;
             }
             members ~= type;
+            _acceptedMembers[member.type.id] = type;
             if (!member.owned) continue;
             _resolutions.typeResolutions[member.type.id].match!(
                 (const Id!TypeDecl owned) { _owners[owned] = sum; },
