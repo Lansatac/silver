@@ -205,7 +205,7 @@ private final class IdCheck
             },
             (_) {},
         );
-        eachChild(e, (const Expr child) { visit(child); });
+        eachChild(e, (ref const Expr child) { visit(child); });
     }
 
     /// A loop or `if`'s binding, whose value is a child of the expression.

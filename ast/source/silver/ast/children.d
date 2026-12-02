@@ -9,8 +9,8 @@ import silver.ast.nodes;
 /// value (`binding.value`), a `with`'s update values, a match arm's body and a block's statements'
 /// expressions. It doesn't go further, so the caller decides whether to recurse, to stop at a
 /// lambda, or to change scope. Types and patterns aren't expressions. Every kind is listed, so a
-/// new one can't be skipped by accident.
-void eachChild(const Expr e, scope void delegate(const Expr) visit)
+/// new one can't be skipped by accident. What it hands out are the tree's own nodes.
+void eachChild(ref const Expr e, scope void delegate(ref const Expr) visit)
 {
     void maybe(const(Expr)* child)
     {
@@ -23,96 +23,106 @@ void eachChild(const Expr e, scope void delegate(const Expr) visit)
     }
 
     e.kind.match!(
-        (const BoolLiteral _) {},
-        (const IntLiteral _) {},
-        (const FloatLiteral _) {},
-        (const StringLiteral _) {},
-        (const CharLiteral _) {},
-        (const UnitLiteral _) {},
-        (const NoneLiteral _) {},
-        (const Identifier _) {},
-        (const BreakExpr _) {},
-        (const ContinueExpr _) {},
-        (const InterpolatedString s) => all(s.parts),
-        (const UnaryExpr u) => maybe(u.operand),
-        (const BinaryExpr b) {
+        (ref const BoolLiteral _) {},
+        (ref const IntLiteral _) {},
+        (ref const FloatLiteral _) {},
+        (ref const StringLiteral _) {},
+        (ref const CharLiteral _) {},
+        (ref const UnitLiteral _) {},
+        (ref const NoneLiteral _) {},
+        (ref const Identifier _) {},
+        (ref const BreakExpr _) {},
+        (ref const ContinueExpr _) {},
+        (ref const InterpolatedString s) => all(s.parts),
+        (ref const UnaryExpr u) => maybe(u.operand),
+        (ref const BinaryExpr b) {
             maybe(b.left);
             maybe(b.right);
         },
-        (const CallExpr c) {
+        (ref const CallExpr c) {
             maybe(c.callee);
             all(c.args);
         },
-        (const MemberAccess m) => maybe(m.object),
-        (const SafeMemberAccess m) => maybe(m.object),
-        (const WhileExpr w) {
+        (ref const MemberAccess m) => maybe(m.object),
+        (ref const SafeMemberAccess m) => maybe(m.object),
+        (ref const WhileExpr w) {
             if (w.binding !is null) visit(w.binding.value);
             maybe(w.condition);
             maybe(w.body);
         },
-        (const ForExpr f) {
+        (ref const ForExpr f) {
             if (f.binding !is null) visit(f.binding.value);
             maybe(f.body);
         },
-        (const IfExpr i) {
+        (ref const IfExpr i) {
             if (i.binding !is null) visit(i.binding.value);
             maybe(i.condition);
             maybe(i.trueBody);
             maybe(i.falseBody);
         },
-        (const BlockExpr b) {
+        (ref const BlockExpr b) {
             foreach (ref statement; b.statements) eachChild(statement, visit);
             maybe(b.value);
         },
-        (const SomeExpr s) => maybe(s.value),
-        (const PropagateExpr p) => maybe(p.operand),
-        (const OkExpr o) => maybe(o.value),
-        (const ErrorExpr x) => maybe(x.value),
-        (const AssertExpr a) => maybe(a.operand),
-        (const ReturnExpr r) => maybe(r.value),
-        (const ArrayLiteral a) => all(a.elements),
-        (const MapLiteral m) {
+        (ref const SomeExpr s) => maybe(s.value),
+        (ref const PropagateExpr p) => maybe(p.operand),
+        (ref const OkExpr o) => maybe(o.value),
+        (ref const ErrorExpr x) => maybe(x.value),
+        (ref const AssertExpr a) => maybe(a.operand),
+        (ref const ReturnExpr r) => maybe(r.value),
+        (ref const ArrayLiteral a) => all(a.elements),
+        (ref const MapLiteral m) {
             foreach (i, ref key; m.keys)
             {
                 visit(key);
                 visit(m.values[i]);
             }
         },
-        (const IndexExpr i) {
+        (ref const IndexExpr i) {
             maybe(i.object);
             maybe(i.index);
         },
-        (const RangeExpr r) {
+        (ref const RangeExpr r) {
             maybe(r.start);
             maybe(r.end);
         },
-        (const TupleLiteral t) => all(t.elements),
-        (const WithExpr w) {
+        (ref const TupleLiteral t) => all(t.elements),
+        (ref const WithExpr w) {
             maybe(w.object);
             foreach (ref update; w.updates) visit(update.value);
         },
-        (const MatchExpr m) {
+        (ref const MatchExpr m) {
             maybe(m.subject);
             foreach (ref arm; m.arms) visit(arm.body);
         },
-        (const Lambda l) => maybe(l.body),
+        (ref const Lambda l) => maybe(l.body),
     );
 }
 
 /// As for an expression, with an assignment's target before its value. A nested function has no
 /// body to visit here: it isn't an expression of the statement.
-void eachChild(const Stmt s, scope void delegate(const Expr) visit)
+void eachChild(ref const Stmt s, scope void delegate(ref const Expr) visit)
 {
     s.kind.match!(
-        (const VarDecl v) => visit(v.value),
-        (const AssignStmt a) {
+        (ref const VarDecl v) => visit(v.value),
+        (ref const AssignStmt a) {
             visit(a.target);
             visit(a.value);
         },
-        (const ExprStmt x) => visit(x.expr),
-        (const PatternDecl p) => visit(p.value),
-        (const FunctionDecl _) {},
+        (ref const ExprStmt x) => visit(x.expr),
+        (ref const PatternDecl p) => visit(p.value),
+        (ref const FunctionDecl _) {},
     );
+}
+
+/// Whether `test` holds for any expression directly inside `e`, stopping at the first.
+bool anyChild(ref const Expr e, scope bool delegate(ref const Expr) test)
+{
+    bool found;
+    eachChild(e, (ref const Expr child) {
+        if (!found) found = test(child);
+    });
+    return found;
 }
 
 @("eachChild visits direct children only, in source order")
@@ -130,11 +140,11 @@ unittest
     auto sum = Expr(ids.next!Expr, span, ExprKind(BinaryExpr(BinaryOp.Add, a, product)));
 
     string[] seen;
-    eachChild(sum, (const Expr child) { seen ~= printExpr(child); });
+    eachChild(sum, (ref const Expr child) { seen ~= printExpr(child); });
     assert(seen == ["a", "(Multiply b 2)"]);
 
     seen = null;
-    eachChild(*two, (const Expr child) { seen ~= printExpr(child); });
+    eachChild(*two, (ref const Expr child) { seen ~= printExpr(child); });
     assert(seen.length == 0);
 }
 
@@ -154,6 +164,32 @@ unittest
     auto block = Expr(ids.next!Expr, span, ExprKind(BlockExpr(statements, three)));
 
     string[] seen;
-    eachChild(block, (const Expr child) { seen ~= printExpr(child); });
+    eachChild(block, (ref const Expr child) { seen ~= printExpr(child); });
     assert(seen == ["1", "2", "3"]);
+}
+
+@("eachChild visits a map's keys and values in turn, and an if's binding value before its bodies")
+unittest
+{
+    import silver.ast.id;
+    import silver.ast.span;
+
+    Span span;
+    auto ids = new NodeIds;
+    Expr literal(ulong n) => Expr(ids.next!Expr, span, ExprKind(IntLiteral(n)));
+    auto map = Expr(ids.next!Expr, span, ExprKind(MapLiteral([literal(1), literal(3)], [literal(2), literal(4)])));
+
+    string[] seen;
+    eachChild(map, (ref const Expr child) { seen ~= printExpr(child); });
+    assert(seen == ["1", "2", "3", "4"]);
+
+    auto binding = new VarDecl(Id!VarDecl.init, "x", span, literal(10));
+    auto trueBody = new Expr(ids.next!Expr, span, ExprKind(IntLiteral(11)));
+    auto branch = Expr(ids.next!Expr, span, ExprKind(IfExpr(null, trueBody, null, binding, null)));
+
+    seen = null;
+    eachChild(branch, (ref const Expr child) { seen ~= printExpr(child); });
+    assert(seen == ["10", "11"]);
+    assert(anyChild(branch, (ref const Expr child) => printExpr(child) == "11"));
+    assert(!anyChild(branch, (ref const Expr child) => printExpr(child) == "12"));
 }

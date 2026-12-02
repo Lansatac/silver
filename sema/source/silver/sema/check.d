@@ -1589,16 +1589,16 @@ private final class TypeChecker
                 "%s in a top-level constant takes a Bool, a number, a String or Unit, not `%s`".format(what, _types.describe(type)));
             return false;
         }
-        void recurse(const Expr part)
+        void recurse(ref const Expr part)
         {
             requireConstantParts(part);
         }
         expr.kind.match!(
-            (const InterpolatedString _) => eachChild(expr, (const Expr part) {
+            (const InterpolatedString _) => eachChild(expr, (ref const Expr part) {
                 scalar(part, "String interpolation");
                 recurse(part);
             }),
-            (const UnaryExpr _) => eachChild(expr, (const Expr operand) {
+            (const UnaryExpr _) => eachChild(expr, (ref const Expr operand) {
                 scalar(operand, "An operator");
                 recurse(operand);
             }),
@@ -2678,12 +2678,12 @@ private final class TypeChecker
                                 visit(&a.value);
                                 target(a.target);
                             },
-                            (_) => eachChild(statement, (const Expr child) { visit(&child); }),
+                            (_) => eachChild(statement, (ref const Expr child) { visit(&child); }),
                         );
                     }
                     visit(b.value);
                 },
-                (_) => eachChild(e, (const Expr child) { visit(&child); }),
+                (_) => eachChild(e, (ref const Expr child) { visit(&child); }),
             );
         };
 
@@ -10321,23 +10321,19 @@ package Typing checkTypes(const ref Program program, const ref Resolution resolu
 /// body of.
 private bool leavesIn(const Expr expr)
 {
-    bool found;
-    expr.kind.match!(
-        (const Lambda _) {},
-        (const ReturnExpr _) { found = true; },
-        (const PropagateExpr _) { found = true; },
-        (_) => eachChild(expr, (const Expr child) { found = found || leavesIn(child); }),
+    return expr.kind.match!(
+        (const Lambda _) => false,
+        (const ReturnExpr _) => true,
+        (const PropagateExpr _) => true,
+        (_) => anyChild(expr, (ref const Expr child) => leavesIn(child)),
     );
-    return found;
 }
 
 /// Whether `expr` is a lambda or has one among its parts.
 private bool holdsLambdaIn(const Expr expr)
 {
-    bool found;
-    expr.kind.match!(
-        (const Lambda _) { found = true; },
-        (_) => eachChild(expr, (const Expr child) { found = found || holdsLambdaIn(child); }),
+    return expr.kind.match!(
+        (const Lambda _) => true,
+        (_) => anyChild(expr, (ref const Expr child) => holdsLambdaIn(child)),
     );
-    return found;
 }

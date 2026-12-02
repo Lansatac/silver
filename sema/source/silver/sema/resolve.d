@@ -2481,6 +2481,10 @@ private final class NameResolver
 
     void resolveExpr(const Expr expr, Scope scopeTable)
     {
+        void plain()
+        {
+            eachChild(expr, (ref const Expr part) { resolveExpr(part, scopeTable); });
+        }
         expr.kind.match!(
             (const BlockExpr block) {
                 Scope blockScope = new Scope(scopeTable);
@@ -2604,7 +2608,28 @@ private final class NameResolver
                     resolveExpr(arm.body, armScope);
                 }
             },
-            (_) => eachChild(expr, (const Expr part) { resolveExpr(part, scopeTable); }),
+            (const BoolLiteral _) => plain(),
+            (const IntLiteral _) => plain(),
+            (const FloatLiteral _) => plain(),
+            (const StringLiteral _) => plain(),
+            (const CharLiteral _) => plain(),
+            (const InterpolatedString _) => plain(),
+            (const UnitLiteral _) => plain(),
+            (const SomeExpr _) => plain(),
+            (const NoneLiteral _) => plain(),
+            (const PropagateExpr _) => plain(),
+            (const OkExpr _) => plain(),
+            (const ErrorExpr _) => plain(),
+            (const AssertExpr _) => plain(),
+            (const ReturnExpr _) => plain(),
+            (const BreakExpr _) => plain(),
+            (const ContinueExpr _) => plain(),
+            (const SafeMemberAccess _) => plain(),
+            (const ArrayLiteral _) => plain(),
+            (const MapLiteral _) => plain(),
+            (const RangeExpr _) => plain(),
+            (const TupleLiteral _) => plain(),
+            (const WithExpr _) => plain(),
         );
     }
 

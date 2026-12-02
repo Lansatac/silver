@@ -139,7 +139,7 @@ private struct ConstantEvaluator
 
     private void evaluateNamedConstants(const Expr expr)
     {
-        void recurse(const Expr part)
+        void recurse(ref const Expr part)
         {
             evaluateNamedConstants(part);
         }
