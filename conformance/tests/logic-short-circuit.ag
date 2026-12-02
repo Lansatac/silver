@@ -1,0 +1,20 @@
+// `&&` and `||` evaluate their right operand only when the left one doesn't decide.
+def say(name: String, value: Bool): Bool {
+    printl(name)
+    value
+}
+
+def main(): Unit {
+    printl(say("a", false) && say("b", true))
+    printl(say("c", true) && say("d", false))
+    printl(say("e", true) || say("f", true))
+    printl(say("g", false) || say("h", true))
+
+    // Grouped as (i && j) || k: j is skipped, and k decides.
+    printl(say("i", false) && say("j", true) || say("k", true))
+
+    // A right operand that would panic is never reached.
+    val xs: [Int] = []
+    printl(length(xs) > 0 && xs[0] == 1)
+    printl(length(xs) == 0 || xs[0] == 1)
+}

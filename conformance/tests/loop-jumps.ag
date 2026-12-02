@@ -105,7 +105,7 @@ def main(): Unit {
 
     // The jump belongs to the loop whose body holds it, not one whose condition or array holds it.
     mutable val outer = 0
-    while outer < 3 {
+    while outer < 4 {
         outer += 1
         for x in {
             if outer == 2 {
@@ -117,6 +117,9 @@ def main(): Unit {
         }
         while {
             if outer == 3 {
+                continue
+            }
+            if outer == 4 {
                 break
             }
             false

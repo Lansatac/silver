@@ -6,7 +6,7 @@ version (unittest):
 
 import std.algorithm : canFind, count;
 import std.array : replicate;
-import std.datetime.stopwatch : AutoStart, StopWatch;
+import silver.sema.cputime : CpuTimer;
 import std.format : format;
 
 import fluent.asserts;
@@ -293,7 +293,7 @@ unittest
     {
         return open.replicate(depth) ~ innermost ~ close.replicate(depth);
     }
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzed(format(`import ranges
 def q<T>(x: T, y: T?): T? => y
 def id<T>(x: T): T => x
@@ -340,7 +340,7 @@ unittest
     enum depth = 19;
     string value = "None";
     foreach (i; 0 .. depth) value = format("{ val q%s = if c => small else %s\n None }", i, value);
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzed(format(`def main(): Unit {
     val c = true
     val small: UInt8 = 3
@@ -357,7 +357,7 @@ unittest
     enum depth = 11;
     string value = "[1]";
     foreach (i; 0 .. depth) value = format("{ val q%s = ov(%s)\n [1] }", i, value);
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzed(format(`def ov(xs: [Int]): String => "ints"
 def ov(s: String): String => "string"
 def main(): Unit {
@@ -374,7 +374,7 @@ unittest
     enum depth = 18;
     string value = `"z"`;
     foreach (i; 0 .. depth) value = format("((x%s: Int) => { val q%s = %s\n 2 }).call8()", i, i, value);
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzed(format(`def call8(f: (Int) -> UInt8): String => "c"
 def main(): Unit {
     val r = %s
@@ -524,7 +524,7 @@ unittest
 unittest
 {
     enum depth = 100;
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzedUntyped(format(`    val n = 5
     val none: ((Int?)?)? = %s
     val some = %s
@@ -546,7 +546,7 @@ unittest
     // `h(1, ...)` is an `Int` by itself, which the `2.5` beside it refuses, so each lambda is typed as taking a `Float` too.
     string value = "eq(h(77, x0 => eq(x0, x0)), 2.5)";
     foreach (i; 1 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzedUntyped("    val r = " ~ value, more);
     assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
     a.shouldHaveNoDiagnostics();
@@ -567,7 +567,7 @@ unittest
     enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n";
     string value = `eq(77, "wrong")`;
     foreach (i; 0 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzedUntyped("    val r = " ~ value, more);
     assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
     a.shouldReport(DiagnosticCode.TypeMismatch, At("77", 1));
@@ -591,14 +591,14 @@ unittest
     }
     foreach (depth; [7, 12])
     {
-        auto timer = StopWatch(AutoStart.yes);
+        auto timer = CpuTimer.started();
         auto a = analyzedUntyped(nested(depth, ps => "seeAll([" ~ ps ~ "])"), more);
         assert(timer.peek.total!"seconds" < 10, format("%s deep took %s", depth, timer.peek));
         a.shouldHaveNoDiagnostics();
     }
 
     // A wrong program whose error is in a statement, which is typed apart from the tests around it.
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzedUntyped(nested(12, ps => "{ val bad: String = x11\n seeAll([" ~ ps ~ "]) }"), more);
     assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
     a.shouldReport(DiagnosticCode.TypeMismatch, At("x11", 2));
@@ -624,7 +624,7 @@ unittest
     foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
     string value = format("seeAll2(eq(x%s, \"s\"), [%s])", depth - 1, params);
     foreach_reverse (i; 0 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzedUntyped("    val r = " ~ value, more);
     assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
     a.shouldReport(DiagnosticCode.TypeMismatch, At(format("eq(x%s, \"s\")", depth - 1), 1));
@@ -646,7 +646,7 @@ def eq<T>(a: T, b: T): Bool => true
         foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
         string value = "seeAll([" ~ params ~ "])";
         foreach_reverse (i; 0 .. depth) value = format("eq(h(1, x%s => %s), h(2.5, z%s => true))", i, value, i);
-        auto timer = StopWatch(AutoStart.yes);
+        auto timer = CpuTimer.started();
         auto a = analyzedUntyped("    val r = " ~ value, more);
         assert(timer.peek.total!"msecs" < 1000, format("%s deep took %s", depth, timer.peek));
         a.shouldHaveNoDiagnostics();
@@ -668,7 +668,7 @@ def eq<T>(a: T, b: T): Bool => true
     foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
     string value = "seeAll([" ~ params ~ "])";
     foreach_reverse (i; 0 .. depth) value = format("eq(h2(1, x%s => %s), h2(2.5, z%s => true))", i, value, i);
-    auto timer = StopWatch(AutoStart.yes);
+    auto timer = CpuTimer.started();
     auto a = analyzedUntyped("    val r = " ~ value, more);
     assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
     a.shouldHaveNoDiagnostics();
@@ -738,7 +738,7 @@ unittest
     {
         string value = "seeAll([" ~ params ~ "])";
         foreach_reverse (i; 0 .. depth) value = format(shape, i, value);
-        auto timer = StopWatch(AutoStart.yes);
+        auto timer = CpuTimer.started();
         auto a = analyzedUntyped("    val r = " ~ value, more);
         assert(timer.peek.total!"seconds" < 10, format("%s took %s", shape, timer.peek));
         a.shouldHaveNoDiagnostics();
@@ -763,7 +763,7 @@ unittest
         // The innermost value is what the shape compares it with: a `k` of `1` isn't compared with `0.5`.
         string value = depth == 7 ? "2.5" : "1";
         foreach_reverse (i; 0 .. depth) value = format(shape, i, i, value);
-        auto timer = StopWatch(AutoStart.yes);
+        auto timer = CpuTimer.started();
         auto a = analyzedUntyped("    val r = " ~ value, more);
         assert(timer.peek.total!"msecs" < 1000, format("%s took %s", shape, timer.peek));
         a.shouldHaveNoDiagnostics();
