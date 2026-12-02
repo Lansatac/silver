@@ -1,4 +1,6 @@
 // `[k: v]`, `[:]` and the type `[K: V]`.
+import range_support
+
 type Game(scores: [String: Int], round: Int)
 
 def total(scores: [String: Int]): Int => values(scores).fold(0, (a, b) => a + b)

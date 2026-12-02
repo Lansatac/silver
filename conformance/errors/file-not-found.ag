@@ -1,5 +1,5 @@
 // A file that isn't there reaches main through `?`, which reports the path.
-import std.file
+import lang.file
 
 def main(): Unit ! IoError {
     val text = readFile("notes.txt") ?? "defaults"

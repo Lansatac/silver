@@ -1,5 +1,7 @@
 type UsageError(message: String)
 
+def first(xs: [String]): String? => if length(xs) == 0 => None else xs[0]
+
 def main(args: [String]): Unit ! UsageError {
     printl("given {length(args)}")
     val path = first(args) ?? fail UsageError("expected a file")

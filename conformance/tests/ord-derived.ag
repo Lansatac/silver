@@ -1,4 +1,4 @@
-import std.ref
+import lang.ref
 
 // `derivedCompare` orders a declared type as it's written: a sum's members in order, then fields.
 type Rank = Two | Three | Jack | Ace

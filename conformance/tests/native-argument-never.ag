@@ -1,4 +1,5 @@
-import std.c
+import lang.c
+alias CSize = UInt64
 
 native def strlen(text: CString): CSize
 

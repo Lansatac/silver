@@ -1,4 +1,4 @@
-import std.time
+import lang.time
 
 def main(): Unit {
     val first = nowNanos()

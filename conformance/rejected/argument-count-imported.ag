@@ -1,4 +1,4 @@
-import std.range
+import range_support
 
 def main(): Unit {
     printl("a".repeat(1, 2))

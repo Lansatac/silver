@@ -83,7 +83,7 @@ unittest
 unittest
 {
     analyzedModule("interface Zero { def zero(): Self }").shouldReport(DiagnosticCode.InvalidBound, At("zero", 1));
-    analyzedModule("interface Zero { def zero(of: Of<Self>): Self }").shouldHaveNoDiagnostics();
+    analyzedModule("type Of<T>\ninterface Zero { def zero(of: Of<Self>): Self }").shouldHaveNoDiagnostics();
     analyzedModule("interface All { def all(values: [Self]): Self }").shouldHaveNoDiagnostics();
 }
 
@@ -462,6 +462,7 @@ unittest
     auto a = analyzedWith(`
     val parsed = fromText<Point>("x")
     val number: Int? = fromText("1")`, `
+type Of<T>
 interface FromText { def fromText(of: Of<Self>, text: String): Self? }
 def fromText(of: Of<Point>, text: String): Point? => None
 def fromText(of: Of<Int>, text: String): Int? => None

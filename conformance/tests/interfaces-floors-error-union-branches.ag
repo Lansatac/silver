@@ -1,6 +1,7 @@
 // Branches that give different errors, each one of the errors written, in a body whose result
 // type is an interface name on the success side of an error union.
 
+import range_support
 import interfaces_support.floors
 
 type NotFound(code: Int)

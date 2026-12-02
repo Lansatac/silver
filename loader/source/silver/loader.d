@@ -1071,7 +1071,7 @@ private string rootFileProblem(const string[] chain, size_t length, string direc
 /// a file with no `module` line uses, and each of `projects` is `name=package,package`, the packages
 /// `name` describes, which with it are one project; it declares `name` as a package with no directory
 /// when none of `declared` does. A relative directory
-/// is taken from `base`. The standard library is added unless one of `declared` is named as it is.
+/// is taken from `base`. A build adds the standard library itself, with `withStandardLibrary`.
 /// Returns what's wrong with how one is written, or null; what's wrong with what they say is for
 /// `load` to report.
 string describePackages(const string[] declared, const string[] uses, const string[] projects, string base,
@@ -1131,7 +1131,6 @@ string describePackages(const string[] declared, const string[] uses, const stri
             else owner.describes ~= listOf(option[at + 1 .. $]);
         }
     }
-    packages.declared = withStandardLibrary(packages.declared);
     packages.usesHint = (user, used) => user is null
         ? format("Give `--uses %s` to list it", used) : format("Give `--uses %s=%s` to list it", user, used);
     packages.packageHint = (user, name) => format("Give `--package %s=<directory>` to declare one", name);
@@ -1624,11 +1623,10 @@ version (unittest)
         return text.length;
     }
 
-    /// The standard library, and `directory` as the unnamed package of a test's fixtures unless it's
-    /// null.
+    /// `directory` as the unnamed package of a test's fixtures, or no package when it's null.
     Packages loose(string directory)
     {
-        return Packages(withStandardLibrary(directory is null ? [] : [Package(null, directory)]));
+        return Packages(directory is null ? [] : [Package(null, directory)]);
     }
 }
 
@@ -1751,11 +1749,10 @@ unittest
     assert(changed.modules["a"].id != first.modules["a"].id);
 }
 
-@("standardLibraryPath holds lang and the standard prelude")
+@("standardLibraryPath holds lang")
 unittest
 {
     assert(exists(buildPath(standardLibraryPath(), langPackage, rootModuleFile)));
-    assert(exists(buildPath(standardLibraryPath() ~ standardPrelude.split(".")) ~ ".ag"));
 }
 
 @("load includes the prelude it's given, whatever its name")
@@ -1832,14 +1829,14 @@ unittest
 {
     // The compiler's own file of `lang.char`, with other text, stands in for a module of lang.
     auto path = buildPath(standardLibraryPath(), "lang", "char.ag");
-    auto source = "module lang.char\nimport lang.io\nimport std.ref\nforward import other";
+    auto source = "module lang.char\nimport lang.io\nimport kit.ref\nforward import other";
     auto context = new SourceContext;
     auto program = load(source, path, loose(null), null, context);
     auto errors = context.collector.errors.array;
     errors.map!(e => e.code).array.should.equal([DiagnosticCode.LangImportsOutside, DiagnosticCode.LangImportsOutside]);
-    errors[0].span.start.should.equal(source.indexOf("import std.ref"));
+    errors[0].span.start.should.equal(source.indexOf("import kit.ref"));
     errors[1].span.start.should.equal(source.indexOf("forward import other"));
-    assert("std.ref" !in program.modules);
+    assert("kit.ref" !in program.modules);
 }
 
 @("every module of lang loads as the starting file, as `silver test` runs them, importing only lang")
@@ -1982,14 +1979,17 @@ unittest
 @("load reports a declared entry module whose module line doesn't match its path")
 unittest
 {
-    auto source = "module std.maths";
+    auto source = "module kit.maths";
+    auto directory = makeModuleDirectory("entry-mismatch", ["kit/math.ag": source]);
+    scope (exit) rmdirRecurse(directory);
     auto context = new SourceContext;
-    load(source, buildPath("lib", "std", "math.ag"), loose(null), null, context);
+    load(source, buildPath(directory, "kit", "math.ag"), Packages([Package("kit", buildPath(directory, "kit"))]), null,
+        context);
 
     auto errors = context.collector.errors.array;
     errors.length.should.equal(1);
     errors[0].code.should.equal(DiagnosticCode.ModuleDeclarationMismatch);
-    errors[0].message.should.contain(buildPath("std", "maths.ag"));
+    errors[0].message.should.contain(buildPath("kit", "maths.ag"));
 }
 
 @("load gives an import of the declared starting module the module already loaded")
@@ -2125,13 +2125,13 @@ unittest
 unittest
 {
     auto path = buildPath(standardLibraryPath(), "lang", "char.ag");
-    auto source = "import lang.io\nimport std.ref\ntest \"t\" => expect(true)";
+    auto source = "import lang.io\nimport kit.ref\ntest \"t\" => expect(true)";
     auto companion = Companion(buildPath(standardLibraryPath(), "lang", "char.test.ag"), source);
     auto context = new SourceContext;
-    auto program = load(readText(path), path, loose(null), standardPrelude, context, &companion);
+    auto program = load(readText(path), path, loose(null), null, context, &companion);
     auto errors = context.collector.errors.array;
     errors.map!(e => e.code).array.should.equal([DiagnosticCode.LangImportsOutside]);
-    errors[0].span.start.should.equal(source.indexOf("import std.ref"));
+    errors[0].span.start.should.equal(source.indexOf("import kit.ref"));
     errors[0].message.should.contain("the tests of 'lang.char'");
     assert(isInLang(companionName("lang.char")) && isInLang(companionName(langPackage)));
 }
@@ -2575,21 +2575,22 @@ unittest
     undeclared("--program", "geo").should.equal("--program names 'geo', which no --package or --project declares");
 }
 
-@("describePackages reads the command line's spelling, from a base directory, and adds the standard library")
+@("describePackages reads the command line's spelling, from a base directory, and a build adds the standard library")
 unittest
 {
     Packages packages;
     describePackages(["geometry=lib/geometry", "silver.core=core"], ["geometry=std", "std, geometry"],
         ["geometry=silver.core"], "base", packages).should.equal(null);
-    packages.declared.map!(p => p.name).array.should.equal(["geometry", "silver.core", standardPackage]);
+    packages.declared.map!(p => p.name).array.should.equal(["geometry", "silver.core"]);
     packages.declared[0].directory.should.equal(buildPath("base", "lib/geometry"));
     packages.declared[0].uses.should.equal(["std"]);
     packages.declared[0].describes.should.equal(["silver.core"]);
-    packages.declared[2].directory.should.equal(buildPath(standardLibraryPath(), standardPackage));
     packages.scriptUses.should.equal(["std", "geometry"]);
 
-    describePackages(["std=mine"], [], [], null, packages).should.equal(null);
-    packages.declared.should.equal([Package("std", "mine")]);
+    withStandardLibrary(packages.declared).map!(p => p.name).array.should.equal(["geometry", "silver.core", standardPackage]);
+    withStandardLibrary([]).should.equal([Package(standardPackage, buildPath(standardLibraryPath(), standardPackage))]);
+    // One declared by that name replaces it.
+    withStandardLibrary([Package("std", "mine")]).should.equal([Package("std", "mine")]);
 
     describePackages(["geometry"], [], [], null, packages).should.contain("--package takes a name and a directory");
     describePackages(["=lib"], [], [], null, packages).should.contain("--package takes");
@@ -2597,63 +2598,49 @@ unittest
     describePackages(["a=a"], [], ["b"], null, packages).should.contain("--project takes a package and the packages it describes");
 }
 
-@("the standard library is the package std, and its modules import it and the prelude without listing anything")
-unittest
-{
-    auto context = new SourceContext;
-    auto program = load("import std.random", "main.ag", Packages(withStandardLibrary([])),
-        standardPrelude, context);
-    context.collector.diagnostics.length.should.equal(0);
-    program.packageOf["std.random"].should.equal(standardPackage);
-    program.packageOf[standardPrelude].should.equal(standardPackage);
-
-    context = new SourceContext;
-    load("def f(): Int => 1", "main.ag", Packages(withStandardLibrary([])), standardPrelude, context);
-    context.collector.diagnostics.length.should.equal(0);
-}
-
 @("every package and script uses the prelude's package without listing it, and listing it changes nothing")
 unittest
 {
-    auto context = new SourceContext;
-    load("import std.random", "main.ag", Packages(withStandardLibrary([])), standardPrelude, context);
-    context.collector.diagnostics.length.should.equal(0);
-
     auto directory = makeModuleDirectory("packages-prelude-implicit", [
-        "geo/shapes.ag": "module geo.shapes\nimport std.math",
+        "geo/shapes.ag": "module geo.shapes\nimport base.extra",
         "base/prelude.ag": "module base.prelude",
         "base/extra.ag": "module base.extra",
-        "kit/tool.ag": "module kit.tool\nimport base.extra",
+        "other/thing.ag": "module other.thing",
     ]);
     scope (exit) rmdirRecurse(directory);
 
+    auto base = Package("base", buildPath(directory, "base"));
+    auto other = Package("other", buildPath(directory, "other"));
     auto geo = Package("geo", buildPath(directory, "geo"));
-    context = new SourceContext;
-    load("import geo.shapes\nimport std.math", "main.ag", Packages(withStandardLibrary([geo]), ["geo"]),
-        standardPrelude, context);
+    auto context = new SourceContext;
+    auto program = load("import geo.shapes\nimport base.extra", "main.ag", Packages([base, other, geo], ["geo"]),
+        "base.prelude", context);
     context.collector.diagnostics.length.should.equal(0);
+    program.packageOf["base.prelude"].should.equal("base");
     context = new SourceContext;
-    load("import geo.shapes", "main.ag", Packages(withStandardLibrary([Package("geo", geo.directory, ["std"])]),
-        ["geo", "std"]), standardPrelude, context);
+    load("import geo.shapes", "main.ag", Packages([base, other, Package("geo", geo.directory, ["base"])], ["geo", "base"]),
+        "base.prelude", context);
     context.collector.diagnostics.length.should.equal(0);
 
-    // The package is the prelude's, whatever it's named, and std is then listed like any other.
-    auto packages = Packages(withStandardLibrary([Package("base", buildPath(directory, "base")),
-        Package("kit", buildPath(directory, "kit"))]), ["kit"]);
+    // Only the prelude's package: any other is listed as usual.
     context = new SourceContext;
-    load("import kit.tool\nimport base.extra", "main.ag", packages, "base.prelude", context);
-    context.collector.diagnostics.length.should.equal(0);
-    context = new SourceContext;
-    load("import std.random", "main.ag", packages, "base.prelude", context);
+    load("import other.thing", "main.ag", Packages([base, other]), "base.prelude", context);
     context.collector.errors.array.map!(e => e.code).array.should.equal([DiagnosticCode.ImportOutsideUses]);
 }
 
 @("a module of lang can't import the prelude's package")
 unittest
 {
+    auto directory = makeModuleDirectory("lang-imports-prelude", [
+        "base/prelude.ag": "module base.prelude",
+        "base/extra.ag": "module base.extra",
+    ]);
+    scope (exit) rmdirRecurse(directory);
+
     auto context = new SourceContext;
     auto lang = langModulePath(["lang", "io"]);
-    load("module lang.io\nimport std.math", lang, Packages(withStandardLibrary([])), standardPrelude, context);
+    load("module lang.io\nimport base.extra", lang, Packages([Package("base", buildPath(directory, "base"))]),
+        "base.prelude", context);
     context.collector.errors.array.map!(e => e.code).canFind(DiagnosticCode.LangImportsOutside).should.equal(true);
 }
 
@@ -2771,7 +2758,7 @@ unittest
         assert(describePackages(["geo=" ~ buildPath(directory, "geo"), "units=" ~ buildPath(directory, "units")], uses,
             [], null, packages) is null);
         auto context = new SourceContext;
-        load(source, "main.ag", packages, standardPrelude, context);
+        load(source, "main.ag", packages, null, context);
         return context.collector.errors.map!(e => e.message.idup).array;
     }
     problems("import geo.shapes", [])[0].should.contain("\nGive `--uses geo` to list it");
@@ -2797,7 +2784,7 @@ unittest
             "units=" ~ buildPath(directory, "units")], [], ["geo=geo.kit"], null, packages) is null);
         assert(describePackageFiles(files, packages) is null);
         auto context = new SourceContext;
-        load(source, start, packages, standardPrelude, context);
+        load(source, start, packages, null, context);
         return context.collector.errors.map!(e => e.message.idup).array;
     }
     auto files = ["geo=geo/silver.toml", "geo.kit=geo/silver.toml", "units=units/silver.toml"];
@@ -2861,16 +2848,16 @@ unittest
         assert(describeScriptHomes(homes, directory, packages) is null);
         auto context = new SourceContext;
         auto file = buildPath(directory, start);
-        load(source, file, packages, standardPrelude, context);
+        load(source, file, packages, null, context);
         return context.collector.errors.map!(e => cast(string) e.code ~ ": " ~ e.message).array;
     }
     immutable script = buildPath("geo", "demo.ag");
-    problems("import geo.shapes\nimport units.length\nimport std.math\ndef main(): Unit {}", [], script).length
+    problems("import geo.shapes\nimport units.length\ndef main(): Unit {}", [], script).length
         .should.equal(0);
     problems("import other.x", [], script).should.equal([
         "L0010: 'demo' is a file with no `module` line under the directory of the library 'geo', so a program of its "
-            ~ "own that uses what 'geo' uses and 'geo' itself, and uses no package but `lang`, 'units', 'geo' and "
-            ~ "'std', and it can't import 'other.x', from the package 'other'\nList 'other' among what 'geo' uses\n"
+            ~ "own that uses what 'geo' uses and 'geo' itself, and uses no package but `lang`, 'units' and 'geo', "
+            ~ "and it can't import 'other.x', from the package 'other'\nList 'other' among what 'geo' uses\n"
             ~ "Give `--uses geo=other` to list it"]);
     // What the command line adds for a file with no module line still counts.
     problems("import other.x\nimport geo.shapes", ["other"], script).length.should.equal(0);
@@ -2902,7 +2889,7 @@ unittest
         assert(describePackageFiles(files, packages) is null);
         assert(describeScriptHomes(["shop=shop"], directory, packages) is null);
         auto context = new SourceContext;
-        load(source, buildPath(directory, "shop", "tryout.ag"), packages, standardPrelude, context);
+        load(source, buildPath(directory, "shop", "tryout.ag"), packages, null, context);
         return context.collector.errors.map!(e => cast(string) e.code ~ ": " ~ e.message).array;
     }
     problems("import units.length\ndef main(): Unit {}").length.should.equal(0);
@@ -2915,7 +2902,7 @@ unittest
     listed.length.should.equal(1);
     listed[0].should.startWith("L0011: 'shop.main' declares `main`, so the package 'shop' is a program, and 'tryout', "
         ~ "the file started from, can't use it: nothing can depend on a program, not even a file beside it");
-    problems("import std.math\nimport geo.x")[0].should.endWith("\nGive `--package geo=<directory>` to declare one");
+    problems("import geo.x")[0].should.endWith("\nGive `--package geo=<directory>` to declare one");
     auto files = ["shop=shop/silver.toml", "units=units/silver.toml"];
     problems("import geo.x", [], files)[0].should.endWith("\nA file with no `module` line under the directory of the "
         ~ "package 'shop' uses what 'shop' uses\nList it in `uses` in shop/silver.toml, with a `[[package]]` entry "
@@ -3162,7 +3149,7 @@ unittest
         Packages packages;
         assert(describePackages(["geo=" ~ geo], [], [], null, packages) is null);
         auto context = new SourceContext;
-        load(source, start, packages, standardPrelude, context);
+        load(source, start, packages, null, context);
         return context.collector.errors.map!(e => e.message.idup).array;
     }
     string hint(string file, string geo, string name)
@@ -3213,7 +3200,7 @@ unittest
             // The script beside it can't use it, since it's a program.
             context = new SourceContext;
             load("import geo.area\ndef main(): Unit {}", buildPath(base, "geo", "shapes", "..", "demo.ag"), packages,
-                standardPrelude, context);
+                null, context);
             context.collector.errors.map!(e => e.message.idup).array.should.equal([
                 "'demo' is a file with no `module` line under the directory of the package 'geo', and it can't import "
                 ~ "'geo.area': 'geo.shapes.circle' declares `main`, so 'geo' is a program, and nothing can use a program, "
@@ -3239,7 +3226,7 @@ unittest
         assert(describePackages(["kit=" ~ kit], [], [], null, packages) is null);
         assert(describeScriptHomes(["kit=" ~ kit], null, packages) is null);
         auto context = new SourceContext;
-        load(source, buildPath(kit, "s.ag"), packages, standardPrelude, context);
+        load(source, buildPath(kit, "s.ag"), packages, null, context);
         auto errors = context.collector.errors.array;
         errors.map!(e => e.code).array.should.equal([DiagnosticCode.ParseError]);
         errors[0].span.file.should.equal(buildPath(kit, "bad.ag"));
@@ -3248,7 +3235,7 @@ unittest
     Packages packages;
     assert(describePackages(["kit=" ~ kit], ["kit"], [], null, packages) is null);
     auto context = new SourceContext;
-    load("import kit.bad\ndef main(): Unit {}", "main.ag", packages, standardPrelude, context);
+    load("import kit.bad\ndef main(): Unit {}", "main.ag", packages, null, context);
     context.collector.errors.array.map!(e => e.code).array.should.equal([DiagnosticCode.ParseError]);
 }
 
@@ -3310,7 +3297,7 @@ unittest
         string chosen;
         auto file = programStart("app", "run", packages, context, chosen);
         auto source = (imports ? "module app.main\nimport app.bad\n" : "module app.main\n") ~ "def main(): Unit {}";
-        try load(source, file, packages, standardPrelude, context);
+        try load(source, file, packages, null, context);
         catch (DiagnosticException e) context.collector.report(e.diagnostic);
         auto expected = imports ? [DiagnosticCode.ParseError] : [];
         context.collector.errors.map!(e => cast() e.code).array.should.equal(expected);
@@ -3337,7 +3324,7 @@ unittest
         if (bySilver) describeSilver(packages);
         assert(describePackageFiles(files, packages) is null);
         auto context = new SourceContext;
-        load(source, start, packages, standardPrelude, context);
+        load(source, start, packages, null, context);
         auto messages = context.collector.errors.map!(e => e.message.idup).array;
         if (bySilver) foreach (m; messages) assert(mentionsNoOption(m), m);
         return messages;
@@ -3353,7 +3340,7 @@ unittest
     auto unlisted = problems("import geo.shapes", declared, []);
     unlisted.length.should.equal(1);
     unlisted[0].should.contain("'main' is a file with no `module` line, so a program of its own that uses no package "
-        ~ "but `lang` and 'std', and it can't import 'geo.shapes'");
+        ~ "but `lang`, and it can't import 'geo.shapes'");
     unlisted[0].should.endWith(format(lone, "geo", "geo", "geo"));
     // Once it's given packages by hand, it no longer uses only the standard library.
     problems("import units.length", declared, ["geo"])[0].should.endWith(format(listed, "units", "units", "units"));
@@ -3406,7 +3393,7 @@ unittest
         Packages packages;
         assert(describePackages(["geo=" ~ geo], [], [], null, packages) is null);
         auto context = new SourceContext;
-        load("module a\ndef main(): Unit {}", file, packages, standardPrelude, context);
+        load("module a\ndef main(): Unit {}", file, packages, null, context);
         return context.collector.errors.map!(e => e.message.idup).array.join("\n");
     }
     foreach (bad; ["my-shapes/a", "my shapes/a", "Rings/a", "2d/a", "ok/My-File"])
@@ -3448,7 +3435,7 @@ unittest
             packages) is null);
         assert(describeScriptHomes(homes, directory, packages) is null);
         auto context = new SourceContext;
-        load(source, buildPath(directory, start), packages, standardPrelude, context);
+        load(source, buildPath(directory, start), packages, null, context);
         return context.collector.errors.map!(e => e.message.idup).array;
     }
     auto other = buildPath(directory, "shop", "other.ag");
@@ -3459,7 +3446,7 @@ unittest
         ~ buildPath(directory, "shop", "src") ~ ", so a module of 'shop' belongs there, as "
         ~ buildPath(directory, "shop", "src", "name.ag") ~ " for `module shop.name`"]);
     problems("import kit.a.x", "kit/s.ag", ["kit=kit", "kit.a=kit/a"]).should.equal(["'s' is a file with no `module` "
-        ~ "line, so a program of its own that uses no package but `lang` and 'std', and it can't import 'kit.a.x', from "
+        ~ "line, so a program of its own that uses no package but `lang`, and it can't import 'kit.a.x', from "
         ~ "the package 'kit.a'
 A file with no `module` line under the directory of 'kit', a package that only describes "
         ~ "others, uses only the standard library, so one that needs 'kit.a' belongs under the directory of one of "

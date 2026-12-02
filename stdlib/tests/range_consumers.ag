@@ -1,0 +1,186 @@
+// std.range's lazy adapters map and filter, its consumers, including the ones that take a length
+// or indexing instead of stepping, and its ordering: min, max, sorted, sortedBy and Descending.
+
+import std.range
+import std.ref
+
+type Countdown(from: Int)
+def next(c: Countdown): (Int, Countdown)? => if c.from == 0 => None else (c.from, Countdown(c.from - 1))
+conform Countdown: Range<Int>
+
+type Person(name: String, age: Int)
+
+def numbers(): [Int] => [1, 2, 3, 4, 5]
+
+// `==` takes no lambda in its operands, so a result built with one is compared through a call.
+def same<T>(a: T, b: T): Bool => a == b
+
+def total<R: Range<Int>>(r: R): Int => r.fold(0, (a, b) => a + b)
+
+def described<R: Range<T>, T>(r: R): [String] => r.map(x => "[{x}]").array()
+
+// Through a generic function, the real type decides.
+def busy<R: Range<Int>>(r: R, noisy: (Int) -> Int): Int => r.map(noisy).count()
+
+test "map and filter over arrays, strings, intervals and a source of one's own" {
+    val xs = numbers()
+    expect(same(xs.map(x => x * x).array(), [1, 4, 9, 16, 25]))
+    expect(same(xs.filter(x => x % 2 == 1).array(), [1, 3, 5]))
+    expect(same(String("a-b-c".filter(c => c != '-').array()), "[a, b, c]"))
+    expect(same((3..7).map(x => x + 100).array(), [103, 104, 105, 106]))
+    expect(same(Countdown(4).map(x => x * 2).filter(x => x != 4).array(), [8, 6, 2]))
+}
+
+test "each item goes through the whole chain before the next starts, and nothing runs until pulled" {
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    val chain = numbers().map(noisy).filter(x => x > 20)
+    expect(calls.get() == "")
+    expect(chain.first() == Some(30))
+    expect(calls.get() == "<1><2><3>")
+    expect(chain.array() == [30, 40, 50])
+    expect(calls.get() == "<1><2><3><1><2><3><4><5>")
+}
+
+test "consumers that step" {
+    val xs = numbers()
+    expect(xs.first() == Some(1))
+    expect(same(xs.filter(x => x > 9).first(), None))
+    expect(xs.rest() == [2, 3, 4, 5])
+    expect(xs.rest().rest().first() == Some(3))
+    expect(Countdown(0).rest().array() == [])
+    expect(xs.count() == 5)
+    expect("héllo".count() == 5)
+    expect(same(xs.filter(x => x > 2).count(), 3))
+    expect(same(xs.fold(0, (a, b) => a + b), 15))
+    expect(same(xs.fold("", (s, x) => "{s}{x}"), "12345"))
+    expect(same(Countdown(3).fold(1, (a, b) => a * b), 6))
+}
+
+test "empty ranges" {
+    val none: [Int] = []
+    expect(same(none.map(x => x + 1).array(), []))
+    expect(none.first() == None)
+    expect(none.rest() == [])
+    expect(none.count() == 0)
+    expect(same(none.fold(7, (a, b) => a + b), 7))
+}
+
+test "a for over a chain steps it, and chains go through generic functions" {
+    val xs = numbers()
+    mutable val walked = ""
+    for s in xs.map(x => "#{x}").filter(s => s != "#3") { walked = walked ~ s }
+    expect(walked == "#1#2#4#5")
+    expect(same(total(xs.map(x => x * 3)), 45))
+    expect(same(total(Countdown(4).filter(x => x > 1)), 9))
+    expect(described(Countdown(2)) == ["[2]", "[1]"])
+    expect(same(xs.map(x => x + 1).map(x => x * 2).filter(x => x > 6).map(x => "{x}!").array(), ["8!", "10!", "12!"]))
+}
+
+test "count, last and isEmpty don't step a sized or indexed range" {
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    val xs = numbers()
+    val none: [Int] = []
+    expect(xs.map(noisy).count() == 5)
+    expect(calls.get() == "")
+    expect(xs.map(noisy).last() == Some(50))
+    expect(calls.get() == "<5>")
+    expect(!xs.map(noisy).isEmpty())
+    expect(busy(xs, noisy) == 5)
+    expect(calls.get() == "<5>")
+    expect(busy(Countdown(2), noisy) == 2)
+    expect(calls.get() == "<5><2><1>")
+    expect(Countdown(3).last() == Some(1))
+    expect(same(xs.filter(x => x < 4).last(), Some(3)))
+    expect(none.last() == None)
+    expect(String("héllo".last()) == "Some(o)")
+    expect(none.isEmpty())
+    expect(Countdown(0).isEmpty())
+    expect(!Countdown(1).isEmpty())
+    expect("".isEmpty())
+}
+
+test "any, all, find and contains stop at the first item that decides" {
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    val xs = numbers()
+    val none: [Int] = []
+    expect(xs.map(noisy).any(x => x > 20))
+    expect(calls.get() == "<1><2><3>")
+    expect(!xs.map(noisy).all(x => x < 20))
+    expect(calls.get() == "<1><2><3><1><2>")
+    expect(same(xs.map(noisy).find(x => x > 20), Some(30)))
+    expect(calls.get() == "<1><2><3><1><2><1><2><3>")
+    expect(same(xs.find(x => x > 9), None))
+    expect(!none.any(x => true))
+    expect(none.all(x => false))
+    expect(xs.contains(3))
+    expect(!xs.contains(9))
+    expect("héllo".contains('é'))
+    expect(["a", "b"].contains("b"))
+    expect(Countdown(4).contains(1))
+}
+
+test "splitAt gives the items taken and the range after them" {
+    val xs = numbers()
+    expect(xs.splitAt(2) == ([1, 2], [3, 4, 5]))
+    expect(xs.splitAt(0) == ([], [1, 2, 3, 4, 5]))
+    expect(xs.splitAt(9) == ([1, 2, 3, 4, 5], []))
+    val (front, after) = Countdown(5).splitAt(2)
+    expect(front == [5, 4])
+    expect(after.array() == [3, 2, 1])
+    expect(String("abc".splitAt(1)) == "([a], bc)")
+}
+
+def inOrder(xs: [Int]): Bool => xs.zip(xs.drop(1)).all(p => { val (a, b) = p; a <= b })
+
+test "min, max and sorted over Ord items" {
+    val xs = [5, 3, 9, 1, 3, 7]
+    val none: [Int] = []
+    expect(xs.min() == Some(1))
+    expect(xs.max() == Some(9))
+    expect(none.min() == None)
+    expect(none.max() == None)
+    expect(String("hello".max()) == "Some(o)")
+    expect(same(Countdown(4).filter(x => x != 1).min(), Some(2)))
+    expect([(2, "b"), (1, "z"), (2, "a")].max() == Some((2, "b")))
+    expect(xs.sorted() == [1, 3, 3, 5, 7, 9])
+    expect(none.sorted() == [])
+    expect([4].sorted() == [4])
+    expect(Countdown(5).sorted() == [1, 2, 3, 4, 5])
+    expect(["pear", "apple", "fig"].sorted() == ["apple", "fig", "pear"])
+    expect([2.5, -1.0, 0.0].sorted() == [-1.0, 0.0, 2.5])
+    expect(same(xs.map(x => x % 4).sorted(), [1, 1, 1, 3, 3, 3]))
+    val shuffled = (0..200).map(i => (i * 37) % 211).array()
+    expect(inOrder(shuffled.sorted()))
+    expect(shuffled.sorted().count() == 200)
+}
+
+test "sortedBy is stable, runs the key once for each item, and Descending orders the other way round" {
+    val people = [Person("Ann", 30), Person("Bob", 25), Person("Cy", 30), Person("Di", 25)]
+    expect(same(people.sortedBy(p => p.age).map(p => p.name).array(), ["Bob", "Di", "Ann", "Cy"]))
+    expect(same(people.sortedBy(p => (Descending(p.age), p.name)).map(p => p.name).array(), ["Ann", "Cy", "Bob", "Di"]))
+    expect(same(people.sortedBy(p => p.name.count()).map(p => p.name).array(), ["Cy", "Di", "Ann", "Bob"]))
+    val xs = [5, 3, 9, 1, 3, 7]
+    expect(same(xs.sortedBy(x => Descending(x)), [9, 7, 5, 3, 3, 1]))
+    val calls = Ref("")
+    val noisyKey = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        0 - x
+    }
+    expect(xs.sortedBy(noisyKey) == [9, 7, 5, 3, 3, 1])
+    expect(calls.get() == "<5><3><9><1><3><7>")
+    expect(compare(Descending(1), Descending(2)) == Greater)
+    expect(!(Descending("a") < Descending("b")))
+    expect([Descending(1), Descending(3)].max() == Some(Descending(1)))
+}

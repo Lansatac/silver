@@ -1,7 +1,7 @@
-/// Writes conformance/stdlib/json_suite.ag from JSONTestSuite's parsing cases
+/// Writes stdlib/tests/json_suite.ag from JSONTestSuite's parsing cases
 /// (github.com/nst/JSONTestSuite):
 ///
-///     rdmd conformance/tools/json_suite.d <JSONTestSuite checkout>
+///     rdmd stdlib/tests/tools/json_suite.d <JSONTestSuite checkout>
 ///
 /// A y_ case must parse, and write back to text that parses to the same value. An n_ case must be
 /// rejected: by parse, or, when its bytes aren't UTF-8, by decode, since a String is always valid
@@ -85,7 +85,7 @@ int main(string[] args)
 {
     if (args.length != 2)
     {
-        stderr.writeln("usage: rdmd conformance/tools/json_suite.d <JSONTestSuite checkout>");
+        stderr.writeln("usage: rdmd stdlib/tests/tools/json_suite.d <JSONTestSuite checkout>");
         return 2;
     }
     auto c = committed(args[1]);

@@ -1,4 +1,4 @@
-import std.ref
+import lang.ref
 
 def power(base: Int, exponent: Int): Int => if exponent == 0 => 1 else base * power(base, exponent - 1)
 def boom(n: Int): Int => if n > 0 => panic("boom {n}") else n

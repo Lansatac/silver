@@ -1,0 +1,9 @@
+// A chain whose type is built in another module, from generic adapters of a third, is stepped here.
+
+import range_support
+import range_support.chains
+
+def main(): () {
+    printl(evensDoubled([1, 2, 3, 4, 5]).array())
+    for y in evensDoubled([2, 3, 4]) { printl(y) }
+}

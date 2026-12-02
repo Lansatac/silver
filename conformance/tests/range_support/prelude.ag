@@ -1,0 +1,4 @@
+module range_support.prelude
+
+// A prelude of forwards, as std's is, for cases of how a prelude behaves.
+forward import range_support

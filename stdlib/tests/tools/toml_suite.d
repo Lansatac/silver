@@ -1,7 +1,7 @@
-/// Writes conformance/stdlib/toml_suite.ag from toml-test's TOML 1.1 cases
+/// Writes stdlib/tests/toml_suite.ag from toml-test's TOML 1.1 cases
 /// (github.com/toml-lang/toml-test):
 ///
-///     rdmd conformance/tools/toml_suite.d <toml-test checkout>
+///     rdmd stdlib/tests/tools/toml_suite.d <toml-test checkout>
 ///
 /// The cases are those tests/files-toml-1.1.0 lists. A valid case must parse to the value its .json
 /// gives, which toml-test writes as JSON with each scalar a {"type": ..., "value": ...} object; the
@@ -102,7 +102,7 @@ int main(string[] args)
 {
     if (args.length != 2)
     {
-        stderr.writeln("usage: rdmd conformance/tools/toml_suite.d <toml-test checkout>");
+        stderr.writeln("usage: rdmd stdlib/tests/tools/toml_suite.d <toml-test checkout>");
         return 2;
     }
     auto c = committed(args[1]);

@@ -1,6 +1,7 @@
 # Runs every package's tests, then the root's. Extra arguments go to each package's test command.
 # Conformance runs each compiled program optimized as well; SILVER_CONFORMANCE_UNOPTIMIZED=1 skips that.
 # $env:SILVER_CONFORMANCE_CASES = "glob,glob" limits conformance to the cases whose name (or directory/name) matches.
+# Then the standard library's tests run (stdlib\tests\run.ps1), unless $env:SILVER_STDLIB_STAGE = "no".
 # Packages are named relative to this directory (`:sema`, not `silver:sema`): dub can resolve a
 # qualified name to another checkout of the package, such as a git worktree.
 #
@@ -40,6 +41,13 @@ try
         if ($package -eq 'root') { & $tool test @options @args } else { & $tool test $package @options @args }
         if ($LASTEXITCODE -ne 0) { $failed += $package }
     }
+    # The standard library's tests are its own, apart from the compiler's: no package above loads std.
+    if ($env:SILVER_STDLIB_STAGE -ne 'no')
+    {
+        Write-Host "=== stdlib"
+        & (Join-Path $PSScriptRoot 'stdlib\tests\run.ps1')
+        if ($LASTEXITCODE -ne 0) { $failed += 'stdlib' }
+    }
 }
 finally
 {
@@ -49,7 +57,7 @@ finally
 Write-Host
 if ($failed.Count -eq 0)
 {
-    Write-Host "All $($packages.Count) packages passed."
+    Write-Host "All $($packages.Count) packages passed$(if ($env:SILVER_STDLIB_STAGE -ne 'no') { ', and the standard library' })."
 }
 else
 {

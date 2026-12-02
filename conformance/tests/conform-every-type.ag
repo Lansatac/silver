@@ -1,5 +1,7 @@
 // A conformance for every type that meets a bound, which the module that declares the interface writes:
 // here every range is a `Source` of itself, and a type that isn't a range declares its own.
+import range_support
+
 interface Source<R> {
     def source(value: Self): R
 }

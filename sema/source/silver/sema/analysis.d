@@ -622,14 +622,14 @@ Analysis analyze(const ref Program program, Collector collector, Target target =
 
 version (unittest)
 {
-    import silver.loader : load, Packages, standardPrelude, withStandardLibrary;
+    import silver.loader : load, Packages;
 
     /// Loads `source` as the entry module (with the real stdlib) and analyzes it.
     /// Load errors fail the test, so a test only ever sees sema's diagnostics.
     Collector analyzeSource(string source)
     {
         auto context = new SourceContext;
-        auto program = load(source, "main.ag", Packages(withStandardLibrary([])), standardPrelude, context);
+        auto program = load(source, "main.ag", Packages([]), null, context);
         assert(!context.collector.hasErrors, "The test program failed to load");
         analyze(program, context.collector);
         return context.collector;
@@ -709,13 +709,19 @@ unittest
 
 version (unittest)
 {
+    private string conformancePath(string[] parts...)
+    {
+        import std.path : buildNormalizedPath, dirName;
+
+        return buildNormalizedPath([dirName(__FILE_FULL_PATH__), "..", "..", "..", "..", "conformance"] ~ parts);
+    }
+
     /// The conformance test `name`'s source.
     private string conformanceSource(string kind, string name)
     {
         import std.file : readText;
-        import std.path : buildNormalizedPath, dirName;
 
-        return readText(buildNormalizedPath(dirName(__FILE_FULL_PATH__), "..", "..", "..", "..", "conformance", kind, name));
+        return readText(conformancePath(kind, name));
     }
 
     /// Analyzes `source` with `one` and with `other`, and checks that every diagnostic and every
@@ -724,12 +730,14 @@ version (unittest)
     {
         import std.algorithm : sort;
         import std.format : format;
-        import silver.loader : load, Packages, standardPrelude, withStandardLibrary;
+        import silver.loader : load, Packages;
 
+        // The ranges the cases use, as conformance gives them.
+        auto ranges = Package("range_support", conformancePath("tests", "range_support"));
         string[] found(Inference inference)
         {
             auto context = new SourceContext;
-            auto program = load(source, "main.ag", Packages(withStandardLibrary([])), standardPrelude, context);
+            auto program = load(source, "main.ag", Packages([ranges], ["range_support"]), null, context);
             assert(!context.collector.hasErrors, "The program failed to load");
             auto analysis = analyze(program, context.collector, Target.host, false, inference);
             string[] lines;

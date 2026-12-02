@@ -1,0 +1,2 @@
+--package range_support=../tests/range_support
+--uses range_support

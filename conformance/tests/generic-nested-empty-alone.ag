@@ -1,6 +1,8 @@
 // A nested generic call waits for the expected type only when it can't be typed on its own, so a
 // call that decides its own type keeps its turn, and a marker or a bare empty literal in an
 // option, tuple or array waits as `[]` does.
+import range_support
+
 type Node<K, V> = Empty | Leaf(key: K, value: V) | Branch(bitmap: UInt, children: [Node<K, V>])
 type Table<K, V>(root: Node<K, V>, count: Int)
 type Box<T>(items: [T], first: T)

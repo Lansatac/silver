@@ -1,4 +1,5 @@
-import std.c
+import lang.c
+alias CInt = Int32
 
 // Results narrower than C's `int`, and `Bool`, cut down from the `int` C returns. A parameter
 // keeps C's own width.

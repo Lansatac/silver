@@ -1,6 +1,6 @@
 // Bytes go out and come back untouched: line endings, a NUL and bytes that aren't UTF-8. readFile
 // refuses what isn't UTF-8.
-import std.file
+import lang.file
 
 def main(): Unit ! IoError {
     val data: [UInt8] = [0x0D, 0x0A, 0x0A, 0x0D, 0x00, 0xFF, 0xFE, 0x80, 0x41, 0xC3]

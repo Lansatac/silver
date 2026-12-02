@@ -1,6 +1,6 @@
 // Leaving a scope early, by `break`, `continue`, `return` or `?`, lets go of what its locals held,
 // and never of anything something still holds. Each line ends with how many assignments have copied.
-import std.internal
+import lang.internal
 
 def firstBig(rows: [[Int]], limit: Int): [Int]? {
     for row in rows {

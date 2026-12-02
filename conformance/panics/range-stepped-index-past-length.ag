@@ -1,5 +1,0 @@
-def main(): () {
-    val evens = (0..10).step(2)
-    printl(evens[4])
-    printl(evens[5])
-}

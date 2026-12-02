@@ -1,4 +1,4 @@
-import std.process
+import lang.process
 
 def main(): Unit {
     val stop = (code: UInt8) => exit(code)

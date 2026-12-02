@@ -1,5 +1,7 @@
 // An expected type reaches an empty `[]` or `[:]` that is an argument of a generic call nested in
 // another's arguments, through an option, tuple or array as well.
+import range_support
+
 type Node<K, V> = Empty | Leaf(key: K, value: V) | Branch(bitmap: UInt, children: [Node<K, V>], more: [K: V])
 type Table<K, V>(root: Node<K, V>, count: Int)
 type Pair<A, B>(first: A, second: B)

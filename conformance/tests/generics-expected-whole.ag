@@ -16,6 +16,8 @@ def firstOr(o: Int?): Int? {
     Some(v + 1)
 }
 
+type Of<T>
+
 interface Zero { def zero(of: Of<Self>): Self }
 def zero(of: Of<Int>): Int => 0
 def zeroOf<T: Zero>(): T => zero(Of<T>)

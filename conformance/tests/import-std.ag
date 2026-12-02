@@ -1,8 +1,0 @@
-import std.math
-
-def main(): Unit {
-    printl(std.math.pow(2, 2))
-    printl(std.math.pow(2, 3))
-    printl(std.math.pow(2, 10))
-    printl(std.math.gcd(12, 18))
-}

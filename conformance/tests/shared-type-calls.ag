@@ -1,6 +1,8 @@
 // A generic call's type parameters are each the type its arguments share: what the arguments with
 // a type of their own give, then what's expected, then what the rest would be by themselves, and
 // the least of those that every argument accepts, in whatever order they're written.
+import range_support
+
 type W = :Int | :String
 type Node<K, V> = Leaf(key: K, value: V) | Branch(count: Int, children: [Node<K, V>])
 type Table<K, V>(root: Node<K, V>, size: Int)

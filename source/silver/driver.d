@@ -12,7 +12,7 @@ import silver.codegen : copyBeside, executablePath, findingLibraries, findToolch
 import silver.core : lowerProgram, printCore = print;
 import silver.interpreter : Evaluator, OutputFailed, panicReport, panicStatus, ProgramExited, ProgramFailed, RuntimeError;
 import silver.loader : describeNativeFiles, describePackageFiles, describePackages, describeScriptHomes, describeSilver, load,
-    missingStandardLibrary, NativeFiles, nativesOf, Packages, programStart, standardPrelude, undeclared;
+    missingStandardLibrary, NativeFiles, nativesOf, Packages, programStart, standardPrelude, undeclared, withStandardLibrary;
 import silver.sema : analyze, Analysis, Target;
 
 /// Loads and analyzes `programFile`, with the files its native libraries are given in `natives`. Problems
@@ -309,14 +309,14 @@ int test(const string[] paths, const Packages packages, Backend backend, Optimiz
     const string[] filters = null, TestFormat format = TestFormat.text, const string[] skipped = null)
 {
     string report;
-    auto status = testReport(paths, packages, backend, optimization, filters, format, report, skipped);
+    auto status = testReport(paths, packages, standardPrelude, backend, optimization, filters, format, report, skipped);
     write(report);
     return status;
 }
 
-/// What `test` does, with the report in `text` rather than on stdout. No file under a directory of
-/// `skipped` is run, and a file under more than one of `paths` is run once.
-int testReport(const string[] paths, const Packages packages, Backend backend, Optimization optimization,
+/// What `test` does, with `prelude` as the prelude and the report in `text` rather than on stdout.
+/// No file under a directory of `skipped` is run, and a file under more than one of `paths` is run once.
+int testReport(const string[] paths, const Packages packages, string prelude, Backend backend, Optimization optimization,
     const string[] filters, TestFormat format, out string text, const string[] skipped = null)
 {
     import std.algorithm : canFind, map;
@@ -336,7 +336,7 @@ int testReport(const string[] paths, const Packages packages, Backend backend, O
             files ~= file;
         }
     }
-    auto runs = files.map!(file => runFile(file, packages, testBackend, tempDir, optimization, filters)).array;
+    auto runs = files.map!(file => runFile(file, packages, prelude, testBackend, tempDir, optimization, filters)).array;
     auto filtered = filters.length > 0;
     text = format == TestFormat.json ? jsonReport(runs, testBackend, filtered) : report(runs, filtered);
     return succeeded(runs, filtered) ? 0 : 1;
@@ -792,10 +792,10 @@ unittest
     Packages packages;
     assert(describePackages(null, null, null, null, packages) is null);
     string report;
-    assert(testReport([directory], packages, Backend.interpreter, Optimization.none, null, TestFormat.text, report,
+    assert(testReport([directory], packages, null, Backend.interpreter, Optimization.none, null, TestFormat.text, report,
         [inner]) == 0);
     assert(report == "2 passed, 0 failed\n", report);
-    assert(testReport([directory], packages, Backend.interpreter, Optimization.none, null, TestFormat.text, report) == 1);
+    assert(testReport([directory], packages, null, Backend.interpreter, Optimization.none, null, TestFormat.text, report) == 1);
 }
 
 @("--also tests more paths in the same run: one report and one summary, with --filter and --skip across all")
@@ -1033,7 +1033,7 @@ version (unittest)
         if (backend != Backend.interpreter && findToolchain(toolchain) !is null) return false;
         Packages packages;
         assert(describePackages(null, null, null, null, packages) is null);
-        status = testReport([path], packages, backend, Optimization.none, filters, format, report);
+        status = testReport([path], packages, null, backend, Optimization.none, filters, format, report);
         auto prefix = (path.isDir ? path : path.dirName) ~ dirSeparator;
         report = report.replace(format == TestFormat.json ? prefix.replace(`\`, `\\`) : prefix, "");
         return true;
@@ -1338,6 +1338,7 @@ int run(string[] args)
     }
     Packages packages;
     auto mistake = describePackages(packageOptions, usesOptions, projectOptions, null, packages);
+    if (mistake is null) packages.declared = withStandardLibrary(packages.declared);
     if (mistake is null && fromSilver) describeSilver(packages);
     if (mistake is null) mistake = describePackageFiles(packageFileOptions, packages);
     if (mistake is null) mistake = describeScriptHomes(scriptsInOptions, null, packages);

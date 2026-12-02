@@ -3393,7 +3393,7 @@ version (unittest)
     import std.typecons : Tuple;
     import silver.ast : formatDiagnostic, SourceContext;
     import silver.core.print : print;
-    import silver.loader : load, Packages, standardPrelude, withStandardLibrary;
+    import silver.loader : load, Packages;
     import silver.sema : analyze, Intrinsic;
 
     alias Lowered = Tuple!(Program, "program", Analysis, "analysis");
@@ -3403,7 +3403,7 @@ version (unittest)
     package Lowered loweredFunction(string source, string name)
     {
         auto context = new SourceContext;
-        auto program = load(source ~ "\ndef main(): () { }", "test", Packages(withStandardLibrary([])), standardPrelude, context);
+        auto program = load(source ~ "\ndef main(): () { }", "test", Packages([]), null, context);
         assert(!context.collector.hasErrors, context.collector.errors
                 .map!(d => formatDiagnostic(d, context.sources)).join("\n"));
         auto analysis = analyze(program, context.collector);
@@ -4269,7 +4269,7 @@ def area(Int)(n: Int): Int n`);
 @("a Ref is a cell, and update takes the contents out while its change runs")
 unittest
 {
-    auto result = loweredFunction(`import std.ref
+    auto result = loweredFunction(`import lang.ref
 def f(): () {
     val r = Ref(1)
     r.update(n => n + r.get())

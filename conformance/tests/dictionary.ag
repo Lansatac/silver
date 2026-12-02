@@ -1,5 +1,6 @@
 // Dictionaries, before their literal and type syntax: built with `dictionary` from pairs.
-import std.hash
+import range_support
+import lang.hash
 
 // Every `Clash` has one hash, so they all share a slot.
 type Clash(name: String)

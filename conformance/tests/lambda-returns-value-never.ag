@@ -1,5 +1,7 @@
 // A lambda whose value can't finish returns what its `return`s give: the value that can't
 // finish isn't a part, and doesn't make the lambda one that never returns.
+import range_support
+
 def main(): Unit {
     val a = (d: Int) => { return d + 3 }
     printl(a(1))

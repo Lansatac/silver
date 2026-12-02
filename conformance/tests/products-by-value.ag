@@ -1,5 +1,5 @@
 // Declared types in every place a value can be: nothing here depends on how one is stored.
-import std.ref
+import lang.ref
 
 type Point(x: Int, y: Int)
 type Line(from: Point, to: Point)

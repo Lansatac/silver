@@ -16,8 +16,7 @@ import silver.codegen : executablePath, findingLibraries, findToolchain, generat
     sharedLibrariesOf, Toolchain;
 import silver.core : lowerTests, CoreProgram = Program;
 import silver.interpreter.evaluator : Evaluator;
-import silver.loader : companionModuleFile, companionOf, isCompanionFile, load, NativeFiles, nativesOf, Packages, standardPrelude,
-    withStandardLibrary;
+import silver.loader : companionModuleFile, companionOf, isCompanionFile, load, NativeFiles, nativesOf, Packages;
 import silver.sema : analyze, Analysis, Target;
 
 /// How `silver test` runs the tests.
@@ -93,10 +92,10 @@ string[] testFiles(string path, const string[] skipped = null)
 }
 
 /// Runs the tests that `file` and its companion test file declare, though not those of the
-/// modules it imports, loaded with `packages`. A companion is run as its module. A compiled run
+/// modules it imports, loaded with `packages` and `prelude`. A companion is run as its module. A compiled run
 /// keeps its files in `workDirectory` while it runs, and is optimized as `optimization` says.
 /// Only the tests that `filters` selects run, and the file is loaded and checked even if none is.
-FileRun runFile(string file, const Packages packages, TestBackend backend, string workDirectory,
+FileRun runFile(string file, const Packages packages, string prelude, TestBackend backend, string workDirectory,
     Optimization optimization = Optimization.none, const string[] filters = null)
 {
     if (isCompanionFile(file) && exists(companionModuleFile(file))) file = companionModuleFile(file);
@@ -107,7 +106,7 @@ FileRun runFile(string file, const Packages packages, TestBackend backend, strin
     NativeFiles natives;
     try
     {
-        program = load(readText(file), file, packages, standardPrelude, context, companionOf(file));
+        program = load(readText(file), file, packages, prelude, context, companionOf(file));
         if (!context.collector.hasErrors) natives = nativesOf(program, packages, context);
         if (!context.collector.hasErrors) analysis = analyze(program, context.collector, Target.host, true);
     }
@@ -397,10 +396,10 @@ version (unittest)
     import std.uuid : randomUUID;
     import silver.ast : Package;
 
-    /// The standard library, and `directory` as a test's unnamed package.
+    /// `directory` as a test's unnamed package.
     Packages fixtures(string directory)
     {
-        return Packages(withStandardLibrary([Package(null, directory)]));
+        return Packages([Package(null, directory)]);
     }
 
     /// A fresh directory under the temp dir holding `files` (path to text). The caller removes it.
@@ -420,7 +419,7 @@ version (unittest)
     {
         import std.regex : matchFirst;
 
-        auto run = runFile(file, fixtures(dirName(file)), TestBackend.interpreter, tempDir);
+        auto run = runFile(file, fixtures(dirName(file)), null, TestBackend.interpreter, tempDir);
         assert(run.problem == "it has errors", run.problem);
         return run.diagnostics.map!(d => d.matchFirst(`Error ([A-Z]\d{4})`)[1]).array;
     }
@@ -435,7 +434,7 @@ unittest
         "native def silver_no_such_function(): Int\ntest \"t\" => expect(silver_no_such_function() == 1)"]);
     scope (exit) rmdirRecurse(directory);
 
-    auto run = runFile(buildPath(directory, "calls.ag"), fixtures(directory), TestBackend.interpreter, tempDir);
+    auto run = runFile(buildPath(directory, "calls.ag"), fixtures(directory), null, TestBackend.interpreter, tempDir);
     assert(run.problem == "a native it calls can't be found", run.problem);
     assert(run.results.length == 0);
     auto shown = run.diagnostics.join("\n");
@@ -455,7 +454,7 @@ unittest
     ]);
     scope (exit) rmdirRecurse(directory);
 
-    auto run = runFile(buildPath(directory, "app", "shape.ag"), fixtures(directory), TestBackend.interpreter, tempDir);
+    auto run = runFile(buildPath(directory, "app", "shape.ag"), fixtures(directory), null, TestBackend.interpreter, tempDir);
     assert(run.problem == "it has errors");
     auto shown = run.diagnostics.join("\n");
     assert(shown.canFind("shape.ag(3,20): Error S0002: Unknown name 'helper'"), shown);
@@ -491,7 +490,7 @@ unittest
     assert(testFiles(directory) == [buildPath(directory, "orphan.test.ag"), buildPath(directory, "shape.ag")]);
     foreach (named; ["shape.ag", "shape.test.ag"])
     {
-        auto run = runFile(buildPath(directory, named), fixtures(directory), TestBackend.interpreter, tempDir);
+        auto run = runFile(buildPath(directory, named), fixtures(directory), null, TestBackend.interpreter, tempDir);
         assert(run.file == buildPath(directory, "shape.ag"));
         assert(run.results.map!(r => r.name).array == ["inline", "companion"]);
         assert(run.results.map!(r => r.passed).array == [true, false]);
@@ -511,7 +510,7 @@ unittest
     ]);
     scope (exit) rmdirRecurse(directory);
 
-    auto run = runFile(buildPath(directory, "shape.ag"), fixtures(directory), TestBackend.interpreter, tempDir);
+    auto run = runFile(buildPath(directory, "shape.ag"), fixtures(directory), null, TestBackend.interpreter, tempDir);
     // Either the conformance is refused, or the module's own test sees what a build would.
     assert(run.problem !is null || run.results.all!(r => r.passed), run.results.map!(r => r.failures.join("\n")).join("\n"));
 }
@@ -527,7 +526,7 @@ unittest
     ]);
     scope (exit) rmdirRecurse(directory);
 
-    auto run = runFile(buildPath(directory, "app", "shape.ag"), fixtures(directory), TestBackend.interpreter, tempDir);
+    auto run = runFile(buildPath(directory, "app", "shape.ag"), fixtures(directory), null, TestBackend.interpreter, tempDir);
     assert(run.problem is null, run.diagnostics.join("\n"));
     assert(run.results.all!(r => r.passed));
 }
@@ -542,8 +541,8 @@ unittest
     scope (exit) rmdirRecurse(directory);
     mkdir(buildPath(directory, "shape.test.ag"));
 
-    assertNotThrown(runFile(buildPath(directory, "shape.ag"), fixtures(directory), TestBackend.interpreter, tempDir));
-    assertNotThrown(testFiles(directory).map!(f => runFile(f, fixtures(directory), TestBackend.interpreter, tempDir)).array);
+    assertNotThrown(runFile(buildPath(directory, "shape.ag"), fixtures(directory), null, TestBackend.interpreter, tempDir));
+    assertNotThrown(testFiles(directory).map!(f => runFile(f, fixtures(directory), null, TestBackend.interpreter, tempDir)).array);
 }
 
 @("a companion test file that isn't UTF-8 is reported, not thrown")

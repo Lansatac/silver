@@ -1,5 +1,5 @@
-import std.math
+import lang.math
 
-def side(std: Float): Float => std.math.sqrt(std)
+def side(lang: Float): Float => lang.math.sqrt(lang)
 
 def main(): Unit => printl(side(4.0))

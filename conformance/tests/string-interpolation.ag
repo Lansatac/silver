@@ -1,4 +1,4 @@
-import std.math
+import lang.math
 
 val answer: Int = 42
 val version_: String = "v{answer}.{1 + 1}"
@@ -35,7 +35,7 @@ def main(): Unit {
     printl("{ name }")
     printl("{small} {negative} {big} {1} {-1}")
     printl("{1.5} {2.0 / 4.0} {true} {false} {()}")
-    printl("sum: {1 + 2 * 3}, call: {double_(4)}, member: {std.math.pi > 3.0}")
+    printl("sum: {1 + 2 * 3}, call: {double_(4)}, member: {lang.math.sqrt(16.0) > 3.0}")
     printl("if: {if small > 100 => "big" else "small"}")
     printl("block: { { val a = 2; a * 3 } }")
     printl("nested: {"inner {name} {"deep {1}"}"}")

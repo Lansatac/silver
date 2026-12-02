@@ -1,0 +1,3 @@
+module constants_support.circle
+
+val pi: Float = 3.141592653589793

@@ -1,6 +1,6 @@
 // writeFile replaces or creates, readFile gives the bytes back as they were written, `\r\n` and
 // all, an empty file is an empty String, and a path can be any text.
-import std.file
+import lang.file
 
 def main(): Unit ! IoError {
     writeFile("notes.txt", "one\r\ntwo\nthree")?

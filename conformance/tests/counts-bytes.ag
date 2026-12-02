@@ -1,8 +1,8 @@
 // A String isn't counted, so the bytes one shares with a `[UInt8]` are never written in place: the
 // first assignment to the array copies, and the String keeps its text. Each line ends with how
 // many assignments have copied.
-import std.internal
-import std.string
+import lang.internal
+import lang.string
 
 def main(): Unit {
     val start = elementCopies()

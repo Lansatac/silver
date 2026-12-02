@@ -1,5 +1,5 @@
 // Two Refs are equal when they're the same cell, whatever it holds.
-import std.ref
+import lang.ref
 
 type Node(value: Int, next: Ref<Node?>)
 type Pair(name: String, cell: Ref<Int>)

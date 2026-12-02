@@ -1,6 +1,8 @@
 // A call whose result a lambda decides, passed to one, is left open while functions of one name
 // are chosen between (docs/language/functions.md, "Overloading", step 3), and it fits where the
 // rest of its type does, however deeply such calls nest.
+import range_support
+
 def mp<T, U>(xs: [T], f: (T) -> U): [U] => xs.map(f).array()
 def ln<T>(xs: [T]): Int => xs.count()
 def ln(s: String): Int => 0

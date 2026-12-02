@@ -9,12 +9,86 @@ import std.format : format;
 import std.sumtype : match;
 
 import silver.ast;
-import silver.loader : load, Packages, standardPrelude, withStandardLibrary;
+import silver.loader : load, Packages;
 import silver.sema.analysis;
 import silver.sema.resolve;
 import silver.sema.target : Target;
 
-/// A program loaded with the real stdlib and analyzed, with every module indexed.
+/// Range adapters and consumers of the shape std.range has, for tests that need more than lang's
+/// `Range` and `Iterable`: tests load lang alone. Give them as `files` and `import ranges`.
+string[string] rangeFiles()
+{
+    return ["ranges.ag": `module ranges
+
+interface Sized {
+    def length(value: Self): Int
+}
+
+interface Indexed<T>: Sized {
+    def opIndex(value: Self, index: Int): T
+}
+
+conform [T]: Sized & Indexed<T>
+
+type Mapped<R, T, U>(source: R, transform: (T) -> U)
+
+def map<C: Iterable<R>, R: Range<T>, T, U>(source: C, transform: (T) -> U): Mapped<R, T, U> => Mapped(iterate(source), transform)
+
+def next<R: Range<T>, T, U>(m: Mapped<R, T, U>): (U, Mapped<R, T, U>)? {
+    val (item, after) = next(m.source)?
+    (m.transform(item), Mapped(after, m.transform))
+}
+
+conform Mapped<R, T, U>: Range<U> when R: Range<T>
+
+type Filtered<R, T>(source: R, keep: (T) -> Bool)
+
+def filter<C: Iterable<R>, R: Range<T>, T>(source: C, keep: (T) -> Bool): Filtered<R, T> => Filtered(iterate(source), keep)
+
+def next<R: Range<T>, T>(f: Filtered<R, T>): (T, Filtered<R, T>)? {
+    mutable val remaining = f.source
+    while val pair = next(remaining) {
+        val (item, after) = pair
+        if f.keep(item) { return (item, Filtered(after, f.keep)) }
+        remaining = after
+    }
+    None
+}
+
+conform Filtered<R, T>: Range<T> when R: Range<T>
+
+type Seq<T>(step: () -> (T, Seq<T>)?)
+
+def seq<C: Iterable<R>, R: Range<T>, T>(items: C): Seq<T> => Seq(() => {
+    val (item, after) = next(iterate(items))?
+    (item, seq(after))
+})
+
+def next<T>(s: Seq<T>): (T, Seq<T>)? => s.step()
+
+conform Seq<T>: Range<T>
+
+def array<C: Iterable<R>, R: Range<T>, T>(items: C): [T] {
+    val range = iterate(items)
+    mutable val result: [T] = []
+    for item in range { result ~= [item] }
+    result
+}
+
+def last<C: Iterable<R>, R: Range<T>, T>(items: C): T? {
+    mutable val result: T? = None
+    for item in iterate(items) { result = item }
+    result
+}
+
+def contains<C: Iterable<R>, R: Range<T>, T>(items: C, value: T): Bool {
+    for item in iterate(items) { if item == value { return true } }
+    false
+}
+`];
+}
+
+/// A program loaded with lang and analyzed, with every module indexed.
 struct Analyzed
 {
     Analysis analysis;
@@ -25,10 +99,10 @@ struct Analyzed
 }
 
 /// Analyzes `entry` as main.ag. `files` (by file name, e.g. "a/b.ag") are written to a temporary
-/// directory, the unnamed package of a test's fixtures, beside the standard library. `prelude` is
+/// directory, the unnamed package of a test's fixtures, beside lang. `prelude` is
 /// the prelude, as a build names it.
 Analyzed analyzed(string entry, string[string] files = null, Target target = Target.host, bool testing = false,
-    string prelude = standardPrelude)
+    string prelude = null)
 {
     import std.file : mkdirRecurse, readText, rmdirRecurse, tempDir, write;
     import std.path : buildPath, dirName;
@@ -45,7 +119,7 @@ Analyzed analyzed(string entry, string[string] files = null, Target target = Tar
     }
 
     auto context = new SourceContext;
-    auto program = load(entry, "main.ag", Packages(withStandardLibrary([Package(null, directory)])), prelude, context);
+    auto program = load(entry, "main.ag", Packages([Package(null, directory)]), prelude, context);
     assert(!context.collector.hasErrors, "The test program failed to load");
 
     Analyzed a;
@@ -523,7 +597,7 @@ const(DiagnosticCode)[] inLang(string declarations)
     import silver.syntax.parse : parse;
 
     auto context = new SourceContext;
-    auto program = load("def main(): Unit { }", "main.ag", Packages(withStandardLibrary([])), standardPrelude, context);
+    auto program = load("def main(): Unit { }", "main.ag", Packages([]), null, context);
     auto source = "module lang.extra\n" ~ declarations;
     context.sources.add("extra.ag", source);
     auto extra = new Module;

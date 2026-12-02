@@ -1,6 +1,6 @@
 // An element is assigned in place while only its local holds the array, through a field of a
 // local and through an array of arrays too. Each line ends with how many assignments copied.
-import std.internal
+import lang.internal
 
 type Game(board: [Int], score: Int, moves: [String])
 type Player(name: String, hole: [Int])

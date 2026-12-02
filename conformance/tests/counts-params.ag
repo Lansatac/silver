@@ -1,7 +1,7 @@
 // A param is borrowed from the caller, so a function that keeps or returns one has a holder of
 // its own, and one given the same array twice, once to write, doesn't see its own writes through
 // the other. Each line ends with how many assignments have copied.
-import std.internal
+import lang.internal
 
 type Box(items: [Int])
 

@@ -2,6 +2,7 @@
 # Runs every package's tests, then the root's. Extra arguments go to each package's test command.
 # Conformance runs each compiled program optimized as well; SILVER_CONFORMANCE_UNOPTIMIZED=1 skips that.
 # SILVER_CONFORMANCE_CASES="glob,glob" limits conformance to the cases whose name (or directory/name) matches.
+# Then the standard library's tests run (stdlib/tests/run.sh), unless SILVER_STDLIB_STAGE=no.
 # Packages are named relative to this directory (`:sema`, not `silver:sema`): dub can resolve a
 # qualified name to another checkout of the package, such as a git worktree.
 #
@@ -45,9 +46,15 @@ for package in "${packages[@]}" root; do
     fi
 done
 
+# The standard library's tests are its own, apart from the compiler's: no package above loads std.
+if [ "$SILVER_STDLIB_STAGE" != no ]; then
+    echo "=== stdlib"
+    ./stdlib/tests/run.sh || failed+=(stdlib)
+fi
+
 echo
 if [ ${#failed[@]} -eq 0 ]; then
-    echo "All $(( ${#packages[@]} + 1 )) packages passed."
+    echo "All $(( ${#packages[@]} + 1 )) packages passed$([ "$SILVER_STDLIB_STAGE" != no ] && echo ', and the standard library')."
 else
     echo "Failed: ${failed[*]}"
     exit 1

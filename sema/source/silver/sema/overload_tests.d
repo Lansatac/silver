@@ -147,9 +147,9 @@ native("s") def sb(x: P): Int` ~ main).shouldHaveNoDiagnostics();
     auto lib = ["lib.ag": "module lib\nnative(\"abs\") def a(x: Int8): Int8"];
     analyzed("import lib\nnative(\"abs\") def b(x: Int32): Int32" ~ main, lib)
         .shouldReport(DiagnosticCode.NativeSymbolMismatch, At("b", 1));
-    analyzed("import std.time\nnative(\"silver_nowNanos\") def now(): Int32" ~ main)
+    analyzed("import lang.time\nnative(\"silver_nowNanos\") def now(): Int32" ~ main)
         .shouldReport(DiagnosticCode.NativeSymbolMismatch, At("now", 1));
-    analyzed("import std.time\nnative(\"silver_nowNanos\") def now(): Int" ~ main).shouldHaveNoDiagnostics();
+    analyzed("import lang.time\nnative(\"silver_nowNanos\") def now(): Int" ~ main).shouldHaveNoDiagnostics();
 }
 
 @("a native that binds a symbol the standard library binds differently is reported at the program's own declaration")
@@ -158,7 +158,7 @@ unittest
     import std.algorithm : endsWith;
 
     // `aaa` sorts before `lang.time`, but the standard library's declaration isn't the user's to change.
-    auto a = analyzed("import std.time
+    auto a = analyzed("import lang.time
 import aaa
 def main(): Unit => ()",
         ["aaa.ag": "module aaa

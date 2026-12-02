@@ -1,5 +1,7 @@
 // A call that's never made still needs what the arguments that finish don't give it: nothing
 // says what `map`'s `U` is when the array it's called on can't be built.
+import range_support
+
 def todo(): Never => panic("todo")
 def load(s: String): [Int] => [1]
 

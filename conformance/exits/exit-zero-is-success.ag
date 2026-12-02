@@ -1,4 +1,4 @@
-import std.process
+import lang.process
 
 def finish(found: Bool): Unit {
     if found { exit(0) }

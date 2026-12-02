@@ -1,5 +1,5 @@
 // Every kind of value is written to standard error as print writes it to standard output, through a generic function and directly.
-import std.ref
+import lang.ref
 
 type Marker
 type Point(x: Int, y: Int)

@@ -1,5 +1,5 @@
 // A Ref prints as its contents would in a product, and its operations are ordinary functions.
-import std.ref
+import lang.ref
 
 type Node(value: Int, next: Ref<Node?>)
 
