@@ -41,6 +41,7 @@ jobs:
             --user "$(id -u):$(id -g)" \
             -e HOME=/ci-home \
             -e SILVER_VERSION="${TAG#v}" \
+            -e SILVER_REDUB_PARALLEL=no \
             -v "$RUNNER_TEMP/home:/ci-home" \
             -v "$GITHUB_WORKSPACE:/code" \
             -w /code \
