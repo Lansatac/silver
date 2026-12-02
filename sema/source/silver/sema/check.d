@@ -1589,33 +1589,32 @@ private final class TypeChecker
                 "%s in a top-level constant takes a Bool, a number, a String or Unit, not `%s`".format(what, _types.describe(type)));
             return false;
         }
+        void recurse(const Expr part)
+        {
+            requireConstantParts(part);
+        }
         expr.kind.match!(
-            (const InterpolatedString interpolated) {
-                foreach (part; interpolated.parts)
-                {
-                    scalar(part, "String interpolation");
-                    requireConstantParts(part);
-                }
-            },
-            (const UnaryExpr unary) {
-                scalar(*unary.operand, "An operator");
-                requireConstantParts(*unary.operand);
-            },
+            (const InterpolatedString _) => eachChild(expr, (const Expr part) {
+                scalar(part, "String interpolation");
+                recurse(part);
+            }),
+            (const UnaryExpr _) => eachChild(expr, (const Expr operand) {
+                scalar(operand, "An operator");
+                recurse(operand);
+            }),
             (const BinaryExpr binary) {
                 if (scalar(*binary.left, "An operator")) scalar(*binary.right, "An operator");
-                requireConstantParts(*binary.left);
-                requireConstantParts(*binary.right);
+                eachChild(expr, &recurse);
             },
-            (const CallExpr call) { foreach (arg; call.args) requireConstantParts(arg); },
-            (const TupleLiteral tuple) { foreach (element; tuple.elements) requireConstantParts(element); },
-            (const SomeExpr some) { requireConstantParts(*some.value); },
+            // The callee names the constructor.
+            (const CallExpr call) { foreach (arg; call.args) recurse(arg); },
             (const MemberAccess access) {
                 if (expr.id in _resolutions.resolutions || isModulePath(*access.object)) return;
-                if (expr.id in _typing.fieldIndexes || expr.id in _typing.sharedFieldReads) return requireConstantParts(*access.object);
+                if (expr.id in _typing.fieldIndexes || expr.id in _typing.sharedFieldReads) return recurse(*access.object);
                 // Types have reported a member that isn't there.
                 if (_typing.exprTypes.get(expr.id, _types.error) != _types.error) reportNonConstant(expr);
             },
-            (_) {},
+            (_) => eachChild(expr, &recurse),
         );
     }
 
@@ -2644,11 +2643,6 @@ private final class TypeChecker
             if (e !is null && !found) visitExpr(*e);
         }
 
-        void all(const Expr[] exprs)
-        {
-            foreach (ref expr; exprs) visit(&expr);
-        }
-
         void target(const Expr t)
         {
             if (found) return;
@@ -2663,39 +2657,9 @@ private final class TypeChecker
             );
         }
 
-        void visitStmt(const Stmt s)
-        {
-            s.kind.match!(
-                (const VarDecl v) => visit(&v.value),
-                (const AssignStmt a) {
-                    visit(&a.value);
-                    target(a.target);
-                },
-                (const ExprStmt e) => visit(&e.expr),
-                (const PatternDecl p) => visit(&p.value),
-                (const FunctionDecl _) {},
-            );
-        }
-
         visitExpr = (const Expr e) {
             e.kind.match!(
-                (const BoolLiteral _) {},
-                (const IntLiteral _) {},
-                (const FloatLiteral _) {},
-                (const StringLiteral _) {},
-                (const CharLiteral _) {},
-                (const UnitLiteral _) {},
-                (const NoneLiteral _) {},
-                (const Identifier _) {},
-                (const BreakExpr _) {},
-                (const ContinueExpr _) {},
                 (const Lambda _) {},
-                (const InterpolatedString s) => all(s.parts),
-                (const UnaryExpr u) => visit(u.operand),
-                (const BinaryExpr b) {
-                    visit(b.left);
-                    visit(b.right);
-                },
                 (const CallExpr c) {
                     visit(c.callee);
                     foreach (i, ref arg; c.args)
@@ -2705,58 +2669,21 @@ private final class TypeChecker
                         else visit(&arg);
                     }
                 },
-                (const MemberAccess m) => visit(m.object),
-                (const SafeMemberAccess m) => visit(m.object),
-                (const WhileExpr w) {
-                    if (w.binding !is null) visit(&w.binding.value);
-                    visit(w.condition);
-                    visit(w.body);
-                },
-                (const ForExpr f) {
-                    visit(&f.binding.value);
-                    visit(f.body);
-                },
-                (const IfExpr i) {
-                    if (i.binding !is null) visit(&i.binding.value);
-                    visit(i.condition);
-                    visit(i.trueBody);
-                    visit(i.falseBody);
-                },
                 (const BlockExpr b) {
                     foreach (ref statement; b.statements)
                     {
-                        if (!found) visitStmt(statement);
+                        if (found) return;
+                        statement.kind.match!(
+                            (const AssignStmt a) {
+                                visit(&a.value);
+                                target(a.target);
+                            },
+                            (_) => eachChild(statement, (const Expr child) { visit(&child); }),
+                        );
                     }
                     visit(b.value);
                 },
-                (const SomeExpr s) => visit(s.value),
-                (const PropagateExpr p) => visit(p.operand),
-                (const OkExpr o) => visit(o.value),
-                (const ErrorExpr e) => visit(e.value),
-                (const AssertExpr a) => visit(a.operand),
-                (const ReturnExpr r) => visit(r.value),
-                (const ArrayLiteral a) => all(a.elements),
-                (const MapLiteral m) {
-                    all(m.keys);
-                    all(m.values);
-                },
-                (const IndexExpr i) {
-                    visit(i.object);
-                    visit(i.index);
-                },
-                (const RangeExpr r) {
-                    visit(r.start);
-                    visit(r.end);
-                },
-                (const TupleLiteral t) => all(t.elements),
-                (const WithExpr w) {
-                    visit(w.object);
-                    foreach (ref update; w.updates) visit(&update.value);
-                },
-                (const MatchExpr m) {
-                    visit(m.subject);
-                    foreach (ref arm; m.arms) visit(&arm.body);
-                },
+                (_) => eachChild(e, (const Expr child) { visit(&child); }),
             );
         };
 
@@ -10392,60 +10319,25 @@ package Typing checkTypes(const ref Program program, const ref Resolution resolu
 
 /// Whether `expr` has a `return` or a postfix `?` that leaves the function or lambda it's the
 /// body of.
-private bool leavesIn(T)(ref const T node)
+private bool leavesIn(const Expr expr)
 {
-    import std.traits : isArray, isPointer, isSomeString, Unqual;
-
-    alias U = Unqual!T;
-    static if (is(U == Expr)) return node.kind.match!(
-        (ref const Lambda _) => false,
-        (ref const ReturnExpr _) => true,
-        (ref const PropagateExpr _) => true,
-        (ref const kind) => leavesIn(kind),
+    bool found;
+    expr.kind.match!(
+        (const Lambda _) {},
+        (const ReturnExpr _) { found = true; },
+        (const PropagateExpr _) { found = true; },
+        (_) => eachChild(expr, (const Expr child) { found = found || leavesIn(child); }),
     );
-    else static if (is(U == TypeExpr) || isSomeString!U) return false;
-    else static if (isPointer!U) return node !is null && leavesIn(*node);
-    else static if (isArray!U)
-    {
-        foreach (ref element; node) if (leavesIn(element)) return true;
-        return false;
-    }
-    else static if (isSumType!U) return node.match!((ref const kind) => leavesIn(kind));
-    else static if (is(U == struct))
-    {
-        foreach (ref field; node.tupleof) if (leavesIn(field)) return true;
-        return false;
-    }
-    else return false;
+    return found;
 }
 
 /// Whether `expr` is a lambda or has one among its parts.
 private bool holdsLambdaIn(const Expr expr)
 {
-    return expr.kind.match!(
-        (const Lambda _) => true,
-        (ref const kind) => anyLambdaIn(kind),
+    bool found;
+    expr.kind.match!(
+        (const Lambda _) { found = true; },
+        (_) => eachChild(expr, (const Expr child) { found = found || holdsLambdaIn(child); }),
     );
-}
-
-private bool anyLambdaIn(T)(ref const T node)
-{
-    import std.traits : isArray, isPointer, isSomeString, Unqual;
-
-    alias U = Unqual!T;
-    static if (is(U == Expr)) return holdsLambdaIn(node);
-    else static if (is(U == TypeExpr) || isSomeString!U) return false;
-    else static if (isPointer!U) return node !is null && anyLambdaIn(*node);
-    else static if (isArray!U)
-    {
-        foreach (ref element; node) if (anyLambdaIn(element)) return true;
-        return false;
-    }
-    else static if (isSumType!U) return node.match!((ref const kind) => anyLambdaIn(kind));
-    else static if (is(U == struct))
-    {
-        foreach (ref field; node.tupleof) if (anyLambdaIn(field)) return true;
-        return false;
-    }
-    else return false;
+    return found;
 }

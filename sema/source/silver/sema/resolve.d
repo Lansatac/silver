@@ -2590,62 +2590,10 @@ private final class NameResolver
                 auto bodyScope = declareHeadBinding(*forExpr.binding, forExpr.binding, scopeTable);
                 resolveExpr(*forExpr.body, bodyScope);
             },
-            (const BoolLiteral _) {},
-            (const IntLiteral _) {},
-            (const FloatLiteral _) {},
-            (const StringLiteral _) {},
-            (const CharLiteral _) {},
-            (const InterpolatedString interpolated) {
-                foreach (part; interpolated.parts)
-                {
-                    resolveExpr(part, scopeTable);
-                }
-            },
-            (const UnitLiteral _) {},
-            (const SomeExpr some) => resolveExpr(*some.value, scopeTable),
-            (const NoneLiteral _) {},
-            (const PropagateExpr propagate) => resolveExpr(*propagate.operand, scopeTable),
-            (const OkExpr ok) => resolveExpr(*ok.value, scopeTable),
-            (const ErrorExpr error) => resolveExpr(*error.value, scopeTable),
-            (const AssertExpr assertion) => resolveExpr(*assertion.operand, scopeTable),
-            (const ReturnExpr ret) => resolveExpr(*ret.value, scopeTable),
-            (const BreakExpr _) {},
-            (const ContinueExpr _) {},
-            (const SafeMemberAccess access) => resolveExpr(*access.object, scopeTable),
-            (const ArrayLiteral literal) {
-                foreach (element; literal.elements)
-                {
-                    resolveExpr(element, scopeTable);
-                }
-            },
-            (const MapLiteral literal) {
-                foreach (i, key; literal.keys)
-                {
-                    resolveExpr(key, scopeTable);
-                    resolveExpr(literal.values[i], scopeTable);
-                }
-            },
             (const IndexExpr index) {
                 recordOperators(expr, ["opIndex", "opIndexAssign", "length"], scopeTable);
                 resolveExpr(*index.object, scopeTable);
                 resolveExpr(*index.index, scopeTable);
-            },
-            (const RangeExpr range) {
-                if (range.start !is null) resolveExpr(*range.start, scopeTable);
-                if (range.end !is null) resolveExpr(*range.end, scopeTable);
-            },
-            (const TupleLiteral literal) {
-                foreach (element; literal.elements)
-                {
-                    resolveExpr(element, scopeTable);
-                }
-            },
-            (const WithExpr with_) {
-                resolveExpr(*with_.object, scopeTable);
-                foreach (update; with_.updates)
-                {
-                    resolveExpr(update.value, scopeTable);
-                }
             },
             (const MatchExpr match_) {
                 resolveExpr(*match_.subject, scopeTable);
@@ -2656,6 +2604,7 @@ private final class NameResolver
                     resolveExpr(arm.body, armScope);
                 }
             },
+            (_) => eachChild(expr, (const Expr part) { resolveExpr(part, scopeTable); }),
         );
     }
 

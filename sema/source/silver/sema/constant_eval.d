@@ -139,32 +139,20 @@ private struct ConstantEvaluator
 
     private void evaluateNamedConstants(const Expr expr)
     {
+        void recurse(const Expr part)
+        {
+            evaluateNamedConstants(part);
+        }
         expr.kind.match!(
-            (const UnaryExpr unary) => evaluateNamedConstants(*unary.operand),
-            (const BinaryExpr binary) {
-                evaluateNamedConstants(*binary.left);
-                evaluateNamedConstants(*binary.right);
-            },
-            (const InterpolatedString interpolated) {
-                foreach (part; interpolated.parts)
-                {
-                    evaluateNamedConstants(part);
-                }
-            },
-            (const CallExpr call) {
-                foreach (arg; call.args) evaluateNamedConstants(arg);
-            },
-            (const TupleLiteral tuple) {
-                foreach (element; tuple.elements) evaluateNamedConstants(element);
-            },
-            (const SomeExpr some) => evaluateNamedConstants(*some.value),
             (const Identifier _) => evaluateNamedConstant(expr),
             (const MemberAccess access) {
                 if (expr.id in _typing.fieldIndexes) evaluateNamedConstants(*access.object);
                 else if (expr.id in _typing.sharedFieldReads) evaluateSharedField(*access.object);
                 else evaluateNamedConstant(expr);
             },
-            (_) {},
+            // The callee names the constructor.
+            (const CallExpr call) { foreach (arg; call.args) recurse(arg); },
+            (_) => eachChild(expr, &recurse),
         );
     }
 
