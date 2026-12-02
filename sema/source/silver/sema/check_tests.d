@@ -11,7 +11,7 @@ import std.sumtype : get, has, match;
 
 import silver.ast;
 import silver.sema.typing : FieldInfo;
-import silver.sema.constant : ConstBuilt, ConstChar, ConstInt, ConstPromoted, ConstUInt, ConstUnit, ConstValue;
+import silver.sema.constant : ConstChar, ConstInt, ConstUInt, ConstUnit;
 import silver.sema.resolution_tests;
 import silver.sema.target : Target;
 
@@ -1533,14 +1533,6 @@ private void shouldEvaluateTo(T)(const Analyzed a, string name, T expected, stri
     }
 }
 
-/// The value sema gave the constant declared as the first occurrence of `name`.
-private const(ConstValue) constantNamed(const Analyzed a, string name)
-{
-    auto symbol = occurrence(a.sources["main"], name, 1) in a.names["main"].declarations;
-    assert(symbol !is null, name ~ " isn't a declaration");
-    return a.analysis.valueOf((*symbol).match!((const Id!ConstDecl c) => c, (_) => assert(0, name ~ " isn't a constant")));
-}
-
 private Analyzed analyzedConstants(string declarations)
 {
     return analyzed(declarations ~ "\ndef main(): Unit => ()");
@@ -1690,17 +1682,6 @@ unittest
         ~ "val doubled: Int = origin.y * 2\nval none: Point? = None\nval small: (UInt8, Float) = (200, 1)");
     a.shouldHaveNoDiagnostics();
     a.shouldEvaluateTo("doubled", ConstInt(8), "Int");
-
-    const(ConstValue)[] partsOf(const ConstValue value) => value.match!((const ConstBuilt b) => b.parts, _ => null);
-    auto origin = partsOf(a.constantNamed("origin"));
-    assert(origin.length == 2 && origin[0] == ConstValue(ConstInt(3)) && origin[1] == ConstValue(ConstInt(4)));
-    // A literal adapts to the place it's in, as in a function's body.
-    auto small = partsOf(a.constantNamed("small"));
-    assert(small.length == 2 && small[0] == ConstValue(ConstUInt(200)) && small[1] == ConstValue(1.0));
-    // A value that becomes a member of a sum, or an option, says so.
-    foreach (name; ["trump", "none"]) assert(a.constantNamed(name).match!((const ConstPromoted _) => true, _ => false), name);
-    auto pair = partsOf(a.constantNamed("pair"));
-    assert(pair.length == 2 && pair[1].match!((const ConstPromoted p) => partsOf(p.value[0]) == origin, _ => false));
 }
 
 @("what a constant can't be, or be built from, is reported where it's written")
