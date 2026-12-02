@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Lansatac/silver/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/Lansatac/silver/actions/workflows/test.yml?query=branch%3Amaster)
 
-Silver is a statically typed language with a functional feel. Values are immutable by default, absence and failure are written in a function's type, and data flows through chains of ranges. A program runs the same under Silver's interpreter as it does compiled to a native executable.
+Silver is a statically typed language with a functional feel. Values are immutable by default, absence and failure are written in a function's type, and data flows through chains of ranges. A program runs the same under Silver's interpreter as it does compiled to a native executable (the executable will almost always be faster, obviously).
 
 ```silver
 import std.math
@@ -50,20 +50,20 @@ If one of the lines were `"rect 1 x"`, `?` would pass the error up to `main`, an
 ## What Silver is like
 
 - **Immutable by default.** A `val` can't change, and neither can anything inside it. Changing something takes `mutable val`, so the places where state changes are easy to find. Arrays, dictionaries and user types are values, so changing one never changes another binding's copy. Sharing state takes a `Ref<T>`, which is the one exception, and its type says so.
-- **No null, no exceptions.** A value that might be missing is an option, `T?`. An operation that can fail returns an error union, `T ! E`, where `E` is a type you declare. `?` passes the failure up to the caller, `??` substitutes a fallback, and `!` says the failure can't happen. The signature of a function tells you everything that can go wrong.
+- **No null, no exceptions.** A value that might be missing is an option, `T?`. An operation that can fail returns an error union, `T ! E`, where `E` is a type you declare. `?` passes the failure up to the caller, `??` substitutes a fallback, and `!` says the failure can't happen (the program panics if it does). The signature of a function tells you everything that can go wrong.
 - **Ranges are first class.** `map`, `filter`, `take`, `zip` and the other adapters are lazy: each item goes through the whole chain before the next one starts, and no intermediate arrays are made. `for` steps through any range, including ones you define yourself.
 - **Types are declared in one line.** Products, sums and markers are compared and printed by their structure, and `match` checks that every case is covered. `with` makes a copy with some fields changed.
 - **Interfaces are checked at compile time.** An interface is a set of function signatures. Ordinary functions satisfy it, and a `conform` declaration says that a type does, even a type from another package. Generic code bounded by an interface is checked when it's written, not when it's used.
-- **Any function can be called as a method.** `shapes.map(area)` means `map(shapes, area)`, so a library can add operations to types it didn't declare.
-- **One language, two backends.** The interpreter and the compiled backend, which goes through LLVM, run the same intermediate form. A conformance suite runs every program on both and requires that they agree on output, panics and errors.
+- **Any function can be called as a method. (UFCS)** `shapes.map(area)` means `map(shapes, area)`, so a library can add operations to types it didn't declare.
+- **One language, two backends.** The interpreter and the compiled backend, which goes through LLVM, run the same intermediate form.
 
 ## Status
 
-Silver is young. Version 0.1.0 is the first release, and the language may still change in ways that break existing programs. Most of what's designed is built, including generics, interfaces, modules and packages, a test runner, and a standard library with strings, math, files, processes, time, JSON and TOML. There are some gaps: tail calls aren't guaranteed, interfaces can't yet be used as types of values, and there's no package registry. Compile-time evaluation is a goal that isn't started yet. The [documentation index](docs/README.md) gives a status for each area of the language and standard library.
+Silver is young. The language may still change in ways that break existing programs. Most of what's designed is built, including generics, interfaces, modules and packages, a test runner, and a standard library with strings, math, files, processes, time, JSON and TOML. There are some gaps: tail calls aren't guaranteed, interfaces can't yet be used as types of values, and there's no package registry (git packages are supported). Compile-time evaluation is a goal that isn't started yet. The [documentation index](docs/README.md) gives a status for each area of the language and standard library.
 
 ## Getting started
 
-Download the archive for your platform from the [latest release](https://github.com/Lansatac/silver/releases/latest). Releases are built for Linux and Windows on x64. Unpack it and put the directory on your `PATH`.
+Download the archive for your platform from the [latest release](https://github.com/Lansatac/silver/releases/latest). Unpack it and put the directory on your `PATH`.
 
 - **Windows:** the archive includes the clang and lld-link that compiled programs need.
 - **Linux:** install clang and the C development files yourself (on Debian or Ubuntu, `clang` and `build-essential`).
@@ -78,8 +78,7 @@ def main(): Unit {
 
 ```
 silver hello.ag              # run it with the interpreter
-silver -b llvm hello.ag      # compile it, then run it
-silver build hello.ag -o hello
+silver build hello.ag        # compile it
 silver test hello.ag         # run the tests the file declares
 ```
 
