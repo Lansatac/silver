@@ -1,7 +1,7 @@
 // Whatever else holds an array keeps what it had when an element is assigned through a local: the
 // assignment copies once, and then the local's array is its own again. Each line ends with how
 // many assignments have copied.
-import std.internal
+import lang.internal
 
 type Pair(left: [Int], right: [Int])
 type Wrap(inner: Pair, tag: Int)

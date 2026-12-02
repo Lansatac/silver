@@ -1,4 +1,4 @@
-import std.process
+import lang.process
 
 // exit isn't a panic: panics doesn't catch it, and the test it's in ends there.
 test "exit inside panics ends the test" {

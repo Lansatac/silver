@@ -1,6 +1,7 @@
 module interfaces_support.floors
 
 import interfaces_support.named
+import range_support
 
 type Countdown(from: Int)
 def next(c: Countdown): (Int, Countdown)? => if c.from == 0 => None else (c.from, Countdown(c.from - 1))

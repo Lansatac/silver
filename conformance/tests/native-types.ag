@@ -1,7 +1,9 @@
-import std.c
-import std.ref
-import std.string
+import lang.c
+import lang.ref
 import native_types_support.blocks
+
+alias CInt = Int32
+alias CSize = UInt64
 
 private native type Found
 private native("strchr") def search(text: CString, c: CInt): Found?
@@ -26,9 +28,10 @@ def where(place: Place): String => match place {
 
 // Whether `text` is `name(0x...)` with lowercase hex digits, which is how a handle prints.
 def printsAsHandle(text: String, name: String): Bool {
-    val digits = stripSuffix(stripPrefix(text, name ~ "(0x") ?? "", ")") ?? ""
-    if isEmpty(digits) { return false }
-    for b in bytes(digits) {
+    val all = bytes(text)
+    val start = bytes(name ~ "(0x")
+    if length(all) <= length(start) + 1 || all[0..length(start)] != start || all[length(all) - 1] != 41 { return false }
+    for b in all[length(start)..length(all) - 1] {
         if !((b >= 48 && b <= 57) || (b >= 97 && b <= 102)) { return false }
     }
     true

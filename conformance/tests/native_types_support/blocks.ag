@@ -1,7 +1,8 @@
 // Memory from the C library, which only these functions look inside.
 module native_types_support.blocks
 
-import std.c
+import lang.c
+alias CSize = UInt64
 
 native type Block
 

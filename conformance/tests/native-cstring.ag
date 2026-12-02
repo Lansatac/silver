@@ -1,4 +1,6 @@
-import std.c
+import lang.c
+alias CInt = Int32
+alias CSize = UInt64
 
 native def strlen(text: CString): CSize
 native def strchr(text: CString, c: CInt): CString?

@@ -1,4 +1,6 @@
-import std.c
+import lang.c
+alias CInt = Int32
+alias CSize = UInt64
 import native_calls_support.silvertest
 
 // Natives of the C library and of Silver's runtime, beside those of the library the harness builds,

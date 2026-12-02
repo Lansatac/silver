@@ -1,0 +1,167 @@
+// std.range's adapters, each asked for the length and indexing it keeps, and the sources. From
+// outside, since its types declare a length and an opIndex as std.range's functions are named.
+
+import std.range
+import std.ref
+
+type Countdown(from: Int)
+def next(c: Countdown): (Int, Countdown)? => if c.from == 0 => None else (c.from, Countdown(c.from - 1))
+conform Countdown: Range<Int>
+
+type Row(cells: [Int])
+def length(r: Row): Int => length(r.cells)
+def opIndex(r: Row, i: Int): Int => r.cells[i]
+conform Row: Sized & Indexed<Int>
+
+type Game(deck: Seq<Int>)
+
+def lengthOf<R: Sized>(r: R): Int => length(r)
+def at<R: Indexed<T>, T>(r: R, i: Int): T => r[i]
+
+def numbers(): [Int] => [1, 2, 3, 4, 5]
+
+// `==` takes no lambda in its operands, so a result built with one is compared through a call.
+def same<T>(a: T, b: T): Bool => a == b
+
+test "map keeps length and indexing, and indexing runs the function for that item only" {
+    val xs = numbers()
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    expect(lengthOf(xs.map(noisy)) == 5)
+    expect(calls.get() == "")
+    expect(at(xs.map(noisy), 3) == 40)
+    expect(calls.get() == "<4>")
+    expect(same((0..4).map(x => x * x)[3], 9))
+}
+
+test "take and drop, from arrays, intervals, and ranges that only step" {
+    val xs = numbers()
+    expect(xs.take(3).array() == [1, 2, 3])
+    expect(xs.take(0).array() == [])
+    expect(xs.take(-2).array() == [])
+    expect(lengthOf(xs.take(3)) == 3)
+    expect(lengthOf(xs.take(9)) == 5)
+    expect(at(xs.take(3), 2) == 3)
+    expect(xs.drop(2).array() == [3, 4, 5])
+    expect(xs.drop(9).array() == [])
+    expect(lengthOf(xs.drop(2)) == 3)
+    expect(lengthOf(xs.drop(9)) == 0)
+    expect(at(xs.drop(2), 0) == 3)
+    expect(Countdown(5).drop(1).take(2).array() == [4, 3])
+    expect(String("héllo".take(2).array()) == "[h, é]")
+    expect(String("héllo".drop(3).array()) == "[l, o]")
+    expect(lengthOf((10..20).drop(3).take(4)) == 4)
+}
+
+test "zip stops at the shorter side, and is sized and indexed when both sides are" {
+    val xs = numbers()
+    expect(String(xs.zip("abc").array()) == "[(1, a), (2, b), (3, c)]")
+    expect(Countdown(2).zip(xs).array() == [(2, 1), (1, 2)])
+    expect(lengthOf(xs.zip(10..13)) == 3)
+    expect(at(xs.zip(10..13), 1) == (2, 11))
+    mutable val walked = ""
+    for (n, c) in xs.zip("ab") { walked = walked ~ "{n}{c} " }
+    expect(walked == "1a 2b ")
+}
+
+test "enumerate counts from 0, and keeps the count through drop" {
+    val xs = numbers()
+    expect(xs.enumerate().array() == [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)])
+    expect(String("ab".enumerate().array()) == "[(0, a), (1, b)]")
+    expect(lengthOf(xs.enumerate()) == 5)
+    expect(at(xs.enumerate(), 4) == (4, 5))
+    expect(at(xs.enumerate().drop(2), 0) == (2, 3))
+    mutable val walked = ""
+    for (i, x) in Countdown(3).enumerate() { walked = walked ~ "{i}:{x} " }
+    expect(walked == "0:3 1:2 2:1 ")
+}
+
+test "step takes every nth item, starting with the first" {
+    val xs = numbers()
+    expect((0..10).step(3).array() == [0, 3, 6, 9])
+    expect(lengthOf((0..10).step(3)) == 4)
+    expect(lengthOf((0..9).step(3)) == 3)
+    expect(lengthOf((0..0).step(3)) == 0)
+    expect(lengthOf((0..10).step(9223372036854775807)) == 1)
+    expect(at((0..10).step(3), 3) == 9)
+    expect(xs.step(1).array() == [1, 2, 3, 4, 5])
+    expect(Countdown(7).step(2).array() == [7, 5, 3, 1])
+}
+
+test "length and indexing hold through a chain, and indexing runs the function once" {
+    val xs = numbers()
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    val chain = xs.map(noisy).drop(1).take(3).enumerate().zip(100..200).step(2)
+    expect(lengthOf(chain) == 2)
+    expect(at(chain, 1) == ((2, 40), 102))
+    expect(calls.get() == "<4>")
+}
+
+test "adapters that only step" {
+    val xs = numbers()
+    expect(same(xs.takeWhile(x => x < 3).array(), [1, 2]))
+    expect(same(xs.takeWhile(x => x > 9).array(), []))
+    expect(same(Countdown(5).takeWhile(x => x > 2).array(), [5, 4, 3]))
+    expect(same(xs.dropWhile(x => x < 3).array(), [3, 4, 5]))
+    expect(same(xs.dropWhile(x => x < 9).array(), []))
+    expect(same([1, 5, 1].dropWhile(x => x < 3).array(), [5, 1]))
+    expect(same(xs.flatMap(x => 0..x).array(), [0, 0, 1, 0, 1, 2, 0, 1, 2, 3, 0, 1, 2, 3, 4]))
+    expect(same([[1], [], [2, 3], []].flatMap(x => x).array(), [1, 2, 3]))
+    expect(same(Countdown(3).flatMap(n => Countdown(n)).array(), [3, 2, 1, 2, 1, 1]))
+    expect(same(xs.take(0).flatMap(x => [x, x]).array(), []))
+    expect(xs.append(Countdown(2)).array() == [1, 2, 3, 4, 5, 2, 1])
+    expect(Countdown(0).append(xs.take(1)).array() == [1])
+    expect(String("ab".append("cd").array()) == "[a, b, c, d]")
+}
+
+test "byIndex steps a type with a length and an opIndex, and unfold and repeat make ranges" {
+    val xs = numbers()
+    val row = Row([7, 8, 9])
+    expect(same(row.byIndex().map(x => x + 1).array(), [8, 9, 10]))
+    expect(lengthOf(row.byIndex()) == 3)
+    expect(at(row.byIndex(), 2) == 9)
+    expect(lengthOf(row.byIndex().rest()) == 2)
+    expect(at(row.byIndex().rest(), 0) == 8)
+    mutable val walked = ""
+    for cell in row.byIndex() { walked = walked ~ "{cell} " }
+    expect(walked == "7 8 9 ")
+    expect(same(unfold(1, n => if n > 100 => None else (n, n * 2)).array(), [1, 2, 4, 8, 16, 32, 64]))
+    expect(same(unfold((0, 1), p => { val (a, b) = p; (a, (b, a + b)) }).take(8).array(), [0, 1, 1, 2, 3, 5, 8, 13]))
+    expect(repeat("a").take(3).array() == ["a", "a", "a"])
+    expect(repeat(0).zip(xs).take(2).array() == [(0, 1), (0, 2)])
+}
+
+test "Seq is one type for different chains, in a field, and built up in a loop" {
+    val xs = numbers()
+    val picked = if xs.length() > 2 => xs.filter(x => x > 2).seq() else xs.map(x => x * 2).seq()
+    expect(picked.array() == [3, 4, 5])
+    expect(picked.array() == [3, 4, 5])
+    mutable val built = Countdown(0).seq()
+    for i in 1..4 { built = built.append([i]).seq() }
+    expect(built.array() == [1, 2, 3])
+    expect(same(Countdown(3).seq().map(x => x * 10).array(), [30, 20, 10]))
+    val game = Game(Countdown(2).seq())
+    expect(game.deck.first() == Some(2))
+    expect(game.deck.rest().array() == [1])
+}
+
+test "an adapter checks an index against its own length, and a step has to be at least 1" {
+    val later = [1, 2, 3, 4, 5].drop(2)
+    expect(later[0] == 3)
+    expect(panics(() => later[-1]) == "Index is out of range")
+    val firstThree = [1, 2, 3, 4, 5].take(3)
+    expect(firstThree[2] == 3)
+    expect(panics(() => firstThree[3]) == "Index is out of range")
+    val evens = (0..10).step(2)
+    expect(evens[4] == 8)
+    expect(panics(() => evens[5]) == "Index is out of range")
+    expect([1, 2].step(1).array() == [1, 2])
+    expect(panics(() => [1, 2].step(0).array()) == "A step has to be at least 1")
+}

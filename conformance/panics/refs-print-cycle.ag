@@ -1,5 +1,5 @@
 // A cell that leads back to itself can't be printed.
-import std.ref
+import lang.ref
 
 type Loop(next: Ref<Loop?>)
 

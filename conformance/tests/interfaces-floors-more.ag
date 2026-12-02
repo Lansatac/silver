@@ -2,6 +2,7 @@
 // `A & B`, and `A & B` as a parameter's whole type.
 
 import interfaces_support.floors
+import range_support
 
 type NotFound(code: Int)
 type TooLong

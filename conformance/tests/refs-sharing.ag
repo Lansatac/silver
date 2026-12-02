@@ -1,5 +1,5 @@
 // Every copy of a Ref is the same cell, wherever the copy went.
-import std.ref
+import lang.ref
 
 type Account(name: String, balance: Ref<Int>)
 

@@ -2,7 +2,7 @@
 // the prelude's, and listing the names in the import settles it. A local can be named like a
 // function of its own module, and hides it there, while a method call still finds the function.
 import levels_support.collections : Seq, Sized, size, count, biggest
-import std.range : seq
+import range_support : seq
 
 def total(xs: [Int]): Int => xs.fold(0, (a, b) => a + b)
 
@@ -15,8 +15,8 @@ def main(): Unit {
     printl(biggest(s))
     printl([1, 2, 3].count())
     printl([1, 2, 3].map(x => x * 2).array())
-    printl(std.range.count([1, 2, 3]))
-    val erased: std.range.Seq<Int> = [5, 6].seq()
+    printl(range_support.count([1, 2, 3]))
+    val erased: range_support.Seq<Int> = [5, 6].seq()
     printl(erased.array())
 
     val total = [1, 2, 3].total()

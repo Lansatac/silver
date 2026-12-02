@@ -1,4 +1,6 @@
 // Branches that build different chains of one item type are an error that names `.seq()`.
+import range_support
+
 def main(): Unit {
     val xs = [1, 2, 3]
     val evens = true

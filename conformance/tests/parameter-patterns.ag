@@ -1,4 +1,6 @@
 // A parameter can be written as a tuple pattern, which takes its argument apart.
+import range_support
+
 def area((w, h): (Int, Int)): Int => w * h
 
 def label(prefix: String, (name, (x, _)): (String, (Int, Int))): String {

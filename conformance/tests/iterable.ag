@@ -1,4 +1,6 @@
 // A collection that isn't a range says which range steps it, and `for` loops over that.
+import range_support
+
 type Shelf(books: [String])
 type Books(left: [String])
 

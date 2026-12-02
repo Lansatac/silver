@@ -1,5 +1,18 @@
 module kit.words.split
 
-import std.string
+import lang.string
 
-def words(text: String): [String] => text.split(" ")
+def words(text: String): [String] {
+    mutable val found: [String] = []
+    mutable val current: [UInt8] = []
+    for b in bytes(text) {
+        if b == 32 {
+            found ~= [decode(current) ?? ""]
+            current = []
+        } else {
+            current ~= [b]
+        }
+    }
+    found ~= [decode(current) ?? ""]
+    found
+}

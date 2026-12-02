@@ -1,5 +1,5 @@
 // Every kind of value prints the same through a generic function as when printed directly.
-import std.ref
+import lang.ref
 
 type Marker
 type Point(x: Int, y: Int)

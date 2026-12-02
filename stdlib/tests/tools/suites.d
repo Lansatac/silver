@@ -161,10 +161,10 @@ string[] licenseComment(immutable(ubyte)[] license)
     return lines;
 }
 
-/// Writes `lines` to `conformance/stdlib/<name>`, beside this file's folder.
+/// Writes `lines` to `stdlib/tests/<name>`, the folder above this one.
 void writeSuite(string thisFile, string name, string[] lines, size_t cases)
 {
-    auto target = buildNormalizedPath(dirName(thisFile), "..", "stdlib", name);
+    auto target = buildNormalizedPath(dirName(thisFile), "..", name);
     auto text = lines.join("\n");
     while (text.length && text[$ - 1] == '\n') text = text[0 .. $ - 1];
     auto file = File(target, "wb");

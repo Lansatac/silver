@@ -1,4 +1,4 @@
-import std.process
+import lang.process
 
 def main(): Unit {
     printl(environment("PATH") != None)

@@ -1,5 +1,5 @@
 // String(x) gives what print shows, for every kind of value, directly and through a generic function.
-import std.ref
+import lang.ref
 
 type Marker
 type Point(x: Int, y: Int)

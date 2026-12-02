@@ -1,6 +1,6 @@
 // Two `Ref`s are loaded from an array nothing else holds, kept while a great deal is allocated,
 // and then stored. Their cells have to survive every collection in between.
-import std.ref
+import lang.ref
 
 type Link(a: Ref<Int>, b: Ref<Int>)
 

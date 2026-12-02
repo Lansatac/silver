@@ -1091,7 +1091,7 @@ def f(rows: [[Int]]): Int {
 unittest
 {
     counted(`
-import std.ref
+import lang.ref
 type Game(board: [Int], score: Int)
 type Node(items: [Int], next: Node?)
 type Shape = Dots(points: [Int]) | Line(from: Int, to: Int)
@@ -1239,7 +1239,7 @@ def f(xs: [Int], n: Int): [Int] {
 }`);
 
     counted(`
-import std.string
+import lang.string
 def text(data: [UInt8]): String => decode(data) ?? ""
 def f(s: String, raw: [UInt8]): String {
     val data = bytes(s)

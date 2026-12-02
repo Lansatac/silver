@@ -1,5 +1,5 @@
 // `?` widens each function's errors into IoError, whose members a match lists in full.
-import std.file
+import lang.file
 
 def copy(from: String, to: String): Unit ! IoError {
     writeFile(to, readFile(from)?)?

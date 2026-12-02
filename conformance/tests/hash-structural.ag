@@ -1,7 +1,7 @@
 // Every type has a structural hash, which equal values share. What the hashes are isn't
 // printed, since they needn't be the same on both backends.
 import lang.hash
-import std.ref
+import lang.ref
 
 type Point(x: Int, y: Int)
 type Marker

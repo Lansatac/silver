@@ -2404,22 +2404,23 @@ unittest
 @("a range where an array, a matching branch or a range is wanted names array, seq or byIndex only when it would fit")
 unittest
 {
+    Analyzed ranged(string source) => analyzed("import ranges\n" ~ source, rangeFiles());
     string inMain(string body) => "def main(): Unit {\n    val xs = [1, 2]\n    " ~ body ~ "\n}";
-    analyzed(inMain("val ys: [Int] = xs.map(x => x)")).onlyMessage(DiagnosticCode.TypeMismatch)
+    ranged(inMain("val ys: [Int] = xs.map(x => x)")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Type `Mapped<[Int], Int, Int>` is not assignable to type `[Int]`; `.array()` collects it into one");
-    analyzed(inMain("val ys: [String] = xs.map(x => x)")).onlyMessage(DiagnosticCode.TypeMismatch)
+    ranged(inMain("val ys: [String] = xs.map(x => x)")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Type `Mapped<[Int], Int, Int>` is not assignable to type `[String]`");
-    analyzed(inMain("val ys: [Int] = 5")).onlyMessage(DiagnosticCode.TypeMismatch)
+    ranged(inMain("val ys: [Int] = 5")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Type `Int` is not assignable to type `[Int]`");
-    analyzed(inMain("val r = 0..2\n    val ys = if true => xs else r")).onlyMessage(DiagnosticCode.TypeMismatch)
+    ranged(inMain("val r = 0..2\n    val ys = if true => xs else r")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Branches have different types `[Int]` and `Interval<Int>`; `.seq()` on each makes both a `Seq<Int>`");
-    analyzed(inMain("val m = [\"a\"].map(s => s)\n    val ys = if true => xs else m")).onlyMessage(DiagnosticCode.TypeMismatch)
+    ranged(inMain("val m = [\"a\"].map(s => s)\n    val ys = if true => xs else m")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Branches have different types `[Int]` and `Mapped<[String], String, String>`");
     // A branch that takes its type is reported against the one that has a type.
-    analyzed(inMain("val ys = if true => xs else 0..2")).onlyMessage(DiagnosticCode.TypeMismatch)
+    ranged(inMain("val ys = if true => xs else 0..2")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Type `Interval<Int>` is not assignable to type `[Int]`; `.array()` collects it into one; "
             ~ "`.seq()` on each makes both a `Seq<Int>`");
-    analyzed("type A(x: Int)\ndef length(a: A): Int => 1\ndef opIndex(a: A, index: Int): Int => 1\n"
+    ranged("type A(x: Int)\ndef length(a: A): Int => 1\ndef opIndex(a: A, index: Int): Int => 1\n"
         ~ "def main(): Unit {\n    for x in A(1) { }\n}").onlyMessage(DiagnosticCode.InvalidOperand)
         .should.equal("`for` loops over a `Range` or an `Iterable`, and `A` is neither: no conformance says so; it has a `length` "
             ~ "and an `opIndex`, so `conform A: Sized & Indexed<Int>` lets `.byIndex()` step it");
@@ -2499,8 +2500,9 @@ unittest
 @("a method call written after a..b is on its end, and an error in it says to parenthesize the range")
 unittest
 {
-    analyzedMain(`val r = 0..10.contains(3)`).onlyMessage(DiagnosticCode.UnsatisfiedBound)
-        .should.endWith("; `a..b.contains(...)` calls `contains` on `b`, so to call it on the range, write `(a..b).contains(...)`");
+    // lang's contains takes an Interval, and the generic one beside it any range: the error is the generic's.
+    analyzed("import ranges\ndef main(): Unit {\nval r = 0..10.contains(3)\n}", rangeFiles())
+        .onlyMessage(DiagnosticCode.UnsatisfiedBound).should.endWith("; `a..b.contains(...)` calls `contains` on `b`, so to call it on the range, write `(a..b).contains(...)`");
     analyzedMain(`for i in 0..10.missing() { }`).onlyMessage(DiagnosticCode.UnknownMember)
         .should.endWith("; `a..b.missing(...)` calls `missing` on `b`, so to call it on the range, write `(a..b).missing(...)`");
     analyzedMain(`val r = (0..10).contains(3)`).shouldHaveNoDiagnostics();
@@ -3512,14 +3514,14 @@ unittest
 {
     import std.algorithm : canFind, map;
     import std.array : array;
-    import silver.loader : load, Packages, standardPrelude, withStandardLibrary;
+    import silver.loader : load, Packages;
     import silver.sema.analysis : analyze;
 
     foreach (file; ["lang.ag", "lang.evil.ag"])
     {
         auto context = new SourceContext;
         auto program = load("intrinsic def panic(message: String): Never\ndef main(): Unit { }", file,
-            Packages(withStandardLibrary([])), standardPrelude, context);
+            Packages([]), null, context);
         if (!context.collector.hasErrors) analyze(program, context.collector, Target.host);
         auto codes = context.collector.errors.map!(e => e.code).array;
         assert(codes.canFind(DiagnosticCode.NotInLang),
@@ -3530,7 +3532,7 @@ unittest
 @("an error about a call's only function of that many arguments, when it's imported, says which others there are")
 unittest
 {
-    analyzed("def last(n: Int, m: Int): Int => m\ndef main(): Unit {\n    printl(last(1))\n}")
+    analyzed("import ranges\ndef last(n: Int, m: Int): Int => m\ndef main(): Unit {\n    printl(last(1))\n}", rangeFiles())
         .onlyMessage(DiagnosticCode.UnsatisfiedBound)
         .should.endWith("; there's also `main.last(Int, Int)`, which takes 2 arguments");
     analyzed("def find(name: String): Int => 1\ndef main(): Unit {\n    printl(find(3))\n}")

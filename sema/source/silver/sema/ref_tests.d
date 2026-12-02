@@ -1,4 +1,4 @@
-/// Tests of `Ref<T>` from `std.ref`: an intrinsic type, which has a constructor but no fields.
+/// Tests of `Ref<T>` from `lang.ref`: an intrinsic type, which has a constructor but no fields.
 module silver.sema.ref_tests;
 
 version (unittest):
@@ -7,10 +7,10 @@ import silver.ast : DiagnosticCode;
 import silver.sema.check_tests : shouldDeclareType;
 import silver.sema.resolution_tests;
 
-/// `body` in `main`, in a module that imports `std.ref`, after `more`.
+/// `body` in `main`, in a module that imports `lang.ref`, after `more`.
 private Analyzed analyzedRef(string body, string more = "")
 {
-    return analyzed("import std.ref\n" ~ more ~ "def main(): Unit {\n" ~ body ~ "\n}");
+    return analyzed("import lang.ref\n" ~ more ~ "def main(): Unit {\n" ~ body ~ "\n}");
 }
 
 @("Ref infers its type argument, and get, set and update are ordinary generic functions")

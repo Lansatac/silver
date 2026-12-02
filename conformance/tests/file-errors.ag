@@ -1,8 +1,16 @@
 // Each function returns only the members of IoError it can produce, each naming the path as it was
 // given. The reason is the system's words, which differ between systems, except where Silver writes
 // its own, as for a directory; it never holds the path.
-import std.file
-import std.string
+import lang.file
+
+def contains(text: String, part: String): Bool {
+    val t = bytes(text)
+    val p = bytes(part)
+    for i in 0..length(t) - length(p) + 1 {
+        if t[i..i + length(p)] == p { return true }
+    }
+    false
+}
 
 def main(): Unit {
     printl(readFile("missing.txt"))

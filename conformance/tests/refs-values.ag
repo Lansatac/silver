@@ -1,5 +1,5 @@
 // A value read from a Ref is a value like any other, and `update` changes the cell in terms of what it held.
-import std.ref
+import lang.ref
 
 def counterFrom(start: Int): () -> Int {
     val count = Ref(start)

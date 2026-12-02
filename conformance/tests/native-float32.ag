@@ -1,4 +1,6 @@
-import std.c
+import lang.c
+alias CFloat = Float32
+alias CDouble = Float
 
 native def sqrtf(x: Float32): Float32
 native("powf") def power(base: CFloat, exponent: CFloat): CFloat

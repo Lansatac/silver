@@ -1,3 +1,5 @@
+import range_support
+
 def choose<T>(items: [T], k: Int): [[T]] {
     if k == 0 { return [[]] }
     val (first, rest) = items.next() ?? return []

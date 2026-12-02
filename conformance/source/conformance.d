@@ -17,8 +17,7 @@ version (unittest)
     import silver.codegen : executablePath, findToolchain, generate, linkExecutable, Optimization, Toolchain;
     import silver.core : lowerProgram, CoreProgram = Program;
     import silver.interpreter : Evaluator, panicReport, panicStatus, ProgramExited, ProgramFailed;
-    import silver.loader : describePackages, describeScriptHomes, isCompanionFile, load, Packages, standardLibraryPath,
-        standardPrelude, withStandardLibrary;
+    import silver.loader : describePackages, describeScriptHomes, isCompanionFile, load, Packages, standardLibraryPath;
     import silver.sema : analyze, Analysis, Target;
     import silver.testing : report, runFile, succeeded, TestBackend, testFiles;
 
@@ -355,7 +354,7 @@ version (unittest)
     /// Runs the tests of `c` on `backend`, and returns why the report isn't the expected one, or null.
     string runTesting(Case c, TestBackend backend, string workDirectory, Optimization optimization = Optimization.none)
     {
-        auto text = report([runFile(c.sourcePath, packagesFor(c), backend, workDirectory, optimization)]);
+        auto text = report([runFile(c.sourcePath, packagesFor(c), preludeFor(c), backend, workDirectory, optimization)]);
         return compareOutput(c, text.replace(dirName(c.sourcePath) ~ dirSeparator, "").normalizeNewlines);
     }
 
@@ -368,6 +367,14 @@ version (unittest)
     string packagesFile(Case c)
     {
         return buildPath(dirName(c.sourcePath), baseName(c.sourcePath).stripExtension ~ ".packages");
+    }
+
+    /// The prelude `c` is loaded with: none, as no case loads the standard library, unless its
+    /// `.prelude` names a module of one of its packages, for a case of how a prelude behaves.
+    string preludeFor(Case c)
+    {
+        auto named = buildPath(dirName(c.sourcePath), baseName(c.sourcePath).stripExtension ~ ".prelude");
+        return exists(named) ? readText(named).strip : null;
     }
 
     /// The packages `c` is loaded with. A case's `.packages`, when it has one, holds its command
@@ -400,7 +407,18 @@ version (unittest)
                 support ~= name;
                 options["--package"] ~= name ~ "=" ~ name;
             }
+            // A bundle's members can use the ranges that stand in for std's.
+            if (exists(buildPath(directory, bundlePackage)))
+            {
+                support ~= rangePackage;
+                options["--package"] ~= rangePackage ~ "=" ~ buildPath(conformanceDirectory, "tests", rangePackage);
+            }
             if (support.length > 0) options["--uses"] ~= support.sort.release.join(",");
+            // Every package used std, through the prelude, so any can use what stands in for it.
+            if (support.canFind(rangePackage))
+            {
+                foreach (name; support.filter!(s => s != rangePackage)) options["--uses"] ~= name ~ "=" ~ rangePackage;
+            }
         }
         Packages packages;
         auto mistake = describePackages(options.get("--package", null), options.get("--uses", null),
@@ -413,7 +431,7 @@ version (unittest)
     /// Loads and analyzes `c`. Returns why that failed, or null if it worked.
     string loadAndAnalyze(Case c, SourceContext context, out Program program, out Analysis analysis)
     {
-        program = load(readText(c.sourcePath), c.sourcePath, packagesFor(c), standardPrelude, context);
+        program = load(readText(c.sourcePath), c.sourcePath, packagesFor(c), preludeFor(c), context);
         if (!context.collector.hasErrors)
         {
             analysis = analyze(program, context.collector, Target.host);
@@ -629,6 +647,8 @@ version (unittest)
     enum bundleEntry = "conformanceEntry";
     /// The package beside a bundle's program that holds its members, found as a case's support is.
     enum bundlePackage = "bundle_support";
+    /// The package in tests/ that stands in for std.range in cases that use ranges for something else.
+    enum rangePackage = "range_support";
 
     struct Bundle
     {
@@ -643,12 +663,14 @@ version (unittest)
         bool importsSibling(string line)
         {
             auto statement = line.startsWith("public ") ? line["public ".length .. $] : line;
-            return statement.startsWith("import ") && !statement.startsWith("import std");
+            return statement.startsWith("import ") && !statement.startsWith("import lang")
+                && !statement.startsWith("import " ~ rangePackage);
         }
 
-        // A bundle's members are loaded with the bundle's packages, not their own, and run with its
-        // arguments, which are none.
-        if (c.inputPath !is null || c.arguments !is null || c.standardErrorPath !is null || exists(packagesFile(c)))
+        // A bundle's members are loaded with the bundle's packages and no prelude, not their own, and
+        // run with its arguments, which are none.
+        if (c.inputPath !is null || c.arguments !is null || c.standardErrorPath !is null || exists(packagesFile(c))
+            || preludeFor(c) !is null)
         {
             return false;
         }
@@ -987,14 +1009,6 @@ version (unittest)
         return "output differs.\n--- expected\n" ~ expected ~ "\n--- actual\n" ~ actual;
     }
 
-    /// The standard library's tests aren't cases, so a case filter leaves them out, and says so.
-    bool standardLibrarySkipped()
-    {
-        if (caseFilter.length == 0) return false;
-        writeln("    note: SILVER_CONFORMANCE_CASES is set. The standard library's tests were skipped.");
-        return true;
-    }
-
     /// Every compiled case runs optimized as well, against the same expected output, which adds
     /// about half as long again. `SILVER_CONFORMANCE_UNOPTIMIZED` leaves those runs out.
     bool optimizedSkipped()
@@ -1098,30 +1112,37 @@ version (unittest)
         finish(pendingProblems(described("testing", optimization), all, failed, compiledPending), workDirectory);
     }
 
-    /// Runs the standard library's tests on `backend`, and returns its report if any of them didn't pass.
-    string runStandardLibrary(TestBackend backend, string workDirectory, Optimization optimization = Optimization.none)
+    /// Runs lang's own tests, the compiler's package's, on `backend`, and returns its report if any of
+    /// them didn't pass. The standard library's are a stage of their own (stdlib/tests/run.sh).
+    string runLang(TestBackend backend, string workDirectory, Optimization optimization = Optimization.none)
     {
-        // `stdlib/` holds the companion tests, which ship with it; `conformance/stdlib/` holds suites that
-        // test it from outside, as `json_suite.ag` does.
-        // A case filter is for the cases above, so it leaves these out.
-        if (standardLibrarySkipped) return null;
-        auto files = testFiles(standardLibraryPath()) ~ testFiles(buildPath(conformanceDirectory, "stdlib"));
-        auto packages = Packages(withStandardLibrary([]));
-        auto runs = files.map!(file => runFile(file, packages, backend, workDirectory, optimization)).array;
+        auto runs = testFiles(buildPath(standardLibraryPath(), "lang"))
+            .map!(file => runFile(file, Packages([]), null, backend, workDirectory, optimization)).array;
         return succeeded(runs) ? null : report(runs);
     }
 
-    /// Runs the standard library's tests on both backends, so that they pass and agree.
-    void checkStandardLibrary(Optimization optimization)
+    void checkLang(Optimization optimization)
     {
         Build build;
-        if (!findBuild("standard library's compiled tests", optimization, build)) return;
-        if (standardLibrarySkipped) return;
-        auto workDirectory = workDirectoryFor("stdlib", optimization);
-        auto problems = runStandardLibrary(TestBackend.both, workDirectory, optimization);
-        finish(problems is null ? null : described("standard library tests", optimization)
-            ~ " failed or differed from the interpreter's:\n" ~ problems, workDirectory);
+        if (!findBuild("lang's compiled tests", optimization, build)) return;
+        auto workDirectory = workDirectoryFor("lang", optimization);
+        // Unoptimized, both backends, which have to agree; optimized, compiled alone.
+        auto problems = runLang(optimization == Optimization.full ? TestBackend.llvm : TestBackend.both, workDirectory,
+            optimization);
+        finish(problems is null ? null : described("lang tests", optimization) ~ " failed:\n" ~ problems, workDirectory);
     }
+}
+
+@("lang's own tests pass interpreted and compiled, and agree")
+unittest
+{
+    checkLang(Optimization.none);
+}
+
+@("lang's own tests pass optimized")
+unittest
+{
+    checkLang(Optimization.full);
 }
 
 @("Interpreted conformance programs match their expected output")
@@ -1185,25 +1206,6 @@ unittest
 unittest
 {
     checkCompiledTesting(Optimization.full);
-}
-
-@("The standard library's tests pass interpreted")
-unittest
-{
-    auto problems = runStandardLibrary(TestBackend.interpreter, tempDir);
-    assert(problems is null, "Interpreted standard library tests failed:\n" ~ problems);
-}
-
-@("The standard library's tests pass compiled and agree with the interpreter")
-unittest
-{
-    checkStandardLibrary(Optimization.none);
-}
-
-@("The standard library's tests pass optimized and agree with the interpreter")
-unittest
-{
-    checkStandardLibrary(Optimization.full);
 }
 
 @("Interpreted programs whose main returns an error report it")

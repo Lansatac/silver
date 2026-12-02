@@ -1,4 +1,4 @@
-import std.math
+import lang.math
 
 type Point(x: Int, y: Int)
 type Box(size: Int, scale: (Int) -> Int)

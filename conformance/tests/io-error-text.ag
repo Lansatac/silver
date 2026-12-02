@@ -1,6 +1,6 @@
 // Each member of IoError prints as a message, however it's held: on its own, as IoError, in a
 // narrower list of errors, through String(...) and a string hole, and inside other values.
-import std.file
+import lang.file
 
 def wide(error: IoError): IoError => error
 

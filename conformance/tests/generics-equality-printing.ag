@@ -1,5 +1,5 @@
 // Generic code compares and prints a type parameter's values as everyone else does.
-import std.ref
+import lang.ref
 
 type Box<T>(item: T)
 type Point(x: Int, y: Int)

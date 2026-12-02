@@ -1,5 +1,5 @@
 // A failed write reaches main through `?`.
-import std.file
+import lang.file
 
 def main(): Unit ! IoError {
     writeFile("out.txt", "kept")?

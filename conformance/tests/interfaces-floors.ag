@@ -1,8 +1,9 @@
 // An interface name as a result type is a floor: the type is the body's, checked to satisfy the
 // interface, and it keeps everything it can do.
 
+import range_support
 import interfaces_support.floors
-import std.range : Filtered
+import range_support : Filtered
 
 type Box<T>(value: T)
 type Deck(cards: [Int])

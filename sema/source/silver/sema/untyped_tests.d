@@ -271,7 +271,8 @@ unittest
 @("a function whose result is worked out from its body is checked once when a trial reaches it first")
 unittest
 {
-    auto a = analyzed(`def ov(x: [Int]): String => "ints"
+    auto a = analyzed(`import ranges
+def ov(x: [Int]): String => "ints"
 def ov(x: String): String => "string"
 def pick<T>(a: T, b: T): T => a
 def main(): Unit {
@@ -280,7 +281,7 @@ def main(): Unit {
 def later(): Range<Int> {
     val wrong: Int = "s"
     [1, 2].iterate()
-}`);
+}`, rangeFiles());
     a.shouldReport(DiagnosticCode.TypeMismatch, At(`"s"`, 1));
 }
 
@@ -293,7 +294,8 @@ unittest
         return open.replicate(depth) ~ innermost ~ close.replicate(depth);
     }
     auto timer = StopWatch(AutoStart.yes);
-    auto a = analyzed(format(`def q<T>(x: T, y: T?): T? => y
+    auto a = analyzed(format(`import ranges
+def q<T>(x: T, y: T?): T? => y
 def id<T>(x: T): T => x
 def ov(x: UInt8): String => "u8"
 def ov(x: String): String => "string"
@@ -306,7 +308,7 @@ def main(): Unit {
     val chosen = ov(%s)
     val chain = [1, 2]%s.array()
 }`, nested("q(", "1", ", None)"), nested("insert(", "empty()", `, "a", 1)`), nested("id(", "1", ")"),
-        ".map(x => x + 1).filter(x => x > 1)".replicate(depth / 2)));
+        ".map(x => x + 1).filter(x => x > 1)".replicate(depth / 2)), rangeFiles());
     a.shouldHaveNoDiagnostics();
     // Three times the work at each level, as a trial per level was, wouldn't finish at this depth.
     assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));

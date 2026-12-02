@@ -22,7 +22,7 @@ import silver.ast;
 import silver.codegen.gen : generate;
 import silver.codegen.toolchain : executablePath, findToolchain, linkExecutable, Optimization, Toolchain;
 import silver.core : lowerProgram;
-import silver.loader : load, Packages, standardPrelude, withStandardLibrary;
+import silver.loader : load, Packages;
 import silver.sema : analyze;
 
 /// IR for `source`, loaded as main.ag with the real stdlib. Load or sema errors fail the test,
@@ -37,7 +37,7 @@ string generateSource(string source, string file = __FILE__, size_t line = __LIN
 string generateSource(string source, out string[] libraries, string file = __FILE__, size_t line = __LINE__)
 {
     auto context = new SourceContext;
-    auto program = load(source, "main.ag", Packages(withStandardLibrary([])), standardPrelude, context);
+    auto program = load(source, "main.ag", Packages([]), null, context);
     if (!context.collector.hasErrors)
     {
         auto analysis = analyze(program, context.collector);
@@ -764,21 +764,19 @@ unittest
 @("recursion through another module's functions checks where a function value lands, and that module's functions don't")
 unittest
 {
-    // depth -> std.range's fold -> its iteration -> the lambda, through a function value -> depth.
-    auto ir = generateSource("import std.range\n"
-        ~ "def depth(xs: [Int]): Int => xs.map(x => if x <= 0 => 0 else depth([x - 1]) + 1).fold(0, (a, b) => a + b)\n"
-        ~ "def main(): Unit {\n    printl(depth([3]))\n}");
+    // depth -> lang.dictionary's update -> the lambda, through a function value -> depth.
+    auto ir = generateSource("def depth(n: Int): Int => update([0: n], 0, 0, x => if x <= 0 => 0 else depth(x - 1) + 1)[0] ?? 0\n"
+        ~ "def main(): Unit {\n    printl(depth(3))\n}");
     bool checks(string first) => functionLines(ir, first).any!(text => text.canFind("@silver_stack_limit"));
     // depth makes the lambda that calls it, which is a cycle the call graph sees.
     checks("define internal i64 @\"main.depth\"").should.equal(true);
     auto defines = ir.splitter("\ndefine ").array[1 .. $];
-    // The lambda calling depth checks, the one adding calls nothing, and std.range's functions are
-    // on no cycle of direct calls.
+    // The lambda calling depth checks, and update is on no cycle of direct calls.
     auto lambdas = defines.filter!(f => f.canFind("@\"main.lambda.")).map!(f => f.findSplitBefore("\n}")[0]).array;
-    lambdas.map!(f => f.canFind("@silver_stack_limit")).array.should.equal([true, false]);
-    auto ranges = defines.filter!(f => f.findSplitBefore("(")[0].canFind("@\"std.range.")).array;
-    ranges.length.should.be.greaterThan(0);
-    ranges.any!(f => f.findSplitBefore("\n}")[0].canFind("@silver_stack_limit")).should.equal(false);
+    lambdas.map!(f => f.canFind("@silver_stack_limit")).array.should.equal([true]);
+    auto updates = defines.filter!(f => f.findSplitBefore("(")[0].canFind("@\"lang.dictionary.update")).array;
+    updates.length.should.be.greaterThan(0);
+    updates.any!(f => f.findSplitBefore("\n}")[0].canFind("@silver_stack_limit")).should.equal(false);
 }
 
 // Optimized, the links' frames are a few dozen bytes, and this panicked before their frames were
@@ -873,10 +871,10 @@ unittest
 }
 
 // IEEE defines these to the bit, so LLVM may fold them and the answer can't differ from the library's.
-@("std.math's exact float functions are LLVM's intrinsics, at f64 and f32")
+@("lang.math's exact float functions are LLVM's intrinsics, at f64 and f32")
 unittest
 {
-    auto source = "import std.math\n"
+    auto source = "import lang.math\n"
         ~ "def main(): Unit {\n    val hidden = [-2.5, 0.1]\n    val h = Float32(hidden[0])\n"
         ~ "    printl([abs(hidden[0]), copySign(hidden[1], hidden[0]), sqrt(hidden[1]), fma(hidden[1], 10.0, -1.0)])\n"
         ~ "    printl([floor(hidden[0]), ceil(hidden[0]), trunc(hidden[0]), round(hidden[0]), min(hidden[0], 1.0), max(hidden[0], 1.0)])\n"

@@ -1,5 +1,7 @@
 // Interface parameters: a type that depends on the conforming type is a parameter of the interface.
 
+type Of<T>
+
 interface Sized { def length(value: Self): Int }
 
 interface Indexed<T> {

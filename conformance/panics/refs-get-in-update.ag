@@ -1,5 +1,5 @@
 // Using a Ref from inside its own update panics, since the cell is empty while the change runs.
-import std.ref
+import lang.ref
 
 def main(): Unit {
     val r = Ref(1)

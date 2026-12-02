@@ -1,7 +1,7 @@
 // Two function values are equal when they come from the same function, or the same lambda with
 // equal captures.
 
-import std.ref
+import lang.ref
 import functions_equality_support.shapes
 
 native def sqrt(x: Float): Float

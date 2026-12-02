@@ -1,4 +1,4 @@
-# Runs the whole suite (runTests) on Linux and Windows.
+# Runs the whole suite (runTests) on Linux and Windows, then the standard library's tests as a step of their own.
 # Linux runs it in the `build` stage of the dev container's Dockerfile, which the dev container is
 # built on, so both use the same pinned dmd, clang and redub. Windows takes dmd's version and
 # redub's version from the same Dockerfile.
@@ -54,11 +54,25 @@ jobs:
             --user "$(id -u):$(id -g)" \
             -e HOME=/ci-home \
             -e SILVER_REDUB_PARALLEL=no \
+            -e SILVER_STDLIB_STAGE=no \
             -v "$RUNNER_TEMP/home:/ci-home" \
             -v "$GITHUB_WORKSPACE:/code" \
             -w /code \
             --tmpfs /tmp:rw,exec,mode=1777,size=8g \
             silver-build:ci ./runTests.sh
+
+      # A step of its own, so a failure here is the standard library's and not the compiler's.
+      - name: Test the standard library
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/ci-home \
+            -v "$RUNNER_TEMP/home:/ci-home" \
+            -v "$GITHUB_WORKSPACE:/code" \
+            -w /code \
+            --tmpfs /tmp:rw,exec,mode=1777,size=8g \
+            silver-build:ci ./stdlib/tests/run.sh
 
   windows:
     runs-on: windows-latest
@@ -138,7 +152,15 @@ jobs:
       - name: Test
         env:
           SILVER_REDUB_PARALLEL: "no"
+          SILVER_STDLIB_STAGE: "no"
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'clang.exe')) }) -join ';'
           if (Get-Command clang -ErrorAction SilentlyContinue) { throw 'clang is still on the PATH' }
           ./runTests.ps1
+
+      # A step of its own, so a failure here is the standard library's and not the compiler's.
+      - name: Test the standard library
+        if: ${{ !cancelled() }}
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'clang.exe')) }) -join ';'
+          ./stdlib/tests/run.ps1

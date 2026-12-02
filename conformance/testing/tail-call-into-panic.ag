@@ -1,6 +1,6 @@
 // The only test ends in a call that panics. Once the test is inlined into its guard, that call
 // mustn't become a jump that frees the guard's frame, which the panic jumps back into.
-import std.file
+import lang.file
 
 def check(go: Bool): Unit {
     printl("step 0")

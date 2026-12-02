@@ -1,8 +1,8 @@
 // What a boxed field, a sum's payload, a closure and a Ref hold is held by them for good: an
 // array read out of one is another holder's, so an element assigned through a local never shows
 // in them. Each line ends with how many assignments have copied.
-import std.internal
-import std.ref
+import lang.internal
+import lang.ref
 
 type Node(items: [Int], next: Node?)
 type Shape = Dots(points: [Int]) | Line(from: Int, to: Int)

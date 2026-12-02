@@ -1,5 +1,6 @@
-import std.hash
-import std.ref
+import range_support
+import lang.hash
+import lang.ref
 
 // A bag of numbers that's equal to another with the same numbers in any order.
 type Bag(items: [Int])

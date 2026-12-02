@@ -1,6 +1,6 @@
 // Copying a buffer whose elements hold arrays gives each of them another holder: an element
 // assignment that copies, `~`, and `~=`. Each line ends with how many assignments have copied.
-import std.internal
+import lang.internal
 
 type Row(cells: [Int], label: String)
 

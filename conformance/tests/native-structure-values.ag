@@ -1,5 +1,6 @@
 // A native type with fields is an ordinary product inside Silver, whatever crosses into C.
-import std.hash
+import range_support
+import lang.hash
 
 native type Vector2(x: Float32, y: Float32)
 native type Color(r: UInt8, g: UInt8, b: UInt8, a: UInt8)

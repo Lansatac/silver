@@ -7,7 +7,7 @@ version (unittest)
     import silver.ast : formatDiagnostic, SourceContext;
     import silver.core : lowerProgram;
     import silver.interpreter.evaluator : Evaluator;
-    import silver.loader : load, Packages, standardPrelude, withStandardLibrary;
+    import silver.loader : load, Packages;
     import silver.sema : analyze;
 
     /// Runs `source` as the driver does, failing on anything the loader or sema reports, started in
@@ -18,7 +18,7 @@ version (unittest)
         import std.array : join;
 
         auto context = new SourceContext;
-        auto program = load(source, "test", Packages(withStandardLibrary([])), standardPrelude, context);
+        auto program = load(source, "test", Packages([]), null, context);
         assert(!context.collector.hasErrors, context.collector.errors
                 .map!(d => formatDiagnostic(d, context.sources)).join("\n"));
         auto analysis = analyze(program, context.collector);
@@ -78,7 +78,7 @@ unittest
 @("a native type is the real pointer, and an option of one crosses into C as one that may be null")
 unittest
 {
-    run("import std.c\nnative def strchr(text: CString, c: CInt): CString?\nnative def strlen(text: CString): CSize\n"
+    run("import lang.c\nnative def strchr(text: CString, c: Int32): CString?\nnative def strlen(text: CString): UInt64\n"
         ~ "def main(): Unit {\n    val text = toCString(\"abc\")\n    printl(fromCString(strchr(text, 98) ?? text))\n"
         ~ "    printl(strchr(text, 122))\n    printl(strlen(text))\n    printl(String(text) == String(text))\n}")
         .should.equal("Some(bc)\nNone\n3\ntrue\n");
@@ -114,7 +114,7 @@ unittest
     scope (exit) rmdirRecurse(directory);
     // An absolute path, with `/` so it needs no escaping in Silver.
     auto elsewhere = buildPath(directory, "elsewhere.txt").replace("\\", "/");
-    auto source = "import std.file\ndef main(): Unit ! IoError {\n    writeFile(\"here.txt\", \"near\")?\n"
+    auto source = "import lang.file\ndef main(): Unit ! IoError {\n    writeFile(\"here.txt\", \"near\")?\n"
         ~ "    writeFile(\"" ~ elsewhere ~ "\", \"far\")?\n"
         ~ "    printl(readFile(\"here.txt\")?)\n    printl(exists(\"here.txt\"))\n}";
     run(source, directory).should.equal("near\ntrue\n");
@@ -157,7 +157,7 @@ unittest
         ~ "    printl(a(-5))\n    printl(b(5))\n    printl(c(-6))\n    printl(d(6))\n}").should.equal("5\n5\n6\n6\n");
 
     // Aliases of one type, and handles of two types, are passed alike.
-    run("import std.c\nnative type A\nnative type B\nnative(\"strchr\") def a(s: CString, c: CInt): A?\n"
+    run("import lang.c\nnative type A\nnative type B\nnative(\"strchr\") def a(s: CString, c: Int32): A?\n"
         ~ "native(\"strchr\") def b(s: CString, c: Int32): B?\ndef main(): Unit {\n"
         ~ "    printl(a(toCString(\"x\"), 120) == None)\n    printl(b(toCString(\"x\"), 121) == None)\n}")
         .should.equal("false\ntrue\n");
@@ -180,7 +180,7 @@ unittest
 @("a native can be declared with any types C passes the same way, a pointer as a 64-bit integer included")
 unittest
 {
-    run("import std.c\nnative def malloc(size: UInt32): UInt64\nnative def free(address: UInt64): Unit\n"
+    run("import lang.c\nnative def malloc(size: UInt32): UInt64\nnative def free(address: UInt64): Unit\n"
         ~ "native def strcmp(a: CString, b: CString): UInt8\ndef main(): Unit {\n    val address = malloc(8)\n"
         ~ "    printl(address != 0)\n    free(address)\n    printl(strcmp(toCString(\"a\"), toCString(\"b\")))\n}")
         .should.equal("true\n255\n");

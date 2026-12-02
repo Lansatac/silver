@@ -1,8 +1,8 @@
-import std.math
+import constants_support.circle
 import constants_support.limits
 import constants_support.derived
 
-val tau: Float = 2 * std.math.pi
+val tau: Float = 2 * constants_support.circle.pi
 val own: Int = constants_support.derived.answer + base
 
 def main(): Unit {
@@ -14,7 +14,7 @@ def main(): Unit {
     printl(constants_support.limits.label)
     printl(own)
     printl(tau == pi * 2)
-    printl(std.math.pi > 3.14)
+    printl(constants_support.circle.pi > 3.14)
 
     // A local may hide an imported constant.
     val base = 1
