@@ -1012,17 +1012,69 @@ private final class Lowering
         return args.length == 0 ? "" : "<%-(%s, %)>".format(args.map!(a => types.describe(a)));
     }
 
-    /// A use of `constant`: its value, built afresh as a literal or a construction.
+    /// A use of `constant`: its value, built afresh as a literal or a construction. A part that
+    /// sema's value holds more than once, as `t` in `Node(t, t)`, is built once and named, so a
+    /// constant built from others by repeating them doesn't grow exponentially here.
     private Expr constantValue(Id!(ast.ConstDecl) constant, Span span)
     {
-        return constantExpr(_analysis.valueOf(constant), _analysis.typeOf(constant), span);
+        auto value = _analysis.valueOf(constant);
+        size_t[const(void)*] counts;
+        countConstantParts(value, counts);
+        auto building = ConstantBuild(counts);
+        auto made = constantExpr(value, _analysis.typeOf(constant), span, building);
+        if (building.statements.length == 0) return made;
+        return Expr(made.type, span, ExprKind(Block(building.statements, boxed(made))));
+    }
+
+    /// What one use of a constant has built of the parts it holds more than once.
+    private static struct ConstantBuild
+    {
+        /// How many times each part is held, by the identity `partKey` gives it.
+        size_t[const(void)*] counts;
+        Local[const(void)*] built;
+        Stmt[] statements;
+    }
+
+    /// What identifies a part of a constant's value that sema shares, or null for one too small
+    /// to be worth naming. Values are immutable, so a part held twice is the same value.
+    private static const(void)* partKey(const ConstValue value)
+    {
+        return value.match!(
+            (const ConstBuilt v) => cast(const(void)*) v.parts.ptr,
+            (const ConstPromoted v) => cast(const(void)*) v.value.ptr,
+            _ => null,
+        );
+    }
+
+    /// Counts how many times `value` holds each of its parts, looking inside each part once.
+    private void countConstantParts(const ConstValue value, ref size_t[const(void)*] counts)
+    {
+        auto key = partKey(value);
+        if (key is null) return;
+        if (auto count = key in counts)
+        {
+            ++*count;
+            return;
+        }
+        counts[key] = 1;
+        value.match!(
+            (const ConstBuilt v) { foreach (part; v.parts) countConstantParts(part, counts); },
+            (const ConstPromoted v) => countConstantParts(v.value[0], counts),
+            (_) {},
+        );
     }
 
     /// `value` as an expression of `type`, made the way lowering makes the expression it came from.
-    private Expr constantExpr(const ConstValue value, Type type, Span span)
+    private Expr constantExpr(const ConstValue value, Type type, Span span, ref ConstantBuild building)
     {
+        auto key = partKey(value);
+        auto shared_ = key !is null && building.counts[key] > 1;
+        if (shared_)
+        {
+            if (auto local = key in building.built) return use(*local, span);
+        }
         Expr made(ExprKind kind) => Expr(type, span, kind);
-        return value.match!(
+        auto result = value.match!(
             (const ConstInt v) => made(types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(cast(ulong) v.value))),
             (const ConstUInt v) => made(types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(v.value))),
             (const bool v) => made(ExprKind(BoolLit(v))),
@@ -1031,25 +1083,31 @@ private final class Lowering
             (const string v) => made(ExprKind(StringLit(v))),
             (const ConstUnit _) => made(ExprKind(UnitLit())),
             (const ConstChar v) => made(ExprKind(IntLit(v.value))),
-            (const ConstPromoted v) => promote(constantExpr(v.value[0], v.from, span), v.from, v.to),
-            (const ConstBuilt v) => builtExpr(v, span),
+            (const ConstPromoted v) => promote(constantExpr(v.value[0], v.from, span, building), v.from, v.to),
+            (const ConstBuilt v) => builtExpr(v, span, building),
         );
+        // A `None` is made where it's promoted, as a bare unit, so it isn't named.
+        if (!shared_ || result.type != type) return result;
+        auto local = temp("constant", type);
+        building.statements ~= let(local, result);
+        building.built[key] = local;
+        return use(local, span);
     }
 
     /// What `constantExpr` makes of a constructed value, which carries its own type.
-    private Expr builtExpr(const ConstBuilt value, Span span)
+    private Expr builtExpr(const ConstBuilt value, Span span, ref ConstantBuild building)
     {
         auto type = value.type;
         // A `None` becomes the option it's promoted to, as in `lowerRaw`.
         if (type == types.none) return unit(span);
         if (types.isOption(type))
         {
-            return Expr(type, span, ExprKind(Inject(1, boxed(constantExpr(value.parts[0], types.optionInner(type), span)))));
+            return Expr(type, span, ExprKind(Inject(1, boxed(constantExpr(value.parts[0], types.optionInner(type), span, building)))));
         }
         const(Type)[] partTypes = types.isTuple(type) ? types.tupleElements(type)
             : _analysis.fieldsOf(type).map!(f => f.type).array;
         Expr[] parts;
-        foreach (i, part; value.parts) parts ~= constantExpr(part, partTypes[i], span);
+        foreach (i, part; value.parts) parts ~= constantExpr(part, partTypes[i], span, building);
         if (types.isTuple(type)) return Expr(type, span, ExprKind(Construct(parts)));
         return construct(type, parts, span);
     }
