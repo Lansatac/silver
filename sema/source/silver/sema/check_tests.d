@@ -1743,6 +1743,13 @@ unittest
     analyzedConstants(planet ~ "val m: Float = Mercury.mass\nval home: Planet = Earth\nval n: Float = home.mass").shouldHaveNoDiagnostics();
 }
 
+@("values on a member of a sum with no shared fields are refused once, without resolving them")
+unittest
+{
+    analyzedConstants("type S = A(Int) | B").shouldReport(DiagnosticCode.InvalidSumMember, At("A", 1));
+    analyzedConstants("type S = A(nothing) | B").shouldReport(DiagnosticCode.InvalidSumMember, At("A", 1));
+}
+
 @("a constant that names itself is a cycle, reported once at the use")
 unittest
 {
