@@ -1,0 +1,8 @@
+// A constant can't be a native type with no fields, whose values only come from native functions.
+native type File
+
+val file: File? = None
+
+def main(): Unit {
+    printl(1)
+}

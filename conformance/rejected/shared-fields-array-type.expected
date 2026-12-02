@@ -1,0 +1,1 @@
+S0017: A shared field can't be `[Int]`, since a marker gives it a constant; it can be a Bool, a number, a String, Unit, or a product, sum, tuple or option of those

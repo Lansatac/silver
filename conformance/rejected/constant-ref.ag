@@ -1,0 +1,8 @@
+// A constant can't be a `Ref`, whose cell every copy shares.
+import lang.ref
+
+val cell: Ref<Int> = Ref(0)
+
+def main(): Unit {
+    printl(1)
+}

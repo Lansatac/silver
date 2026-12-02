@@ -1,0 +1,9 @@
+// A constant's initializer has no `if`.
+type Point(x: Int, y: Int)
+
+val flag: Bool = true
+val p: Point = if flag => Point(0, 0) else Point(1, 1)
+
+def main(): Unit {
+    printl(1)
+}

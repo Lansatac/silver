@@ -1,0 +1,30 @@
+Point(0, 0)
+Hearts
+(1, Point(0, 5))
+Some(Point(0, 0))
+None
+Some(Point(2, 3))
+Pixel(245, 245, 245, 255)
+Circle(1.0)
+Square(2.5)
+Box(7)
+Box(None)
+Some(Box(Point(0, 0)))
+Segment(Point(0, 0), Point(3, 4))
+Labelled(there, Some(Point(0, 0)))
+(Clubs, (Point(3, 4), true))
+3
+three
+Some(5)
+Node(Leaf(1), Node(Leaf(2), Leaf(3)))
+3
+(0, 9)
+34
+0,4
+Pixel(245, 245, 0, 200)
+true
+true
+true
+4
+1.0
+Point(4, 4)

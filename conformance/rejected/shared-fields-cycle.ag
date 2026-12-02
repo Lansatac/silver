@@ -1,0 +1,6 @@
+// A marker's values can't be defined through its own, even through another marker's.
+type Planet(mass: Float, radius: Float) = Mercury(Earth.mass, 1.0) | Earth(Mercury.radius, 2.0)
+
+def main(): Unit {
+    printl(1)
+}

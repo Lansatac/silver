@@ -1,0 +1,8 @@
+// A constant reads a field of another constant, not of a value built in place.
+type Point(x: Int, y: Int)
+
+val x: Int = Point(1, 2).x
+
+def main(): Unit {
+    printl(1)
+}

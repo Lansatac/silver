@@ -80,7 +80,26 @@ immutable Case[] sumDeclarations = [
     rejectsDeclaration("type A ="),
     rejectsDeclaration("type A = B |"),
     rejectsDeclaration("type A = b"),
-    rejectsDeclaration("type A(x: Int) = B"),
+    declaresAs("type A(x: Int) = B", ["(type A (x: Int) = B)", "(type B)"]),
+    declaresAs("type Planet(mass: Float, radius: Float) =
+    Mercury(3.3e23, 2.44e6) | Earth(5.97e24, 6.37e6)",
+        ["(type Planet (mass: Float, radius: Float) = Mercury(3.3e+23, 2.44e+06) | Earth(5.97e+24, 6.37e+06))",
+            "(type Mercury)", "(type Earth)"]),
+    declaresAs("type Suit(letter: String)
+    = Clubs(\"C\")
+    | Hearts(\"H\")",
+        [`(type Suit (letter: String) = Clubs("C") | Hearts("H"))`, "(type Clubs)", "(type Hearts)"]),
+    declaresAs("type K(code: Int, next: Int?) = A(-1, None) | B(limit, x.y) | C(Some(1 + 2), 3)",
+        ["(type K (code: Int, next: Int?) = A((Minus 1), None) | B(limit, (. x y)) | C((Some (Add 1 2)), 3))",
+            "(type A)", "(type B)", "(type C)"]),
+    // Values are told from fields by what's written; sema refuses what doesn't fit the sum.
+    declaresAs("type S = A(1) | B(x: Int)", ["(type B (x: Int))", "(type S = A(1) | B)", "(type A)"]),
+    declaresAs("type S(a: Int) = A(x: Int) | B() | C", ["(type A (x: Int))", "(type S (a: Int) = A | B() | C)", "(type B)", "(type C)"]),
+    declaresAs("type S() = A()", ["(type S () = A())", "(type A)"]),
+    declaresAs("type S = A()", ["(type A ())", "(type S = A)"]),
+    rejectsDeclaration("type S(a: Int) = A(1,)"),
+    rejectsDeclaration("type S(a: Int) = A(1, x: Int)"),
+    rejectsDeclaration("type S(a: Int) = Int(1)"),
 ];
 
 immutable Case[] matches = [

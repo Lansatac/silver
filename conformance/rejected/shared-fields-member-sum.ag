@@ -1,0 +1,8 @@
+// Another sum doesn't provide shared fields, even when every member of it could.
+type Asteroid(mass: Float)
+type Rocks = Big(mass: Float) | :Asteroid
+type Planet(mass: Float) = Earth(5.97e24) | :Rocks
+
+def main(): Unit {
+    printl(Earth.mass)
+}

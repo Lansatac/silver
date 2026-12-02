@@ -761,7 +761,7 @@ unittest
         .shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("o?.plain", 1));
 }
 
-@("options can't be top-level constants or built from them")
+@("an operator in a constant takes scalars, so `??` isn't one there")
 unittest
 {
     analyzed("val x: Int = None ?? 1\ndef main(): Unit => ()")
@@ -1659,17 +1659,103 @@ unittest
     shouldBeNonConstant("f()", At("f", 2));
     shouldBeNonConstant("f", At("f", 2));
     shouldBeNonConstant("Int8(1)", At("Int8", 1));
-    shouldBeNonConstant("Point(1)", At("Point", 2));
-    shouldBeNonConstant("Marker", At("Marker", 2));
     shouldBeNonConstant("if true => 1 else 2", At("if", 1));
     shouldBeNonConstant("{ 1 }", At("{", 1));
     shouldBeNonConstant("{ val y = 1\ny }", At("{", 1));
     shouldBeNonConstant("{ return 1 }", At("{", 1));
     shouldBeNonConstant("while false { }", At("while", 1));
-    shouldBeNonConstant("k.field", At("k", 2));
     shouldBeNonConstant("Point(1).x", At("Point", 2));
+    shouldBeNonConstant("f().x", At("f", 2));
+    shouldBeNonConstant("[1].length", At("[1]", 1));
+    shouldBeNonConstant("Point(f()).x", At("Point", 2));
+    shouldBeNonConstant("Point(1) with (x = 2)", At("Point(1) with", 1));
+    shouldBeNonConstant("match k { _ => 1 }", At("match", 1));
     shouldBeNonConstant("1 + f()", At("f", 2));
     shouldBeNonConstant("-f()", At("f", 2));
+}
+
+@("a constant can be a product, marker, sum, tuple or option, and a field of one is a constant")
+unittest
+{
+    auto a = analyzedConstants("type Point(x: Int, y: Int)\ntype Suit = Clubs | Hearts\n"
+        ~ "val origin: Point = Point(3, 4)\nval trump: Suit = Hearts\nval pair: (Int, Point?) = (1, origin)\n"
+        ~ "val doubled: Int = origin.y * 2\nval none: Point? = None\nval small: (UInt8, Float) = (200, 1)");
+    a.shouldHaveNoDiagnostics();
+    a.shouldEvaluateTo("doubled", ConstInt(8), "Int");
+}
+
+@("what a constant can't be, or be built from, is reported where it's written")
+unittest
+{
+    enum point = "type Point(x: Int, y: Int)\ndef opAdd(a: Point, b: Point): Point => a\nval origin: Point = Point(0, 0)\n";
+    analyzedConstants(point ~ "val same: Bool = origin == origin")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("origin", 2));
+    analyzedConstants(point ~ `val shown: String = "{origin}"`)
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("origin", 2));
+    analyzedConstants(point ~ "val sum: Point = origin + origin")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("origin + origin", 1));
+    analyzedConstants(point ~ "val x: Int = Point(1, 2).x")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("Point(1, 2)", 1));
+    analyzedConstants(point ~ "val moved: Point = origin with (x = 1)")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("origin with", 1));
+    analyzedConstants(point ~ "val first: Point = Point(second.x, 0)\nval second: Point = Point(first.y, 1)")
+        .shouldReport(DiagnosticCode.ConstantCycle, At("first", 2));
+    analyzedConstants(point ~ "val pair: (Bool, Bool) = (true, false)\nval same: Bool = pair == pair")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("pair", 2));
+    analyzedConstants("type Poly(points: [Int])\nval p: (Int, Poly?) = (1, None)")
+        .shouldReport(DiagnosticCode.InvalidConstantType, At("(Int, Poly?)", 1));
+    analyzedConstants("type Shape = Poly(points: [Int]) | Circle(radius: Float)\nval c: Shape = Circle(1.0)")
+        .shouldReport(DiagnosticCode.InvalidConstantType, At("Shape", 2));
+    analyzedConstants("native type File\ntype Held(file: File)\nval h: Held? = None")
+        .shouldReport(DiagnosticCode.InvalidConstantType, At("Held?", 1));
+    analyzedConstants("private type Secret(code: Int)\nval s: Secret = Secret(1)")
+        .shouldReport(DiagnosticCode.PrivateTypeExposed, At("Secret", 2));
+    analyzedConstants("private type Secret(code: Int)\nprivate val s: Secret = Secret(1)").shouldHaveNoDiagnostics();
+}
+
+@("what a sum with shared fields refuses is reported where it's written, once")
+unittest
+{
+    enum planet = "type Planet(mass: Float) = Mercury(3.3e23) | Earth(5.97e24)\n";
+    analyzedConstants("type P(a: Int, b: Int) = A(1) | B(1, 2)").shouldReport(DiagnosticCode.WrongArgumentCount, At("A", 1));
+    analyzedConstants("type P(a: Int) = A(1, 2) | B(1)").shouldReport(DiagnosticCode.WrongArgumentCount, At("A", 1));
+    analyzedConstants("type P(a: Int) = A() | B(1)").shouldReport(DiagnosticCode.WrongArgumentCount, At("A", 1));
+    analyzedConstants(`type P(a: Int) = A(1) | B("b")`).shouldReport(DiagnosticCode.TypeMismatch, At(`"b"`, 1));
+    analyzedConstants("def f(): Int => 1\ntype P(a: Int) = A(1) | B(f())").shouldReport(DiagnosticCode.NonConstantInitializer, At("f()", 2));
+    analyzedConstants("type P(a: Int) = A(1) | B").shouldReport(DiagnosticCode.InvalidSumMember, At("B", 1));
+    analyzedConstants("type P = A(1) | B").shouldReport(DiagnosticCode.InvalidSumMember, At("A", 1));
+    analyzedConstants("type P() = A | B").shouldReport(DiagnosticCode.TypeEmptyParens, At("P", 1));
+    analyzedConstants("type P(a: Int, a: Int) = A(1, 2)").shouldReport(DiagnosticCode.DuplicateField, At("a", 2));
+    analyzedConstants("type P<T>(a: Int) = A(1) | B(2)").shouldReport(DiagnosticCode.NotSupportedYet, At("P", 1));
+    analyzedConstants("type P(a: Int) = A(1) | B(b: Int)").shouldReport(DiagnosticCode.InvalidSumMember, At("B", 1));
+    analyzedConstants("type Q(a: Float)\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.TypeMismatch, At("Q", 2));
+    analyzedConstants("type Q(a: Int?)\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.TypeMismatch, At("Q", 2));
+    analyzedConstants("type Q(b: Int, c: Int)\ntype P(a: Int, d: Int) = A(1, 2) | :Q").shouldReport(DiagnosticCode.InvalidSumMember, At("Q", 2));
+    analyzedConstants("type P(a: Int) = A(1) | :Int?").shouldReport(DiagnosticCode.InvalidSumMember, At("Int?", 1));
+    analyzedConstants("type Q = X | Y\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.InvalidSumMember, At("Q", 2));
+    analyzedConstants("type Q\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.InvalidSumMember, At("Q", 2));
+    analyzedConstants("type P(xs: [Int]) = A([1])").shouldReport(DiagnosticCode.InvalidConstantType, At("[Int]", 1));
+    analyzedConstants("type P(next: (Int, P?)) = A((1, None))").shouldReport(DiagnosticCode.InvalidConstantType, At("(Int, P?)", 1));
+    analyzedConstants("type Q(n: Q?, a: Int)\ntype P(n: Q?) = A(None) | :Q").shouldReport(DiagnosticCode.InvalidConstantType, At("Q?", 2));
+    analyzedConstants("type P(a: Float, b: Float) = A(B.a, 1.0) | B(A.b, 2.0)").shouldReport(DiagnosticCode.ConstantCycle, At("A", 2));
+    analyzedConstants("type P(a: Int) = A(1) | B(1 / 0)").shouldReport(DiagnosticCode.ConstantEvaluationFailed, At("1 / 0", 1));
+    analyzedConstants(planet ~ "val r: Float = Mercury.radius").shouldReport(DiagnosticCode.UnknownMember, At("Mercury.radius", 1));
+    analyzed(planet ~ "def main(): Unit {\n    mutable val p: Planet = Earth\n    p.mass = 1.0\n}")
+        .shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("p.mass", 1));
+    analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    printl(p with (mass = 1.0))\n}")
+        .shouldReport(DiagnosticCode.UnknownMember, At("mass = 1.0", 1));
+    analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    printl(p.radius)\n}")
+        .shouldReport(DiagnosticCode.UnknownMember, At("p.radius", 1));
+    analyzedConstants(planet ~ "val m: Float = Mercury.mass\nval home: Planet = Earth\nval n: Float = home.mass").shouldHaveNoDiagnostics();
+    analyzedConstants("type Q(b: Int, a: Int)\ntype P(a: Int) = A(1) | :Q | C(c: Bool, a: Int)\nval q: P = Q(1, 2)\nval n: Int = q.a")
+        .shouldHaveNoDiagnostics();
+}
+
+@("values on a member of a sum with no shared fields are refused once, without resolving them")
+unittest
+{
+    analyzedConstants("type S = A(Int) | B").shouldReport(DiagnosticCode.InvalidSumMember, At("A", 1));
+    analyzedConstants("type S = A(nothing) | B").shouldReport(DiagnosticCode.InvalidSumMember, At("A", 1));
 }
 
 @("a constant that names itself is a cycle, reported once at the use")
@@ -2725,11 +2811,12 @@ unittest
     analyzedMain(`val (_, _) = (None, [])`).shouldHaveNoDiagnostics();
 }
 
-@("a tuple isn't a constant")
+@("a tuple is a constant")
 unittest
 {
-    analyzed(`val t: (Int, Int) = (1, 2)
-def main(): Unit => ()`).shouldReport(DiagnosticCode.InvalidConstantType, At("(Int, Int)", 1));
+    auto a = analyzed(`val t: (Int, Int) = (1, 2)
+def main(): Unit => ()`);
+    a.shouldHaveNoDiagnostics();
 }
 
 private enum stepper = `type Rng(state: Int)
@@ -3404,7 +3491,7 @@ unittest
     analyzed("alias A = Missing\ndef main(): Unit => ()").shouldReport(DiagnosticCode.UnknownType, At("Missing", 1));
     analyzed("private type P\nalias A = [P]\ndef main(): Unit => ()").shouldReport(DiagnosticCode.PrivateTypeExposed, At("P", 2));
     analyzed("private alias A = Int\ndef f(a: A): Int => 1\ndef main(): Unit => ()").shouldReport(DiagnosticCode.PrivateTypeExposed, At("A", 2));
-    analyzed("alias A = (Int, Int)\nval a: A = 1\ndef main(): Unit => ()").shouldReport(DiagnosticCode.InvalidConstantType, At("A", 2));
+    analyzed("alias A = [Int]\nval a: A = []\ndef main(): Unit => ()").shouldReport(DiagnosticCode.InvalidConstantType, At("A", 2));
     analyzed("alias A = [Int]\ndef main(): Unit { _ = A(1) }").shouldReport(DiagnosticCode.AliasIsNotAValue, At("A", 2));
     analyzed("alias A = Float\ndef main(): Unit { _ = A }").shouldReport(DiagnosticCode.AliasIsNotAValue, At("A", 2));
     analyzed("alias A = Bool\ndef main(): Unit { _ = A(1) }").shouldReport(DiagnosticCode.AliasIsNotAValue, At("A", 2));

@@ -1,0 +1,6 @@
+// Every marker gives every shared field.
+type Planet(mass: Float, radius: Float) = Mercury(3.3e23) | Earth(5.97e24, 6.37e6)
+
+def main(): Unit {
+    printl(1)
+}

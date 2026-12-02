@@ -1,0 +1,6 @@
+// A shared field can't hold its own sum or one of its members yet, though the markers would end it.
+type Step(next: Step?) = Last(None) | First(Some(Last))
+
+def main(): Unit {
+    printl(1)
+}

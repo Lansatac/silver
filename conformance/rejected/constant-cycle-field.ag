@@ -1,0 +1,9 @@
+// A constant can't be defined through a field of itself.
+type Point(x: Int, y: Int)
+
+val a: Point = Point(b.x, 0)
+val b: Point = Point(a.y, 1)
+
+def main(): Unit {
+    printl(1)
+}

@@ -541,6 +541,38 @@ final class Analysis
         return _typing.fieldIndexes[access];
     }
 
+    /// Which of its sum's shared fields the member access `access` reads, or null if it reads
+    /// none: the value it reads is a sum with shared fields or one of its markers.
+    const(size_t)* sharedFieldOf(Id!Expr access) const
+    {
+        return access in _typing.sharedFieldReads;
+    }
+
+    /// The values `marker`, a member of a sum with shared fields, gives them, in their order.
+    const(ConstValue)[] markerValuesOf(Id!TypeDecl marker) const
+    {
+        return _typing.markerValues[marker];
+    }
+
+    /// The shared fields of the sum `sum`, or of the sum whose marker `sum` gives them.
+    const(FieldInfo)[] sharedFieldsOf(Id!TypeDecl sum) const
+    {
+        if (auto owner = sum in _typing.markerSums) return _typing.sharedFields[*owner];
+        return _typing.sharedFields[sum];
+    }
+
+    /// How each member of `sum`, a sum with shared fields, provides them, in the order of its members.
+    const(SharedProvider)[] sharedProvidersOf(Id!TypeDecl sum) const
+    {
+        return _typing.sharedProviders[sum];
+    }
+
+    /// The sum that `marker`, a marker with values, gives its shared fields for.
+    Id!TypeDecl sumOfMarker(Id!TypeDecl marker) const
+    {
+        return _typing.markerSums[marker];
+    }
+
     /// For each update of the `with` expression `with_`, the field index of each step of its path.
     const(size_t[])[] updatePathsOf(Id!Expr with_) const
     {

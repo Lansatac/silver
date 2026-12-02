@@ -12,3 +12,4 @@ public import silver.ast.nodes;
 public import silver.ast.program;
 public import silver.ast.id;
 public import silver.ast.idcheck;
+public import silver.ast.children;

@@ -1,0 +1,6 @@
+// A bare marker gives no values, so it can't be a member of a sum with shared fields.
+type Planet(mass: Float) = Mercury(3.3e23) | Venus
+
+def main(): Unit {
+    printl(1)
+}

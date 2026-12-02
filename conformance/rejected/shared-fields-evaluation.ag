@@ -1,0 +1,6 @@
+// A value that would fail at runtime is reported where it's written.
+type Ratio(value: Int) = Whole(1) | Broken(1 / 0)
+
+def main(): Unit {
+    printl(1)
+}

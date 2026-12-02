@@ -1,0 +1,8 @@
+// A constant can't be a type that holds an array, even when the value it's given has none.
+type Shape = Polygon(points: [Int]) | Circle(radius: Float)
+
+val round: Shape = Circle(1.0)
+
+def main(): Unit {
+    printl(1)
+}

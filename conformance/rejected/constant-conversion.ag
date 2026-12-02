@@ -1,0 +1,6 @@
+// A conversion is a function call, which a constant doesn't make.
+val small: Int8 = Int8(5)
+
+def main(): Unit {
+    printl(1)
+}

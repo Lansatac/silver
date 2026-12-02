@@ -1302,8 +1302,9 @@ private final class NameResolver
                     {
                         if (type.emptyParens)
                         {
-                            _collector.reportError(DiagnosticCode.TypeEmptyParens, type.nameSpan,
-                                "a type with no fields should be `type %s`".format(type.name));
+                            _collector.reportError(DiagnosticCode.TypeEmptyParens, type.nameSpan, type.members.length > 0
+                                ? "a sum with no shared fields should be `type %s = ...`".format(type.name)
+                                : "a type with no fields should be `type %s`".format(type.name));
                         }
                         moduleScope.declare(type.name, TypeSymbol(type.id));
                         moduleScope.declare(type.name, SymbolId(type.id));
@@ -1580,14 +1581,20 @@ private final class NameResolver
                     {
                         resolveTypeExpr(member.type, declScope);
                         if (!type.isPrivate) reportPrivateType(member.type, "a public sum's members");
+                        // Types refuse values on a sum with no shared fields, without looking at them.
+                        if (type.sharedFields.length > 0)
+                        {
+                            foreach (value; member.values) resolveExpr(value, _moduleScopes[name]);
+                        }
                     }
                     bool[string] seen;
-                    foreach (field; type.fields)
+                    foreach (field; type.fields ~ type.sharedFields)
                     {
                         if (field.name in seen)
                         {
-                            _collector.reportError(DiagnosticCode.DuplicateField, field.nameSpan,
-                                "'%s' is already a field of this type".format(field.name));
+                            _collector.reportError(DiagnosticCode.DuplicateField, field.nameSpan, type.members.length > 0
+                                ? "'%s' is already a shared field of this sum".format(field.name)
+                                : "'%s' is already a field of this type".format(field.name));
                         }
                         seen[field.name] = true;
                         resolveTypeExpr(field.type, declScope);
@@ -2053,7 +2060,7 @@ private final class NameResolver
         );
     }
 
-    /// Reports a constant with no type or one that sema can't evaluate a value of.
+    /// Reports a constant with no type.
     private void resolveConstantType(const ConstDecl constant, const Scope current)
     {
         if (constant.type is null)
@@ -2063,35 +2070,7 @@ private final class NameResolver
             return;
         }
         resolveTypeExpr(*constant.type, current, InterfaceUse.constant);
-
-        if (!isConstantType(*constant.type))
-        {
-            _collector.reportError(DiagnosticCode.InvalidConstantType, constant.type.span,
-                "a top-level constant must be a Bool, integer, Float, String or Unit, not `%s`"
-                    .format(printTypeExpr(*constant.type)));
-        }
-    }
-
-    private bool isConstantType(const TypeExpr type)
-    {
-        return type.kind.match!(
-            (const UnitType _) => true,
-            (const NamedType _) {
-                auto symbol = type.id in _typeResolutions;
-                // An unknown type has already been reported.
-                if (symbol is null) return true;
-                return expandAlias(*symbol, _declarations.aliases, _typeResolutions).match!(
-                    (const Builtin builtin) => builtin != Builtin.Never,
-                    (const Id!TypeDecl _) => false,
-                    (const Id!AliasDecl a) => (a in _recursiveAliases) !is null || isConstantType(_declarations.aliases[a].target),
-                    (const Id!TypeParam _) => false,
-                    (const Id!InterfaceDecl _) => false,
-                );
-            },
-            // Already reported as no type at all.
-            (const JoinedType _) => true,
-            _ => false,
-        );
+        if (!constant.isPrivate) reportPrivateType(*constant.type, "a public constant's type");
     }
 
     /// `use` says what the type as a whole is for. The types inside it are an interface's place
@@ -2372,7 +2351,7 @@ private final class NameResolver
                 return;
             case InterfaceUse.constant:
                 _collector.reportError(DiagnosticCode.InterfaceIsNotAType, span,
-                    "`%s` %s, and a top-level constant is a Bool, integer, Float, String or Unit".format(name, what));
+                    ("`%s` %s, and a top-level constant is a Bool, a number, a String, Unit, or a product, sum, tuple or option of those").format(name, what));
                 return;
             case InterfaceUse.interfaceResult:
                 _collector.reportError(DiagnosticCode.InterfaceIsNotAType, span,
@@ -2502,6 +2481,10 @@ private final class NameResolver
 
     void resolveExpr(const Expr expr, Scope scopeTable)
     {
+        void plain()
+        {
+            eachChild(expr, (ref const Expr part) { resolveExpr(part, scopeTable); });
+        }
         expr.kind.match!(
             (const BlockExpr block) {
                 Scope blockScope = new Scope(scopeTable);
@@ -2611,62 +2594,10 @@ private final class NameResolver
                 auto bodyScope = declareHeadBinding(*forExpr.binding, forExpr.binding, scopeTable);
                 resolveExpr(*forExpr.body, bodyScope);
             },
-            (const BoolLiteral _) {},
-            (const IntLiteral _) {},
-            (const FloatLiteral _) {},
-            (const StringLiteral _) {},
-            (const CharLiteral _) {},
-            (const InterpolatedString interpolated) {
-                foreach (part; interpolated.parts)
-                {
-                    resolveExpr(part, scopeTable);
-                }
-            },
-            (const UnitLiteral _) {},
-            (const SomeExpr some) => resolveExpr(*some.value, scopeTable),
-            (const NoneLiteral _) {},
-            (const PropagateExpr propagate) => resolveExpr(*propagate.operand, scopeTable),
-            (const OkExpr ok) => resolveExpr(*ok.value, scopeTable),
-            (const ErrorExpr error) => resolveExpr(*error.value, scopeTable),
-            (const AssertExpr assertion) => resolveExpr(*assertion.operand, scopeTable),
-            (const ReturnExpr ret) => resolveExpr(*ret.value, scopeTable),
-            (const BreakExpr _) {},
-            (const ContinueExpr _) {},
-            (const SafeMemberAccess access) => resolveExpr(*access.object, scopeTable),
-            (const ArrayLiteral literal) {
-                foreach (element; literal.elements)
-                {
-                    resolveExpr(element, scopeTable);
-                }
-            },
-            (const MapLiteral literal) {
-                foreach (i, key; literal.keys)
-                {
-                    resolveExpr(key, scopeTable);
-                    resolveExpr(literal.values[i], scopeTable);
-                }
-            },
             (const IndexExpr index) {
                 recordOperators(expr, ["opIndex", "opIndexAssign", "length"], scopeTable);
                 resolveExpr(*index.object, scopeTable);
                 resolveExpr(*index.index, scopeTable);
-            },
-            (const RangeExpr range) {
-                if (range.start !is null) resolveExpr(*range.start, scopeTable);
-                if (range.end !is null) resolveExpr(*range.end, scopeTable);
-            },
-            (const TupleLiteral literal) {
-                foreach (element; literal.elements)
-                {
-                    resolveExpr(element, scopeTable);
-                }
-            },
-            (const WithExpr with_) {
-                resolveExpr(*with_.object, scopeTable);
-                foreach (update; with_.updates)
-                {
-                    resolveExpr(update.value, scopeTable);
-                }
             },
             (const MatchExpr match_) {
                 resolveExpr(*match_.subject, scopeTable);
@@ -2677,6 +2608,28 @@ private final class NameResolver
                     resolveExpr(arm.body, armScope);
                 }
             },
+            (const BoolLiteral _) => plain(),
+            (const IntLiteral _) => plain(),
+            (const FloatLiteral _) => plain(),
+            (const StringLiteral _) => plain(),
+            (const CharLiteral _) => plain(),
+            (const InterpolatedString _) => plain(),
+            (const UnitLiteral _) => plain(),
+            (const SomeExpr _) => plain(),
+            (const NoneLiteral _) => plain(),
+            (const PropagateExpr _) => plain(),
+            (const OkExpr _) => plain(),
+            (const ErrorExpr _) => plain(),
+            (const AssertExpr _) => plain(),
+            (const ReturnExpr _) => plain(),
+            (const BreakExpr _) => plain(),
+            (const ContinueExpr _) => plain(),
+            (const SafeMemberAccess _) => plain(),
+            (const ArrayLiteral _) => plain(),
+            (const MapLiteral _) => plain(),
+            (const RangeExpr _) => plain(),
+            (const TupleLiteral _) => plain(),
+            (const WithExpr _) => plain(),
         );
     }
 

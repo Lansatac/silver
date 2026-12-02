@@ -1,0 +1,45 @@
+// A constant built by repeating another holds it twice, and each use builds that part once: a
+// tree of a million leaves from twenty constants is quick to compile and to use.
+type Tree = Leaf(value: Int) | Node(left: Tree, right: Tree)
+
+val t0: Tree = Leaf(1)
+val t1: Tree = Node(t0, t0)
+val t2: Tree = Node(t1, t1)
+val t3: Tree = Node(t2, t2)
+val t4: Tree = Node(t3, t3)
+val t5: Tree = Node(t4, t4)
+val t6: Tree = Node(t5, t5)
+val t7: Tree = Node(t6, t6)
+val t8: Tree = Node(t7, t7)
+val t9: Tree = Node(t8, t8)
+val t10: Tree = Node(t9, t9)
+val t11: Tree = Node(t10, t10)
+val t12: Tree = Node(t11, t11)
+val t13: Tree = Node(t12, t12)
+val t14: Tree = Node(t13, t13)
+val t15: Tree = Node(t14, t14)
+val t16: Tree = Node(t15, t15)
+val t17: Tree = Node(t16, t16)
+val t18: Tree = Node(t17, t17)
+val t19: Tree = Node(t18, t18)
+val t20: Tree = Node(t19, t19)
+val pair: (Tree, Tree?) = (t20, t20)
+
+def depth(t: Tree): Int => match t {
+    Leaf(_) => 1
+    Node(left, _) => 1 + depth(left)
+}
+
+def rightmost(t: Tree): Int => match t {
+    Leaf(value) => value
+    Node(_, right) => rightmost(right)
+}
+
+def main(): Unit {
+    printl(depth(t20))
+    printl(rightmost(t20))
+    printl(t2)
+    val (first, second) = pair
+    printl(depth(first))
+    printl(second != None)
+}

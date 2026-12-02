@@ -1,0 +1,15 @@
+import constants_support.places
+
+// Constants of imported types, and constants from another module, used and built on here.
+val away: Place = Place("away", home.at)
+val town: Kind = constants_support.places.Town
+val homeName: String = constants_support.places.home.name
+val kinds: (Kind, Kind) = (town, capital)
+
+def main(): Unit {
+    printl(home)
+    printl(away)
+    printl(homeName)
+    printl(kinds)
+    printl(capital == City(9))
+}

@@ -1,0 +1,1 @@
+T0008: A top-level constant can't call a function, only a type's constructor

@@ -1,0 +1,122 @@
+// A sum of markers with shared fields: each marker gives a value for every field, and a field is
+// read from any value of the sum, from a member's name, and from a value of a marker's own type.
+alias CInt = Int32
+
+type Planet(mass: Float, radius: Float) =
+    Mercury(3.3e23, 2.44e6) | Earth(5.97e24, 6.37e6)
+
+type Suit(letter: String)    = Clubs("C") | Diamonds("D") | Hearts("H") | Spades("S")
+type KeyboardKey(code: CInt) = KeyRight(262) | KeyLeft(263) | KeyDown(264)
+
+alias World = Planet
+alias Home = Earth
+
+// Values are constants: they can name constants, read other markers' shared fields, use
+// operators, and adapt literals to their field.
+val unit: Float = 1.0e6
+type Moon(radius: Float, of: Planet, ratio: Float32, initial: Char, small: UInt8) =
+    Luna(1.737 * unit, Earth, 0.27, 'L', 255) | Phobos(Mercury.radius / 200.0, Earth, 1, 'P', 0)
+
+// Constructed shared fields, from constants of their types too.
+type Point(x: Int, y: Int)
+type Shape = Circle(r: Float) | Dot
+val origin: Point = Point(0, 0)
+type Glyph(at: Point, outline: Shape, next: Int?, pair: (String, Bool)) =
+    Ring(Point(1, 2), Circle(0.5), Some(7), ("ring", true)) | Spot(origin, Dot, None, ("spot", false))
+
+// A value can read a shared field of an earlier or later member of its own sum.
+type Level(n: Int) = Low(Mid.n - 1) | Mid(2) | High(Mid.n * 2)
+type Failure = Failed
+def level(ok: Bool): Level ! Failure => if ok => High else Error(Failed)
+
+type Asteroid(mass: Float, radius: Float, composition: String)
+val ceres: Asteroid = Asteroid(9.4e20, 4.7e5, "rock")
+type Body(mass: Float, radius: Float) = Ceres(ceres.mass, ceres.radius) | Vesta(2.59e20, 2.6e5)
+
+// Shared fields in constants.
+val mercuryRadius: Float = Mercury.radius
+val home: Planet = Earth
+val doubled: Float = home.mass * 2.0
+val code: CInt = KeyLeft.code + 1
+val corner: Int = Ring.at.y
+
+def volume(r: Float): Float => 4.0 / 3.0 * 3.0 * r * r * r
+def density(p: Planet): Float => p.mass / volume(p.radius)
+
+def pick(): Earth {
+    printl("picking")
+    Earth
+}
+
+def main(): Unit {
+    val p: Planet = Earth
+    printl(p.mass)
+    printl(Mercury.radius)
+    printl(density(Mercury) > density(Earth))
+    val e: Earth = Earth
+    printl(e.radius)
+    printl(pick().mass)
+    printl(KeyRight.code)
+    printl(code)
+    printl(Clubs.letter ~ Diamonds.letter ~ Hearts.letter ~ Spades.letter)
+    for s in [Spades, Hearts] { printl(s.letter) }
+
+    printl(mercuryRadius)
+    printl(doubled)
+    printl(corner)
+
+    // Through an alias of the sum and of a marker.
+    val w: World = Mercury
+    printl(w.mass)
+    printl(Home.radius)
+    val h: Home = Earth
+    printl(h.mass)
+
+    // Constructed fields, and values given by other constants and fields.
+    printl(Luna.radius)
+    printl(Phobos.radius)
+    printl(Luna.of.radius)
+    printl(Luna.ratio)
+    printl(Phobos.ratio)
+    printl(Luna.initial)
+    printl(Luna.small)
+    printl(Ring.at)
+    printl(Spot.at)
+    printl(Ring.outline)
+    printl(Spot.next)
+    printl(Ring.next)
+    printl(Ring.pair)
+    val g: Glyph = Spot
+    printl(g.pair)
+    printl(Low.n)
+    printl(High.n)
+    printl(level(true)?.n)
+    printl(level(false)?.n)
+    mutable val total = 0
+    for l in [Low, Mid, High] { total += l.n }
+    printl("{total} from {Mid.n}")
+    printl(Ceres.mass)
+    printl(Vesta.radius)
+
+    // Through an option, and with a `mutable val` rebound.
+    val maybe: Planet? = Some(Mercury)
+    printl(maybe?.radius)
+    val none: Planet? = None
+    printl(none?.radius)
+    mutable val current: Planet = Mercury
+    printl(current.mass)
+    current = Earth
+    printl(current.mass)
+
+    // Matching, equality and printing are as for any sum.
+    val name = match p {
+        Mercury => "first"
+        Earth => "third"
+    }
+    printl(name)
+    printl(p == Earth)
+    printl(p == Mercury)
+    printl(p)
+    printl([Clubs, Hearts])
+    printl(KeyDown)
+}

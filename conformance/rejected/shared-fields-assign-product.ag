@@ -1,0 +1,9 @@
+// A shared field can't be assigned through the sum, even when the member is a product whose own field it is.
+type Asteroid(mass: Float, radius: Float)
+type Planet(mass: Float, radius: Float) = Earth(5.97e24, 6.37e6) | :Asteroid
+
+def main(): Unit {
+    mutable val p: Planet = Asteroid(1.0, 2.0)
+    p.mass = 3.0
+    printl(p)
+}

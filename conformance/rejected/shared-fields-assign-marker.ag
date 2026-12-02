@@ -1,0 +1,8 @@
+// Nor through a value of a marker's own type.
+type Planet(mass: Float) = Mercury(3.3e23) | Earth(5.97e24)
+
+def main(): Unit {
+    mutable val e: Earth = Earth
+    e.mass += 1.0
+    printl(e)
+}

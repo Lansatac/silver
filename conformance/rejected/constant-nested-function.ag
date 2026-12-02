@@ -1,0 +1,6 @@
+// A constant can't be a tuple that holds a function.
+val pair: (Int, (Int) -> Int)? = None
+
+def main(): Unit {
+    printl(1)
+}

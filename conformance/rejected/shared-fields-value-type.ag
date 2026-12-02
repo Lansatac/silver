@@ -1,0 +1,6 @@
+// A value is checked against its field, as a constant's initializer is against its type.
+type Suit(letter: String) = Clubs(1) | Hearts("H")
+
+def main(): Unit {
+    printl(1)
+}

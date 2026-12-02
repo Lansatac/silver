@@ -1,0 +1,21 @@
+import shared_fields_support.planets
+import shared_fields_support.planets: Mars
+
+// A public sum's shared fields, read in another module: a value of it, a qualified marker, a
+// marker imported by name, and in constants here, including one whose value names a private
+// constant of its module.
+val marsRadius: Float = Mars.radius
+val homeMass: Float = shared_fields_support.planets.Earth.mass
+val heavier: Float = home.mass + Mercury.mass
+
+def main(): Unit {
+    printl(home.mass)
+    printl(Mercury.radius)
+    printl(marsRadius)
+    printl(homeMass)
+    printl(heavier)
+    val p: Planet = Mars
+    printl(p.mass)
+    printl(surfaceGravity(Earth) > surfaceGravity(Mars))
+    printl(shared_fields_support.planets.Mercury.mass)
+}

@@ -62,6 +62,7 @@ Every member of a sum is a type.
 
 - `Name(fields)` declares a product right there.
 - A bare `Name` declares a marker.
+- `Name(values)` declares a marker that gives a sum's [shared fields](#shared-fields) their values.
 - `:Type` refers to a type that already exists: one declared elsewhere in this module, an imported one such as `:geometry.Point`, or any other type, such as `:Int?` or `:[String]`.
 
 ```silver
@@ -104,9 +105,68 @@ Common types: a member and its sum join to the sum. Otherwise a sum is never inv
 
 Promotion into a sum takes a member to the sum, and then on through any option or error-union layers around it, as other promotions do. Under an error union that lists the member as an error, it isn't promoted, and has to be written as `Ok(...)` or `Error(...)` (see [Errors](errors.md#values)). A number literal adapts to one of the sum's number members, the one that overloaded functions taking each would be chosen by, as it's [an integer first](numbers.md#literals) and fits by its value. A `1` against `Int8 | String` adapts to `Int8`, against `Int8 | Float` to `Int8`, against `Int8 | Int` to `Int`, and against `Float32 | Float` to `Float`; a `300` against `Int8 | Float` is the `Float`. Against `Int8 | Int16` it's an error, since neither is the default, and against `Int? | String` it's also an error that says to write `Some(1)`, since only a member is promoted into its sum.
 
+### Shared fields
+
+A sum can state fields that every member provides, written after its name. A marker of such a sum gives a value for each, in the fields' order, which makes a sum of markers an enum whose members carry data, and a product member provides them by having them:
+
+```silver
+type Planet(mass: Float, radius: Float) =
+    Mercury(3.3e23, 2.44e6) | Earth(5.97e24, 6.37e6)
+
+type Suit(letter: String)    = Clubs("C") | Diamonds("D") | Hearts("H") | Spades("S")
+type KeyboardKey(code: CInt) = KeyRight(262) | KeyLeft(263) | KeyDown(264)
+
+val p: Planet = Earth
+p.mass                 // 5.97e24
+Mercury.radius         // 2.44e6
+KeyRight.code          // 262
+```
+
+A shared field is read with `.` from a value of the sum, whichever member it is, and from a value of a marker's own type, as `val e: Earth = Earth` then `e.mass`.
+
+#### Markers
+
+- Each value is a constant of its field's type, checked as a [top-level constant](bindings.md#top-level-constants)'s initializer is, so it can name constants, read another marker's shared field, as `Mid(Low.n + 1)`, and use operators, and a literal adapts to the field. A shared field can have any type a constant can.
+- Every marker gives every shared field. There are no defaults, and values are given by position.
+- The member is still a marker. It's constructed and matched by its bare name, and two values of it are equal. Equality and printing are a sum's: by member, and `Earth` prints as `Earth`. Two markers can give the same values.
+- The values belong to the member, not to a value of it, so nothing assigns a shared field, and `with` doesn't change one.
+- A shared field of a marker, as `Mercury.radius`, can be used in a constant.
+
+#### Product members
+
+A product member, declared inline or referenced with `:`, provides the shared fields with its own fields of those names and types:
+
+```silver
+type Asteroid(mass: Float, radius: Float, composition: String)
+val ceres: Asteroid = Asteroid(9.4e20, 4.7e5, "rock")
+
+type Planet(mass: Float, radius: Float) =
+    Earth(5.97e24, 6.37e6) | Mars(6.42e23, 3.39e6) | :Asteroid
+    | Comet(tail: Float, radius: Float, mass: Float)
+    | Ceres(ceres.mass, ceres.radius)
+
+def density(p: Planet): Float => p.mass / volume(p.radius)
+
+density(Earth)                               // the marker's values
+density(Asteroid(9.4e20, 4.7e5, "rock"))     // the value's own fields
+```
+
+- The sum's field list never adds a field to a member: it only checks that each product member has them. An inline product member declares them itself, in any order and beside fields of its own.
+- A member's own field is the shared field's type exactly, with no promotion between them: a `Float32` or a `Float?` field doesn't provide a `Float`.
+- A member's other fields are reached by matching it, as in any sum.
+- A shared field can't be assigned through a value of the sum, even when the member is a product whose own field it is. On a value of the member's own type it's an ordinary field, assigned as any field is.
+- One product can be a member of several sums with shared fields, providing each its own.
+- A generic product's instance is a member like any product, as `:Rock<Float>` with `type Rock<T>(mass: T, radius: Float)`.
+
+#### Rules
+
+A member's parentheses hold values when what's first in them isn't a name followed by a colon, and `name: Type` declarations in a product member otherwise. In a sum with shared fields, `Name()` gives no values.
+
+A sum with shared fields has at least one, and their names differ. Every member is a marker written with its values or a product with the fields; anything else is an error where the sum is declared: a bare marker, a marker type referenced with `:`, another sum, and a member that isn't a declared product, as `:Int?` or `:(Float, Float)`. Values on a marker of a sum with no shared fields are an error too. It can't be generic yet, and a shared field can't hold its own sum or one of its members yet, as `type Step(next: Step?) = Last(None) | First(Some(Last))`.
+
 ### Using sum values
 
-A sum value has no field access or field assignment. A `mutable val` holding one can be rebound. Sums compare and print structurally.
+A sum value has no fields of its own: only a sum with [shared fields](#shared-fields) has fields to read, and none can be assigned. A `mutable val` holding a sum value can be rebound. Sums compare and print structurally.
 
 ## match
 
@@ -161,7 +221,7 @@ val r = if val Circle(radius) = shape => radius else 0.0
 ## Open questions
 
 - Guards on match arms
-- Fields that every member of a sum provides, which makes a sum of markers an enum whose members carry data: [the shared fields proposal](../proposals/shared-fields.md)
+- The rest of [the shared fields proposal](../proposals/shared-fields.md): what an enum has beyond data, the way back from a value to a member, crossing to C, flags, and a member backed by a whole value
 - Named constants as patterns, as in `match p { origin => ... }`, and whether one compares with `==`, since it's a whole value rather than a structure
 - Named patterns, alongside named arguments
 - A one-member sum over an existing type, such as `type Id = :Int`, is a nominal wrapper with implicit injection. It may be rejected if it proves a footgun.
@@ -169,4 +229,4 @@ val r = if val Circle(radius) = shape => radius else 0.0
 
 ## Current implementation
 
-The implementation matches this description.
+The implementation matches this description. A marker stays a tag and holds none of its values: sema evaluates each marker's values once, and a read of a shared field on a value of the sum calls one function per sum and field that chooses by member, giving a marker's value built as a [constant](bindings.md#current-implementation)'s use is, or reading a product member's own field. Neither backend has anything of its own for it.

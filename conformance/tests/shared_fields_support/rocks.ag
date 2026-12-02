@@ -1,0 +1,6 @@
+module shared_fields_support.rocks
+
+// A product that's a member of sums elsewhere, with the fields they share and more.
+type Asteroid(composition: String, radius: Float, mass: Float)
+
+val vesta: Asteroid = Asteroid("basalt", 2.6e5, 2.6e20)

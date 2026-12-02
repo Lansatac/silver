@@ -703,18 +703,23 @@ private final class Parser
         auto nameToken = expect(TokenKind.typeName, "a type name");
         TypeParam[] typeParams;
         if (at(TokenKind.less)) typeParams = parseTypeParameters();
-        if (accept(TokenKind.assign)) return parseSum(start, nameToken, typeParams);
+        if (accept(TokenKind.assign)) return parseSum(start, nameToken, typeParams, null, false);
 
         Field[] fields;
         bool emptyParens;
-        if (at(TokenKind.leftParen)) fields = parseFields(emptyParens);
+        auto parenthesized = at(TokenKind.leftParen);
+        if (parenthesized) fields = parseFields(emptyParens);
+        if (parenthesized && accept(TokenKind.assign)) return parseSum(start, nameToken, typeParams, fields, emptyParens);
         auto product = TypeDecl(ids.next!TypeDecl, text(nameToken), spanOf(nameToken), fields, emptyParens);
         product.typeParams = typeParams;
         return [Decl(spanFrom(start), DeclKind(product))];
     }
 
-    private Decl[] parseSum(size_t start, Token nameToken, TypeParam[] typeParams)
+    /// The members after `=`, for a sum with the shared fields `sharedFields`, or with `()` written
+    /// for them when `emptyShared`.
+    private Decl[] parseSum(size_t start, Token nameToken, TypeParam[] typeParams, Field[] sharedFields, bool emptyShared)
     {
+        auto shares = sharedFields.length > 0 || emptyShared;
         Decl[] declarations;
         SumMember[] members;
         do
@@ -727,6 +732,12 @@ private final class Parser
             if (!at(TokenKind.typeName) || kindAt(1) != TokenKind.leftParen)
             {
                 members ~= SumMember(markerMember(parseSumMemberType(), typeParams), true);
+                markerMembers[members[$ - 1].type.id] = true;
+                continue;
+            }
+            if (holdsValues(shares))
+            {
+                members ~= parseMarkerWithValues(typeParams);
                 markerMembers[members[$ - 1].type.id] = true;
                 continue;
             }
@@ -748,9 +759,37 @@ private final class Parser
         }
         while (accept(TokenKind.pipe));
 
-        auto sum = TypeDecl(ids.next!TypeDecl, text(nameToken), spanOf(nameToken), null, false, members);
+        auto sum = TypeDecl(ids.next!TypeDecl, text(nameToken), spanOf(nameToken), null, emptyShared, members);
         sum.typeParams = typeParams;
+        sum.sharedFields = sharedFields;
         return declarations ~ Decl(spanFrom(start), DeclKind(sum));
+    }
+
+    /// Whether the parentheses after a member's name hold values rather than fields: they do when
+    /// the first thing in them isn't a name and a colon, and empty ones do in a sum with shared fields.
+    private bool holdsValues(bool shares)
+    {
+        if (kindAt(2) == TokenKind.rightParen) return shares;
+        return kindAt(2) != TokenKind.identifier || kindAt(3) != TokenKind.colon;
+    }
+
+    /// `Mercury(3.3e23, 2.44e6)`: a marker with a value for each of its sum's shared fields.
+    private SumMember parseMarkerWithValues(const TypeParam[] typeParams)
+    {
+        auto nameToken = tokens[pos++];
+        auto type = markerMember(TypeExpr(ids.next!TypeExpr, spanOf(nameToken), TypeExprKind(NamedType([text(nameToken)], null))), typeParams);
+        expect(TokenKind.leftParen, "`(`");
+        Expr[] values;
+        if (!at(TokenKind.rightParen))
+        {
+            do values ~= parseExpression();
+            while (accept(TokenKind.comma));
+        }
+        expect(TokenKind.rightParen, "`)` or `,`");
+        auto member = SumMember(type, true);
+        member.values = values;
+        member.hasValues = true;
+        return member;
     }
 
     /// An unmarked sum member, which declares a marker, so it must be a plain new name.

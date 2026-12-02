@@ -1,0 +1,1 @@
+T0023: A member of `Planet` is a marker with its values, as `Name(mass)`, or a product with fields of those names and types, since `Planet` has shared fields; `Pluto` is neither

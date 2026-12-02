@@ -1,0 +1,12 @@
+// Nor by passing it as `mutable`.
+type Planet(mass: Float) = Mercury(3.3e23) | Earth(5.97e24)
+
+def grow(mutable x: Float): Unit {
+    x = x * 2.0
+}
+
+def main(): Unit {
+    mutable val p: Planet = Earth
+    grow(mutable p.mass)
+    printl(p)
+}

@@ -1,0 +1,6 @@
+// Values on a marker need shared fields for them to be.
+type Suit = Clubs("C") | Hearts
+
+def main(): Unit {
+    printl(1)
+}

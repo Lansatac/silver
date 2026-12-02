@@ -1,0 +1,7 @@
+// `with` doesn't apply to a shared field, which belongs to the member.
+type Planet(mass: Float) = Mercury(3.3e23) | Earth(5.97e24)
+
+def main(): Unit {
+    val p: Planet = Earth
+    printl(p with (mass = 1.0))
+}

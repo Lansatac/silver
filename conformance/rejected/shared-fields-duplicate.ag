@@ -1,0 +1,6 @@
+// Two shared fields can't have one name.
+type Planet(mass: Float, mass: Float) = Mercury(1.0, 2.0)
+
+def main(): Unit {
+    printl(1)
+}

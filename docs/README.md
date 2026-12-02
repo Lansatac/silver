@@ -37,7 +37,7 @@ Silver is designed to be compiled a package at a time. A package compiles to its
 | [Dictionaries](language/dictionaries.md) | `[K: V]`, lookup and update, insertion order, keys | Implemented |
 | [Strings](language/strings.md) | Text, interpolation, characters, validity, input | Partial: no raw or multi-line strings |
 | [Tuples](language/tuples.md) | Tuple values and destructuring | Implemented |
-| [User types](language/user-types.md) | Markers, products, sums, aliases, `with`, `match` | Implemented |
+| [User types](language/user-types.md) | Markers, products, sums and their shared fields, aliases, `with`, `match` | Implemented |
 | [Generics](language/generics.md) | Type parameters on functions and types, inference | Implemented |
 | [Interfaces](language/interfaces.md) | Interfaces, declared conformance, bounds, `if type`, interface names as parameter and result types | Partial: every module sees every conformance; no interface types as values |
 | [Shared references](language/refs.md) | `Ref<T>`, the one value that's shared when copied | Implemented |

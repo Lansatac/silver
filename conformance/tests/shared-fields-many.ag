@@ -1,0 +1,420 @@
+// Many markers read in many places: each shared field is read through one function per field,
+// so the program grows with markers plus reads rather than their product.
+type Point(x: Int, y: Int)
+type Many(weight: Float, at: Point, name: String) =
+    M1(1.0, Point(1, -1), "m1") |
+    M2(2.0, Point(2, -2), "m2") |
+    M3(3.0, Point(3, -3), "m3") |
+    M4(4.0, Point(4, -4), "m4") |
+    M5(5.0, Point(5, -5), "m5") |
+    M6(6.0, Point(6, -6), "m6") |
+    M7(7.0, Point(7, -7), "m7") |
+    M8(8.0, Point(8, -8), "m8") |
+    M9(9.0, Point(9, -9), "m9") |
+    M10(10.0, Point(10, -10), "m10") |
+    M11(11.0, Point(11, -11), "m11") |
+    M12(12.0, Point(12, -12), "m12") |
+    M13(13.0, Point(13, -13), "m13") |
+    M14(14.0, Point(14, -14), "m14") |
+    M15(15.0, Point(15, -15), "m15") |
+    M16(16.0, Point(16, -16), "m16") |
+    M17(17.0, Point(17, -17), "m17") |
+    M18(18.0, Point(18, -18), "m18") |
+    M19(19.0, Point(19, -19), "m19") |
+    M20(20.0, Point(20, -20), "m20") |
+    M21(21.0, Point(21, -21), "m21") |
+    M22(22.0, Point(22, -22), "m22") |
+    M23(23.0, Point(23, -23), "m23") |
+    M24(24.0, Point(24, -24), "m24") |
+    M25(25.0, Point(25, -25), "m25") |
+    M26(26.0, Point(26, -26), "m26") |
+    M27(27.0, Point(27, -27), "m27") |
+    M28(28.0, Point(28, -28), "m28") |
+    M29(29.0, Point(29, -29), "m29") |
+    M30(30.0, Point(30, -30), "m30") |
+    M31(31.0, Point(31, -31), "m31") |
+    M32(32.0, Point(32, -32), "m32") |
+    M33(33.0, Point(33, -33), "m33") |
+    M34(34.0, Point(34, -34), "m34") |
+    M35(35.0, Point(35, -35), "m35") |
+    M36(36.0, Point(36, -36), "m36") |
+    M37(37.0, Point(37, -37), "m37") |
+    M38(38.0, Point(38, -38), "m38") |
+    M39(39.0, Point(39, -39), "m39") |
+    M40(40.0, Point(40, -40), "m40") |
+    M41(41.0, Point(41, -41), "m41") |
+    M42(42.0, Point(42, -42), "m42") |
+    M43(43.0, Point(43, -43), "m43") |
+    M44(44.0, Point(44, -44), "m44") |
+    M45(45.0, Point(45, -45), "m45") |
+    M46(46.0, Point(46, -46), "m46") |
+    M47(47.0, Point(47, -47), "m47") |
+    M48(48.0, Point(48, -48), "m48") |
+    M49(49.0, Point(49, -49), "m49") |
+    M50(50.0, Point(50, -50), "m50") |
+    M51(51.0, Point(51, -51), "m51") |
+    M52(52.0, Point(52, -52), "m52") |
+    M53(53.0, Point(53, -53), "m53") |
+    M54(54.0, Point(54, -54), "m54") |
+    M55(55.0, Point(55, -55), "m55") |
+    M56(56.0, Point(56, -56), "m56") |
+    M57(57.0, Point(57, -57), "m57") |
+    M58(58.0, Point(58, -58), "m58") |
+    M59(59.0, Point(59, -59), "m59") |
+    M60(60.0, Point(60, -60), "m60") |
+    M61(61.0, Point(61, -61), "m61") |
+    M62(62.0, Point(62, -62), "m62") |
+    M63(63.0, Point(63, -63), "m63") |
+    M64(64.0, Point(64, -64), "m64") |
+    M65(65.0, Point(65, -65), "m65") |
+    M66(66.0, Point(66, -66), "m66") |
+    M67(67.0, Point(67, -67), "m67") |
+    M68(68.0, Point(68, -68), "m68") |
+    M69(69.0, Point(69, -69), "m69") |
+    M70(70.0, Point(70, -70), "m70") |
+    M71(71.0, Point(71, -71), "m71") |
+    M72(72.0, Point(72, -72), "m72") |
+    M73(73.0, Point(73, -73), "m73") |
+    M74(74.0, Point(74, -74), "m74") |
+    M75(75.0, Point(75, -75), "m75") |
+    M76(76.0, Point(76, -76), "m76") |
+    M77(77.0, Point(77, -77), "m77") |
+    M78(78.0, Point(78, -78), "m78") |
+    M79(79.0, Point(79, -79), "m79") |
+    M80(80.0, Point(80, -80), "m80") |
+    M81(81.0, Point(81, -81), "m81") |
+    M82(82.0, Point(82, -82), "m82") |
+    M83(83.0, Point(83, -83), "m83") |
+    M84(84.0, Point(84, -84), "m84") |
+    M85(85.0, Point(85, -85), "m85") |
+    M86(86.0, Point(86, -86), "m86") |
+    M87(87.0, Point(87, -87), "m87") |
+    M88(88.0, Point(88, -88), "m88") |
+    M89(89.0, Point(89, -89), "m89") |
+    M90(90.0, Point(90, -90), "m90") |
+    M91(91.0, Point(91, -91), "m91") |
+    M92(92.0, Point(92, -92), "m92") |
+    M93(93.0, Point(93, -93), "m93") |
+    M94(94.0, Point(94, -94), "m94") |
+    M95(95.0, Point(95, -95), "m95") |
+    M96(96.0, Point(96, -96), "m96") |
+    M97(97.0, Point(97, -97), "m97") |
+    M98(98.0, Point(98, -98), "m98") |
+    M99(99.0, Point(99, -99), "m99") |
+    M100(100.0, Point(100, -100), "m100") |
+    M101(101.0, Point(101, -101), "m101") |
+    M102(102.0, Point(102, -102), "m102") |
+    M103(103.0, Point(103, -103), "m103") |
+    M104(104.0, Point(104, -104), "m104") |
+    M105(105.0, Point(105, -105), "m105") |
+    M106(106.0, Point(106, -106), "m106") |
+    M107(107.0, Point(107, -107), "m107") |
+    M108(108.0, Point(108, -108), "m108") |
+    M109(109.0, Point(109, -109), "m109") |
+    M110(110.0, Point(110, -110), "m110") |
+    M111(111.0, Point(111, -111), "m111") |
+    M112(112.0, Point(112, -112), "m112") |
+    M113(113.0, Point(113, -113), "m113") |
+    M114(114.0, Point(114, -114), "m114") |
+    M115(115.0, Point(115, -115), "m115") |
+    M116(116.0, Point(116, -116), "m116") |
+    M117(117.0, Point(117, -117), "m117") |
+    M118(118.0, Point(118, -118), "m118") |
+    M119(119.0, Point(119, -119), "m119") |
+    M120(120.0, Point(120, -120), "m120") |
+    M121(121.0, Point(121, -121), "m121") |
+    M122(122.0, Point(122, -122), "m122") |
+    M123(123.0, Point(123, -123), "m123") |
+    M124(124.0, Point(124, -124), "m124") |
+    M125(125.0, Point(125, -125), "m125") |
+    M126(126.0, Point(126, -126), "m126") |
+    M127(127.0, Point(127, -127), "m127") |
+    M128(128.0, Point(128, -128), "m128") |
+    M129(129.0, Point(129, -129), "m129") |
+    M130(130.0, Point(130, -130), "m130") |
+    M131(131.0, Point(131, -131), "m131") |
+    M132(132.0, Point(132, -132), "m132") |
+    M133(133.0, Point(133, -133), "m133") |
+    M134(134.0, Point(134, -134), "m134") |
+    M135(135.0, Point(135, -135), "m135") |
+    M136(136.0, Point(136, -136), "m136") |
+    M137(137.0, Point(137, -137), "m137") |
+    M138(138.0, Point(138, -138), "m138") |
+    M139(139.0, Point(139, -139), "m139") |
+    M140(140.0, Point(140, -140), "m140") |
+    M141(141.0, Point(141, -141), "m141") |
+    M142(142.0, Point(142, -142), "m142") |
+    M143(143.0, Point(143, -143), "m143") |
+    M144(144.0, Point(144, -144), "m144") |
+    M145(145.0, Point(145, -145), "m145") |
+    M146(146.0, Point(146, -146), "m146") |
+    M147(147.0, Point(147, -147), "m147") |
+    M148(148.0, Point(148, -148), "m148") |
+    M149(149.0, Point(149, -149), "m149") |
+    M150(150.0, Point(150, -150), "m150") |
+    M151(151.0, Point(151, -151), "m151") |
+    M152(152.0, Point(152, -152), "m152") |
+    M153(153.0, Point(153, -153), "m153") |
+    M154(154.0, Point(154, -154), "m154") |
+    M155(155.0, Point(155, -155), "m155") |
+    M156(156.0, Point(156, -156), "m156") |
+    M157(157.0, Point(157, -157), "m157") |
+    M158(158.0, Point(158, -158), "m158") |
+    M159(159.0, Point(159, -159), "m159") |
+    M160(160.0, Point(160, -160), "m160") |
+    M161(161.0, Point(161, -161), "m161") |
+    M162(162.0, Point(162, -162), "m162") |
+    M163(163.0, Point(163, -163), "m163") |
+    M164(164.0, Point(164, -164), "m164") |
+    M165(165.0, Point(165, -165), "m165") |
+    M166(166.0, Point(166, -166), "m166") |
+    M167(167.0, Point(167, -167), "m167") |
+    M168(168.0, Point(168, -168), "m168") |
+    M169(169.0, Point(169, -169), "m169") |
+    M170(170.0, Point(170, -170), "m170") |
+    M171(171.0, Point(171, -171), "m171") |
+    M172(172.0, Point(172, -172), "m172") |
+    M173(173.0, Point(173, -173), "m173") |
+    M174(174.0, Point(174, -174), "m174") |
+    M175(175.0, Point(175, -175), "m175") |
+    M176(176.0, Point(176, -176), "m176") |
+    M177(177.0, Point(177, -177), "m177") |
+    M178(178.0, Point(178, -178), "m178") |
+    M179(179.0, Point(179, -179), "m179") |
+    M180(180.0, Point(180, -180), "m180") |
+    M181(181.0, Point(181, -181), "m181") |
+    M182(182.0, Point(182, -182), "m182") |
+    M183(183.0, Point(183, -183), "m183") |
+    M184(184.0, Point(184, -184), "m184") |
+    M185(185.0, Point(185, -185), "m185") |
+    M186(186.0, Point(186, -186), "m186") |
+    M187(187.0, Point(187, -187), "m187") |
+    M188(188.0, Point(188, -188), "m188") |
+    M189(189.0, Point(189, -189), "m189") |
+    M190(190.0, Point(190, -190), "m190") |
+    M191(191.0, Point(191, -191), "m191") |
+    M192(192.0, Point(192, -192), "m192") |
+    M193(193.0, Point(193, -193), "m193") |
+    M194(194.0, Point(194, -194), "m194") |
+    M195(195.0, Point(195, -195), "m195") |
+    M196(196.0, Point(196, -196), "m196") |
+    M197(197.0, Point(197, -197), "m197") |
+    M198(198.0, Point(198, -198), "m198") |
+    M199(199.0, Point(199, -199), "m199") |
+    M200(200.0, Point(200, -200), "m200") |
+    M201(201.0, Point(201, -201), "m201") |
+    M202(202.0, Point(202, -202), "m202") |
+    M203(203.0, Point(203, -203), "m203") |
+    M204(204.0, Point(204, -204), "m204") |
+    M205(205.0, Point(205, -205), "m205") |
+    M206(206.0, Point(206, -206), "m206") |
+    M207(207.0, Point(207, -207), "m207") |
+    M208(208.0, Point(208, -208), "m208") |
+    M209(209.0, Point(209, -209), "m209") |
+    M210(210.0, Point(210, -210), "m210") |
+    M211(211.0, Point(211, -211), "m211") |
+    M212(212.0, Point(212, -212), "m212") |
+    M213(213.0, Point(213, -213), "m213") |
+    M214(214.0, Point(214, -214), "m214") |
+    M215(215.0, Point(215, -215), "m215") |
+    M216(216.0, Point(216, -216), "m216") |
+    M217(217.0, Point(217, -217), "m217") |
+    M218(218.0, Point(218, -218), "m218") |
+    M219(219.0, Point(219, -219), "m219") |
+    M220(220.0, Point(220, -220), "m220") |
+    M221(221.0, Point(221, -221), "m221") |
+    M222(222.0, Point(222, -222), "m222") |
+    M223(223.0, Point(223, -223), "m223") |
+    M224(224.0, Point(224, -224), "m224") |
+    M225(225.0, Point(225, -225), "m225") |
+    M226(226.0, Point(226, -226), "m226") |
+    M227(227.0, Point(227, -227), "m227") |
+    M228(228.0, Point(228, -228), "m228") |
+    M229(229.0, Point(229, -229), "m229") |
+    M230(230.0, Point(230, -230), "m230") |
+    M231(231.0, Point(231, -231), "m231") |
+    M232(232.0, Point(232, -232), "m232") |
+    M233(233.0, Point(233, -233), "m233") |
+    M234(234.0, Point(234, -234), "m234") |
+    M235(235.0, Point(235, -235), "m235") |
+    M236(236.0, Point(236, -236), "m236") |
+    M237(237.0, Point(237, -237), "m237") |
+    M238(238.0, Point(238, -238), "m238") |
+    M239(239.0, Point(239, -239), "m239") |
+    M240(240.0, Point(240, -240), "m240") |
+    M241(241.0, Point(241, -241), "m241") |
+    M242(242.0, Point(242, -242), "m242") |
+    M243(243.0, Point(243, -243), "m243") |
+    M244(244.0, Point(244, -244), "m244") |
+    M245(245.0, Point(245, -245), "m245") |
+    M246(246.0, Point(246, -246), "m246") |
+    M247(247.0, Point(247, -247), "m247") |
+    M248(248.0, Point(248, -248), "m248") |
+    M249(249.0, Point(249, -249), "m249") |
+    M250(250.0, Point(250, -250), "m250") |
+    M251(251.0, Point(251, -251), "m251") |
+    M252(252.0, Point(252, -252), "m252") |
+    M253(253.0, Point(253, -253), "m253") |
+    M254(254.0, Point(254, -254), "m254") |
+    M255(255.0, Point(255, -255), "m255") |
+    M256(256.0, Point(256, -256), "m256") |
+    M257(257.0, Point(257, -257), "m257") |
+    M258(258.0, Point(258, -258), "m258") |
+    M259(259.0, Point(259, -259), "m259") |
+    M260(260.0, Point(260, -260), "m260") |
+    M261(261.0, Point(261, -261), "m261") |
+    M262(262.0, Point(262, -262), "m262") |
+    M263(263.0, Point(263, -263), "m263") |
+    M264(264.0, Point(264, -264), "m264") |
+    M265(265.0, Point(265, -265), "m265") |
+    M266(266.0, Point(266, -266), "m266") |
+    M267(267.0, Point(267, -267), "m267") |
+    M268(268.0, Point(268, -268), "m268") |
+    M269(269.0, Point(269, -269), "m269") |
+    M270(270.0, Point(270, -270), "m270") |
+    M271(271.0, Point(271, -271), "m271") |
+    M272(272.0, Point(272, -272), "m272") |
+    M273(273.0, Point(273, -273), "m273") |
+    M274(274.0, Point(274, -274), "m274") |
+    M275(275.0, Point(275, -275), "m275") |
+    M276(276.0, Point(276, -276), "m276") |
+    M277(277.0, Point(277, -277), "m277") |
+    M278(278.0, Point(278, -278), "m278") |
+    M279(279.0, Point(279, -279), "m279") |
+    M280(280.0, Point(280, -280), "m280") |
+    M281(281.0, Point(281, -281), "m281") |
+    M282(282.0, Point(282, -282), "m282") |
+    M283(283.0, Point(283, -283), "m283") |
+    M284(284.0, Point(284, -284), "m284") |
+    M285(285.0, Point(285, -285), "m285") |
+    M286(286.0, Point(286, -286), "m286") |
+    M287(287.0, Point(287, -287), "m287") |
+    M288(288.0, Point(288, -288), "m288") |
+    M289(289.0, Point(289, -289), "m289") |
+    M290(290.0, Point(290, -290), "m290") |
+    M291(291.0, Point(291, -291), "m291") |
+    M292(292.0, Point(292, -292), "m292") |
+    M293(293.0, Point(293, -293), "m293") |
+    M294(294.0, Point(294, -294), "m294") |
+    M295(295.0, Point(295, -295), "m295") |
+    M296(296.0, Point(296, -296), "m296") |
+    M297(297.0, Point(297, -297), "m297") |
+    M298(298.0, Point(298, -298), "m298") |
+    M299(299.0, Point(299, -299), "m299") |
+    M300(300.0, Point(300, -300), "m300")
+
+def pick(i: Int): Many => if i % 3 == 0 => M1 else if i % 3 == 1 => M150 else M300
+
+def main(): Unit {
+    mutable val total = 0.0
+    mutable val sum = 0
+    mutable val names = ""
+    total += pick(0).weight
+    sum += pick(0).at.x + pick(1).at.y
+    names = names ~ pick(0).name
+    total += pick(1).weight
+    sum += pick(1).at.x + pick(2).at.y
+    total += pick(2).weight
+    sum += pick(2).at.x + pick(3).at.y
+    total += pick(3).weight
+    sum += pick(3).at.x + pick(4).at.y
+    total += pick(4).weight
+    sum += pick(4).at.x + pick(5).at.y
+    total += pick(5).weight
+    sum += pick(5).at.x + pick(6).at.y
+    total += pick(6).weight
+    sum += pick(6).at.x + pick(7).at.y
+    total += pick(7).weight
+    sum += pick(7).at.x + pick(8).at.y
+    total += pick(8).weight
+    sum += pick(8).at.x + pick(9).at.y
+    total += pick(9).weight
+    sum += pick(9).at.x + pick(10).at.y
+    total += pick(10).weight
+    sum += pick(10).at.x + pick(11).at.y
+    names = names ~ pick(10).name
+    total += pick(11).weight
+    sum += pick(11).at.x + pick(12).at.y
+    total += pick(12).weight
+    sum += pick(12).at.x + pick(13).at.y
+    total += pick(13).weight
+    sum += pick(13).at.x + pick(14).at.y
+    total += pick(14).weight
+    sum += pick(14).at.x + pick(15).at.y
+    total += pick(15).weight
+    sum += pick(15).at.x + pick(16).at.y
+    total += pick(16).weight
+    sum += pick(16).at.x + pick(17).at.y
+    total += pick(17).weight
+    sum += pick(17).at.x + pick(18).at.y
+    total += pick(18).weight
+    sum += pick(18).at.x + pick(19).at.y
+    total += pick(19).weight
+    sum += pick(19).at.x + pick(20).at.y
+    total += pick(20).weight
+    sum += pick(20).at.x + pick(21).at.y
+    names = names ~ pick(20).name
+    total += pick(21).weight
+    sum += pick(21).at.x + pick(22).at.y
+    total += pick(22).weight
+    sum += pick(22).at.x + pick(23).at.y
+    total += pick(23).weight
+    sum += pick(23).at.x + pick(24).at.y
+    total += pick(24).weight
+    sum += pick(24).at.x + pick(25).at.y
+    total += pick(25).weight
+    sum += pick(25).at.x + pick(26).at.y
+    total += pick(26).weight
+    sum += pick(26).at.x + pick(27).at.y
+    total += pick(27).weight
+    sum += pick(27).at.x + pick(28).at.y
+    total += pick(28).weight
+    sum += pick(28).at.x + pick(29).at.y
+    total += pick(29).weight
+    sum += pick(29).at.x + pick(30).at.y
+    total += pick(30).weight
+    sum += pick(30).at.x + pick(31).at.y
+    names = names ~ pick(30).name
+    total += pick(31).weight
+    sum += pick(31).at.x + pick(32).at.y
+    total += pick(32).weight
+    sum += pick(32).at.x + pick(33).at.y
+    total += pick(33).weight
+    sum += pick(33).at.x + pick(34).at.y
+    total += pick(34).weight
+    sum += pick(34).at.x + pick(35).at.y
+    total += pick(35).weight
+    sum += pick(35).at.x + pick(36).at.y
+    total += pick(36).weight
+    sum += pick(36).at.x + pick(37).at.y
+    total += pick(37).weight
+    sum += pick(37).at.x + pick(38).at.y
+    total += pick(38).weight
+    sum += pick(38).at.x + pick(39).at.y
+    total += pick(39).weight
+    sum += pick(39).at.x + pick(40).at.y
+    total += pick(40).weight
+    sum += pick(40).at.x + pick(41).at.y
+    names = names ~ pick(40).name
+    total += pick(41).weight
+    sum += pick(41).at.x + pick(42).at.y
+    total += pick(42).weight
+    sum += pick(42).at.x + pick(43).at.y
+    total += pick(43).weight
+    sum += pick(43).at.x + pick(44).at.y
+    total += pick(44).weight
+    sum += pick(44).at.x + pick(45).at.y
+    total += pick(45).weight
+    sum += pick(45).at.x + pick(46).at.y
+    total += pick(46).weight
+    sum += pick(46).at.x + pick(47).at.y
+    total += pick(47).weight
+    sum += pick(47).at.x + pick(48).at.y
+    total += pick(48).weight
+    sum += pick(48).at.x + pick(49).at.y
+    total += pick(49).weight
+    sum += pick(49).at.x + pick(50).at.y
+    printl(total)
+    printl(sum)
+    printl(names)
+}

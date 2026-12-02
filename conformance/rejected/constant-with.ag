@@ -1,0 +1,9 @@
+// A constant's initializer has no `with`.
+type Point(x: Int, y: Int)
+
+val origin: Point = Point(0, 0)
+val moved: Point = origin with (x = 1)
+
+def main(): Unit {
+    printl(1)
+}

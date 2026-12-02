@@ -14,7 +14,7 @@ import silver.core.counts : insertCounts;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
 import silver.core.slots : numberLocals;
-import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, ConstChar, ConstFloat32, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
+import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, Provision, SharedProvider, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
     Bound, OptionData, Substitution, SymbolId, TupleData, Type, TypeTable, Witness;
 
 /// A parameter's local name. Discarded ones get a name no Silver identifier can have, so several
@@ -102,6 +102,13 @@ enum instanceNestingLimit = 64;
 
 /// A function with its type arguments, which are empty for one that isn't generic, and the
 /// instance behind each function its bounds declare, as `Lowering.witnessId` numbers them.
+/// A sum with shared fields and the index of one of them, whose function reads it.
+private struct SharedFieldKey
+{
+    Type sum;
+    size_t index;
+}
+
 private struct InstanceKey
 {
     Id!(ast.FunctionDecl) decl;
@@ -318,6 +325,7 @@ private final class Lowering
     /// The functions lowering makes up, by what they're for, so each is made once.
     private size_t[Type] _equalities;
     private size_t[Type] _formats;
+    private size_t[SharedFieldKey] _sharedFieldReads;
     private size_t[Type] _hashes;
     private size_t _hashCombine = noFunction;
     /// A constructor used as a value, by its type and the function type it has.
@@ -1012,20 +1020,166 @@ private final class Lowering
         return args.length == 0 ? "" : "<%-(%s, %)>".format(args.map!(a => types.describe(a)));
     }
 
+    /// A use of `constant`: its value, built afresh as a literal or a construction. A part that
+    /// sema's value holds more than once, as `t` in `Node(t, t)`, is built once and named, so a
+    /// constant built from others by repeating them doesn't grow exponentially here.
     private Expr constantValue(Id!(ast.ConstDecl) constant, Span span)
     {
-        auto type = _analysis.typeOf(constant);
-        auto kind = _analysis.valueOf(constant).match!(
-            (const ConstInt v) => types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(cast(ulong) v.value)),
-            (const ConstUInt v) => types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(v.value)),
-            (const bool v) => ExprKind(BoolLit(v)),
-            (const double v) => ExprKind(FloatLit(v)),
-            (const ConstFloat32 v) => ExprKind(FloatLit(v.value)),
-            (const string v) => ExprKind(StringLit(v)),
-            (const ConstUnit _) => ExprKind(UnitLit()),
-            (const ConstChar v) => ExprKind(IntLit(v.value)),
+        return constantUse(_analysis.valueOf(constant), _analysis.typeOf(constant), span);
+    }
+
+    /// `value`, a constant's or a marker's value for a shared field, as an expression of `type`.
+    private Expr constantUse(const ConstValue value, Type type, Span span)
+    {
+        size_t[const(void)*] counts;
+        countConstantParts(value, counts);
+        auto building = ConstantBuild(counts);
+        auto made = constantExpr(value, type, span, building);
+        if (building.statements.length == 0) return made;
+        return Expr(made.type, span, ExprKind(Block(building.statements, boxed(made))));
+    }
+
+    /// The shared field `index` of `object`, a value of a sum with shared fields or of one of its
+    /// markers: on a sum, a call of the function that reads it; on a marker, the value it gives.
+    private Expr sharedField(Expr object, size_t index, Type type, Span span)
+    {
+        if (_analysis.membersOf(object.type).length > 0)
+        {
+            return Expr(type, span, ExprKind(Call(sharedFieldFunction(object.type, index), [object])));
+        }
+        auto marker = declOf(object.type);
+        auto sum = _analysis.sumOfMarker(marker);
+        auto member = _analysis.membersOf(_analysis.base.typeOf(sum)).countUntil(object.type);
+        auto provider = _analysis.sharedProvidersOf(sum)[member];
+        auto held = new Local("held", object.type);
+        return Expr(type, span, ExprKind(Block([let(held, object)], boxed(provided(use(held, span), provider, index, type, span)))));
+    }
+
+    /// Shared field `index` of `value`, a value of a member that provides it as `provider` says, as
+    /// an expression of `type`.
+    private Expr provided(Expr value, const SharedProvider provider, size_t index, Type type, Span span)
+    {
+        final switch (provider.provision)
+        {
+            case Provision.none:
+                assert(0, "sema reports a member that can't provide the shared fields");
+            case Provision.markerValues:
+                return constantUse(_analysis.markerValuesOf(declOf(value.type))[index], type, span);
+            case Provision.ownFields:
+                return field(value, provider.fields[index], type);
+        }
+    }
+
+    /// The function reading shared field `index` of a value of the sum `sum`: what its member gives,
+    /// by which member it is, built afresh at each call.
+    private size_t sharedFieldFunction(Type sum, size_t index)
+    {
+        auto key = SharedFieldKey(sum, index);
+        if (auto existing = key in _sharedFieldReads) return *existing;
+        auto slot = reserveSlot();
+        _sharedFieldReads[key] = slot;
+
+        auto span = _span;
+        auto field = sharedFieldType(sum, index);
+        auto value = new Local("value", sum);
+        auto members = _analysis.membersOf(sum);
+        auto providers = _analysis.sharedProvidersOf(declOf(sum));
+        Expr arm(size_t i) => provided(payload(use(value, span), i), providers[i], index, field, span);
+        Expr body = arm(members.length - 1);
+        foreach_reverse (i; 0 .. members.length - 1)
+        {
+            body = Expr(field, span, ExprKind(If(boxed(isMember(use(value, span), i)), boxed(arm(i)), boxed(body))));
+        }
+        auto name = _analysis.sharedFieldsOf(declOf(sum))[index].name;
+        functions[slot] = Function("shared." ~ types.describe(sum) ~ "." ~ name, _moduleName, [value], null, field, body,
+            FunctionOrigin.derived);
+        return slot;
+    }
+
+    /// What one use of a constant has built of the parts it holds more than once.
+    private static struct ConstantBuild
+    {
+        /// How many times each part is held, by the identity `partKey` gives it.
+        size_t[const(void)*] counts;
+        Local[const(void)*] built;
+        Stmt[] statements;
+    }
+
+    /// What identifies a part of a constant's value that sema shares, or null for one too small
+    /// to be worth naming. Values are immutable, so a part held twice is the same value.
+    private static const(void)* partKey(const ConstValue value)
+    {
+        return value.match!(
+            (const ConstBuilt v) => cast(const(void)*) v.parts.ptr,
+            (const ConstPromoted v) => cast(const(void)*) v.value.ptr,
+            _ => null,
         );
-        return Expr(type, span, kind);
+    }
+
+    /// Counts how many times `value` holds each of its parts, looking inside each part once.
+    private void countConstantParts(const ConstValue value, ref size_t[const(void)*] counts)
+    {
+        auto key = partKey(value);
+        if (key is null) return;
+        if (auto count = key in counts)
+        {
+            ++*count;
+            return;
+        }
+        counts[key] = 1;
+        value.match!(
+            (const ConstBuilt v) { foreach (part; v.parts) countConstantParts(part, counts); },
+            (const ConstPromoted v) => countConstantParts(v.value[0], counts),
+            (_) {},
+        );
+    }
+
+    /// `value` as an expression of `type`, made the way lowering makes the expression it came from.
+    private Expr constantExpr(const ConstValue value, Type type, Span span, ref ConstantBuild building)
+    {
+        auto key = partKey(value);
+        auto shared_ = key !is null && building.counts[key] > 1;
+        if (shared_)
+        {
+            if (auto local = key in building.built) return use(*local, span);
+        }
+        Expr made(ExprKind kind) => Expr(type, span, kind);
+        auto result = value.match!(
+            (const ConstInt v) => made(types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(cast(ulong) v.value))),
+            (const ConstUInt v) => made(types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(v.value))),
+            (const bool v) => made(ExprKind(BoolLit(v))),
+            (const double v) => made(ExprKind(FloatLit(v))),
+            (const ConstFloat32 v) => made(ExprKind(FloatLit(v.value))),
+            (const string v) => made(ExprKind(StringLit(v))),
+            (const ConstUnit _) => made(ExprKind(UnitLit())),
+            (const ConstChar v) => made(ExprKind(IntLit(v.value))),
+            (const ConstPromoted v) => promote(constantExpr(v.value[0], v.from, span, building), v.from, v.to),
+            (const ConstBuilt v) => builtExpr(v, span, building),
+        );
+        // A `None` is made where it's promoted, as a bare unit, so it isn't named.
+        if (!shared_ || result.type != type) return result;
+        auto local = temp("constant", type);
+        building.statements ~= let(local, result);
+        building.built[key] = local;
+        return use(local, span);
+    }
+
+    /// What `constantExpr` makes of a constructed value, which carries its own type.
+    private Expr builtExpr(const ConstBuilt value, Span span, ref ConstantBuild building)
+    {
+        auto type = value.type;
+        // A `None` becomes the option it's promoted to, as in `lowerRaw`.
+        if (type == types.none) return unit(span);
+        if (types.isOption(type))
+        {
+            return Expr(type, span, ExprKind(Inject(1, boxed(constantExpr(value.parts[0], types.optionInner(type), span, building)))));
+        }
+        const(Type)[] partTypes = types.isTuple(type) ? types.tupleElements(type)
+            : _analysis.fieldsOf(type).map!(f => f.type).array;
+        Expr[] parts;
+        foreach (i, part; value.parts) parts ~= constantExpr(part, partTypes[i], span, building);
+        if (types.isTuple(type)) return Expr(type, span, ExprKind(Construct(parts)));
+        return construct(type, parts, span);
     }
 
     /// A literal of `type`, which may be `Float` when an integer literal adapted to one.
@@ -1247,12 +1401,19 @@ private final class Lowering
         auto span = e.span;
         auto object = lowerExpr(*access.object);
         auto option = temp("option", object.type);
-        auto index = _analysis.fieldIndexOf(e.id);
         auto record = payload(use(option, span), 1);
-        auto value = field(record, index, fieldTypes(record.type)[index]);
+        auto shared_ = _analysis.sharedFieldOf(e.id);
+        auto value = shared_ !is null ? sharedField(record, *shared_, sharedFieldType(record.type, *shared_), span)
+            : field(record, _analysis.fieldIndexOf(e.id), fieldTypes(record.type)[_analysis.fieldIndexOf(e.id)]);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)),
             boxed(promote(value, value.type, type)), boxed(absentOf(option, type, span)))));
         return Expr(type, span, ExprKind(Block([let(option, object)], boxed(choice))));
+    }
+
+    /// The type of the shared field `index` of a value of `type`.
+    private Type sharedFieldType(Type type, size_t index)
+    {
+        return _analysis.sharedFieldsOf(declOf(type))[index].type;
     }
 
     /// `None` as a value of `type`, an option or a sum with an option member.
@@ -1355,6 +1516,7 @@ private final class Lowering
         // `std.math.pi` names a declaration.
         if (auto symbol = _analysis.resolutionOf(e.id)) return symbolValue(*symbol, type, e.span, e.id);
         auto object = lowerExpr(*access.object);
+        if (auto shared_ = _analysis.sharedFieldOf(e.id)) return sharedField(object, *shared_, type, e.span);
         return field(object, _analysis.fieldIndexOf(e.id), type);
     }
 

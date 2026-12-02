@@ -3,6 +3,7 @@ module silver.ast.idcheck;
 import std.format : format;
 import std.sumtype : match;
 
+import silver.ast.children;
 import silver.ast.id;
 import silver.ast.nodes;
 import silver.ast.span;
@@ -104,9 +105,15 @@ private final class IdCheck
             see(f.id, f.nameSpan);
             visit(f.type);
         }
+        foreach (f; t.sharedFields)
+        {
+            see(f.id, f.nameSpan);
+            visit(f.type);
+        }
         foreach (member; t.members)
         {
             visit(member.type);
+            foreach (value; member.values) visit(value);
         }
     }
 
@@ -124,38 +131,6 @@ private final class IdCheck
             visit(*c.type);
         }
         visit(c.value);
-    }
-
-    void visit(const Stmt s)
-    {
-        s.kind.match!(k => visit(k, s.span));
-    }
-
-    void visit(const VarDecl v, Span span)
-    {
-        see(v.id, v.nameSpan);
-        visit(v.value);
-        if (v.type !is null)
-        {
-            visit(*v.type);
-        }
-    }
-
-    void visit(const AssignStmt a, Span span)
-    {
-        visit(a.target);
-        visit(a.value);
-    }
-
-    void visit(const ExprStmt e, Span span)
-    {
-        visit(e.expr);
-    }
-
-    void visit(const PatternDecl p, Span span)
-    {
-        visit(p.pattern);
-        visit(p.value);
     }
 
     /// A binding's value is unused here, so it has no ID to check.
@@ -200,88 +175,22 @@ private final class IdCheck
     {
         see(e.id, e.span);
         e.kind.match!(
-            (const InterpolatedString s) {
-                foreach (part; s.parts)
-                {
-                    visit(part);
-                }
-            },
-            (const UnaryExpr u) => visit(u.operand),
-            (const BinaryExpr b) { visit(b.left); visit(b.right); },
-            (const CallExpr c) {
-                visit(c.callee);
-                foreach (arg; c.args)
-                {
-                    visit(arg);
-                }
-            },
             (const MemberAccess m) {
-                visit(m.object);
                 foreach (arg; m.typeArgs) visit(arg);
             },
             (const Identifier i) {
                 foreach (arg; i.typeArgs) visit(arg);
             },
             (const WhileExpr w) {
-                if (w.binding !is null) visit(*w.binding, w.binding.nameSpan);
-                visit(w.condition);
-                visit(w.body);
+                if (w.binding !is null) visitBinding(*w.binding);
             },
-            (const ForExpr f) {
-                visit(*f.binding, f.binding.nameSpan);
-                visit(f.body);
-            },
+            (const ForExpr f) => visitBinding(*f.binding),
             (const IfExpr i) {
-                if (i.binding !is null) visit(*i.binding, i.binding.nameSpan);
+                if (i.binding !is null) visitBinding(*i.binding);
                 if (i.test !is null) foreach (bound; i.test.bounds) visit(bound);
-                visit(i.condition);
-                visit(i.trueBody);
-                visit(i.falseBody);
-            },
-            (const SomeExpr s) => visit(s.value),
-            (const PropagateExpr p) => visit(p.operand),
-            (const OkExpr o) => visit(o.value),
-            (const ErrorExpr e) => visit(e.value),
-            (const AssertExpr a) => visit(a.operand),
-            (const ReturnExpr r) => visit(r.value),
-            (const BreakExpr _) {},
-            (const ContinueExpr _) {},
-            (const SafeMemberAccess m) => visit(m.object),
-            (const ArrayLiteral a) {
-                foreach (element; a.elements)
-                {
-                    visit(element);
-                }
-            },
-            (const MapLiteral m) {
-                foreach (i, key; m.keys)
-                {
-                    visit(key);
-                    visit(m.values[i]);
-                }
-            },
-            (const IndexExpr i) { visit(i.object); visit(i.index); },
-            (const RangeExpr r) { visit(r.start); visit(r.end); },
-            (const TupleLiteral t) {
-                foreach (element; t.elements)
-                {
-                    visit(element);
-                }
-            },
-            (const WithExpr w) {
-                visit(w.object);
-                foreach (update; w.updates)
-                {
-                    visit(update.value);
-                }
             },
             (const MatchExpr m) {
-                visit(m.subject);
-                foreach (arm; m.arms)
-                {
-                    visit(arm.pattern);
-                    visit(arm.body);
-                }
+                foreach (arm; m.arms) visit(arm.pattern);
             },
             (const Lambda l) {
                 foreach (p; l.params)
@@ -290,15 +199,29 @@ private final class IdCheck
                     if (p.annotated) visit(p.type);
                 }
                 if (l.returnType !is null) visit(*l.returnType);
-                visit(l.body);
             },
             (const BlockExpr b) {
-                foreach (s; b.statements)
-                {
-                    visit(s);
-                }
-                visit(b.value);
+                foreach (s; b.statements) visitDeclared(s);
             },
+            (_) {},
+        );
+        eachChild(e, (ref const Expr child) { visit(child); });
+    }
+
+    /// A loop or `if`'s binding, whose value is a child of the expression.
+    void visitBinding(const VarDecl v)
+    {
+        see(v.id, v.nameSpan);
+        if (v.type !is null) visit(*v.type);
+    }
+
+    /// What a statement declares, with its expressions left to `eachChild`.
+    void visitDeclared(const Stmt s)
+    {
+        s.kind.match!(
+            (const VarDecl v) => visitBinding(v),
+            (const PatternDecl p) => visit(p.pattern),
+            (const FunctionDecl f) => visit(f, s.span),
             (_) {},
         );
     }

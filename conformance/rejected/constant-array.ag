@@ -1,0 +1,6 @@
+// A constant can't be an array.
+val xs: [Int] = []
+
+def main(): Unit {
+    printl(1)
+}
