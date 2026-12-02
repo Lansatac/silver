@@ -14,8 +14,8 @@ import silver.core.counts : insertCounts;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
 import silver.core.slots : numberLocals;
-import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, ConstChar, ConstFloat32, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
-    Bound, Substitution, SymbolId, Type, TypeTable, Witness;
+import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, ConstChar, ConstFloat32, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
+    Bound, OptionData, Substitution, SymbolId, TupleData, Type, TypeTable, Witness;
 
 /// A parameter's local name. Discarded ones get a name no Silver identifier can have, so several
 /// in one function stay distinct where a backend names them.
@@ -638,7 +638,7 @@ private final class Lowering
                     if (isStructureType(type)) program.nativeStructures[type] = true;
                     foreach (field; fields) visitType(field);
                 },
-                (const silver.sema.OptionData option) => visitType(option.inner),
+                (const OptionData option) => visitType(option.inner),
                 (const ErrorUnionData u) {
                     visitType(u.success);
                     visitType(u.error);
@@ -647,8 +647,8 @@ private final class Lowering
                     program.sumMembers[type] = list.members;
                     foreach (member; list.members) visitType(member);
                 },
-                (const silver.sema.ArrayData array) => visitType(array.element),
-                (const silver.sema.TupleData tuple) {
+                (const ArrayData array) => visitType(array.element),
+                (const TupleData tuple) {
                     foreach (element; tuple.elements) visitType(element);
                 },
                 (const FunctionData func) {
