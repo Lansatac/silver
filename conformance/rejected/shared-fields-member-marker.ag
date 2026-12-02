@@ -1,0 +1,7 @@
+// A marker type referenced with `:` has no values for the shared fields.
+type Pluto
+type Planet(mass: Float) = Earth(5.97e24) | :Pluto
+
+def main(): Unit {
+    printl(Earth.mass)
+}

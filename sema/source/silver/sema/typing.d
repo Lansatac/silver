@@ -102,6 +102,8 @@ struct FieldInfo { string name; Type type; }
 struct SharedProvider
 {
     Provision provision;
+    /// For `Provision.ownFields`, the index of the member's own field for each shared field.
+    size_t[] fields;
 }
 
 enum Provision
@@ -110,6 +112,8 @@ enum Provision
     none,
     /// A marker, by the values it gives, which `Typing.markerValues` holds.
     markerValues,
+    /// A product, by its own fields of the shared fields' names and types.
+    ownFields,
 }
 
 /// A function that syntax calls, such as `for` or `x[i]`, and what its type parameters stand for,

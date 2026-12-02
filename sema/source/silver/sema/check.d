@@ -1337,8 +1337,19 @@ private final class TypeChecker
             }
             else if (!member.hasValues)
             {
-                problem = ("A member of `%s` is a marker with its values, as `Name(%s)`, since `%s` has shared fields; "
-                    ~ "`%s` is a type of its own").format(decl.name, names, decl.name, printTypeExpr(member.type));
+                auto type = _declarer.memberTypeOf(member);
+                // A member that isn't one is reported already.
+                if (type is null) continue;
+                if (isProduct(*type))
+                {
+                    size_t[] own;
+                    if (ownSharedFields(decl, member, *type, fields, own)) providers ~= SharedProvider(Provision.ownFields, own);
+                    else providers ~= SharedProvider(Provision.none);
+                    continue;
+                }
+                problem = ("A member of `%s` is a marker with its values, as `Name(%s)`, or a product with fields of those "
+                    ~ "names and types, since `%s` has shared fields; `%s` is neither")
+                    .format(decl.name, names, decl.name, printTypeExpr(member.type));
             }
             if (problem !is null) _collector.reportError(DiagnosticCode.InvalidSumMember, member.type.span, problem);
             if (marker.isValid && member.hasValues)
@@ -1349,6 +1360,59 @@ private final class TypeChecker
             if (_declarer.memberTypeOf(member) !is null) providers ~= SharedProvider(provision);
         }
         _typing.sharedProviders[decl.id] = providers;
+    }
+
+    /// Whether `type` is a product: a declared type with fields, or with empty parentheses.
+    private bool isProduct(Type type)
+    {
+        return _types[type].match!(
+            (const NominalData nominal) {
+                auto declared = _resolutions.declarations.types[nominal.decl];
+                return (declared.fields.length > 0 || declared.emptyParens) && declared.members.length == 0
+                    && !declared.native && !declared.intrinsic;
+            },
+            _ => false,
+        );
+    }
+
+    /// Finds, for each of the sum `decl`'s shared `fields`, the index of the field of that name in
+    /// `type`, the product `member` is, in `own`; reports those it lacks or has at another type,
+    /// and is false if there was one.
+    private bool ownSharedFields(const TypeDecl decl, const SumMember member, Type type, const(FieldInfo)[] fields,
+        out size_t[] own)
+    {
+        auto have = _declarer.fieldsOf(type);
+        auto valid = true;
+        string[] missing;
+        foreach (field; fields)
+        {
+            auto index = have.countUntil!(f => f.name == field.name);
+            if (index < 0)
+            {
+                missing ~= "`%s: %s`".format(field.name, _types.describe(field.type));
+                valid = false;
+                continue;
+            }
+            own ~= index;
+            if (field.type == _types.error || have[index].type == _types.error)
+            {
+                valid = false;
+            }
+            else if (have[index].type != field.type)
+            {
+                _collector.reportError(DiagnosticCode.TypeMismatch, member.type.span,
+                    "`%s`'s field `%s` is `%s`, but `%s`'s shared field `%s` is `%s`".format(_types.describe(type),
+                        field.name, _types.describe(have[index].type), decl.name, field.name, _types.describe(field.type)));
+                valid = false;
+            }
+        }
+        if (missing.length > 0)
+        {
+            _collector.reportError(DiagnosticCode.InvalidSumMember, member.type.span,
+                "`%s` is a member of `%s`, so it needs the shared field%s %-(%s, %) of its own".format(
+                    _types.describe(type), decl.name, missing.length == 1 ? "" : "s", missing));
+        }
+        return valid;
     }
 
     /// The declaration a sum member names, or an invalid ID if it doesn't name one.
@@ -1384,8 +1448,7 @@ private final class TypeChecker
             (const OptionData option) => holdsSum(option.inner, sum, visiting),
             (const TupleData tuple) => any(tuple.elements),
             (const NominalData nominal) {
-                auto owner = _declarer.ownerOf(nominal.decl);
-                if (type == sum || owner !is null && *owner == sum) return true;
+                if (type == sum || _declarer.membersOf(sum).canFind(type)) return true;
                 visiting[type] = true;
                 auto members = _declarer.membersOf(type);
                 return members.length > 0 ? any(members) : any(_declarer.fieldsOf(type).map!(f => f.type).array);

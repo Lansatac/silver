@@ -1,0 +1,1 @@
+T0001: `Asteroid`'s field `mass` is `Float?`, but `Planet`'s shared field `mass` is `Float`

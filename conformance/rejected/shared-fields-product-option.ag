@@ -1,0 +1,7 @@
+// An option of the shared field's type is another type.
+type Asteroid(mass: Float?, radius: Float)
+type Planet(mass: Float, radius: Float) = Earth(5.97e24, 6.37e6) | :Asteroid
+
+def main(): Unit {
+    printl(Earth.mass)
+}

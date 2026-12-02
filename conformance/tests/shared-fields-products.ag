@@ -1,0 +1,77 @@
+// A product member provides a sum's shared fields with its own fields of those names and types:
+// one declared inline, one referenced with `:` from another module, and a generic instance,
+// beside markers that give values, one of them from a constant's fields.
+import shared_fields_support.rocks
+
+type Rock<T>(mass: T, radius: Float)
+
+val ceres: Asteroid = Asteroid("rock", 4.7e5, 9.4e20)
+
+type Planet(mass: Float, radius: Float) =
+    Earth(5.97e24, 6.37e6) | Mars(6.42e23, 3.39e6) | :Asteroid
+    | Comet(tail: Float, radius: Float, mass: Float)
+    | Ceres(ceres.mass, ceres.radius)
+    | :Rock<Float>
+
+// The same product in a second sum, which shares other fields in another order.
+type Body(radius: Float) = Sun(6.96e8) | :Asteroid
+
+// A product with a field that closes a cycle, and so is boxed, beside the field it provides.
+type Moon(orbits: Moon?, mass: Float)
+type Satellite(mass: Float) = Station(4.2e5) | :Moon
+
+def volume(r: Float): Float => 4.0 / 3.0 * 3.0 * r * r * r
+def density(p: Planet): Float => p.mass / volume(p.radius)
+
+// Shared fields in constants: read from a product member's value through the sum.
+val belt: Planet = vesta
+val beltMass: Float = belt.mass
+val tail: Planet = Comet(1.0e4, 5.0e3, 2.2e14)
+val tailRadius: Float = tail.radius
+val moon: Satellite = Moon(Some(Moon(None, 1.0)), 7.3e22)
+val moonMass: Float = moon.mass
+
+def main(): Unit {
+    printl(density(Earth) > density(Asteroid("rock", 4.7e5, 9.4e20)))
+    val planets: [Planet] = [Earth, Mars, vesta, Comet(1.0e4, 5.0e3, 2.2e14), Ceres, Rock(1.5e15, 1.0e3)]
+    for p in planets {
+        printl("{p.mass} {p.radius}")
+    }
+
+    // A member's other fields are reached by matching it.
+    for p in planets {
+        val about = match p {
+            a: Asteroid => a.composition
+            c: Comet => "tail {c.tail}"
+            r: Rock<Float> => "rock of {r.mass}"
+            _ => "{p}"
+        }
+        printl(about)
+    }
+
+    val bodies: [Body] = [Sun, ceres]
+    for b in bodies { printl(b.radius) }
+
+    printl(beltMass)
+    printl(tailRadius)
+    printl(moonMass)
+    val satellites: [Satellite] = [Station, Moon(Some(Moon(None, 2.0)), 3.0)]
+    for s in satellites {
+        printl(s.mass)
+        match s {
+            m: Moon => printl(m.orbits)
+            Station => printl("station")
+        }
+    }
+
+    // Through an option, and on a value of the member's own type, which is its own field.
+    val maybe: Planet? = Some(Comet(1.0, 2.0, 3.0))
+    printl(maybe?.mass)
+    mutable val a = Asteroid("ice", 1.0, 2.0)
+    a.mass = 5.0
+    printl(a.mass)
+    val p: Planet = a
+    printl(p.mass)
+    printl(p)
+    printl(p == Asteroid("ice", 1.0, 5.0))
+}

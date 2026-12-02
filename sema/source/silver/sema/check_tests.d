@@ -1728,9 +1728,15 @@ unittest
     analyzedConstants("type P(a: Int, a: Int) = A(1, 2)").shouldReport(DiagnosticCode.DuplicateField, At("a", 2));
     analyzedConstants("type P<T>(a: Int) = A(1) | B(2)").shouldReport(DiagnosticCode.NotSupportedYet, At("P", 1));
     analyzedConstants("type P(a: Int) = A(1) | B(b: Int)").shouldReport(DiagnosticCode.InvalidSumMember, At("B", 1));
-    analyzedConstants("type Q(a: Int)\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.InvalidSumMember, At("Q", 2));
+    analyzedConstants("type Q(a: Float)\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.TypeMismatch, At("Q", 2));
+    analyzedConstants("type Q(a: Int?)\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.TypeMismatch, At("Q", 2));
+    analyzedConstants("type Q(b: Int, c: Int)\ntype P(a: Int, d: Int) = A(1, 2) | :Q").shouldReport(DiagnosticCode.InvalidSumMember, At("Q", 2));
+    analyzedConstants("type P(a: Int) = A(1) | :Int?").shouldReport(DiagnosticCode.InvalidSumMember, At("Int?", 1));
+    analyzedConstants("type Q = X | Y\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.InvalidSumMember, At("Q", 2));
+    analyzedConstants("type Q\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.InvalidSumMember, At("Q", 2));
     analyzedConstants("type P(xs: [Int]) = A([1])").shouldReport(DiagnosticCode.InvalidConstantType, At("[Int]", 1));
     analyzedConstants("type P(next: (Int, P?)) = A((1, None))").shouldReport(DiagnosticCode.InvalidConstantType, At("(Int, P?)", 1));
+    analyzedConstants("type Q(n: Q?, a: Int)\ntype P(n: Q?) = A(None) | :Q").shouldReport(DiagnosticCode.InvalidConstantType, At("Q?", 2));
     analyzedConstants("type P(a: Float, b: Float) = A(B.a, 1.0) | B(A.b, 2.0)").shouldReport(DiagnosticCode.ConstantCycle, At("A", 2));
     analyzedConstants("type P(a: Int) = A(1) | B(1 / 0)").shouldReport(DiagnosticCode.ConstantEvaluationFailed, At("1 / 0", 1));
     analyzedConstants(planet ~ "val r: Float = Mercury.radius").shouldReport(DiagnosticCode.UnknownMember, At("Mercury.radius", 1));
@@ -1741,6 +1747,8 @@ unittest
     analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    printl(p.radius)\n}")
         .shouldReport(DiagnosticCode.UnknownMember, At("p.radius", 1));
     analyzedConstants(planet ~ "val m: Float = Mercury.mass\nval home: Planet = Earth\nval n: Float = home.mass").shouldHaveNoDiagnostics();
+    analyzedConstants("type Q(b: Int, a: Int)\ntype P(a: Int) = A(1) | :Q | C(c: Bool, a: Int)\nval q: P = Q(1, 2)\nval n: Int = q.a")
+        .shouldHaveNoDiagnostics();
 }
 
 @("values on a member of a sum with no shared fields are refused once, without resolving them")

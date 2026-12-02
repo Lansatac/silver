@@ -1,0 +1,6 @@
+// A member of a sum with shared fields is a marker with its values or a product with the fields.
+type Planet(mass: Float) = Earth(5.97e24) | :Float?
+
+def main(): Unit {
+    printl(Earth.mass)
+}

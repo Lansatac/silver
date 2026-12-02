@@ -1,0 +1,7 @@
+// A product member's field is the shared field's type exactly, with no promotion between them.
+type Asteroid(mass: Float32, radius: Float)
+type Planet(mass: Float, radius: Float) = Earth(5.97e24, 6.37e6) | :Asteroid
+
+def main(): Unit {
+    printl(Earth.mass)
+}

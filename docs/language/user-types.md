@@ -107,7 +107,7 @@ Promotion into a sum takes a member to the sum, and then on through any option o
 
 ### Shared fields
 
-A sum can state fields that every member provides, written after its name. A marker of such a sum gives a value for each, in the fields' order, which makes a sum of markers an enum whose members carry data:
+A sum can state fields that every member provides, written after its name. A marker of such a sum gives a value for each, in the fields' order, which makes a sum of markers an enum whose members carry data, and a product member provides them by having them:
 
 ```silver
 type Planet(mass: Float, radius: Float) =
@@ -124,15 +124,45 @@ KeyRight.code          // 262
 
 A shared field is read with `.` from a value of the sum, whichever member it is, and from a value of a marker's own type, as `val e: Earth = Earth` then `e.mass`.
 
+#### Markers
+
 - Each value is a constant of its field's type, checked as a [top-level constant](bindings.md#top-level-constants)'s initializer is, so it can name constants, read another marker's shared field, as `Mid(Low.n + 1)`, and use operators, and a literal adapts to the field. A shared field can have any type a constant can.
 - Every marker gives every shared field. There are no defaults, and values are given by position.
 - The member is still a marker. It's constructed and matched by its bare name, and two values of it are equal. Equality and printing are a sum's: by member, and `Earth` prints as `Earth`. Two markers can give the same values.
 - The values belong to the member, not to a value of it, so nothing assigns a shared field, and `with` doesn't change one.
 - A shared field of a marker, as `Mercury.radius`, can be used in a constant.
 
+#### Product members
+
+A product member, declared inline or referenced with `:`, provides the shared fields with its own fields of those names and types:
+
+```silver
+type Asteroid(mass: Float, radius: Float, composition: String)
+val ceres: Asteroid = Asteroid(9.4e20, 4.7e5, "rock")
+
+type Planet(mass: Float, radius: Float) =
+    Earth(5.97e24, 6.37e6) | Mars(6.42e23, 3.39e6) | :Asteroid
+    | Comet(tail: Float, radius: Float, mass: Float)
+    | Ceres(ceres.mass, ceres.radius)
+
+def density(p: Planet): Float => p.mass / volume(p.radius)
+
+density(Earth)                               // the marker's values
+density(Asteroid(9.4e20, 4.7e5, "rock"))     // the value's own fields
+```
+
+- The sum's field list never adds a field to a member: it only checks that each product member has them. An inline product member declares them itself, in any order and beside fields of its own.
+- A member's own field is the shared field's type exactly, with no promotion between them: a `Float32` or a `Float?` field doesn't provide a `Float`.
+- A member's other fields are reached by matching it, as in any sum.
+- A shared field can't be assigned through a value of the sum, even when the member is a product whose own field it is. On a value of the member's own type it's an ordinary field, assigned as any field is.
+- One product can be a member of several sums with shared fields, providing each its own.
+- A generic product's instance is a member like any product, as `:Rock<Float>` with `type Rock<T>(mass: T, radius: Float)`.
+
+#### Rules
+
 A member's parentheses hold values when what's first in them isn't a name followed by a colon, and `name: Type` declarations in a product member otherwise. In a sum with shared fields, `Name()` gives no values.
 
-A sum with shared fields has at least one, and their names differ. Every member is a marker written with its values: a bare marker, a member written with `:` and a product member are errors. Values on a marker of a sum with no shared fields are an error too. It can't be generic yet, and a shared field can't hold its own sum or one of its members yet, as `type Step(next: Step?) = Last(None) | First(Some(Last))`.
+A sum with shared fields has at least one, and their names differ. Every member is a marker written with its values or a product with the fields; anything else is an error where the sum is declared: a bare marker, a marker type referenced with `:`, another sum, and a member that isn't a declared product, as `:Int?` or `:(Float, Float)`. Values on a marker of a sum with no shared fields are an error too. It can't be generic yet, and a shared field can't hold its own sum or one of its members yet, as `type Step(next: Step?) = Last(None) | First(Some(Last))`.
 
 ### Using sum values
 
@@ -191,7 +221,7 @@ val r = if val Circle(radius) = shape => radius else 0.0
 ## Open questions
 
 - Guards on match arms
-- Product members that provide a sum's shared fields with fields of their own, and the rest of [the shared fields proposal](../proposals/shared-fields.md)
+- The rest of [the shared fields proposal](../proposals/shared-fields.md): what an enum has beyond data, the way back from a value to a member, crossing to C, flags, and a member backed by a whole value
 - Named constants as patterns, as in `match p { origin => ... }`, and whether one compares with `==`, since it's a whole value rather than a structure
 - Named patterns, alongside named arguments
 - A one-member sum over an existing type, such as `type Id = :Int`, is a nominal wrapper with implicit injection. It may be rejected if it proves a footgun.
@@ -199,4 +229,4 @@ val r = if val Circle(radius) = shape => radius else 0.0
 
 ## Current implementation
 
-The implementation matches this description. A marker stays a tag and holds none of its values: sema evaluates each marker's values once, and a read of a shared field becomes a choice by member, each giving its marker's value built where it's read as a [constant](bindings.md#current-implementation)'s use is, so neither backend has anything of its own for it.
+The implementation matches this description. A marker stays a tag and holds none of its values: sema evaluates each marker's values once, and a read of a shared field on a value of the sum calls one function per sum and field that chooses by member, giving a marker's value built as a [constant](bindings.md#current-implementation)'s use is, or reading a product member's own field. Neither backend has anything of its own for it.

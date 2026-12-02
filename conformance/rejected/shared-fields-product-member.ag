@@ -1,6 +1,0 @@
-// A member of a sum with shared fields is a marker with its values, until product members can provide them.
-type Planet(mass: Float, radius: Float) = Earth(5.97e24, 6.37e6) | Comet(mass: Float, radius: Float, tail: Float)
-
-def main(): Unit {
-    printl(1)
-}

@@ -185,6 +185,8 @@ private struct ConstantEvaluator
                 case Provision.markerValues:
                     evaluateMarker(declOf(*member), object.span);
                     break;
+                case Provision.ownFields:
+                    break;
             }
         }
     }
@@ -309,6 +311,8 @@ private struct ConstantEvaluator
                 evaluateMarker(marker, access.object.span);
                 auto values = marker in _markerValues;
                 return values is null ? null : &(*values)[_typing.sharedFieldReads[expr.id]];
+            case Provision.ownFields:
+                return &member.parts[provider.fields[_typing.sharedFieldReads[expr.id]]];
         }
     }
 

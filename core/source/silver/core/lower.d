@@ -1057,7 +1057,7 @@ private final class Lowering
 
     /// Shared field `index` of `value`, a value of a member that provides it as `provider` says, as
     /// an expression of `type`.
-    private Expr provided(Expr value, SharedProvider provider, size_t index, Type type, Span span)
+    private Expr provided(Expr value, const SharedProvider provider, size_t index, Type type, Span span)
     {
         final switch (provider.provision)
         {
@@ -1065,6 +1065,8 @@ private final class Lowering
                 assert(0, "sema reports a member that can't provide the shared fields");
             case Provision.markerValues:
                 return constantUse(_analysis.markerValuesOf(declOf(value.type))[index], type, span);
+            case Provision.ownFields:
+                return field(value, provider.fields[index], type);
         }
     }
 

@@ -1,0 +1,1 @@
+T0023: `Comet` is a member of `Planet`, so it needs the shared field `radius: Float` of its own
