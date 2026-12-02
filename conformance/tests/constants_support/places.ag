@@ -1,0 +1,7 @@
+module constants_support.places
+
+type Place(name: String, at: (Int, Int))
+type Kind = Town | City(size: Int)
+
+val home: Place = Place("home", (1, 2))
+val capital: Kind = City(9)

@@ -1,0 +1,5 @@
+Place(home, (1, 2))
+Place(away, (1, 2))
+home
+(Town, City(9))
+true

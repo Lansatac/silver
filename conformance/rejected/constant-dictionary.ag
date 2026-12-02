@@ -1,0 +1,6 @@
+// A constant can't be a dictionary.
+val counts: [String: Int] = [:]
+
+def main(): Unit {
+    printl(1)
+}

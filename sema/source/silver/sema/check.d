@@ -428,7 +428,7 @@ private final class TypeChecker
         }
 
         // Last, because an integer literal's type isn't final until everything's been checked.
-        _typing.constants = evaluateConstants(programModules, _types, _typing.exprTypes, _resolutions, _unevaluable,
+        _typing.constants = evaluateConstants(programModules, _types, _typing, _resolutions, _unevaluable,
             _negatedLiterals, _collector);
 
         return _typing;
@@ -982,18 +982,52 @@ private final class TypeChecker
         noteUse(site, span, use.use.func, use.use.typeArgs, use.use.witnesses);
     }
 
+    /// Reports a constant whose type isn't one a constant can have, which uses then don't report again.
     private void declareConstant(const ConstDecl constant)
     {
         auto type = constant.type is null ? _types.error : _declarer.resolveType(*constant.type);
-        // Name resolution reports any other type, so uses shouldn't report it again.
-        _typing.symbolTypes[SymbolId(constant.id)] = isConstantType(type) ? type : _types.error;
+        bool[Type] visiting;
+        auto offending = nonConstantPart(type, visiting);
+        if (offending != Type.init)
+        {
+            auto inside = offending == type ? "" : ", which holds `%s`".format(_types.describe(offending));
+            _collector.reportError(DiagnosticCode.InvalidConstantType, constant.type.span,
+                "A top-level constant can't be `%s`%s; it can be a Bool, a number, a String, Unit, or a product, sum, tuple or option of those"
+                    .format(_types.describe(type), inside));
+            type = _types.error;
+        }
+        _typing.symbolTypes[SymbolId(constant.id)] = type;
     }
 
-    private bool isConstantType(Type type)
+    /// The part of `type` that keeps it from being a constant's type, `type` itself or one inside
+    /// it, or `Type.init` if there's none. `visiting` are the declared types already being looked
+    /// through, which a type that holds itself reaches again.
+    private Type nonConstantPart(Type type, ref bool[Type] visiting)
     {
+        if (type in visiting) return Type.init;
+        Type within(const(Type)[] parts)
+        {
+            foreach (part; parts)
+            {
+                auto found = nonConstantPart(part, visiting);
+                if (found != Type.init) return found;
+            }
+            return Type.init;
+        }
         return _types[type].match!(
-            (const Primitive p) => p.kind != Primitive.Kind.Never,
-            _ => false,
+            (const Primitive p) => p.kind == Primitive.Kind.Never ? type : Type.init,
+            // Already reported.
+            (const ErrorType _) => Type.init,
+            (const OptionData option) => nonConstantPart(option.inner, visiting),
+            (const TupleData tuple) => within(tuple.elements),
+            (const NominalData nominal) {
+                if (_declarer.isIntrinsic(nominal.decl) || _declarer.isHandle(nominal.decl) || isDictionary(type)) return type;
+                visiting[type] = true;
+                auto members = _declarer.membersOf(type);
+                if (members.length > 0) return within(members);
+                return within(_declarer.fieldsOf(type).map!(f => f.type).array);
+            },
+            _ => type,
         );
     }
 
@@ -1227,7 +1261,7 @@ private final class TypeChecker
         {
             // A constant expression can't contain a `return`, so nothing reads the return type.
             check(constant.value, type, BodyContext(Site(moduleName), _types.error));
-            requireNoOperatorCall(constant.value);
+            requireConstantParts(constant.value);
         }
         if (type == _types.error || _collector.diagnostics.length > reported)
         {
@@ -1238,25 +1272,62 @@ private final class TypeChecker
     /// Reports the first part of `expr` that a constant can't be built from, if there is one.
     private bool requireConstantExpr(const Expr expr)
     {
+        bool all(const(Expr)[] parts) => parts.all!(p => requireConstantExpr(p));
         return expr.kind.match!(
             (const BoolLiteral _) => true,
             (const IntLiteral _) => true,
             (const FloatLiteral _) => true,
             (const StringLiteral _) => true,
             (const CharLiteral _) => true,
-            (const InterpolatedString interpolated) => interpolated.parts.all!(p => requireConstantExpr(p)),
+            (const InterpolatedString interpolated) => all(interpolated.parts),
             (const UnitLiteral _) => true,
+            (const NoneLiteral _) => true,
+            (const SomeExpr some) => requireConstantExpr(*some.value),
+            (const TupleLiteral tuple) => all(tuple.elements),
+            (const CallExpr call) => expr.id in _resolutions.constructions ? all(call.args)
+                : expr.id in _resolutions.conversions
+                ? reportNonConstant(expr, "A top-level constant can't convert a value; a literal takes the type it's written for without one")
+                : reportNonConstant(expr, "A top-level constant can't call a function, only a type's constructor"),
             (const UnaryExpr unary) => requireConstantExpr(*unary.operand),
             (const BinaryExpr binary) => requireConstantExpr(*binary.left) && requireConstantExpr(*binary.right),
             (const Identifier _) => requireConstantName(expr),
-            (const MemberAccess _) => requireConstantName(expr),
+            (const MemberAccess access) => expr.id in _resolutions.resolutions || isModulePath(expr) || isModulePath(*access.object)
+                ? requireConstantName(expr) : requireFieldOfConstant(*access.object),
             (_) => reportNonConstant(expr),
         );
     }
 
-    /// Reports the first operator in a checked constant `expr` that means a call, which a constant
-    /// can't contain.
-    private void requireNoOperatorCall(const Expr expr)
+    /// Reports `object`, whose field a constant reads, unless it's a constant's name or a field of one.
+    private bool requireFieldOfConstant(const Expr object)
+    {
+        bool named()
+        {
+            auto symbol = object.id in _resolutions.resolutions;
+            // Name resolution reports an unknown name.
+            if (symbol is null) return isModulePath(object) || reportNonConstant(object);
+            return (*symbol).match!(
+                (const Id!ConstDecl _) => true,
+                _ => reportFieldOfNonConstant(object),
+            );
+        }
+        return object.kind.match!(
+            (const Identifier _) => named(),
+            (const MemberAccess access) => object.id in _resolutions.resolutions || isModulePath(*access.object)
+                ? named() : requireFieldOfConstant(*access.object),
+            (_) => reportFieldOfNonConstant(object),
+        );
+    }
+
+    private bool reportFieldOfNonConstant(const Expr object)
+    {
+        return reportNonConstant(object,
+            "A top-level constant can read a field only of another constant, as `origin.x`, or of a field of one");
+    }
+
+    /// Reports what a checked constant `expr` can't contain though it's built of the right parts:
+    /// an operator that calls an operator function, an operator or a string interpolation on a value
+    /// that isn't a scalar, and a member that isn't a field.
+    private void requireConstantParts(const Expr expr)
     {
         if (expr.id in _typing.operators)
         {
@@ -1264,12 +1335,39 @@ private final class TypeChecker
                 "This operator calls an operator function, and a top-level constant can't call a function");
             return;
         }
+        bool scalar(const Expr operand, string what)
+        {
+            auto type = _typing.exprTypes.get(operand.id, _types.error);
+            if (_types[type].match!((const Primitive _) => true, (const ErrorType _) => true, _ => false)) return true;
+            _collector.reportError(DiagnosticCode.NonConstantInitializer, operand.span,
+                "%s in a top-level constant takes a Bool, a number, a String or Unit, not `%s`".format(what, _types.describe(type)));
+            return false;
+        }
         expr.kind.match!(
-            (const InterpolatedString interpolated) { foreach (part; interpolated.parts) requireNoOperatorCall(part); },
-            (const UnaryExpr unary) { requireNoOperatorCall(*unary.operand); },
+            (const InterpolatedString interpolated) {
+                foreach (part; interpolated.parts)
+                {
+                    scalar(part, "String interpolation");
+                    requireConstantParts(part);
+                }
+            },
+            (const UnaryExpr unary) {
+                scalar(*unary.operand, "An operator");
+                requireConstantParts(*unary.operand);
+            },
             (const BinaryExpr binary) {
-                requireNoOperatorCall(*binary.left);
-                requireNoOperatorCall(*binary.right);
+                if (scalar(*binary.left, "An operator")) scalar(*binary.right, "An operator");
+                requireConstantParts(*binary.left);
+                requireConstantParts(*binary.right);
+            },
+            (const CallExpr call) { foreach (arg; call.args) requireConstantParts(arg); },
+            (const TupleLiteral tuple) { foreach (element; tuple.elements) requireConstantParts(element); },
+            (const SomeExpr some) { requireConstantParts(*some.value); },
+            (const MemberAccess access) {
+                if (expr.id in _resolutions.resolutions || isModulePath(*access.object)) return;
+                if (expr.id in _typing.fieldIndexes) return requireConstantParts(*access.object);
+                // Types have reported a member that isn't there.
+                if (_typing.exprTypes.get(expr.id, _types.error) != _types.error) reportNonConstant(expr);
             },
             (_) {},
         );
@@ -1281,6 +1379,9 @@ private final class TypeChecker
         {
             return (*symbol).match!(
                 (const Id!ConstDecl _) => true,
+                // A marker is its one value, and any other type's name is its constructor, which
+                // types refuse.
+                (const Id!TypeDecl _) => true,
                 // Name resolution reports a module used as a value.
                 (const Id!Module _) => true,
                 (_) => reportNonConstant(name),
@@ -1290,10 +1391,10 @@ private final class TypeChecker
         return isModulePath(name) || reportNonConstant(name);
     }
 
-    private bool reportNonConstant(const Expr expr)
+    private bool reportNonConstant(const Expr expr,
+        string why = "A top-level constant can only be built from literals, operators, constructors and other constants")
     {
-        _collector.reportError(DiagnosticCode.NonConstantInitializer, expr.span,
-            "A top-level constant can only be built from literals, operators and other constants");
+        _collector.reportError(DiagnosticCode.NonConstantInitializer, expr.span, why);
         return false;
     }
 

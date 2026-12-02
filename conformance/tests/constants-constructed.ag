@@ -1,0 +1,87 @@
+// Constants of products, markers, sums, tuples and options, each use being the value.
+type Point(x: Int, y: Int)
+type Suit = Clubs | Hearts
+type Shape = Circle(radius: Float) | Square(side: Float)
+type Box<T>(item: T)
+type Pixel(r: UInt8, g: UInt8, b: UInt8, a: UInt8)
+type Segment(from: Point, to: Point)
+type Labelled(label: String, at: Point?)
+type Number = :Int | :String
+type Tree = Leaf(value: Int) | Node(left: Tree, right: Tree)
+alias Coordinates = (Int, Int)
+
+val origin: Point = Point(0, 0)
+val trump: Suit = Hearts
+val corner: (Int, Point) = (1, Point(origin.x, 5))
+val start: Point? = origin
+val none: Point? = None
+val some: Point? = Some(Point(2, 3))
+
+// A literal adapts to its field, and constants can come in any order.
+val rayWhite: Pixel = Pixel(245, 245, 245, 255)
+val circle: Shape = Circle(1.0)
+val square: Shape = Square(side)
+val side: Float = 2.5
+val boxed: Box<Int> = Box(7)
+val boxedPoint: Box<Point?> = Box(None)
+val twice: Box<Point>? = Box(origin)
+val segment: Segment = Segment(origin, Point(origin.y + 3, 4))
+val labelled: Labelled = Labelled("there", origin)
+val nested: (Suit, (Point, Bool)) = (Clubs, (segment.to, true))
+val count: Number = 3
+val word: Number = "three"
+val maybe: Int? = 5
+val tree: Tree = Node(Leaf(1), Node(Leaf(2), Leaf(3)))
+val coordinates: Coordinates = (segment.from.x, 9)
+
+// A field of a constant, or of a field of one, is a constant too.
+val far: Int = segment.to.x * 10 + segment.to.y
+val described: String = "{origin.x},{segment.to.y}"
+val tipped: Pixel = Pixel(rayWhite.r, rayWhite.g, 0, rayWhite.a - 55)
+
+def leaves(t: Tree): Int => match t {
+    Leaf(_) => 1
+    Node(l, r) => leaves(l) + leaves(r)
+}
+
+def main(): Unit {
+    printl(origin)
+    printl(trump)
+    printl(corner)
+    printl(start)
+    printl(none)
+    printl(some)
+    printl(rayWhite)
+    printl(circle)
+    printl(square)
+    printl(boxed)
+    printl(boxedPoint)
+    printl(twice)
+    printl(segment)
+    printl(labelled)
+    printl(nested)
+    printl(count)
+    printl(word)
+    printl(maybe)
+    printl(tree)
+    printl(leaves(tree))
+    printl(coordinates)
+    printl(far)
+    printl(described)
+    printl(tipped)
+
+    // Each use is the value, compared structurally.
+    printl(origin == Point(0, 0))
+    printl(trump == Hearts)
+    printl(start == Some(origin))
+    printl(origin.y + segment.to.y)
+    match circle {
+        Circle(r) => printl(r)
+        Square(s) => printl(s)
+    }
+
+    // A constant isn't a pattern: a lowercase name there binds what arrives.
+    match Point(4, 4) {
+        origin => printl(origin)
+    }
+}

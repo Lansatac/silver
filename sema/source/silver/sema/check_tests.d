@@ -11,7 +11,7 @@ import std.sumtype : get, has, match;
 
 import silver.ast;
 import silver.sema.typing : FieldInfo;
-import silver.sema.constant : ConstChar, ConstInt, ConstUInt, ConstUnit;
+import silver.sema.constant : ConstBuilt, ConstChar, ConstInt, ConstPromoted, ConstUInt, ConstUnit, ConstValue;
 import silver.sema.resolution_tests;
 import silver.sema.target : Target;
 
@@ -761,7 +761,7 @@ unittest
         .shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("o?.plain", 1));
 }
 
-@("options can't be top-level constants or built from them")
+@("an operator in a constant takes scalars, so `??` isn't one there")
 unittest
 {
     analyzed("val x: Int = None ?? 1\ndef main(): Unit => ()")
@@ -1533,6 +1533,14 @@ private void shouldEvaluateTo(T)(const Analyzed a, string name, T expected, stri
     }
 }
 
+/// The value sema gave the constant declared as the first occurrence of `name`.
+private const(ConstValue) constantNamed(const Analyzed a, string name)
+{
+    auto symbol = occurrence(a.sources["main"], name, 1) in a.names["main"].declarations;
+    assert(symbol !is null, name ~ " isn't a declaration");
+    return a.analysis.valueOf((*symbol).match!((const Id!ConstDecl c) => c, (_) => assert(0, name ~ " isn't a constant")));
+}
+
 private Analyzed analyzedConstants(string declarations)
 {
     return analyzed(declarations ~ "\ndef main(): Unit => ()");
@@ -1659,17 +1667,69 @@ unittest
     shouldBeNonConstant("f()", At("f", 2));
     shouldBeNonConstant("f", At("f", 2));
     shouldBeNonConstant("Int8(1)", At("Int8", 1));
-    shouldBeNonConstant("Point(1)", At("Point", 2));
-    shouldBeNonConstant("Marker", At("Marker", 2));
     shouldBeNonConstant("if true => 1 else 2", At("if", 1));
     shouldBeNonConstant("{ 1 }", At("{", 1));
     shouldBeNonConstant("{ val y = 1\ny }", At("{", 1));
     shouldBeNonConstant("{ return 1 }", At("{", 1));
     shouldBeNonConstant("while false { }", At("while", 1));
-    shouldBeNonConstant("k.field", At("k", 2));
     shouldBeNonConstant("Point(1).x", At("Point", 2));
+    shouldBeNonConstant("f().x", At("f", 2));
+    shouldBeNonConstant("[1].length", At("[1]", 1));
+    shouldBeNonConstant("Point(f()).x", At("Point", 2));
+    shouldBeNonConstant("Point(1) with (x = 2)", At("Point(1) with", 1));
+    shouldBeNonConstant("match k { _ => 1 }", At("match", 1));
     shouldBeNonConstant("1 + f()", At("f", 2));
     shouldBeNonConstant("-f()", At("f", 2));
+}
+
+@("a constant can be a product, marker, sum, tuple or option, and a field of one is a constant")
+unittest
+{
+    auto a = analyzedConstants("type Point(x: Int, y: Int)\ntype Suit = Clubs | Hearts\n"
+        ~ "val origin: Point = Point(3, 4)\nval trump: Suit = Hearts\nval pair: (Int, Point?) = (1, origin)\n"
+        ~ "val doubled: Int = origin.y * 2\nval none: Point? = None\nval small: (UInt8, Float) = (200, 1)");
+    a.shouldHaveNoDiagnostics();
+    a.shouldEvaluateTo("doubled", ConstInt(8), "Int");
+
+    const(ConstValue)[] partsOf(const ConstValue value) => value.match!((const ConstBuilt b) => b.parts, _ => null);
+    auto origin = partsOf(a.constantNamed("origin"));
+    assert(origin.length == 2 && origin[0] == ConstValue(ConstInt(3)) && origin[1] == ConstValue(ConstInt(4)));
+    // A literal adapts to the place it's in, as in a function's body.
+    auto small = partsOf(a.constantNamed("small"));
+    assert(small.length == 2 && small[0] == ConstValue(ConstUInt(200)) && small[1] == ConstValue(1.0));
+    // A value that becomes a member of a sum, or an option, says so.
+    foreach (name; ["trump", "none"]) assert(a.constantNamed(name).match!((const ConstPromoted _) => true, _ => false), name);
+    auto pair = partsOf(a.constantNamed("pair"));
+    assert(pair.length == 2 && pair[1].match!((const ConstPromoted p) => partsOf(p.value[0]) == origin, _ => false));
+}
+
+@("what a constant can't be, or be built from, is reported where it's written")
+unittest
+{
+    enum point = "type Point(x: Int, y: Int)\ndef opAdd(a: Point, b: Point): Point => a\nval origin: Point = Point(0, 0)\n";
+    analyzedConstants(point ~ "val same: Bool = origin == origin")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("origin", 2));
+    analyzedConstants(point ~ `val shown: String = "{origin}"`)
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("origin", 2));
+    analyzedConstants(point ~ "val sum: Point = origin + origin")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("origin + origin", 1));
+    analyzedConstants(point ~ "val x: Int = Point(1, 2).x")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("Point(1, 2)", 1));
+    analyzedConstants(point ~ "val moved: Point = origin with (x = 1)")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("origin with", 1));
+    analyzedConstants(point ~ "val first: Point = Point(second.x, 0)\nval second: Point = Point(first.y, 1)")
+        .shouldReport(DiagnosticCode.ConstantCycle, At("first", 2));
+    analyzedConstants(point ~ "val pair: (Bool, Bool) = (true, false)\nval same: Bool = pair == pair")
+        .shouldReport(DiagnosticCode.NonConstantInitializer, At("pair", 2));
+    analyzedConstants("type Poly(points: [Int])\nval p: (Int, Poly?) = (1, None)")
+        .shouldReport(DiagnosticCode.InvalidConstantType, At("(Int, Poly?)", 1));
+    analyzedConstants("type Shape = Poly(points: [Int]) | Circle(radius: Float)\nval c: Shape = Circle(1.0)")
+        .shouldReport(DiagnosticCode.InvalidConstantType, At("Shape", 2));
+    analyzedConstants("native type File\ntype Held(file: File)\nval h: Held? = None")
+        .shouldReport(DiagnosticCode.InvalidConstantType, At("Held?", 1));
+    analyzedConstants("private type Secret(code: Int)\nval s: Secret = Secret(1)")
+        .shouldReport(DiagnosticCode.PrivateTypeExposed, At("Secret", 2));
+    analyzedConstants("private type Secret(code: Int)\nprivate val s: Secret = Secret(1)").shouldHaveNoDiagnostics();
 }
 
 @("a constant that names itself is a cycle, reported once at the use")
@@ -2725,11 +2785,12 @@ unittest
     analyzedMain(`val (_, _) = (None, [])`).shouldHaveNoDiagnostics();
 }
 
-@("a tuple isn't a constant")
+@("a tuple is a constant")
 unittest
 {
-    analyzed(`val t: (Int, Int) = (1, 2)
-def main(): Unit => ()`).shouldReport(DiagnosticCode.InvalidConstantType, At("(Int, Int)", 1));
+    auto a = analyzed(`val t: (Int, Int) = (1, 2)
+def main(): Unit => ()`);
+    a.shouldHaveNoDiagnostics();
 }
 
 private enum stepper = `type Rng(state: Int)
@@ -3404,7 +3465,7 @@ unittest
     analyzed("alias A = Missing\ndef main(): Unit => ()").shouldReport(DiagnosticCode.UnknownType, At("Missing", 1));
     analyzed("private type P\nalias A = [P]\ndef main(): Unit => ()").shouldReport(DiagnosticCode.PrivateTypeExposed, At("P", 2));
     analyzed("private alias A = Int\ndef f(a: A): Int => 1\ndef main(): Unit => ()").shouldReport(DiagnosticCode.PrivateTypeExposed, At("A", 2));
-    analyzed("alias A = (Int, Int)\nval a: A = 1\ndef main(): Unit => ()").shouldReport(DiagnosticCode.InvalidConstantType, At("A", 2));
+    analyzed("alias A = [Int]\nval a: A = []\ndef main(): Unit => ()").shouldReport(DiagnosticCode.InvalidConstantType, At("A", 2));
     analyzed("alias A = [Int]\ndef main(): Unit { _ = A(1) }").shouldReport(DiagnosticCode.AliasIsNotAValue, At("A", 2));
     analyzed("alias A = Float\ndef main(): Unit { _ = A }").shouldReport(DiagnosticCode.AliasIsNotAValue, At("A", 2));
     analyzed("alias A = Bool\ndef main(): Unit { _ = A(1) }").shouldReport(DiagnosticCode.AliasIsNotAValue, At("A", 2));

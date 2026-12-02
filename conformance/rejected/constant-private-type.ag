@@ -1,0 +1,8 @@
+// A public constant can't have a private type.
+private type Secret(code: Int)
+
+val secret: Secret = Secret(1)
+
+def main(): Unit {
+    printl(1)
+}

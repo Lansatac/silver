@@ -1,0 +1,1 @@
+S0017: A top-level constant can't be `[Int]`; it can be a Bool, a number, a String, Unit, or a product, sum, tuple or option of those

@@ -10,14 +10,16 @@ import silver.sema.constant;
 import silver.sema.floatliteral : float32Of, floatOfInteger;
 import silver.sema.resolve;
 import silver.sema.type;
+import silver.sema.typing : Typing;
 
-/// The value of each constant in `modules` that has one. `unevaluable` are the constants whose
-/// initializers already have errors, and `negatedLiterals` the integer literals under a `-`.
-package SideTable!(Id!ConstDecl, ConstValue) evaluateConstants(M)(M modules, TypeTable types, const SideTable!(Id!Expr, Type) exprTypes,
+/// The value of each constant in `modules` that has one, from what checking recorded in `typing`.
+/// `unevaluable` are the constants whose initializers already have errors, and `negatedLiterals`
+/// the integer literals under a `-`.
+package SideTable!(Id!ConstDecl, ConstValue) evaluateConstants(M)(M modules, TypeTable types, const ref Typing typing,
     const Resolution resolutions, const bool[Id!ConstDecl] unevaluable, const bool[Id!Expr] negatedLiterals,
     Collector collector)
 {
-    auto evaluator = ConstantEvaluator(types, exprTypes, resolutions, unevaluable, negatedLiterals, collector);
+    auto evaluator = ConstantEvaluator(types, &typing, resolutions, unevaluable, negatedLiterals, collector);
     foreach (mod; modules)
     {
         foreach (decl; mod.declarations)
@@ -34,7 +36,7 @@ package SideTable!(Id!ConstDecl, ConstValue) evaluateConstants(M)(M modules, Typ
 private struct ConstantEvaluator
 {
     private TypeTable _types;
-    private const SideTable!(Id!Expr, Type) _exprTypes;
+    private const(Typing)* _typing;
     private const Resolution _resolutions;
     private const bool[Id!ConstDecl] _unevaluable;
     private const bool[Id!Expr] _negatedLiterals;
@@ -75,8 +77,18 @@ private struct ConstantEvaluator
                     evaluateNamedConstants(part);
                 }
             },
+            (const CallExpr call) {
+                foreach (arg; call.args) evaluateNamedConstants(arg);
+            },
+            (const TupleLiteral tuple) {
+                foreach (element; tuple.elements) evaluateNamedConstants(element);
+            },
+            (const SomeExpr some) => evaluateNamedConstants(*some.value),
             (const Identifier _) => evaluateNamedConstant(expr),
-            (const MemberAccess _) => evaluateNamedConstant(expr),
+            (const MemberAccess access) {
+                if (expr.id in _typing.fieldIndexes) evaluateNamedConstants(*access.object);
+                else evaluateNamedConstant(expr);
+            },
             (_) {},
         );
     }
@@ -111,8 +123,26 @@ private struct ConstantEvaluator
         return Id!ConstDecl.init;
     }
 
-    /// The value of a constant expression, or null if it has none, which is already reported.
+    /// The value of a constant expression, or null if it has none, which is already reported. It's
+    /// of the type the expression lands in: the member a constructor builds becomes its sum, and a
+    /// promotion sema records is made, as lowering does them.
     private const(ConstValue)* constantValue(const Expr expr)
+    {
+        auto value = builtValue(expr);
+        if (value is null) return null;
+        auto type = _typing.exprTypes[expr.id];
+        auto member = expr.id in _typing.constructedMembers;
+        auto promotion = expr.id in _typing.promotions;
+        if (member is null && promotion is null) return value;
+
+        ConstValue result = *value;
+        if (member !is null) result = ConstValue(ConstPromoted(*member, type, [result]));
+        if (promotion !is null) result = ConstValue(ConstPromoted(type, *promotion, [result]));
+        return boxedConstant(result);
+    }
+
+    /// The value of `expr` before what `constantValue` adds to it.
+    private const(ConstValue)* builtValue(const Expr expr)
     {
         return expr.kind.match!(
             (const BoolLiteral literal) => boxedConstant(ConstValue(bool(literal.value))),
@@ -126,10 +156,42 @@ private struct ConstantEvaluator
             (const CharLiteral literal) => boxedConstant(ConstValue(ConstChar(literal.value))),
             (const IntLiteral literal) => integerLiteralValue(expr, literal),
             (const Identifier _) => namedConstantValue(expr),
-            (const MemberAccess _) => namedConstantValue(expr),
+            (const MemberAccess access) => expr.id in _typing.fieldIndexes ? fieldValue(expr, access) : namedConstantValue(expr),
             (const UnaryExpr unary) => unaryConstantValue(expr, unary),
             (const BinaryExpr binary) => binaryConstantValue(expr, binary),
+            (const CallExpr call) => builtFrom(expr, call.args),
+            (const TupleLiteral tuple) => builtFrom(expr, tuple.elements),
+            (const SomeExpr some) => builtFrom(expr, some.value[0 .. 1]),
+            (const NoneLiteral _) => builtFrom(expr, null),
             (_) => assert(0, "requireConstantExpr rejected everything else"),
+        );
+    }
+
+    /// A construction, tuple, `Some` or `None` made of the values of `parts`, of the type that
+    /// lowering builds it at: a constructor of a member its sum owns builds the member.
+    private const(ConstValue)* builtFrom(const Expr expr, const(Expr)[] parts)
+    {
+        ConstValue[] values;
+        foreach (part; parts)
+        {
+            auto value = constantValue(part);
+            if (value is null) return null;
+            values ~= *value;
+        }
+        auto member = expr.id in _typing.constructedMembers;
+        auto type = member is null ? _typing.exprTypes[expr.id] : *member;
+        return boxedConstant(ConstValue(ConstBuilt(type, values)));
+    }
+
+    /// The field `access` reads, of a value sema has checked is built with fields.
+    private const(ConstValue)* fieldValue(const Expr expr, const MemberAccess access)
+    {
+        auto object = constantValue(*access.object);
+        if (object is null) return null;
+        auto index = _typing.fieldIndexes[expr.id];
+        return (*object).match!(
+            (const ConstBuilt built) => &built.parts[index],
+            (_) => assert(0, "sema only reads a field of a product or tuple"),
         );
     }
 
@@ -152,22 +214,25 @@ private struct ConstantEvaluator
         return box;
     }
 
+    /// A constant's value, or a marker's.
     private const(ConstValue)* namedConstantValue(const Expr name)
     {
-        return constantNamedBy(name) in _constants;
+        auto symbol = name.id in _resolutions.resolutions;
+        auto marker = symbol !is null && (*symbol).match!((const Id!TypeDecl _) => true, _ => false);
+        return marker ? builtFrom(name, null) : constantNamedBy(name) in _constants;
     }
 
     /// A float literal that adapted to `Float32` is rounded to one.
     private const(ConstValue)* floatLiteralValue(const Expr expr, const FloatLiteral literal)
     {
-        if (_exprTypes[expr.id] == _types.float32) return boxedConstant(ConstValue(ConstFloat32(float32Of(literal))));
+        if (_typing.exprTypes[expr.id] == _types.float32) return boxedConstant(ConstValue(ConstFloat32(float32Of(literal))));
         return boxedConstant(ConstValue(double(literal.value)));
     }
 
     /// Takes in the sign of a negated literal, so that `-128` is a value even where `128` isn't.
     private const(ConstValue)* integerLiteralValue(const Expr expr, const IntLiteral literal)
     {
-        auto type = _exprTypes[expr.id];
+        auto type = _typing.exprTypes[expr.id];
         auto negated = (expr.id in _negatedLiterals) !is null;
         if (literal.tooLarge && _types.isFloat(type))
         {
@@ -241,7 +306,7 @@ private struct ConstantEvaluator
     /// What's known about `expr`'s type as an integer, which is nothing for any other type.
     private IntegerInfo integerInfoOf(const Expr expr)
     {
-        auto type = _exprTypes[expr.id];
+        auto type = _typing.exprTypes[expr.id];
         return _types.isInteger(type) ? _types.integerOf(type) : IntegerInfo.init;
     }
 

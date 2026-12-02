@@ -1,0 +1,8 @@
+// A constant's initializer calls no function.
+def answer(): Int => 42
+
+val x: Int = answer()
+
+def main(): Unit {
+    printl(1)
+}

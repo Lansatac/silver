@@ -1,0 +1,8 @@
+// A constant can't be a function.
+def answer(): Int => 42
+
+val f: () -> Int = answer
+
+def main(): Unit {
+    printl(1)
+}

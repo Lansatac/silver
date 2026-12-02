@@ -1,0 +1,1 @@
+T0008: An operator in a top-level constant takes a Bool, a number, a String or Unit, not `Point`

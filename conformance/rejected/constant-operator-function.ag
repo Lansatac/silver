@@ -1,0 +1,11 @@
+// An operator function is a function, which a constant doesn't call.
+type Point(x: Int, y: Int)
+
+def opAdd(a: Point, b: Point): Point => Point(a.x + b.x, a.y + b.y)
+
+val origin: Point = Point(0, 0)
+val doubled: Point = origin + origin
+
+def main(): Unit {
+    printl(1)
+}

@@ -7,7 +7,7 @@ import std.traits : isSigned;
 
 import silver.ast : BinaryOp, UnaryOp;
 import silver.runtime.floattext : float32Text, floatText;
-import silver.sema.type : IntegerInfo;
+import silver.sema.type : IntegerInfo, Type;
 
 struct ConstInt
 {
@@ -35,9 +35,28 @@ struct ConstFloat32
     float value;
 }
 
+/// A value of `type` built from `parts`, as lowering builds one: a product's or tuple's fields, a
+/// marker's none, `Some`'s one value with `type` the option, or `None` with `type` the `None` type.
+struct ConstBuilt
+{
+    Type type;
+    ConstValue[] parts;
+}
+
+/// `value[0]`, of type `from`, as `to`: the member of a sum it becomes, or the option it's wrapped
+/// into, where sema records a promotion.
+struct ConstPromoted
+{
+    Type from;
+    Type to;
+    ConstValue[] value;
+}
+
 /// The integers are wrapped because `long` and `ulong` convert implicitly, so a `match` couldn't
-/// tell them apart. A narrower type's value is held sign- or zero-extended.
-alias ConstValue = SumType!(ConstInt, ConstUInt, bool, double, string, ConstUnit, ConstChar, ConstFloat32);
+/// tell them apart. A narrower type's value is held sign- or zero-extended. A scalar's type is the
+/// one its place gives it.
+alias ConstValue = SumType!(ConstInt, ConstUInt, bool, double, string, ConstUnit, ConstChar, ConstFloat32, ConstBuilt,
+    ConstPromoted);
 
 /// An operation with no value, like an overflowing `+`. The message says why.
 package final class ConstantFailure : Exception
@@ -62,6 +81,7 @@ package string formatValue(const ConstValue value)
         (const string v) => v,
         (const ConstUnit _) => "()",
         (const ConstChar v) => [v.value].to!string,
+        (_) => assert(0, "sema only interpolates scalars into a constant"),
     );
 }
 
@@ -90,6 +110,7 @@ package ConstValue binaryValue(BinaryOp op, const ConstValue lhs, const ConstVal
         (const string l) => stringBinary(op, l, rhs.get!(const string)),
         (const ConstUnit _) => equality!bool(op, true, true),
         (const ConstChar l) => comparison!dchar(op, l.value, rhs.get!(const ConstChar).value),
+        (_) => assert(0, "sema only applies operators to scalars in a constant"),
     );
 }
 

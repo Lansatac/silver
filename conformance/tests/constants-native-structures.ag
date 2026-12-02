@@ -1,0 +1,16 @@
+import native_structures_support.silverstructs
+
+// Constants of native types with fields, passed to C functions as any value of them is.
+val rayWhite: Color = Color(245, 245, 245, 255)
+val diagonal: Line = Line(Vector2(1.0, 2.0), Vector2(3.0, 4.0))
+val area: Rectangle = Rectangle(diagonal.from.x, diagonal.from.y, 3.0, 4.0)
+val flags: Flags = Flags(true, false, 41)
+
+def main(): Unit {
+    printl(packColor(rayWhite))
+    printl(brighter(rayWhite, 10))
+    printl(reverseLine(diagonal))
+    printl(lineWeight(diagonal))
+    printl(weighRectangle(area))
+    printl(flipFlags(flags))
+}

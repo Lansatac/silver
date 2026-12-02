@@ -1,0 +1,9 @@
+// An operator in a constant takes scalars, so constructed values aren't compared there.
+type Point(x: Int, y: Int)
+
+val origin: Point = Point(0, 0)
+val same: Bool = origin == Point(0, 0)
+
+def main(): Unit {
+    printl(1)
+}

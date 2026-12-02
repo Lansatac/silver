@@ -1,4 +1,4 @@
-// A top-level constant is a primitive, so an interface name there has nothing to stand for.
+// A top-level constant has one value of a type written out, so an interface name there has nothing to stand for.
 
 interface Indexed<T> {
     def length(value: Self): Int

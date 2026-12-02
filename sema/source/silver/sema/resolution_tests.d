@@ -1349,22 +1349,22 @@ val o: () = ()
 def main(): Unit => ()`).shouldHaveNoDiagnostics();
 }
 
-@("name resolution reports a constant whose type isn't a primitive, at the type, and nothing else")
+@("a constant whose type can't be one is reported at the type, and nothing else")
 unittest
 {
     void check(string annotation, string initializer, string file = __FILE__, size_t line = __LINE__)
     {
-        analyzed("type Marker\ndef f(): Int => 1\nval x: " ~ annotation ~ " = " ~ initializer
-                ~ "\nval y: String = x\ndef main(): Unit => ()")
-            .shouldReport(DiagnosticCode.InvalidConstantType, At(annotation, annotation == "Marker" ? 2 : 1), file, line);
+        auto a = analyzed("type Marker\ndef f(): Int => 1\nval x: " ~ annotation ~ " = " ~ initializer
+                ~ "\nval y: String = x\ndef main(): Unit => ()");
+        a.shouldReport(DiagnosticCode.InvalidConstantType, At(annotation, 1), file, line);
+        assert(a.collector.diagnostics.length == 1, format("%s", a.collector.diagnostics));
     }
 
     check("Never", "1");
-    check("Marker", "Marker");
-    analyzed("val x: Int? = 1\ndef main(): Unit => ()")
-        .shouldReport(DiagnosticCode.InvalidConstantType, At("Int", 1));
-    analyzed("def f(): Int => 1\nval x: () -> Int = f\ndef main(): Unit => ()")
-        .shouldReport(DiagnosticCode.InvalidConstantType, At("()", 1));
+    check("[Int]", "[]");
+    check("() -> Int", "f");
+    check("(Int, [Int])", "(1, [])");
+    check("[Int]?", "None");
 }
 
 @("name resolution reports an unknown type on a constant, once")

@@ -14,7 +14,7 @@ import silver.core.counts : insertCounts;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
 import silver.core.slots : numberLocals;
-import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, ConstChar, ConstFloat32, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
+import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
     Bound, OptionData, Substitution, SymbolId, TupleData, Type, TypeTable, Witness;
 
 /// A parameter's local name. Discarded ones get a name no Silver identifier can have, so several
@@ -1012,20 +1012,46 @@ private final class Lowering
         return args.length == 0 ? "" : "<%-(%s, %)>".format(args.map!(a => types.describe(a)));
     }
 
+    /// A use of `constant`: its value, built afresh as a literal or a construction.
     private Expr constantValue(Id!(ast.ConstDecl) constant, Span span)
     {
-        auto type = _analysis.typeOf(constant);
-        auto kind = _analysis.valueOf(constant).match!(
-            (const ConstInt v) => types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(cast(ulong) v.value)),
-            (const ConstUInt v) => types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(v.value)),
-            (const bool v) => ExprKind(BoolLit(v)),
-            (const double v) => ExprKind(FloatLit(v)),
-            (const ConstFloat32 v) => ExprKind(FloatLit(v.value)),
-            (const string v) => ExprKind(StringLit(v)),
-            (const ConstUnit _) => ExprKind(UnitLit()),
-            (const ConstChar v) => ExprKind(IntLit(v.value)),
+        return constantExpr(_analysis.valueOf(constant), _analysis.typeOf(constant), span);
+    }
+
+    /// `value` as an expression of `type`, made the way lowering makes the expression it came from.
+    private Expr constantExpr(const ConstValue value, Type type, Span span)
+    {
+        Expr made(ExprKind kind) => Expr(type, span, kind);
+        return value.match!(
+            (const ConstInt v) => made(types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(cast(ulong) v.value))),
+            (const ConstUInt v) => made(types.isFloat(type) ? floatLiteral(v.value, type) : ExprKind(IntLit(v.value))),
+            (const bool v) => made(ExprKind(BoolLit(v))),
+            (const double v) => made(ExprKind(FloatLit(v))),
+            (const ConstFloat32 v) => made(ExprKind(FloatLit(v.value))),
+            (const string v) => made(ExprKind(StringLit(v))),
+            (const ConstUnit _) => made(ExprKind(UnitLit())),
+            (const ConstChar v) => made(ExprKind(IntLit(v.value))),
+            (const ConstPromoted v) => promote(constantExpr(v.value[0], v.from, span), v.from, v.to),
+            (const ConstBuilt v) => builtExpr(v, span),
         );
-        return Expr(type, span, kind);
+    }
+
+    /// What `constantExpr` makes of a constructed value, which carries its own type.
+    private Expr builtExpr(const ConstBuilt value, Span span)
+    {
+        auto type = value.type;
+        // A `None` becomes the option it's promoted to, as in `lowerRaw`.
+        if (type == types.none) return unit(span);
+        if (types.isOption(type))
+        {
+            return Expr(type, span, ExprKind(Inject(1, boxed(constantExpr(value.parts[0], types.optionInner(type), span)))));
+        }
+        const(Type)[] partTypes = types.isTuple(type) ? types.tupleElements(type)
+            : _analysis.fieldsOf(type).map!(f => f.type).array;
+        Expr[] parts;
+        foreach (i, part; value.parts) parts ~= constantExpr(part, partTypes[i], span);
+        if (types.isTuple(type)) return Expr(type, span, ExprKind(Construct(parts)));
+        return construct(type, parts, span);
     }
 
     /// A literal of `type`, which may be `Float` when an integer literal adapted to one.

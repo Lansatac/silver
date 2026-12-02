@@ -1,0 +1,12 @@
+// A constant's initializer has no `match`.
+type Suit = Clubs | Hearts
+
+val trump: Suit = Hearts
+val red: Bool = match trump {
+    Hearts => true
+    Clubs => false
+}
+
+def main(): Unit {
+    printl(1)
+}

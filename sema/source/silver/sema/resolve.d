@@ -2053,7 +2053,7 @@ private final class NameResolver
         );
     }
 
-    /// Reports a constant with no type or one that sema can't evaluate a value of.
+    /// Reports a constant with no type.
     private void resolveConstantType(const ConstDecl constant, const Scope current)
     {
         if (constant.type is null)
@@ -2063,35 +2063,7 @@ private final class NameResolver
             return;
         }
         resolveTypeExpr(*constant.type, current, InterfaceUse.constant);
-
-        if (!isConstantType(*constant.type))
-        {
-            _collector.reportError(DiagnosticCode.InvalidConstantType, constant.type.span,
-                "a top-level constant must be a Bool, integer, Float, String or Unit, not `%s`"
-                    .format(printTypeExpr(*constant.type)));
-        }
-    }
-
-    private bool isConstantType(const TypeExpr type)
-    {
-        return type.kind.match!(
-            (const UnitType _) => true,
-            (const NamedType _) {
-                auto symbol = type.id in _typeResolutions;
-                // An unknown type has already been reported.
-                if (symbol is null) return true;
-                return expandAlias(*symbol, _declarations.aliases, _typeResolutions).match!(
-                    (const Builtin builtin) => builtin != Builtin.Never,
-                    (const Id!TypeDecl _) => false,
-                    (const Id!AliasDecl a) => (a in _recursiveAliases) !is null || isConstantType(_declarations.aliases[a].target),
-                    (const Id!TypeParam _) => false,
-                    (const Id!InterfaceDecl _) => false,
-                );
-            },
-            // Already reported as no type at all.
-            (const JoinedType _) => true,
-            _ => false,
-        );
+        if (!constant.isPrivate) reportPrivateType(*constant.type, "a public constant's type");
     }
 
     /// `use` says what the type as a whole is for. The types inside it are an interface's place
@@ -2372,7 +2344,7 @@ private final class NameResolver
                 return;
             case InterfaceUse.constant:
                 _collector.reportError(DiagnosticCode.InterfaceIsNotAType, span,
-                    "`%s` %s, and a top-level constant is a Bool, integer, Float, String or Unit".format(name, what));
+                    ("`%s` %s, and a top-level constant is a Bool, a number, a String, Unit, or a product, sum, tuple or option of those").format(name, what));
                 return;
             case InterfaceUse.interfaceResult:
                 _collector.reportError(DiagnosticCode.InterfaceIsNotAType, span,
