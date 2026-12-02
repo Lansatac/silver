@@ -1,1 +1,1 @@
-T0008: A top-level constant can read a field only of another constant, as `origin.x`, or of a field of one
+T0008: A top-level constant can read a field only of another constant, as `origin.x`, of a field of one, or of a marker, as `Earth.mass`

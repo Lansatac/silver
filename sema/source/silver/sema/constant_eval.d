@@ -12,12 +12,13 @@ import silver.sema.resolve;
 import silver.sema.type;
 import silver.sema.typing : Typing;
 
-/// The value of each constant in `modules` that has one, from what checking recorded in `typing`.
+/// The value of each constant in `modules` that has one, and in `markerValues` the values of each
+/// marker that gives its sum's shared fields some, from what checking recorded in `typing`.
 /// `unevaluable` are the constants whose initializers already have errors, and `negatedLiterals`
 /// the integer literals under a `-`.
 package SideTable!(Id!ConstDecl, ConstValue) evaluateConstants(M)(M modules, TypeTable types, const ref Typing typing,
     const Resolution resolutions, const bool[Id!ConstDecl] unevaluable, const bool[Id!Expr] negatedLiterals,
-    Collector collector)
+    Collector collector, out SideTable!(Id!TypeDecl, ConstValue[]) markerValues)
 {
     auto evaluator = ConstantEvaluator(types, &typing, resolutions, unevaluable, negatedLiterals, collector);
     foreach (mod; modules)
@@ -26,10 +27,20 @@ package SideTable!(Id!ConstDecl, ConstValue) evaluateConstants(M)(M modules, Typ
         {
             decl.kind.match!(
                 (const ConstDecl c) => evaluator.evaluateConstant(c.id),
+                (const TypeDecl t) {
+                    foreach (member; t.members)
+                    {
+                        if (auto symbol = member.type.id in resolutions.typeResolutions)
+                        {
+                            (*symbol).match!((const Id!TypeDecl marker) => evaluator.evaluateMarker(marker, member.type.span), (_) {});
+                        }
+                    }
+                },
                 (_) {},
             );
         }
     }
+    markerValues = evaluator._markerValues;
     return evaluator._constants;
 }
 
@@ -45,6 +56,10 @@ private struct ConstantEvaluator
     /// True while a constant's dependencies are being evaluated, and false once they're done.
     private bool[Id!ConstDecl] _evaluating;
     private bool[Id!ConstDecl] _cycleReported;
+    private SideTable!(Id!TypeDecl, ConstValue[]) _markerValues;
+    /// As `_evaluating`, for the values a marker gives its sum's shared fields.
+    private bool[Id!TypeDecl] _evaluatingMarkers;
+    private bool[Id!TypeDecl] _markerCycleReported;
 
     /// Evaluates a constant's initializer once, after the constants it names, so that any of
     /// them being unusable is settled first. That goes for a short-circuited operand as well,
@@ -61,6 +76,43 @@ private struct ConstantEvaluator
         {
             _constants[id] = *result;
         }
+    }
+
+    /// Evaluates the values `marker` gives its sum's shared fields once, after the constants and
+    /// markers they need. A marker needed again while its values are being evaluated is in a
+    /// cycle, reported at `use`.
+    private void evaluateMarker(Id!TypeDecl marker, Span use)
+    {
+        auto values = marker in _typing.markerValueExprs;
+        if (values is null) return;
+        if (auto evaluating = marker in _evaluatingMarkers)
+        {
+            if (!*evaluating || marker in _markerCycleReported) return;
+            _markerCycleReported[marker] = true;
+            _collector.reportError(DiagnosticCode.ConstantCycle, use,
+                "`%s`'s values are defined in terms of themselves".format(_resolutions.declarations.types[marker].name));
+            return;
+        }
+
+        _evaluatingMarkers[marker] = true;
+        foreach (value; *values) evaluateNamedConstants(value);
+        ConstValue[] results;
+        foreach (value; *values)
+        {
+            if (auto result = constantValue(value)) results ~= *result;
+        }
+        _evaluatingMarkers[marker] = false;
+        if (results.length == values.length) _markerValues[marker] = results;
+    }
+
+    /// The marker `value` is, or holds as a sum, or an invalid ID if it isn't one.
+    private Id!TypeDecl markerOf(const ConstValue value)
+    {
+        return value.match!(
+            (const ConstPromoted promoted) => markerOf(promoted.value[0]),
+            (const ConstBuilt built) => _types[built.type].match!((const NominalData n) => n.decl, _ => Id!TypeDecl.init),
+            _ => Id!TypeDecl.init,
+        );
     }
 
     private void evaluateNamedConstants(const Expr expr)
@@ -87,10 +139,23 @@ private struct ConstantEvaluator
             (const Identifier _) => evaluateNamedConstant(expr),
             (const MemberAccess access) {
                 if (expr.id in _typing.fieldIndexes) evaluateNamedConstants(*access.object);
+                else if (expr.id in _typing.sharedFieldReads) evaluateSharedField(*access.object);
                 else evaluateNamedConstant(expr);
             },
             (_) {},
         );
+    }
+
+    /// Evaluates what reading a shared field of `object` needs: what `object` names, and then the
+    /// values of the marker it turns out to be.
+    private void evaluateSharedField(const Expr object)
+    {
+        evaluateNamedConstants(object);
+        if (auto value = constantValue(object))
+        {
+            auto marker = markerOf(*value);
+            if (marker.isValid) evaluateMarker(marker, object.span);
+        }
     }
 
     private void evaluateNamedConstant(const Expr name)
@@ -156,7 +221,8 @@ private struct ConstantEvaluator
             (const CharLiteral literal) => boxedConstant(ConstValue(ConstChar(literal.value))),
             (const IntLiteral literal) => integerLiteralValue(expr, literal),
             (const Identifier _) => namedConstantValue(expr),
-            (const MemberAccess access) => expr.id in _typing.fieldIndexes ? fieldValue(expr, access) : namedConstantValue(expr),
+            (const MemberAccess access) => expr.id in _typing.fieldIndexes ? fieldValue(expr, access)
+                : expr.id in _typing.sharedFieldReads ? sharedFieldValue(expr, access) : namedConstantValue(expr),
             (const UnaryExpr unary) => unaryConstantValue(expr, unary),
             (const BinaryExpr binary) => binaryConstantValue(expr, binary),
             (const CallExpr call) => builtFrom(expr, call.args),
@@ -193,6 +259,18 @@ private struct ConstantEvaluator
             (const ConstBuilt built) => &built.parts[index],
             (_) => assert(0, "sema only reads a field of a product or tuple"),
         );
+    }
+
+    /// The shared field `access` reads, which the marker its object is gives.
+    private const(ConstValue)* sharedFieldValue(const Expr expr, const MemberAccess access)
+    {
+        auto object = constantValue(*access.object);
+        if (object is null) return null;
+        auto marker = markerOf(*object);
+        if (!marker.isValid) return null;
+        evaluateMarker(marker, access.object.span);
+        auto values = marker in _markerValues;
+        return values is null ? null : &(*values)[_typing.sharedFieldReads[expr.id]];
     }
 
     private const(ConstValue)* interpolatedConstantValue(const InterpolatedString interpolated)

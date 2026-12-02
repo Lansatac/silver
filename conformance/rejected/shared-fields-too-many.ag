@@ -1,0 +1,6 @@
+// A marker gives one value for each shared field, and no more.
+type Suit(letter: String) = Clubs("C", 1) | Hearts("H")
+
+def main(): Unit {
+    printl(1)
+}

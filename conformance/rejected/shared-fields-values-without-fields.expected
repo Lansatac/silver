@@ -1,0 +1,1 @@
+T0023: `Clubs` is given values, but `Suit` has no shared fields for them; declare them after its name, as `type Suit(name: Type) = ...`

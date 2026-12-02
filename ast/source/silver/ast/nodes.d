@@ -868,6 +868,9 @@ struct TypeDecl
     /// `native type Name`, a handle to something a library owns, with no fields, constructor or
     /// patterns; or with fields, a C structure, which is otherwise an ordinary product.
     bool native;
+    /// A sum's shared fields, `type Planet(mass: Float) = ...`: what every member provides. With
+    /// `emptyParens`, a sum written with `()` before its `=`.
+    Field[] sharedFields;
 }
 
 /// `alias Name = Type`, a second name for a type. Sema expands it, so the backends never see one.
@@ -917,6 +920,10 @@ struct SumMember
     TypeExpr type;
     /// Whether the sum declares this member, rather than naming a type that already exists.
     bool owned;
+    /// A marker's values for the sum's shared fields, as `Mercury(3.3e23, 2.44e6)`.
+    Expr[] values;
+    /// Written with parentheses holding values, which may be none.
+    bool hasValues;
 }
 
 /// `val name: Type = value` at the top level of a module. Sema evaluates `value`, so it never runs.
@@ -1110,7 +1117,11 @@ private string printTypeDecl(const TypeDecl t)
     }
     if (t.members.length > 0)
     {
-        return "(type " ~ name ~ " = " ~ t.members.map!(m => printTypeExpr(m.type)).join(" | ") ~ ")";
+        string member(const SumMember m) => printTypeExpr(m.type)
+            ~ (m.hasValues ? "(" ~ m.values.map!(v => printExpr(v)).join(", ") ~ ")" : "");
+        auto shared_ = t.sharedFields.length > 0 || t.emptyParens
+            ? " (" ~ t.sharedFields.map!(f => f.name ~ ": " ~ printTypeExpr(f.type)).join(", ") ~ ")" : "";
+        return "(type " ~ name ~ shared_ ~ " = " ~ t.members.map!member.join(" | ") ~ ")";
     }
     if (t.fields.length == 0)
     {

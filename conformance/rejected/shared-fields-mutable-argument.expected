@@ -1,0 +1,1 @@
+S0011: `mass` is a shared field of `Planet`, whose values belong to its members, so it can't be passed as `mutable`

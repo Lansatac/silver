@@ -1,44 +1,6 @@
 # Proposal: shared fields on a sum
 
-**Status: decided in outline; constants of constructed types are built, and shared fields aren't.** A sum can state fields that every member provides. A marker provides them as constants written at the sum, which makes a sum of markers an enum whose members carry data. A product member provides them by having fields of those names and types. Silver gets no separate `enum`.
-
-## Summary
-
-```silver
-type Planet(mass: Float, radius: Float) =
-    Mercury(3.3e23, 2.44e6) | Earth(5.97e24, 6.37e6)
-
-val p: Planet = Earth
-p.mass                 // 5.97e24
-Mercury.radius         // 2.44e6
-
-match p {
-    Mercury => ...
-    Earth => ...
-}
-```
-
-The field list after the sum's name is its **shared fields**. Each member answers for every one of them, and a shared field is read from a value of the sum with `.`, whichever member the value is.
-
-A sum with no shared fields is as it is today: its values have no field access.
-
-## Markers
-
-A marker of a sum with shared fields is written with a value for each, in the fields' order:
-
-```silver
-type Suit(letter: String)    = Clubs("C") | Diamonds("D") | Hearts("H") | Spades("S")
-type KeyboardKey(code: CInt) = KeyRight(262) | KeyLeft(263) | KeyDown(264)
-
-KeyRight.code          // 262
-```
-
-- Each value is a constant of its field's type, checked as a [top-level constant](../language/bindings.md#top-level-constants)'s initializer is, so it can name constants and use operators, and a literal adapts to the field.
-- Every marker gives every shared field. There are no defaults, and values are given by position.
-- The member is still a marker. It's constructed and matched by its bare name, and two values of it are equal. The values belong to the member, not to a value of it, so nothing assigns them and `with` doesn't apply.
-- Two markers can give the same values. Nothing here promises a way back from a value to a member.
-
-A member's parentheses hold values in this form and `name: Type` declarations in a product member, so the two are told apart by what's written.
+**Status: decided in outline; shared fields on a sum whose members are all markers are built, and product members that provide them aren't.** A sum can state fields that every member provides. A marker provides them as constants written at the sum, which makes a sum of markers an enum whose members carry data: that part is in [User types](../language/user-types.md#shared-fields). A product member provides them by having fields of those names and types. Silver gets no separate `enum`.
 
 ## Product members
 
@@ -61,20 +23,12 @@ density(Asteroid(9.4e20, 4.7e5, "rock"))     // the value's own fields
 - A member's other fields are reached by matching it, as in any sum.
 - A shared field can't be assigned through a value of the sum.
 
-A marker's value can come from a constant of another type, as `Ceres(ceres.mass, ceres.radius)` with `val ceres: Asteroid = ...`, which [constants of constructed types](../language/bindings.md#constants-of-constructed-types) allow. Only what the shared fields name is carried.
-
-## Constants of constructed types
-
-A marker's values are constants, so a shared field can have any type a constant can: see [Constants of constructed types](../language/bindings.md#constants-of-constructed-types), which is built.
+Today a product member of a sum with shared fields is an error that says a member there is a marker with its values.
 
 ## Details
 
-- A sum with shared fields has at least one, and their names differ. It can't be generic yet.
-- Every member of it is a marker written with its values, or a product with the fields. A bare marker, a marker type referenced with `:`, and a member that isn't a product, as `:Int?` or another sum, are errors.
+- Every member of a sum with shared fields is a marker written with its values, or a product with the fields. A bare marker, a marker type referenced with `:`, and a member that isn't a product, as `:Int?` or another sum, are errors.
 - A shared field's type and a product member's field's type are the same type, with no promotion between them.
-- A shared field is also read from a value of a marker's own type, as `val e: Earth = Earth` then `e.mass`.
-- A shared field of a marker, as `Mercury.radius`, can be used in a constant.
-- Equality and printing are a sum's as they are today: by member, and `Earth` prints as `Earth`.
 
 ## Open questions
 
@@ -82,15 +36,16 @@ A marker's values are constants, so a shared field can have any type a constant 
 - The way back from a shared field's value to a member, as `262` to `KeyRight`. It would be asked for on a field, need that field's values to be distinct, and give an option.
 - Crossing to C as a shared field's value, so a native takes a `KeyboardKey` where C takes an `int`, and what a native that returns one gives when C returns a value no member has.
 - Flags, where values combine: a product over an integer with constants and operator functions (`type ConfigFlags(bits: CUInt)`, `val flagVsyncHint: ConfigFlags = ConfigFlags(64)`, `opOr`) is the expected shape, and needs only constants of constructed types.
-- A member backed by a whole value of another type, as `Ceres = Asteroid(9.4e20, 4.7e5, "rock")`, with the shared fields taken from it. It makes the member an `Asteroid` as well as a `Planet`, which is where extension types and inheritance begin, so it's left out.
+- A member backed by a whole value of another type, as `Ceres = Asteroid(9.4e20, 4.7e5, "rock")`, with the shared fields taken from it. It makes the member an `Asteroid` as well as a `Planet`, which is where extension types and inheritance begin, so it's left out. `Ceres(ceres.mass, ceres.radius)`, from a constant `ceres`, works today and carries only what the shared fields name.
 - A named constant as a pattern, as `match p { origin => ... }`, which [User types](../language/user-types.md#open-questions) already lists.
 - Whether an interface should be able to ask for a field, for the open form of "anything with a mass and a radius". Shared fields are closed and about one sum's members.
 - Shared fields on a generic sum.
+- A shared field whose type holds its own sum or one of its members, as `type Step(next: Step?) = Last(None) | First(Some(Last))`. The markers would end it, but it's refused for now.
 
 ## Order of work
 
 1. Constants of constructed types (built).
-2. Shared fields on a sum whose members are all markers.
+2. Shared fields on a sum whose members are all markers (built).
 3. Product members that provide the shared fields.
 
-The second is specified with the field list as a requirement on every member from the start, so the third adds a kind of member and changes nothing.
+The second was built with the field list as a requirement on every member, so the third adds a kind of member and changes nothing.

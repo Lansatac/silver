@@ -1,0 +1,6 @@
+// A sum with shared fields can't be generic yet.
+type Tagged<T>(tag: Int) = First(1) | Second(2)
+
+def main(): Unit {
+    printl(1)
+}

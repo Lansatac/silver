@@ -1,0 +1,6 @@
+// A sum with shared fields has at least one.
+type Suit() = Clubs() | Hearts()
+
+def main(): Unit {
+    printl(1)
+}

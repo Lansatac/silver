@@ -104,9 +104,15 @@ private final class IdCheck
             see(f.id, f.nameSpan);
             visit(f.type);
         }
+        foreach (f; t.sharedFields)
+        {
+            see(f.id, f.nameSpan);
+            visit(f.type);
+        }
         foreach (member; t.members)
         {
             visit(member.type);
+            foreach (value; member.values) visit(value);
         }
     }
 

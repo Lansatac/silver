@@ -1,0 +1,48 @@
+5.97e24
+2440000.0
+false
+6370000.0
+picking
+5.97e24
+262
+264
+CDHS
+S
+H
+2440000.0
+1.194e25
+2
+3.3e23
+6370000.0
+5.97e24
+1737000.0
+12200.0
+6370000.0
+0.27
+1.0
+L
+255
+Point(1, 2)
+Point(0, 0)
+Circle(0.5)
+None
+Some(7)
+(ring, true)
+(spot, false)
+1
+4
+Ok(4)
+Error(Failed)
+7 from 2
+9.4e20
+260000.0
+Some(2440000.0)
+None
+3.3e23
+5.97e24
+third
+true
+false
+Earth
+[Clubs, Hearts]
+KeyDown

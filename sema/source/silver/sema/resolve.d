@@ -1302,8 +1302,9 @@ private final class NameResolver
                     {
                         if (type.emptyParens)
                         {
-                            _collector.reportError(DiagnosticCode.TypeEmptyParens, type.nameSpan,
-                                "a type with no fields should be `type %s`".format(type.name));
+                            _collector.reportError(DiagnosticCode.TypeEmptyParens, type.nameSpan, type.members.length > 0
+                                ? "a sum with no shared fields should be `type %s = ...`".format(type.name)
+                                : "a type with no fields should be `type %s`".format(type.name));
                         }
                         moduleScope.declare(type.name, TypeSymbol(type.id));
                         moduleScope.declare(type.name, SymbolId(type.id));
@@ -1580,14 +1581,16 @@ private final class NameResolver
                     {
                         resolveTypeExpr(member.type, declScope);
                         if (!type.isPrivate) reportPrivateType(member.type, "a public sum's members");
+                        foreach (value; member.values) resolveExpr(value, _moduleScopes[name]);
                     }
                     bool[string] seen;
-                    foreach (field; type.fields)
+                    foreach (field; type.fields ~ type.sharedFields)
                     {
                         if (field.name in seen)
                         {
-                            _collector.reportError(DiagnosticCode.DuplicateField, field.nameSpan,
-                                "'%s' is already a field of this type".format(field.name));
+                            _collector.reportError(DiagnosticCode.DuplicateField, field.nameSpan, type.members.length > 0
+                                ? "'%s' is already a shared field of this sum".format(field.name)
+                                : "'%s' is already a field of this type".format(field.name));
                         }
                         seen[field.name] = true;
                         resolveTypeExpr(field.type, declScope);

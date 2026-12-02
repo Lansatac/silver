@@ -1713,6 +1713,36 @@ unittest
     analyzedConstants("private type Secret(code: Int)\nprivate val s: Secret = Secret(1)").shouldHaveNoDiagnostics();
 }
 
+@("what a sum with shared fields refuses is reported where it's written, once")
+unittest
+{
+    enum planet = "type Planet(mass: Float) = Mercury(3.3e23) | Earth(5.97e24)\n";
+    analyzedConstants("type P(a: Int, b: Int) = A(1) | B(1, 2)").shouldReport(DiagnosticCode.WrongArgumentCount, At("A", 1));
+    analyzedConstants("type P(a: Int) = A(1, 2) | B(1)").shouldReport(DiagnosticCode.WrongArgumentCount, At("A", 1));
+    analyzedConstants("type P(a: Int) = A() | B(1)").shouldReport(DiagnosticCode.WrongArgumentCount, At("A", 1));
+    analyzedConstants(`type P(a: Int) = A(1) | B("b")`).shouldReport(DiagnosticCode.TypeMismatch, At(`"b"`, 1));
+    analyzedConstants("def f(): Int => 1\ntype P(a: Int) = A(1) | B(f())").shouldReport(DiagnosticCode.NonConstantInitializer, At("f()", 2));
+    analyzedConstants("type P(a: Int) = A(1) | B").shouldReport(DiagnosticCode.InvalidSumMember, At("B", 1));
+    analyzedConstants("type P = A(1) | B").shouldReport(DiagnosticCode.InvalidSumMember, At("A", 1));
+    analyzedConstants("type P() = A | B").shouldReport(DiagnosticCode.TypeEmptyParens, At("P", 1));
+    analyzedConstants("type P(a: Int, a: Int) = A(1, 2)").shouldReport(DiagnosticCode.DuplicateField, At("a", 2));
+    analyzedConstants("type P<T>(a: Int) = A(1) | B(2)").shouldReport(DiagnosticCode.NotSupportedYet, At("P", 1));
+    analyzedConstants("type P(a: Int) = A(1) | B(b: Int)").shouldReport(DiagnosticCode.InvalidSumMember, At("B", 1));
+    analyzedConstants("type Q(a: Int)\ntype P(a: Int) = A(1) | :Q").shouldReport(DiagnosticCode.InvalidSumMember, At("Q", 2));
+    analyzedConstants("type P(xs: [Int]) = A([1])").shouldReport(DiagnosticCode.InvalidConstantType, At("[Int]", 1));
+    analyzedConstants("type P(next: (Int, P?)) = A((1, None))").shouldReport(DiagnosticCode.InvalidConstantType, At("(Int, P?)", 1));
+    analyzedConstants("type P(a: Float, b: Float) = A(B.a, 1.0) | B(A.b, 2.0)").shouldReport(DiagnosticCode.ConstantCycle, At("A", 2));
+    analyzedConstants("type P(a: Int) = A(1) | B(1 / 0)").shouldReport(DiagnosticCode.ConstantEvaluationFailed, At("1 / 0", 1));
+    analyzedConstants(planet ~ "val r: Float = Mercury.radius").shouldReport(DiagnosticCode.UnknownMember, At("Mercury.radius", 1));
+    analyzed(planet ~ "def main(): Unit {\n    mutable val p: Planet = Earth\n    p.mass = 1.0\n}")
+        .shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("p.mass", 1));
+    analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    printl(p with (mass = 1.0))\n}")
+        .shouldReport(DiagnosticCode.UnknownMember, At("mass = 1.0", 1));
+    analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    printl(p.radius)\n}")
+        .shouldReport(DiagnosticCode.UnknownMember, At("p.radius", 1));
+    analyzedConstants(planet ~ "val m: Float = Mercury.mass\nval home: Planet = Earth\nval n: Float = home.mass").shouldHaveNoDiagnostics();
+}
+
 @("a constant that names itself is a cycle, reported once at the use")
 unittest
 {

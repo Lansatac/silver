@@ -1,0 +1,7 @@
+// A member written with `:` is a type of its own, which can't provide shared fields yet.
+type Asteroid(mass: Float, radius: Float, composition: String)
+type Planet(mass: Float, radius: Float) = Earth(5.97e24, 6.37e6) | :Asteroid
+
+def main(): Unit {
+    printl(1)
+}

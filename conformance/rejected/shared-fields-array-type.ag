@@ -1,0 +1,6 @@
+// A marker gives a shared field a constant, so its type is one a constant can have.
+type Row(cells: [Int]) = Top([1, 2]) | Bottom([3])
+
+def main(): Unit {
+    printl(1)
+}

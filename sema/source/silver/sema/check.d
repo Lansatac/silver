@@ -353,6 +353,18 @@ private final class TypeChecker
             }
         }
 
+        // After every type's fields and members, which a shared field's type is looked through for.
+        foreach (mod; programModules)
+        {
+            foreach (decl; mod.declarations)
+            {
+                decl.kind.match!(
+                    (const TypeDecl t) { if (t.members.length > 0) declareSharedFields(t); },
+                    (_) {},
+                );
+            }
+        }
+
         // After every interface's functions have their signatures, which a bound's functions take.
         foreach (mod; programModules)
         {
@@ -405,7 +417,9 @@ private final class TypeChecker
                     (const ConstDecl c) {
                         checkConstant(c, mod.name);
                     },
-                    (const TypeDecl _) {},
+                    (const TypeDecl t) {
+                        checkMarkerValues(t, mod.name);
+                    },
                     (const AliasDecl _) {},
                     (const InterfaceDecl _) {},
                     (const ImportStmt _) {},
@@ -429,7 +443,7 @@ private final class TypeChecker
 
         // Last, because an integer literal's type isn't final until everything's been checked.
         _typing.constants = evaluateConstants(programModules, _types, _typing, _resolutions, _unevaluable,
-            _negatedLiterals, _collector);
+            _negatedLiterals, _collector, _typing.markerValues);
 
         return _typing;
     }
@@ -1253,6 +1267,162 @@ private final class TypeChecker
         return sameParameters(a, b);
     }
 
+    /// Declares the shared fields of the sum `decl`, if it has them, for it and each of its
+    /// markers, and reports a member that can't provide them, or values on a member of a sum without them.
+    private void declareSharedFields(const TypeDecl decl)
+    {
+        if (decl.sharedFields.length == 0)
+        {
+            // Resolution reported `()`.
+            if (decl.emptyParens) return;
+            foreach (member; decl.members)
+            {
+                if (!member.hasValues) continue;
+                _collector.reportError(DiagnosticCode.InvalidSumMember, member.type.span,
+                    "`%s` is given values, but `%s` has no shared fields for them; declare them after its name, as `type %s(name: Type) = ...`"
+                        .format(printTypeExpr(member.type), decl.name, decl.name));
+            }
+            return;
+        }
+        if (decl.typeParams.length > 0)
+        {
+            _collector.reportError(DiagnosticCode.NotSupportedYet, decl.nameSpan, "A sum with shared fields can't be generic yet");
+            return;
+        }
+
+        auto sum = _typing.nominalTypes[decl.id];
+        FieldInfo[] fields;
+        foreach (field; decl.sharedFields)
+        {
+            auto type = _declarer.resolveType(field.type);
+            bool[Type] visiting;
+            auto offending = nonConstantPart(type, visiting);
+            bool[Type] looked;
+            if (offending != Type.init)
+            {
+                auto inside = offending == type ? "" : ", which holds `%s`".format(_types.describe(offending));
+                _collector.reportError(DiagnosticCode.InvalidConstantType, field.type.span,
+                    ("A shared field can't be `%s`%s, since a marker gives it a constant; it can be a Bool, a number, a String, "
+                        ~ "Unit, or a product, sum, tuple or option of those").format(_types.describe(type), inside));
+                type = _types.error;
+            }
+            else if (holdsSum(type, sum, looked))
+            {
+                _collector.reportError(DiagnosticCode.InvalidConstantType, field.type.span,
+                    "A shared field of `%s` can't hold `%s` or one of its members yet".format(decl.name, decl.name));
+                type = _types.error;
+            }
+            fields ~= FieldInfo(field.name, type);
+        }
+        _typing.sharedFields[decl.id] = fields;
+
+        auto names = fields.map!(f => f.name).join(", ");
+        foreach (member; decl.members)
+        {
+            auto marker = memberDecl(member);
+            string problem;
+            if (member.hasValues && member.values.length != fields.length)
+            {
+                _collector.reportError(DiagnosticCode.WrongArgumentCount, member.type.span,
+                    "`%s` gives %s value%s, but `%s` has %s shared field%s: %s".format(printTypeExpr(member.type),
+                        member.values.length, member.values.length == 1 ? "" : "s", decl.name, fields.length,
+                        fields.length == 1 ? "" : "s", names));
+            }
+            else if (!member.hasValues && member.owned && marker.isValid && isMarkerDecl(marker))
+            {
+                problem = "`%1$s` needs a value for each of `%2$s`'s shared fields, as `%1$s(%3$s)`"
+                    .format(printTypeExpr(member.type), decl.name, names);
+            }
+            else if (!member.hasValues)
+            {
+                problem = ("A member of `%s` is a marker with its values, as `Name(%s)`, since `%s` has shared fields; "
+                    ~ "`%s` is a type of its own").format(decl.name, names, decl.name, printTypeExpr(member.type));
+            }
+            if (problem !is null) _collector.reportError(DiagnosticCode.InvalidSumMember, member.type.span, problem);
+            if (marker.isValid && member.hasValues) _typing.sharedFields[marker] = fields;
+        }
+    }
+
+    /// The declaration a sum member names, or an invalid ID if it doesn't name one.
+    private Id!TypeDecl memberDecl(const SumMember member)
+    {
+        auto symbol = member.type.id in _resolutions.typeResolutions;
+        if (symbol is null) return Id!TypeDecl.init;
+        return (*symbol).match!((const Id!TypeDecl t) => t, _ => Id!TypeDecl.init);
+    }
+
+    /// Whether `decl` is a marker: a type with no fields, members or parentheses.
+    private bool isMarkerDecl(Id!TypeDecl decl)
+    {
+        auto declared = _resolutions.declarations.types[decl];
+        return declared.fields.length == 0 && !declared.emptyParens && declared.members.length == 0
+            && !declared.native && !declared.intrinsic;
+    }
+
+    /// Whether `type` is the sum `sum`, one of its members, or holds one. `visiting` are the
+    /// declared types already being looked through.
+    private bool holdsSum(Type type, Type sum, ref bool[Type] visiting)
+    {
+        if (type in visiting) return false;
+        bool any(const(Type)[] parts)
+        {
+            foreach (part; parts)
+            {
+                if (holdsSum(part, sum, visiting)) return true;
+            }
+            return false;
+        }
+        return _types[type].match!(
+            (const OptionData option) => holdsSum(option.inner, sum, visiting),
+            (const TupleData tuple) => any(tuple.elements),
+            (const NominalData nominal) {
+                auto owner = _declarer.ownerOf(nominal.decl);
+                if (type == sum || owner !is null && *owner == sum) return true;
+                visiting[type] = true;
+                auto members = _declarer.membersOf(type);
+                return members.length > 0 ? any(members) : any(_declarer.fieldsOf(type).map!(f => f.type).array);
+            },
+            _ => false,
+        );
+    }
+
+    /// Checks the values each marker of the sum `decl` gives its shared fields, as a constant's
+    /// initializer is checked.
+    private void checkMarkerValues(const TypeDecl decl, string moduleName)
+    {
+        auto fields = decl.id in _typing.sharedFields;
+        if (fields is null) return;
+        foreach (member; decl.members)
+        {
+            auto marker = memberDecl(member);
+            if (!member.hasValues || member.values.length != fields.length || !marker.isValid) continue;
+            auto reported = _collector.diagnostics.length;
+            auto valid = true;
+            foreach (i, value; member.values)
+            {
+                if ((*fields)[i].type == _types.error)
+                {
+                    valid = false;
+                    continue;
+                }
+                if (!requireConstantExpr(value)) continue;
+                check(value, (*fields)[i].type, BodyContext(Site(moduleName), _types.error));
+                requireConstantParts(value);
+            }
+            if (valid && _collector.diagnostics.length == reported) _typing.markerValueExprs[marker] = member.values;
+        }
+    }
+
+    /// The shared fields a value of `type` has: its own when it's a sum with them, and its sum's
+    /// when it's one of that sum's markers.
+    private const(FieldInfo)[] sharedFieldsOf(Type type)
+    {
+        return _types[type].match!(
+            (const NominalData nominal) => _typing.sharedFields.get(nominal.decl, null),
+            _ => null,
+        );
+    }
+
     private void checkConstant(const ConstDecl constant, string moduleName)
     {
         auto type = _typing.symbolTypes[SymbolId(constant.id)];
@@ -1307,6 +1477,8 @@ private final class TypeChecker
             if (symbol is null) return isModulePath(object) || reportNonConstant(object);
             return (*symbol).match!(
                 (const Id!ConstDecl _) => true,
+                // A marker's shared field, which types report if it isn't one.
+                (const Id!TypeDecl _) => true,
                 _ => reportFieldOfNonConstant(object),
             );
         }
@@ -1321,7 +1493,7 @@ private final class TypeChecker
     private bool reportFieldOfNonConstant(const Expr object)
     {
         return reportNonConstant(object,
-            "A top-level constant can read a field only of another constant, as `origin.x`, or of a field of one");
+            "A top-level constant can read a field only of another constant, as `origin.x`, of a field of one, or of a marker, as `Earth.mass`");
     }
 
     /// Reports what a checked constant `expr` can't contain though it's built of the right parts:
@@ -1365,7 +1537,7 @@ private final class TypeChecker
             (const SomeExpr some) { requireConstantParts(*some.value); },
             (const MemberAccess access) {
                 if (expr.id in _resolutions.resolutions || isModulePath(*access.object)) return;
-                if (expr.id in _typing.fieldIndexes) return requireConstantParts(*access.object);
+                if (expr.id in _typing.fieldIndexes || expr.id in _typing.sharedFieldReads) return requireConstantParts(*access.object);
                 // Types have reported a member that isn't there.
                 if (_typing.exprTypes.get(expr.id, _types.error) != _types.error) reportNonConstant(expr);
             },
@@ -2257,7 +2429,13 @@ private final class TypeChecker
     {
         return target.kind.match!(
             (const Identifier _) => checkBindingMutable(target, use),
-            (const MemberAccess access) => checkAssignable(*access.object, use),
+            (const MemberAccess access) {
+                if (target.id !in _typing.sharedFieldReads) return checkAssignable(*access.object, use);
+                _collector.reportError(DiagnosticCode.InvalidAssignmentTarget, target.span,
+                    "`%s` is a shared field of `%s`, whose values belong to its members, so it can't be %s"
+                        .format(access.member, _types.describe(_typing.exprTypes[access.object.id]), use));
+                return false;
+            },
             (const IndexExpr index) {
                 auto arraySlice = asRange(index.index) !is null
                     && _types.isArray(_typing.exprTypes.get(index.object.id, _types.error));
@@ -4044,6 +4222,8 @@ private final class TypeChecker
                 return throughSafe(objectType, field.type);
             }
         }
+        auto shared_ = sharedFieldRead(expr, access.member, record);
+        if (shared_ != Type.init) return throughSafe(objectType, shared_);
         _collector.reportError(DiagnosticCode.UnknownMember, expr.span,
             "Type `%s` has no member named `%s`".format(_types.describe(objectType), access.member));
         return _types.error;
@@ -8597,8 +8777,11 @@ private final class TypeChecker
             auto index = fields.countUntil!(f => f.name == name);
             if (index < 0)
             {
-                _collector.reportError(DiagnosticCode.UnknownMember, update.span,
-                    "Type `%s` has no field named `%s`".format(_types.describe(type), name));
+                auto shared_ = sharedFieldsOf(type).canFind!(f => f.name == name);
+                _collector.reportError(DiagnosticCode.UnknownMember, update.span, shared_
+                    ? "`%s` is a shared field of `%s`, whose values belong to its members, so `with` can't change it"
+                        .format(name, _types.describe(type))
+                    : "Type `%s` has no field named `%s`".format(_types.describe(type), name));
                 return _types.error;
             }
             steps ~= index;
@@ -8638,9 +8821,24 @@ private final class TypeChecker
                 return field.type;
             }
         }
+        auto shared_ = sharedFieldRead(expr, member, objectType);
+        if (shared_ != Type.init) return shared_;
         _collector.reportError(DiagnosticCode.UnknownMember, expr.span,
             "Type `%s` has no member named `%s`".format(_types.describe(objectType), member));
         return _types.error;
+    }
+
+    /// The type of the shared field `member` of a value of `objectType`, recorded as read by
+    /// `expr`, or `Type.init` if it has no such shared field.
+    private Type sharedFieldRead(const Expr expr, string member, Type objectType)
+    {
+        foreach (i, field; sharedFieldsOf(objectType))
+        {
+            if (field.name != member) continue;
+            _typing.sharedFieldReads[expr.id] = i;
+            return field.type;
+        }
+        return Type.init;
     }
 
     private bool isModulePath(const Expr expr)

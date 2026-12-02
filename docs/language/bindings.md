@@ -38,7 +38,7 @@ val doubled: Int = limit * 2
 val greeting: String = "limit is {limit}"
 ```
 
-A constant has a lowercase name, a required type annotation, and is reached like a function (`limit`, `some.module.limit`). Top-level bindings can't be mutable. Constants may refer to each other in any order, but not in a cycle.
+A constant has a lowercase name, a required type annotation, and is reached like a function (`limit`, `some.module.limit`). Top-level bindings can't be mutable. Constants may refer to each other in any order, but not in a cycle. The values a marker gives its sum's [shared fields](user-types.md#shared-fields) are constants too, and the cycle rule takes them a marker at a time: `Mercury(Earth.mass, 1.0) | Earth(Mercury.radius, 2.0)` is a cycle.
 
 A constant's value is evaluated at compile time under the same rules as at runtime, so anything that would panic is a compile error.
 
@@ -64,7 +64,7 @@ The initializer is built from:
 - literals, parentheses and other constants, by name or qualified;
 - a type's constructor called with constants, and a marker's name;
 - a tuple of constants, `None` and `Some(...)`;
-- a field of a constant, or of a field of one, as `origin.x` or `segment.to.y`. A field of a value built in place, as `Point(1, 2).x`, isn't one;
+- a field of a constant, or of a field of one, as `origin.x` or `segment.to.y`, and a [shared field](user-types.md#shared-fields) of a marker, as `Mercury.radius`. A field of a value built in place, as `Point(1, 2).x`, isn't one;
 - unary and binary operators and string interpolation, on `Bool`s, numbers, `String`s and `Unit`. `origin == Point(0, 0)` and `"{origin}"` aren't constants, and an operator that calls an operator function is a function call.
 
 A literal adapts to the field it's given for, as `Color(245, ...)` makes `UInt8`s, and a value is promoted into an option or a sum as anywhere. No function is called and no value is converted, and there's no `with`, `if`, `match` or block.

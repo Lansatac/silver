@@ -15,6 +15,15 @@ package struct Typing
     SideTable!(SymbolId, Type) symbolTypes;
     SideTable!(Id!TypeDecl, FieldInfo[]) fields;
     SideTable!(Id!Expr, size_t) fieldIndexes;
+    /// The shared fields of each sum that has them, by the sum.
+    SideTable!(Id!TypeDecl, FieldInfo[]) sharedFields;
+    /// For each read of a shared field, by the read, which of its sum's shared fields it is.
+    SideTable!(Id!Expr, size_t) sharedFieldReads;
+    /// The values each marker of a sum with shared fields gives them, by the marker, for a marker
+    /// whose values have been checked without error.
+    SideTable!(Id!TypeDecl, const(Expr)[]) markerValueExprs;
+    /// What `markerValueExprs` evaluate to, for a marker whose values all have one.
+    SideTable!(Id!TypeDecl, ConstValue[]) markerValues;
     SideTable!(Id!Expr, size_t[][]) updatePaths;
     SideTable!(Id!ConstDecl, ConstValue) constants;
     /// Where a value becomes an option, by the option type it's wrapped into.

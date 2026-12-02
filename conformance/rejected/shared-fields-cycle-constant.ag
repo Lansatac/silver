@@ -1,0 +1,7 @@
+// Nor through a constant.
+type Size(n: Int) = Small(big) | Large(10)
+val big: Int = Small.n + 1
+
+def main(): Unit {
+    printl(1)
+}

@@ -1017,13 +1017,39 @@ private final class Lowering
     /// constant built from others by repeating them doesn't grow exponentially here.
     private Expr constantValue(Id!(ast.ConstDecl) constant, Span span)
     {
-        auto value = _analysis.valueOf(constant);
+        return constantUse(_analysis.valueOf(constant), _analysis.typeOf(constant), span);
+    }
+
+    /// `value`, a constant's or a marker's value for a shared field, as an expression of `type`.
+    private Expr constantUse(const ConstValue value, Type type, Span span)
+    {
         size_t[const(void)*] counts;
         countConstantParts(value, counts);
         auto building = ConstantBuild(counts);
-        auto made = constantExpr(value, _analysis.typeOf(constant), span, building);
+        auto made = constantExpr(value, type, span, building);
         if (building.statements.length == 0) return made;
         return Expr(made.type, span, ExprKind(Block(building.statements, boxed(made))));
+    }
+
+    /// The shared field `index` of `object`, a value of a sum with shared fields or of one of its
+    /// markers: the value its marker gives, by which member it is.
+    private Expr sharedField(Expr object, size_t index, Type type, Span span)
+    {
+        Expr given(Type marker)
+        {
+            auto decl = types[marker].match!((const NominalData n) => n.decl, _ => assert(0, "a marker is a declared type"));
+            return constantUse(_analysis.markerValuesOf(decl)[index], type, span);
+        }
+
+        auto members = _analysis.membersOf(object.type);
+        if (members.length == 0) return Expr(type, span, ExprKind(Block([eval(object)], boxed(given(object.type)))));
+        auto held = temp("marker", object.type);
+        Expr chain = given(members[$ - 1]);
+        foreach_reverse (i; 0 .. members.length - 1)
+        {
+            chain = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), i)), boxed(given(members[i])), boxed(chain))));
+        }
+        return Expr(type, span, ExprKind(Block([let(held, object)], boxed(chain))));
     }
 
     /// What one use of a constant has built of the parts it holds more than once.
@@ -1331,12 +1357,20 @@ private final class Lowering
         auto span = e.span;
         auto object = lowerExpr(*access.object);
         auto option = temp("option", object.type);
-        auto index = _analysis.fieldIndexOf(e.id);
         auto record = payload(use(option, span), 1);
-        auto value = field(record, index, fieldTypes(record.type)[index]);
+        auto shared_ = _analysis.sharedFieldOf(e.id);
+        auto value = shared_ !is null ? sharedField(record, *shared_, sharedFieldType(record.type, *shared_), span)
+            : field(record, _analysis.fieldIndexOf(e.id), fieldTypes(record.type)[_analysis.fieldIndexOf(e.id)]);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)),
             boxed(promote(value, value.type, type)), boxed(absentOf(option, type, span)))));
         return Expr(type, span, ExprKind(Block([let(option, object)], boxed(choice))));
+    }
+
+    /// The type of the shared field `index` of a value of `type`.
+    private Type sharedFieldType(Type type, size_t index)
+    {
+        auto decl = types[type].match!((const NominalData n) => n.decl, _ => assert(0, "only a declared type shares fields"));
+        return _analysis.sharedFieldsOf(decl)[index].type;
     }
 
     /// `None` as a value of `type`, an option or a sum with an option member.
@@ -1439,6 +1473,7 @@ private final class Lowering
         // `std.math.pi` names a declaration.
         if (auto symbol = _analysis.resolutionOf(e.id)) return symbolValue(*symbol, type, e.span, e.id);
         auto object = lowerExpr(*access.object);
+        if (auto shared_ = _analysis.sharedFieldOf(e.id)) return sharedField(object, *shared_, type, e.span);
         return field(object, _analysis.fieldIndexOf(e.id), type);
     }
 

@@ -1,0 +1,6 @@
+// Empty parentheses in a sum with shared fields give no values.
+type Suit(letter: String) = Clubs() | Hearts("H")
+
+def main(): Unit {
+    printl(1)
+}

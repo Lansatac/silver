@@ -1,0 +1,7 @@
+// Only a shared field is read from a value of the sum.
+type Planet(mass: Float) = Mercury(3.3e23) | Earth(5.97e24)
+
+def main(): Unit {
+    val p: Planet = Earth
+    printl(p.radius)
+}
