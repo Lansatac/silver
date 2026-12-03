@@ -1,0 +1,41 @@
+1
+true [11, 2, 3] 0
+else
+failed pattern [12, 2, 3] 0
+else
+failed second [13, 2, 3] 0
+else
+failed fourth [14, 2, 3] 0
+else
+failed second pattern [15, 2, 3] 0
+30
+both [16, 2, 3] 0
+plain true [17, 2, 3] 0
+plain or true [18, 2, 3] 0
+while 4 [19, 2, 3] 0
+while failed 3 [20, 2, 3] 0
+20
+return [21, 2, 3] 0
+for break [22, 2, 3] 0
+22
+pair
+node 0
+[99, 2, 3] [22, 2, 3] [22, 2, 3]
+write to bound [22, 2, 3] 1
+[22, 2, 3] [77, 2, 3]
+write to original [77, 5, 3] 2
+3
+ladder [23, 5, 3] 2
+value [1, 5, 3] [23, 5, 3] 3
+value after [1, 5, 3] [24, 5, 3] 3
+Ok(2)
+true
+Ok(-1)
+question mark [5, 2, 3] 0
+55
+6
+return in condition [7, 2, 3] 0
+3
+break in condition [8, 2, 3] 0
+33
+return in while condition [9, 2, 3] 0
