@@ -1,0 +1,10 @@
+// A binding with a type is still a binding.
+type Num = :Int | :String
+
+def show(v: Num): String => match v {
+    n: Int | _: String => "x"
+}
+
+def main(): Unit {
+    printl(show(1))
+}

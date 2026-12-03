@@ -2451,7 +2451,33 @@ private final class Lowering
                 auto expected = lowerExpr(*literal.value);
                 tests ~= isPrimitive(value.type) ? prim(PrimOp.Equal, types.bool_, value, expected) : equality(value, expected);
             },
+            (const ast.AlternativesPattern alternatives) {
+                // One test that passes when any alternative's tests all do. An alternative that
+                // tests nothing matches everything, so no test is needed at all. Sema allows no
+                // binding in one, so there are no binds to keep.
+                Expr[] each;
+                foreach (ref alternative; alternatives.alternatives)
+                {
+                    Expr[] own;
+                    Stmt[] none;
+                    takeApart(alternative, value, own, none);
+                    if (own.length == 0) return;
+                    each ~= allOf(own, alternative.span);
+                }
+                tests ~= anyOf(each, alternatives.alternatives[0].span);
+            },
         );
+    }
+
+    /// `tests` joined with `||`; there is at least one.
+    private Expr anyOf(Expr[] tests, Span span)
+    {
+        auto joined = tests[$ - 1];
+        foreach_reverse (test; tests[0 .. $ - 1])
+        {
+            joined = Expr(types.bool_, span, ExprKind(If(boxed(test), boxed(boolLiteral(true, span)), boxed(joined))));
+        }
+        return joined;
     }
 
     /// `tests` joined with `&&`, or `true` for none.

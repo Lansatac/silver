@@ -1,0 +1,12 @@
+// An alternative has to fit the subject, as a lone pattern does.
+type Suit = Heart | Diamond
+type Other = Left | Right
+
+def f(s: Suit): Int => match s {
+    Heart | Left => 1
+    _ => 2
+}
+
+def main(): Unit {
+    printl(f(Heart))
+}

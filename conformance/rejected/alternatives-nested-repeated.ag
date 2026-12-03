@@ -1,0 +1,9 @@
+// A repeat inside a constructor's argument.
+def f(o: Int?): Int => match o {
+    Some(1 | 2 | 1) => 1
+    _ => 2
+}
+
+def main(): Unit {
+    printl(f(None))
+}

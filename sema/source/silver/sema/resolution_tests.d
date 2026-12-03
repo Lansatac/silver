@@ -408,6 +408,12 @@ private final class Indexer
             (const LiteralPattern l) => visit(l.value),
             (const OkPattern o) => visit(*o.inner),
             (const ErrorPattern e) => visit(*e.inner),
+            (const AlternativesPattern a) {
+                foreach (alternative; a.alternatives)
+                {
+                    visit(alternative);
+                }
+            },
         );
     }
 

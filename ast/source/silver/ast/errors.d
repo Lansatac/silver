@@ -173,6 +173,8 @@ enum DiagnosticCode : string
     CompoundValueWritesPlace = "T0059",
     /// `n == None` or `n != None` where `n` isn't an option, so it's always false or always true.
     ComparedWithNone = "T0060",
+    /// A name in an alternative of a pattern, as in `Circle(r) | Square(r)`.
+    AlternativeBinding = "T0061",
 
     /// A runtime failure nothing has classified yet.
     RuntimeError = "R0001",

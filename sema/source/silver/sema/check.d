@@ -9806,12 +9806,15 @@ private final class TypeChecker
         auto outer = _unresolvedPattern;
         _unresolvedPattern = false;
         scope (exit) _unresolvedPattern = outer;
+        foreach (ref arm; match_.arms) reportAlternativeBindings(arm.pattern, false);
         auto patterns = match_.arms.map!(arm => checkArmPattern(arm.pattern, subject, ctx)).array;
-        if (match_.origin != MatchOrigin.Match || subject == _types.error || subject == _types.never) return;
+        if (subject == _types.error || subject == _types.never) return;
         // A pattern that's already wrong would only be reported again as a gap in the coverage, or
         // make the arms after it look unreachable.
         if (_collector.diagnostics.length > reported || _unresolvedPattern) return;
-        checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
+        // An `if val` needn't be exhaustive, so only its alternatives are checked.
+        if (match_.origin != MatchOrigin.Match) checkRepeatedAlternatives(patterns[0], subject, _types, _declarer, _collector);
+        else checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
     }
 
     /// An `if val` with no `else`, which has no value.
@@ -9842,6 +9845,8 @@ private final class TypeChecker
     /// Checks `pattern` against a value of `subject`, giving each binding its type.
     private CoveragePattern checkArmPattern(const Pattern pattern, Type subject, BodyContext ctx, bool throughLists = true)
     {
+        auto alternatives = pattern.kind.match!((ref const AlternativesPattern a) => &a, _ => null);
+        if (alternatives !is null) return checkAlternatives(pattern, *alternatives, subject, ctx, throughLists);
         if (throughLists && _types.isErrorList(subject)) return checkListPattern(pattern, subject, ctx);
         _typing.patternSubjects[pattern.id] = subject;
         if (_types.isParameter(subject))
@@ -9906,6 +9911,47 @@ private final class TypeChecker
                 synthesize(*literal.value, ctx);
                 if (isUnknown(subject)) return CoveragePattern.init;
                 return reportPattern(pattern.span, "A literal can't match a value of type `%s`".format(_types.describe(subject)));
+            },
+            (const AlternativesPattern _) => assert(0, "alternatives are checked before the subject is looked at"),
+        );
+    }
+
+    /// `p | q`: each alternative is checked against the whole subject, as a lone pattern would be.
+    private CoveragePattern checkAlternatives(const Pattern pattern, const AlternativesPattern alternatives, Type subject,
+        BodyContext ctx, bool throughLists)
+    {
+        _typing.patternSubjects[pattern.id] = subject;
+        CoveragePattern[] parts;
+        foreach (ref alternative; alternatives.alternatives)
+        {
+            auto part = checkArmPattern(alternative, subject, ctx, throughLists);
+            part.span = alternative.span;
+            parts ~= part;
+        }
+        return CoveragePattern(null, null, pattern.span, parts);
+    }
+
+    /// Reports each name `pattern` binds while it's inside an alternative, which `inside` says.
+    private void reportAlternativeBindings(const Pattern pattern, bool inside)
+    {
+        pattern.kind.match!(
+            (const VarDecl binding) {
+                if (!inside || binding.name == discardName) return;
+                _collector.reportError(DiagnosticCode.AlternativeBinding, binding.nameSpan,
+                    "An alternative can't bind a name, and `%s` here would be a new binding, not a use of one that exists; write `_` for a part you don't need"
+                        .format(binding.name));
+            },
+            (const TuplePattern tuple) { foreach (element; tuple.elements) reportAlternativeBindings(element, inside); },
+            (const ConstructorPattern constructor) {
+                foreach (argument; constructor.arguments) reportAlternativeBindings(argument, inside);
+            },
+            (const SomePattern some) => reportAlternativeBindings(*some.inner, inside),
+            (const NonePattern _) {},
+            (const OkPattern ok) => reportAlternativeBindings(*ok.inner, inside),
+            (const ErrorPattern error) => reportAlternativeBindings(*error.inner, inside),
+            (const LiteralPattern _) {},
+            (const AlternativesPattern alternatives) {
+                foreach (alternative; alternatives.alternatives) reportAlternativeBindings(alternative, true);
             },
         );
     }

@@ -1,0 +1,9 @@
+// The second `1` can never match.
+def f(n: Int): Int => match n {
+    1 | 1 => 1
+    _ => 2
+}
+
+def main(): Unit {
+    printl(f(1))
+}

@@ -2648,13 +2648,15 @@ private final class NameResolver
     }
 
     /// Declares each binding in `pattern` in `scopeTable`, as `val` would.
-    private void declarePattern(ref const Pattern pattern, Scope scopeTable)
+    private void declarePattern(ref const Pattern pattern, Scope scopeTable, bool inAlternatives = false)
     {
         pattern.kind.match!(
             (ref const VarDecl binding) {
                 _declarations.locals[binding.id] = &binding;
                 if (binding.type !is null) resolveTypeExpr(*binding.type, scopeTable, InterfaceUse.patternBinding);
-                if (binding.name != discardName)
+                if (binding.name == discardName) return;
+                if (inAlternatives) scopeTable.declare(binding.name, SymbolId(binding.id));
+                else
                 {
                     declareLocal(binding.name, binding.nameSpan, SymbolId(binding.id), scopeTable,
                         DiagnosticCode.DuplicateDeclaration, "'%s' is already declared in this scope");
@@ -2663,7 +2665,7 @@ private final class NameResolver
             (ref const TuplePattern tuple) {
                 foreach (ref element; tuple.elements)
                 {
-                    declarePattern(element, scopeTable);
+                    declarePattern(element, scopeTable, inAlternatives);
                 }
             },
             (ref const ConstructorPattern constructor) {
@@ -2676,14 +2678,20 @@ private final class NameResolver
                 else resolveTypeExpr(constructor.type, scopeTable);
                 foreach (ref argument; constructor.arguments)
                 {
-                    declarePattern(argument, scopeTable);
+                    declarePattern(argument, scopeTable, inAlternatives);
                 }
             },
-            (ref const SomePattern some) => declarePattern(*some.inner, scopeTable),
+            (ref const SomePattern some) => declarePattern(*some.inner, scopeTable, inAlternatives),
             (ref const NonePattern _) {},
-            (ref const OkPattern ok) => declarePattern(*ok.inner, scopeTable),
-            (ref const ErrorPattern error) => declarePattern(*error.inner, scopeTable),
+            (ref const OkPattern ok) => declarePattern(*ok.inner, scopeTable, inAlternatives),
+            (ref const ErrorPattern error) => declarePattern(*error.inner, scopeTable, inAlternatives),
             (ref const LiteralPattern _) {},
+            (ref const AlternativesPattern alternatives) {
+                foreach (ref alternative; alternatives.alternatives)
+                {
+                    declarePattern(alternative, scopeTable, true);
+                }
+            },
         );
     }
 

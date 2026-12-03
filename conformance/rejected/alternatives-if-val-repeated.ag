@@ -1,0 +1,8 @@
+// `if val` checks its alternatives as a match arm does: the second `Heart` can never match.
+type Suit = Heart | Diamond | Spade | Club
+
+def isHeart(s: Suit): Bool => if val Heart | Heart = s => true else false
+
+def main(): Unit {
+    printl(isHeart(Heart))
+}

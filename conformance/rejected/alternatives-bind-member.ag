@@ -1,0 +1,10 @@
+// An alternative binds no names; `r` would be a new binding in each.
+type Shape = Circle(r: Float) | Square(side: Float)
+
+def size(s: Shape): Float => match s {
+    Circle(r) | Square(r) => r
+}
+
+def main(): Unit {
+    printl(size(Circle(1.0)))
+}

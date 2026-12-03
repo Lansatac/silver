@@ -1,0 +1,12 @@
+// An arm whose alternatives are all covered is reported once, as the arm.
+type Suit = Heart | Diamond | Spade | Club
+
+def f(s: Suit): Int => match s {
+    Heart | Diamond => 1
+    Spade | Club => 2
+    Heart | Diamond => 3
+}
+
+def main(): Unit {
+    printl(f(Heart))
+}

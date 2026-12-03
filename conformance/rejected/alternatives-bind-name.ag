@@ -1,0 +1,12 @@
+// A lowercase name in an alternative is a new binding, not the constant of that name.
+val quote: String = "q"
+val apostrophe: String = "a"
+
+def isQuote(c: String): Bool => match c {
+    quote | apostrophe => true
+    _ => false
+}
+
+def main(): Unit {
+    printl(isQuote("q"))
+}
