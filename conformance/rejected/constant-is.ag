@@ -1,0 +1,6 @@
+// A constant can't use `is`.
+val small: Bool = 3 is 1 | 2 | 3
+
+def main(): Unit {
+    printl(small)
+}

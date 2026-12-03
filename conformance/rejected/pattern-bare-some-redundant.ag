@@ -1,0 +1,10 @@
+// `Some` alone covers what `Some(_)` does.
+def describe(x: Int?): Int => match x {
+    Some => 1
+    Some(_) => 2
+    None => 0
+}
+
+def main(): Unit {
+    printl(describe(None))
+}

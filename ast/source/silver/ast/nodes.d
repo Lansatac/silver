@@ -197,7 +197,7 @@ struct Expr
 alias ExprKind = SumType!(BoolLiteral, IntLiteral, FloatLiteral, StringLiteral, CharLiteral, InterpolatedString, Identifier,
     UnaryExpr, BinaryExpr, CallExpr, MemberAccess, WhileExpr, ForExpr, IfExpr, BlockExpr, UnitLiteral,
     SomeExpr, NoneLiteral, PropagateExpr, SafeMemberAccess, ArrayLiteral, MapLiteral, IndexExpr, RangeExpr,
-    TupleLiteral, WithExpr, MatchExpr, Lambda, OkExpr, ErrorExpr, AssertExpr, ReturnExpr, BreakExpr, ContinueExpr);
+    TupleLiteral, WithExpr, MatchExpr, IsExpr, Lambda, OkExpr, ErrorExpr, AssertExpr, ReturnExpr, BreakExpr, ContinueExpr);
 
 /// `(x, y) => body`. A `def` inside a block is one of these bound to a local.
 struct Lambda
@@ -483,7 +483,8 @@ const(RangeExpr)* asRange(const(Expr)* expr)
 }
 
 /// `if c => a else b` or `if c { ... } else { ... }`.
-/// `falseBody` is null when there's no else, and the if's value is then ().
+/// `falseBody` is null when there's no else, and the if's value is then (). Names an `is` in the
+/// condition binds are in scope in `trueBody` (see IsExpr).
 /// `if val x = opt ...` sets `binding` instead of `condition`: its value is the option, and
 /// `x` is in scope only in `trueBody`. `if type R: I ...` sets `test` instead.
 struct IfExpr
@@ -522,23 +523,63 @@ struct ForExpr
     Expr* body;
 }
 
-/// Where a MatchExpr came from. `if val Literal(text) = p ...` lowers to a match with a `_` arm for
-/// its else, so only a written `match` has its arms checked for coverage.
-enum MatchOrigin
-{
-    Match,
-    /// An `if val` with an `else`.
-    IfValElse,
-    /// An `if val` with no `else`, whose value is `()`.
-    IfVal,
-}
-
 /// `match subject { pattern => body ... }`. Arms are tried in order.
 struct MatchExpr
 {
     Expr* subject;
     MatchArm[] arms;
-    MatchOrigin origin;
+}
+
+/// `value is pattern`, a `Bool`. The names the pattern binds are in scope only when it is an operand
+/// of the `&&` chain at the top of an `if` or `while` condition: in the operands after it and in the
+/// true branch or body.
+struct IsExpr
+{
+    Expr* value;
+    Pattern* pattern;
+}
+
+/// The operands of the `&&` chain at the top of an `if` or `while` condition, in order. An `is`
+/// among them binds its names for the operands after it and the true branch or body. Parentheses
+/// aren't in the tree, so `(a is P(x) && b) && c` is one chain.
+const(Expr)[] conditionOperands(ref const Expr condition)
+{
+    const(Expr)[] operands;
+    void gather(ref const Expr e)
+    {
+        auto and = e.kind.match!((ref const BinaryExpr b) => b.op == BinaryOp.And ? &b : null, (ref const _) => null);
+        if (and is null)
+        {
+            operands ~= e;
+            return;
+        }
+        gather(*and.left);
+        gather(*and.right);
+    }
+    gather(condition);
+    return operands;
+}
+
+/// Whether `pattern` binds a name: one that isn't `_`, outside alternatives, which can't bind any.
+bool bindsNames(ref const Pattern pattern)
+{
+    return pattern.kind.match!(
+        (ref const VarDecl binding) => binding.name != discardName,
+        (ref const TuplePattern tuple) {
+            foreach (ref element; tuple.elements) if (bindsNames(element)) return true;
+            return false;
+        },
+        (ref const ConstructorPattern constructor) {
+            foreach (ref argument; constructor.arguments) if (bindsNames(argument)) return true;
+            return false;
+        },
+        (ref const SomePattern some) => bindsNames(*some.inner),
+        (ref const NonePattern _) => false,
+        (ref const OkPattern ok) => bindsNames(*ok.inner),
+        (ref const ErrorPattern error) => bindsNames(*error.inner),
+        (ref const LiteralPattern _) => false,
+        (ref const AlternativesPattern _) => false,
+    );
 }
 
 struct MatchArm
@@ -621,6 +662,7 @@ string printExpr(const Expr e)
         (const Lambda l) => format("(lambda (%-(%s %)) %s)", l.params.map!(p => p.name), printExpr(*l.body)),
         (const MatchExpr m) => format("(match %s%s)", printExpr(*m.subject),
             m.arms.map!(a => format(" (%s %s)", printPattern(a.pattern), printExpr(a.body))).join),
+        (const IsExpr i) => format("(is %s %s)", printExpr(*i.value), printPattern(*i.pattern)),
     );
 }
 

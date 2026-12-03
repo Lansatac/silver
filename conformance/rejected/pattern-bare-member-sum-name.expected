@@ -1,0 +1,1 @@
+T0019: `Shape` alone stands for a member of the value's type, but the value is a `Shape` itself; use `_`, or a name to bind it

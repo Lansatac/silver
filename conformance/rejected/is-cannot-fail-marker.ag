@@ -1,0 +1,7 @@
+// A marker's name on a value of that marker is always true.
+type Earth
+
+def main(): Unit {
+    val e = Earth
+    printl(e is Earth)
+}

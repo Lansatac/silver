@@ -1,0 +1,5 @@
+// A type's own name alone on a value of exactly that type is always true under `is`.
+def main(): Unit {
+    val n = 4
+    printl(n is Int)
+}

@@ -1,0 +1,8 @@
+// Outside an `if` or `while` condition, an `is` binds nothing.
+type Shape = Circle(radius: Float) | Square(side: Float)
+
+def main(): Unit {
+    val s: Shape = Circle(1.0)
+    val round = s is Circle(r)
+    printl(round)
+}

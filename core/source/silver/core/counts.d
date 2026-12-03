@@ -56,6 +56,9 @@ private struct Value
 {
     Expr expr;
     Held held;
+    /// The locals of the `binding` blocks in a condition that are still held when it's true, outermost
+    /// first, which the `If`'s true branch drops.
+    Local[] bound;
 }
 
 /// What a value is for when it's the last thing worked out before control leaves some scopes: it
@@ -493,8 +496,9 @@ private struct Counting
 
     private Value visitIf(Expr e, ref If if_, Leave* leave)
     {
-        auto condition = plain(*if_.condition).expr;
-        auto whenTrue = visit(*if_.trueBody, leave);
+        auto condition = plain(*if_.condition);
+        auto whenTrue = condition.bound.length == 0 ? visit(*if_.trueBody, leave)
+            : visitBound(*if_.trueBody, condition.bound, leave);
         auto whenFalse = visit(*if_.falseBody, leave);
         auto held = Held.flat;
         if (holds(e.type))
@@ -512,11 +516,54 @@ private struct Counting
             else held = arms.any!(arm => arrives(*arm) && arm.held == Held.borrowed) ? Held.borrowed
                 : arms.any!(arm => arrives(*arm)) ? Held.permanent : Held.flat;
         }
-        return Value(Expr(e.type, e.span, ExprKind(If(boxed(condition), boxed(whenTrue.expr), boxed(whenFalse.expr)))), held);
+        // Inside a condition, the true branch can be a `binding` block, whose locals this `If` passes on.
+        return Value(Expr(e.type, e.span, ExprKind(If(boxed(condition.expr), boxed(whenTrue.expr), boxed(whenFalse.expr)))),
+            held, whenTrue.bound);
+    }
+
+    /// `body`, the true branch of an `If` whose condition's `binding` blocks let `bound`, which are
+    /// dropped once it's done, as a block's own locals are.
+    private Value visitBound(Expr body, Local[] bound, Leave* leave)
+    {
+        scopes ~= Scope(bound);
+        Stmt[] mine;
+        foreach_reverse (local; bound) mine ~= dropsOf(local, body.span);
+        auto inner = Leave(leave !is null && leave.tail, stillOwed(mine) ~ (leave is null ? null : stillOwed(leave.drops)));
+        auto value = visit(body, &inner);
+        scopes.length--;
+        return value;
+    }
+
+    /// A `binding` block, which drops its locals only when its value is false: when it's true, the
+    /// `If` it's in the condition of has them, given back as `bound`, in its true branch.
+    private Value visitBinding(Expr e, ref Block block)
+    {
+        scopes ~= Scope();
+        Stmt[] statements;
+        foreach (ref statement; block.statements) statements ~= visitStmt(statement);
+        auto inner = plain(*block.result);
+        auto result = inner.expr;
+        Stmt[] mine;
+        foreach_reverse (local; scopes[$ - 1].owned) mine ~= dropsOf(local, e.span);
+        mine = stillOwed(mine);
+        auto bound = scopes[$ - 1].owned ~ inner.bound;
+        scopes.length--;
+        if (mine.length > 0)
+        {
+            auto failed = Expr(e.type, e.span, ExprKind(Block(mine, boxed(Expr(e.type, e.span, ExprKind(BoolLit(false)))))));
+            auto passed = Expr(e.type, e.span, ExprKind(BoolLit(true)));
+            result = Expr(e.type, e.span, ExprKind(If(boxed(result), boxed(passed), boxed(failed))));
+        }
+        return Value(Expr(e.type, e.span, ExprKind(Block(statements, boxed(result)))), Held.flat, bound);
     }
 
     private Value visitBlock(Expr e, ref Block block, Leave* leave)
     {
+        if (block.binding)
+        {
+            assert(leave is null, "a binding block is only ever in a condition");
+            return visitBinding(e, block);
+        }
         scopes ~= Scope();
         Stmt[] statements;
         foreach (ref statement; block.statements) statements ~= visitStmt(statement);

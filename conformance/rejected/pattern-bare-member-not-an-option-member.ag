@@ -1,0 +1,9 @@
+// An option's member is `Some`, so the name of what it holds alone isn't a pattern for it.
+def describe(x: Int?): String => match x {
+    Int => "int"
+    None => "none"
+}
+
+def main(): Unit {
+    printl(describe(None))
+}

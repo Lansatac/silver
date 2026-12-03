@@ -65,7 +65,7 @@ The initializer is built from:
 - a type's constructor called with constants, and a marker's name;
 - a tuple of constants, `None` and `Some(...)`;
 - a field of a constant, or of a field of one, as `origin.x` or `segment.to.y`, and a [shared field](user-types.md#shared-fields) of a marker, as `Mercury.radius`. A field of a value built in place, as `Point(1, 2).x`, isn't one;
-- unary and binary operators and string interpolation, on `Bool`s, numbers, `String`s and `Unit`. `origin == Point(0, 0)` and `"{origin}"` aren't constants, and an operator that calls an operator function is a function call.
+- unary and binary operators and string interpolation, on `Bool`s, numbers, `String`s and `Unit`. `origin == Point(0, 0)` and `"{origin}"` aren't constants, and an operator that calls an operator function is a function call. [`is`](user-types.md#is) isn't one of them.
 
 A literal adapts to the field it's given for, as `Color(245, ...)` makes `UInt8`s, and a value is promoted into an option or a sum as anywhere. No function is called and no value is converted, and there's no `with`, `if`, `match` or block.
 

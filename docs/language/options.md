@@ -24,6 +24,13 @@ Nothing collapses. `Some(None)` is distinct from `None`, and `(Int?)?` is distin
 
 `match` handles options with the patterns `Some(p)` and `None`. See [User types](user-types.md).
 
+[`is`](user-types.md#is) tests one with the same patterns, and in an `if` or `while` condition binds the payload for the rest of an `&&` chain:
+
+```silver
+if lookup(key) is Some(entry) && entry.arity == 2 { apply(entry) }
+val missing = found is None
+```
+
 ### Default: `??`
 
 `a ?? b` is the payload of `a`, or else `b`, which is evaluated only when needed.

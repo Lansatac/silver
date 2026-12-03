@@ -837,6 +837,7 @@ private final class Lowering
             (const ast.TupleLiteral literal) => make(ExprKind(Construct(literal.elements.map!(el => lowerExpr(el)).array))),
             (const ast.WithExpr with_) => lowerWith(e, with_, type),
             (const ast.MatchExpr match_) => lowerMatch(match_, type, span),
+            (const ast.IsExpr test) => lowerIs(test, span),
             (const ast.Lambda lambda) => lowerLambda(e, lambda, type),
             // One with no type of its own is made where it's promoted, as a bare `None` is.
             (const ast.MapLiteral literal) => type == types.emptyDictionary ? make(ExprKind(UnitLit()))
@@ -1659,8 +1660,10 @@ private final class Lowering
         auto otherwise = if_.falseBody is null ? unit(span) : coerce(lowerExpr(*if_.falseBody), type);
         if (if_.binding is null)
         {
+            // The condition first, since the true branch reads what it binds.
+            auto condition = lowerCondition(*if_.condition);
             auto trueBody = coerce(lowerExpr(*if_.trueBody), type);
-            return Expr(type, span, ExprKind(If(boxed(lowerExpr(*if_.condition)), boxed(trueBody), boxed(otherwise))));
+            return Expr(type, span, ExprKind(If(boxed(condition), boxed(trueBody), boxed(otherwise))));
         }
 
         // `if val x = o`: `x` is `o`'s payload, in the true arm alone.
@@ -2249,6 +2252,14 @@ private final class Lowering
     {
         auto label = newLabel();
         Stmt[] head;
+        if (while_.binding is null && bindsInChain(ast.conditionOperands(*while_.condition)))
+        {
+            // What the condition binds is read in the body, so the body is the true branch of its `If`.
+            auto condition = lowerCondition(*while_.condition);
+            auto body = coerce(loopBody(*while_.body, label), types.unit);
+            auto test = Expr(types.unit, span, ExprKind(If(boxed(condition), boxed(body), boxed(breakExpr(span, label)))));
+            return loop(boxed(test), span, label);
+        }
         if (while_.binding is null)
         {
             head = [breakUnless(lowerExpr(*while_.condition), label)];
@@ -2400,6 +2411,59 @@ private final class Lowering
         return Expr(type, span, ExprKind(Block([let(held, subject)], boxed(chain))));
     }
 
+    /// `value is pattern`, where it binds nothing.
+    private Expr lowerIs(const ast.IsExpr test, Span span)
+    {
+        auto value = lowerExpr(*test.value);
+        auto held = temp("subject", value.type);
+        Expr[] tests;
+        Stmt[] binds;
+        takeApart(*test.pattern, use(held, span), tests, binds);
+        return Expr(types.bool_, span, ExprKind(Block([let(held, value)], boxed(allOf(tests, span)))));
+    }
+
+    /// An `if` or `while` condition. When an `is` in the `&&` chain at its top binds names, the chain
+    /// is a `Bool` whose blocks that let what each `is` tests and binds are `binding`, so the true
+    /// branch reads those locals: every way it can fail gives `false`, and the `If`'s one else.
+    private Expr lowerCondition(const ast.Expr condition)
+    {
+        auto operands = ast.conditionOperands(condition);
+        if (!bindsInChain(operands)) return lowerExpr(condition);
+        return lowerChain(operands);
+    }
+
+    /// Whether an `is` among a condition's `operands` binds a name.
+    private static bool bindsInChain(const(ast.Expr)[] operands)
+    {
+        return operands.any!(o => o.kind.match!((ref const ast.IsExpr i) => ast.bindsNames(*i.pattern), (ref const _) => false));
+    }
+
+    /// `operands`, an `&&` chain with at least one, each tested only once those before it pass.
+    private Expr lowerChain(const(ast.Expr)[] operands)
+    {
+        auto first = operands[0];
+        auto span = first.span;
+        Expr rest() => operands.length == 1 ? boolLiteral(true, span) : lowerChain(operands[1 .. $]);
+        Expr bool_(ExprKind kind) => Expr(types.bool_, span, kind);
+
+        auto test = first.kind.match!((ref const ast.IsExpr i) => &i, (ref const _) => null);
+        if (test is null)
+        {
+            auto lowered = lowerExpr(first);
+            if (operands.length == 1) return lowered;
+            return bool_(ExprKind(If(boxed(lowered), boxed(rest()), boxed(boolLiteral(false, span)))));
+        }
+        auto value = lowerExpr(*test.value);
+        auto held = temp("subject", value.type);
+        Expr[] tests;
+        Stmt[] binds;
+        takeApart(*test.pattern, use(held, span), tests, binds);
+        auto after = rest();
+        auto passed = binds.length == 0 ? after : bool_(ExprKind(Block(binds, boxed(after), true)));
+        auto tested = bool_(ExprKind(If(boxed(allOf(tests, span)), boxed(passed), boxed(boolLiteral(false, span)))));
+        return bool_(ExprKind(Block([let(held, value)], boxed(tested), true)));
+    }
+
     /// What `value` has to pass to match `pattern`, appended to `tests` in the order they're
     /// checked, and the lets for what the pattern binds. `value` is pure, so it can be repeated.
     private void takeApart(const ast.Pattern pattern, Expr value, ref Expr[] tests, ref Stmt[] binds)
@@ -2426,6 +2490,7 @@ private final class Lowering
                 }
             },
             (const ast.ConstructorPattern constructor) {
+                if (constructor.arguments.length == 0) return;
                 auto fields = fieldTypes(value.type);
                 foreach (i, ref argument; constructor.arguments)
                 {

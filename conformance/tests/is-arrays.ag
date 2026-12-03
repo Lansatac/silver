@@ -1,0 +1,47 @@
+// What an `is` in a condition binds outlives the condition, and stays the value it matched however
+// the arrays it shares are written afterwards, on either branch.
+def make(): [Int]? => Some([1, 2, 3])
+
+def first(o: [[Int]]?): [Int] => if o is Some(rows) && rows[0][0] > 0 => rows[0] else []
+
+def main(): Unit {
+    val held: [Int]? = make()
+    if held is Some(xs) && xs[0] == 1 {
+        mutable val ys = xs
+        ys[0] = 9
+        printl("{xs} {ys}")
+    }
+    printl(held)
+
+    if make() is Some(xs) && xs[2] == 5 {
+        printl("no")
+    } else {
+        mutable val again = make()!
+        again[0] = 4
+        printl(again)
+    }
+
+    if make() is Some(xs) {
+        mutable val ys = xs
+        ys[1] = 7
+        printl("{xs} {ys}")
+    }
+
+    mutable val row = first(Some([[1, 2], [3]]))
+    row[0] = 5
+    printl(row)
+
+    mutable val written = [1, 2]
+    if Some(written) is Some(xs) && xs[0] == 1 {
+        written[0] = 8
+        printl("{xs} {written}")
+    }
+
+    mutable val pending: [[Int]] = [[1], [2, 2], [], [4]]
+    mutable val i = 0
+    while i < 4 && Some(pending[i]) is Some(entry) && entry != [] {
+        pending[i] ~= [0]
+        printl("{entry} {pending[i]}")
+        i += 1
+    }
+}

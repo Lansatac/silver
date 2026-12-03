@@ -1,0 +1,25 @@
+type Token = Word(text: String) | Number(value: Int) | End
+
+def wordOf(t: Token): String => if t is Word(text) => text else "none"
+
+def main(): Unit {
+    printl(wordOf(Word("a")))
+    printl(wordOf(End))
+
+    if Number(4) is Number(n) {
+        printl(n)
+    }
+    if End is Number(n) {
+        printl(n)
+    } else {
+        printl("not a number")
+    }
+    if End is End => printl("end")
+
+    val opt: Int? = 5
+    if opt is Some(n) => printl(n)
+    if opt is None => printl("no") else printl("has one")
+
+    val dropped = if Word("x") is Word(w) { w }
+    printl(dropped)
+}

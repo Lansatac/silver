@@ -3481,7 +3481,21 @@ unittest
 @("an if val alternative covered by an earlier one is reported")
 unittest
 {
-    sumMain("    val q = if val Red | Red = Green => 1 else 2").shouldReport(DiagnosticCode.UnreachableArm, At("Red", 3));
+    sumMain("    val q = if Green is Red | Red => 1 else 2").shouldReport(DiagnosticCode.UnreachableArm, At("Red", 3));
+}
+
+@("`!` before the value of an `is` is checked once however deep such tests nest")
+unittest
+{
+    import core.time : MonoTime, seconds;
+
+    // Each level types its operand twice, so 20 levels is a million checks of the innermost.
+    auto test = "o is Some(_)";
+    foreach (_; 0 .. 20) test = "!(" ~ test ~ ") is false";
+    auto start = MonoTime.currTime;
+    sumMain("    val o: Int? = 1
+    val q = " ~ test).shouldHaveNoDiagnostics();
+    assert(MonoTime.currTime - start < 3.seconds, "nested `!(...) is P` takes time exponential in its depth");
 }
 
 @("an alternative binds no names")

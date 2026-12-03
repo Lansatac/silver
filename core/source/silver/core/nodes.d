@@ -445,6 +445,12 @@ struct Block
     Stmt[] statements;
     /// Null when the block has no value.
     Expr* result;
+    /// Its locals stay in scope after it, in the true branch of the `If` whose condition holds it,
+    /// which reads them. It is that condition, the result of another such block, or the true branch
+    /// of an `If` that is, and its value is a `Bool` that is true only when its statements have all
+    /// run, so the branch runs only then. Only `insertCounts` needs to know: elsewhere a local is a
+    /// slot of its function, which stays set however blocks nest.
+    bool binding;
 }
 
 struct Stmt

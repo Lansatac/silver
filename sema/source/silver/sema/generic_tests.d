@@ -423,7 +423,7 @@ unittest
     enum aliases = "type Box<T>(value: T)\nalias IntBox = Box<Int>\nalias Also = IntBox\n";
     analyzed(aliases ~ "def main(): Unit {\n    val n = match Box(\"s\") {\n        Also(v) => 0\n    }\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("Also", 2));
-    analyzed(aliases ~ "def main(): Unit {\n    if val IntBox(v) = Box(\"s\") => printl(v)\n}")
+    analyzed(aliases ~ "def main(): Unit {\n    if Box(\"s\") is IntBox(v) => printl(v)\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("IntBox", 3));
     auto a = analyzed(aliases ~ "alias StrBox = Box<String>\ntype Held = :IntBox | :StrBox\n"
         ~ "def f(h: Held): String => match h {\n    IntBox(n) => \"int\"\n    StrBox(s) => s\n}\ndef main(): Unit {\n}");
@@ -441,7 +441,7 @@ unittest
         ~ "def g(o: Outcome<Int>): Int => match o {\n    Done<Int>(d) => d\n    Failed(_) => 0\n}\n"
         ~ "def k(p: Pair<Box<UInt8>, Outcome<Int>>): Int => match p {\n"
         ~ "    Pair<Box<UInt8>, Outcome<Int>>(Box<UInt8>(1), Done<Int>(e)) => e\n    _ => 0\n}\n"
-        ~ "def main(): Unit {\n    if val Box<String>(t) = Box(\"s\") => printl(t)\n}");
+        ~ "def main(): Unit {\n    val held: Held = Box(\"s\")\n    if held is Box<String>(t) => printl(t)\n}");
     a.shouldHaveNoDiagnostics();
     a.shouldDeclareType(At("n", 1), "Int");
     a.shouldDeclareType(At("s", 1), "String");
@@ -453,8 +453,8 @@ unittest
         .shouldReport(DiagnosticCode.NonExhaustiveMatch, At("match", 1));
     analyzed(types ~ "def f(h: Held): Int => match h {\n    Box<Bool>(n) => 0\n    _ => 1\n}\ndef main(): Unit {\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("Box", 4));
-    analyzed(types ~ "def main(): Unit {\n    if val Box<String>(t) = Box(1) => printl(t)\n}")
-        .shouldReport(DiagnosticCode.PatternMismatch, At("Box", 4));
+    analyzed(types ~ "def main(): Unit {\n    if Box(1) is Box<String>(t) => printl(t)\n}")
+        .shouldReport(DiagnosticCode.PatternMismatch, At("Box<String>(t)", 1));
     analyzed(types ~ "def f(o: Outcome<Int>): Int => match o {\n    Done<String>(d) => 0\n    _ => 1\n}\ndef main(): Unit {\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("Done", 2));
 }
@@ -520,7 +520,7 @@ unittest
     string body(string signature, string code) => types ~ "def f(" ~ signature ~ "): Int {\n" ~ code ~ "\n}\ndef main(): Unit {\n}";
     analyzed(body("h: Held", "    match h {\n        Box(n) => 0\n        _ => 1\n    }"))
         .shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 5));
-    analyzed(body("h: Held", "    if val Box(n) = h => 0 else 1"))
+    analyzed(body("h: Held", "    if h is Box(n) => 0 else 1"))
         .shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 5));
     analyzed(body("p: Pair<Held, Int>", "    match p {\n        Pair(Box(_), n) => n\n    }"))
         .shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 5));
@@ -528,7 +528,7 @@ unittest
         .shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 5));
 
     auto a = analyzed(body("o: One, b: Box<Int>", "    val x = match o {\n        Box(n) => n\n        Other => 0\n    }\n"
-        ~ "    if val Box(m) = b => m + x else x"));
+        ~ "    if o is Box(m) => m + x else x"));
     a.shouldHaveNoDiagnostics();
     a.shouldDeclareType(At("n", 1), "Int");
     a.shouldDeclareType(At("m", 1), "Int");

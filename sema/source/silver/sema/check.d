@@ -1535,6 +1535,7 @@ private final class TypeChecker
             (const UnaryExpr unary) => requireConstantExpr(*unary.operand),
             (const BinaryExpr binary) => requireConstantExpr(*binary.left) && requireConstantExpr(*binary.right),
             (const Identifier _) => requireConstantName(expr),
+            (const IsExpr _) => reportNonConstant(expr, "A top-level constant can't test a value with `is`"),
             (const MemberAccess access) => expr.id in _resolutions.resolutions || isModulePath(expr) || isModulePath(*access.object)
                 ? requireConstantName(expr) : requireFieldOfConstant(*access.object),
             (_) => reportNonConstant(expr),
@@ -3149,7 +3150,8 @@ private final class TypeChecker
             (const IndexExpr index) => synthesizeIndex(expr, index, ctx),
             (const RangeExpr _) => assert(0, "a range with a bound left out is only an index"),
             (const TupleLiteral _) => assert(0, "typed as a form"),
-            (const MatchExpr match_) => synthesizeMatch(match_, expr.span, ctx),
+            (const MatchExpr _) => assert(0, "typed as a form"),
+            (const IsExpr test) => synthesizeIs(test, ctx),
             (const Lambda lambda) => typeLambda(expr, lambda, null, ctx.site),
         );
         if (type != _types.error && unfinishedPart(expr)) type = _types.never;
@@ -3402,7 +3404,6 @@ private final class TypeChecker
         return expr.kind.match!(
             (const IfExpr if_) => if_.falseBody is null ? Type.init : chain(expr, if_, false, expected, ctx, within),
             (const MatchExpr match_) {
-                if (match_.origin == MatchOrigin.IfVal) return Type.init;
                 checkMatchHead(match_, expr.span, ctx);
                 return chosen("Match arms", match_.arms.map!(arm => arm.body).array);
             },
@@ -7470,7 +7471,7 @@ private final class TypeChecker
     {
         return expr.kind.match!(
             (const IfExpr if_) => if_.falseBody !is null,
-            (const MatchExpr match_) => match_.origin != MatchOrigin.IfVal,
+            (const MatchExpr _) => true,
             (const BlockExpr block) => block.value !is null,
             (const SomeExpr _) => true,
             (const ArrayLiteral literal) => literal.elements.length > 0,
@@ -9812,16 +9813,76 @@ private final class TypeChecker
         // A pattern that's already wrong would only be reported again as a gap in the coverage, or
         // make the arms after it look unreachable.
         if (_collector.diagnostics.length > reported || _unresolvedPattern) return;
-        // An `if val` needn't be exhaustive, so only its alternatives are checked.
-        if (match_.origin != MatchOrigin.Match) checkRepeatedAlternatives(patterns[0], subject, _types, _declarer, _collector);
-        else checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
+        checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
     }
 
-    /// An `if val` with no `else`, which has no value.
-    private Type synthesizeMatch(const MatchExpr match_, Span span, BodyContext ctx)
+    /// `value is pattern`. Unlike an arm's, the pattern needn't cover the value, and has to be able to
+    /// fail: one every value matches tests nothing.
+    private Type synthesizeIs(const IsExpr test, BodyContext ctx)
     {
-        checkDiscardedMatch(match_, span, ctx);
-        return _types.unit;
+        auto reported = _collector.diagnostics.length;
+        Type subject;
+        if (auto not = test.value.kind.match!((ref const UnaryExpr u) => u.op == UnaryOp.Not ? &u : null, (ref const _) => null))
+        {
+            // `!s is Circle` is `(!s) is Circle`: the operand is typed here, so that one that isn't
+            // a `Bool` gets one error saying so rather than two that don't say why. It's typed once:
+            // typing the whole `!` after it would double the work at each level of nesting.
+            auto operand = synthesize(*not.operand, ctx);
+            if (_collector.diagnostics.length > reported || isUnknown(operand)) return _types.bool_;
+            if (!isAssignable(operand, _types.bool_))
+            {
+                _collector.reportError(DiagnosticCode.TypeMismatch, test.value.span,
+                    ("`!` applies to the `%s` before `is`, not to the `is`, and needs a `Bool`; to test that a value "
+                    ~ "doesn't match, write `!(value is Pattern)`").format(_types.describe(operand)));
+                return _types.bool_;
+            }
+            subject = _types.bool_;
+            _typing.exprTypes[test.value.id] = subject;
+        }
+        else subject = _declarer.requireTyped(synthesize(*test.value, ctx), test.value.span);
+        reported = _collector.diagnostics.length;
+        auto outer = _unresolvedPattern;
+        _unresolvedPattern = false;
+        scope (exit) _unresolvedPattern = outer;
+        reportAlternativeBindings(*test.pattern, false);
+        auto pattern = checkArmPattern(*test.pattern, subject, ctx, true, true);
+        if (isUnknown(subject) || _collector.diagnostics.length > reported || _unresolvedPattern) return _types.bool_;
+        if (matchesEverything(pattern, subject, _types, _declarer, _collector))
+        {
+            // A pattern that only takes the value apart is a `val`'s job, or a `match`'s.
+            auto whole = test.pattern.kind.match!((ref const VarDecl _) => true, (ref const _) => false);
+            auto tuple = test.pattern.kind.match!((ref const TuplePattern _) => true, (ref const _) => false);
+            auto apart = !bindsNames(*test.pattern) ? ""
+                : isValPattern(*test.pattern) ? "; to name %s, write `val %s = ` and the value before it"
+                    .format(whole ? "it" : "its parts", patternText(*test.pattern))
+                : tuple ? "; to name its parts, use a `match`"
+                : "; to name its parts, read its fields or use a `match`";
+            _collector.reportError(DiagnosticCode.PatternCannotFail, test.pattern.span,
+                "Every `%s` matches this pattern, so the `is` is always true and tests nothing%s"
+                    .format(_types.describe(subject), apart));
+        }
+        else checkRepeatedAlternatives(pattern, subject, _types, _declarer, _collector);
+        return _types.bool_;
+    }
+
+    /// Whether a `val` takes `pattern`: a name, `_`, or a tuple of those.
+    private static bool isValPattern(ref const Pattern pattern)
+    {
+        return pattern.kind.match!(
+            (ref const VarDecl binding) => binding.type is null,
+            (ref const TuplePattern tuple) => tuple.elements.length >= 2 && tuple.elements.all!((ref e) => isValPattern(e)),
+            (ref const _) => false,
+        );
+    }
+
+    /// `pattern`, which `isValPattern`, as it's written.
+    private static string patternText(ref const Pattern pattern)
+    {
+        return pattern.kind.match!(
+            (ref const VarDecl binding) => binding.name,
+            (ref const TuplePattern tuple) => "(" ~ tuple.elements.map!((ref e) => patternText(e)).join(", ") ~ ")",
+            (ref const _) => assert(0, "not a val's pattern"),
+        );
     }
 
     private Type checkDiscardedMatch(const MatchExpr match_, Span span, BodyContext ctx)
@@ -9842,11 +9903,14 @@ private final class TypeChecker
         return CoveragePattern.init;
     }
 
-    /// Checks `pattern` against a value of `subject`, giving each binding its type.
-    private CoveragePattern checkArmPattern(const Pattern pattern, Type subject, BodyContext ctx, bool throughLists = true)
+    /// Checks `pattern` against a value of `subject`, giving each binding its type. `isTop` says it's the
+    /// whole pattern of an `is`, or an alternative of that, where a type's own name alone matches any
+    /// value of it, rather than being an error, so that it's reported as a pattern that can't fail.
+    private CoveragePattern checkArmPattern(const Pattern pattern, Type subject, BodyContext ctx, bool throughLists = true,
+        bool isTop = false)
     {
         auto alternatives = pattern.kind.match!((ref const AlternativesPattern a) => &a, _ => null);
-        if (alternatives !is null) return checkAlternatives(pattern, *alternatives, subject, ctx, throughLists);
+        if (alternatives !is null) return checkAlternatives(pattern, *alternatives, subject, ctx, throughLists, isTop);
         if (throughLists && _types.isErrorList(subject)) return checkListPattern(pattern, subject, ctx);
         _typing.patternSubjects[pattern.id] = subject;
         if (_types.isParameter(subject))
@@ -9869,7 +9933,7 @@ private final class TypeChecker
         return pattern.kind.match!(
             (const VarDecl binding) => checkArmBinding(pattern, binding, subject),
             (const TuplePattern tuple) => checkArmTuple(pattern, tuple, subject, ctx),
-            (const ConstructorPattern constructor) => checkArmConstructor(pattern, constructor, subject, ctx),
+            (const ConstructorPattern constructor) => checkArmConstructor(pattern, constructor, subject, ctx, isTop),
             (const SomePattern some) {
                 if (_types.isOption(subject))
                 {
@@ -9918,13 +9982,13 @@ private final class TypeChecker
 
     /// `p | q`: each alternative is checked against the whole subject, as a lone pattern would be.
     private CoveragePattern checkAlternatives(const Pattern pattern, const AlternativesPattern alternatives, Type subject,
-        BodyContext ctx, bool throughLists)
+        BodyContext ctx, bool throughLists, bool isTop)
     {
         _typing.patternSubjects[pattern.id] = subject;
         CoveragePattern[] parts;
         foreach (ref alternative; alternatives.alternatives)
         {
-            auto part = checkArmPattern(alternative, subject, ctx, throughLists);
+            auto part = checkArmPattern(alternative, subject, ctx, throughLists, isTop);
             part.span = alternative.span;
             parts ~= part;
         }
@@ -10095,6 +10159,13 @@ private final class TypeChecker
         auto type = _declarer.resolveType(*binding.type);
         _typing.symbolTypes[SymbolId(binding.id)] = type;
         if (type == _types.error) _unresolvedPattern = true;
+        return testsForMember(pattern, type, subject);
+    }
+
+    /// What a pattern that matches any value of `type` covers in `subject`: everything if it's the
+    /// subject's own type, else the member of the sum it names.
+    private CoveragePattern testsForMember(const Pattern pattern, Type type, Type subject)
+    {
         if (type == _types.error || isUnknown(subject) || type == subject) return CoveragePattern.init;
 
         string key;
@@ -10126,7 +10197,7 @@ private final class TypeChecker
     }
 
     private CoveragePattern checkArmConstructor(const Pattern pattern, const ConstructorPattern constructor,
-        Type subject, BodyContext ctx)
+        Type subject, BodyContext ctx, bool isTop)
     {
         void checkArgumentsAsUnknown()
         {
@@ -10163,7 +10234,57 @@ private final class TypeChecker
                 return CoveragePattern.init;
             }
         }
-        if (!decl.isValid || _resolutions.declarations.types[decl].members.length > 0)
+        auto bare = constructor.arguments.length == 0;
+        auto members = decl.isValid ? _resolutions.declarations.types[decl].members.length : 0;
+
+        // A generic type takes the arguments written after it or of the instance an alias names,
+        // or else of the instance the subject is or holds.
+        Type type;
+        if (!decl.isValid)
+        {
+            type = aliased != Type.init && aliased != _types.error ? aliased : _declarer.resolveType(constructor.type);
+            if (type == _types.error) _unresolvedPattern = true;
+        }
+        else
+        {
+            type = _typing.nominalTypes[decl];
+            if (written != Type.init)
+            {
+                type = written;
+            }
+            else if (aliased != Type.init && aliased != _types.error && declOf(aliased) == decl)
+            {
+                type = aliased;
+            }
+            else if (_declarer.typeParamsOf(decl).length > 0)
+            {
+                auto instance = (declOf(subject) == decl ? [subject] : _declarer.membersOf(subject).filter!(m => declOf(m) == decl).array);
+                if (instance.length > 1)
+                {
+                    checkArgumentsAsUnknown();
+                    _collector.reportError(DiagnosticCode.AmbiguousInstance, pattern.span,
+                        ambiguousInstanceMessage(subject, pattern, instance));
+                    return CoveragePattern.init;
+                }
+                Substitution unknown;
+                foreach (param; _declarer.typeParamsOf(decl)) unknown[param.id] = _types.error;
+                type = instance.length > 0 ? instance[0] : _types.substitute(type, unknown);
+            }
+        }
+        // A member's name alone takes nothing apart, so it is `_: Type` whatever the type is. It has
+        // to be a member of the value's type, so a value that is exactly that type has no use for it.
+        if (bare)
+        {
+            if (type == subject && isTop) return CoveragePattern.init;
+            if (type == subject)
+            {
+                return reportPattern(pattern.span, "`%s` alone stands for a member of the value's type, but the value is a `%s` itself; use `_`, or a name to bind it"
+                    .format(printTypeExpr(constructor.type), _types.describe(type)));
+            }
+            if (decl.isValid) _typing.patternConstructors[pattern.id] = decl;
+            return testsForMember(pattern, type, subject);
+        }
+        if (!decl.isValid || members > 0)
         {
             checkArgumentsAsUnknown();
             return reportPattern(pattern.span, "`%s` has no constructor; bind a value of it with `name: %s`"
@@ -10183,31 +10304,6 @@ private final class TypeChecker
                 .format(printTypeExpr(constructor.type)));
         }
 
-        // A generic type takes the arguments written after it or of the instance an alias names,
-        // or else of the instance the subject is or holds.
-        auto type = _typing.nominalTypes[decl];
-        if (written != Type.init)
-        {
-            type = written;
-        }
-        else if (aliased != Type.init && aliased != _types.error && declOf(aliased) == decl)
-        {
-            type = aliased;
-        }
-        else if (_declarer.typeParamsOf(decl).length > 0)
-        {
-            auto instance = (declOf(subject) == decl ? [subject] : _declarer.membersOf(subject).filter!(m => declOf(m) == decl).array);
-            if (instance.length > 1)
-            {
-                checkArgumentsAsUnknown();
-                _collector.reportError(DiagnosticCode.AmbiguousInstance, pattern.span,
-                    ambiguousInstanceMessage(subject, pattern, instance));
-                return CoveragePattern.init;
-            }
-            Substitution unknown;
-            foreach (param; _declarer.typeParamsOf(decl)) unknown[param.id] = _types.error;
-            type = instance.length > 0 ? instance[0] : _types.substitute(type, unknown);
-        }
         auto fields = _declarer.fieldsOf(type);
         _typing.patternConstructors[pattern.id] = decl;
         if (constructor.arguments.length != fields.length)

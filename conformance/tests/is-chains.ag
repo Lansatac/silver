@@ -1,0 +1,109 @@
+// In an `if` or `while` condition, `is` binds names for the rest of the `&&` chain and the branch.
+type Shape = Circle(radius: Float) | Square(side: Float) | Nothing
+type Entry(name: String, arity: Int)
+type Token = Word(text: String) | Number(value: Int) | End
+type Value = :Int | :String | :Shape
+type NotFound
+
+def describe(s: Shape): String {
+    if s is Circle(radius) && radius > 1.0 {
+        return "a big circle of {radius}"
+    } else if s is Circle(r) {
+        return "a small circle of {r}"
+    } else if s is Square(side) => return "a square of {side}"
+    return "nothing"
+}
+
+def lookup(text: String): Entry? => if text == "add" => Some(Entry("add", 2)) else if text == "neg" => Some(Entry("neg", 1)) else None
+
+def apply(t: Token): String => if t is Word(text) && lookup(text) is Some(entry) && entry.arity == 2 => "binary {entry.name}"
+    else "not binary"
+
+// Each step says when it runs, to show the chain stops at the first that fails.
+def step(name: String, result: Bool): Bool {
+    printl("  {name}")
+    return result
+}
+
+def tested(label: String, o: Int?): Int? {
+    printl("  value {label}")
+    return o
+}
+
+def chain(a: Int?, b: Int?, c: Bool): String {
+    printl("chain")
+    return if tested("a", a) is Some(x) && step("x > 0", x > 0) && tested("b", b) is Some(y) && step("c", c) => "{x + y}"
+        else "failed"
+}
+
+def kind(v: Value): String => if v is n: Int && n > 9 => "big {n}" else if v is s: String => "text {s}"
+    else if v is Shape => "a shape" else "other"
+
+def read(n: Int): Int ! NotFound => if n > 0 => n else Error(NotFound)
+
+def main(): Unit {
+    printl(describe(Circle(2.0)))
+    printl(describe(Circle(0.5)))
+    printl(describe(Square(3.0)))
+    printl(describe(Nothing))
+
+    printl(apply(Word("add")))
+    printl(apply(Word("neg")))
+    printl(apply(Word("mul")))
+    printl(apply(End))
+
+    printl(chain(Some(1), Some(2), true))
+    printl(chain(None, Some(2), true))
+    printl(chain(Some(-1), Some(2), true))
+    printl(chain(Some(1), None, true))
+    printl(chain(Some(1), Some(2), false))
+
+    printl(kind(12))
+    printl(kind(3))
+    printl(kind("x"))
+    printl(kind(Square(1.0)))
+    printl(kind(4))
+
+    // A value of `while` is tested again each time round.
+    val queue = [Some(1), Some(2), None, Some(4)]
+    mutable val i = 0
+    while queue[i] is Some(job) && job < 10 {
+        printl("job {job}")
+        i += 1
+    }
+    mutable val j = 0
+    while j < 4 && queue[j] is Some(job) {
+        j += 1
+        if job == 1 => continue
+        printl("second loop {job}")
+    }
+
+    // Names flow into nested patterns, error unions and blocks.
+    val nested: (Int?, Shape)? = Some((Some(3), Square(1.5)))
+    if nested is Some((Some(count), Square(side))) && count > 2 {
+        val area = side * side
+        printl("{count} {area}")
+    }
+    if read(0) is Error(reason) => printl("error {reason}")
+    if read(4) is Ok(value) && value is 4 => printl("ok {value}")
+
+    // Parentheses around part of the chain still carry its names.
+    val o: Int? = 5
+    if (o is Some(p) && p > 1) && p < 9 => printl("between {p}")
+
+    // A lambda in the branch captures a bound name; the else is written once.
+    val lambdas = if o is Some(q) => (k: Int) => k + q else (k: Int) => k
+    printl(lambdas(1))
+
+    // An `if` has a condition of its own wherever it is.
+    if val inner = (if o is Some(m) => Some(m * 2) else None) {
+        printl("inner {inner}")
+    }
+
+    // The name in the true branch is the matched value, not the one before it.
+    mutable val loops = 0
+    while loops < 3 && Some(loops) is Some(seen) {
+        loops += 1
+        printl("seen {seen}")
+    }
+}

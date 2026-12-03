@@ -1,0 +1,32 @@
+// A referenced member's name alone is `_: Type` whatever that type is: a sum referenced as a member
+// (`Shape` in `All`), and an intrinsic generic type (`Ref<Int>`, or `Ref` when the value can be only
+// one instance of it), which takes no field apart, so the rule against taking a `Ref` apart doesn't apply.
+import lang.ref
+
+type Shape = Circle(radius: Int) | Square(side: Int)
+type All = :Shape | :Int
+type Cell = :Ref<Int> | :String
+
+def all(a: All): String => match a {
+    Shape => "shape"
+    Int => "int"
+}
+
+def written(c: Cell): String => match c {
+    Ref<Int> => "ref"
+    String => "string"
+}
+
+def inferred(c: Cell): String => match c {
+    Ref => "ref"
+    String => "string"
+}
+
+def main(): Unit {
+    printl(all(Circle(1)))
+    printl(all(3))
+    printl(written(Ref(1)))
+    printl(written("s"))
+    printl(inferred(Ref(1)))
+    printl(inferred("s"))
+}

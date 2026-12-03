@@ -181,7 +181,7 @@ unittest
     auto a = analyzedErrors(`val a = parse("1") ?? 0
     val b = parse("1") ?? None
     val c = if val n = parse("1") => n else 0
-    val d = if val Error(e) = parse("1") => 1 else 0`);
+    val d = if parse("1") is Error(e) => 1 else 0`);
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType(`parse("1") ?? 0`, "Int");
     a.shouldHaveType(`parse("1") ?? None`, "Int?");

@@ -1,0 +1,8 @@
+// A name alone stands for a member of the value's type, and an `Int` has none.
+def describe(n: Int): String => match n {
+    Int => "any int"
+}
+
+def main(): Unit {
+    printl(describe(5))
+}

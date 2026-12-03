@@ -1,0 +1,7 @@
+// `!s is Circle` is `(!s) is Circle`, so `!` needs a Bool, and the error says how to write "isn't one".
+type Shape = Circle(radius: Float) | Square(side: Float)
+
+def main(): Unit {
+    val s: Shape = Square(1.0)
+    printl(!s is Circle(_))
+}

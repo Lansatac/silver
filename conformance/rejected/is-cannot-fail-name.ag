@@ -1,0 +1,5 @@
+// A name alone matches every value, so `is` would only rename it.
+def main(): Unit {
+    val o: Int? = 3
+    if o is x { printl(x) }
+}

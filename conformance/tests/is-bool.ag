@@ -1,0 +1,57 @@
+// `value is Pattern` is a Bool wherever it binds no name.
+type Shape = Circle(radius: Float) | Square(side: Float) | Nothing
+type Suit = Heart | Diamond | Spade | Club
+type Json = :Int | :String | :Bool | Null
+type NotFound
+type Denied
+
+def both(a: Bool, b: Bool): String => "{a} {b}"
+
+def open(n: Int): Int ! NotFound | Denied => if n == 0 => Error(NotFound) else if n < 0 => Error(Denied) else n
+
+def main(): Unit {
+    val s: Shape = Square(2.0)
+    val red = s is Circle
+    printl(red)
+    printl(s is Square | Nothing)
+    printl(s is Square(2.0))
+    printl(s is Square(1.0) | Circle(_))
+    printl(both(s is Square, s is Nothing))
+    printl(!(s is Circle) && s is Square)
+    printl(s is Circle || s is Nothing || s is Square)
+    printl((s is Square) == true)
+
+    val suit = Spade
+    printl(suit is Heart | Diamond)
+    printl(suit is Spade | Club)
+
+    val o: Int? = 7
+    val none: Int? = None
+    printl(o is None)
+    printl(none is None)
+    printl(o is Some)
+    printl(o is Some(7))
+    printl(o is Some(1 | 2 | 7))
+    printl([o is Some(8), none is Some(_)])
+
+    val n = 6
+    printl(n is 6)
+    printl(n is 1 | 2 | 3)
+    printl(n | 1 is 7)
+    printl("a" is "a" | "b")
+
+    val pair = (1, "x")
+    printl(pair is (1, _))
+    printl(pair is (_, "y"))
+
+    val values: [Json] = [1, "two", true, Null]
+    for v in values {
+        printl("{v is Int} {v is _: String} {v is Bool | Null}")
+    }
+
+    printl(open(1) is Ok(1))
+    printl(open(0) is Error(NotFound))
+    printl(open(-1) is Error(NotFound))
+    printl(open(-1) is Error)
+    printl(open(5) is Ok)
+}

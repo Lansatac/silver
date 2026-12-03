@@ -1,0 +1,9 @@
+// What a condition binds is in scope in the true branch, not in the `else`.
+def main(): Unit {
+    val o: Int? = 3
+    if o is Some(n) && n > 5 {
+        printl(n)
+    } else {
+        printl(n)
+    }
+}

@@ -83,11 +83,11 @@ def listedByType(r: Int ! Oops | Odd): String => match r {
     Error(_: Oops | _: Odd) => "an error"
 }
 
-def membership(s: Shape): Bool => if val Circle(_) | Square(_) = s => true else false
+def membership(s: Shape): Bool => if s is Circle(_) | Square(_) => true else false
 
 def lone(s: Shape): String
 {
-    if val Triangle(_, _) | Square(_) = s => return "angular"
+    if s is Triangle(_, _) | Square(_) => return "angular"
     "not angular"
 }
 
@@ -147,8 +147,8 @@ def main(): Unit {
     printl(lone(Circle(1.0)))
     printl(exhaustive(Diamond))
     printl(exhaustive(Club))
-    printl(if val Heart | Spade = Spade => "found" else "none")
-    printl(if val Heart | Spade = Club => "found" else "none")
-    if val Heart | Spade = Heart => printl("no else")
-    printl(if val Some(1) | None = Some(2) => "yes" else "no")
+    printl(if Spade is Heart | Spade => "found" else "none")
+    printl(if Club is Heart | Spade => "found" else "none")
+    if Heart is Heart | Spade => printl("no else")
+    printl(if Some(2) is Some(1) | None => "yes" else "no")
 }

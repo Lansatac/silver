@@ -24,7 +24,7 @@ Only the very start of the file counts: `#!` anywhere else is an error.
 
 Case is significant and enforced. A name starting with an uppercase letter is a type or constructor. A name starting with a lowercase letter or `_` is a value, binding or module.
 
-The reserved words are `alias`, `break`, `continue`, `def`, `else`, `fail`, `false`, `for`, `if`, `import`, `in`, `interface`, `intrinsic`, `match`, `module`, `mutable`, `native`, `private`, `return`, `tail`, `true`, `type`, `val`, `while`, `with` and `_`.
+The reserved words are `alias`, `break`, `continue`, `def`, `else`, `fail`, `false`, `for`, `if`, `import`, `in`, `interface`, `intrinsic`, `is`, `match`, `module`, `mutable`, `native`, `private`, `return`, `tail`, `true`, `type`, `val`, `while`, `with` and `_`.
 
 `test` is reserved only in one position: at the top level, followed by a string. It remains usable as a name everywhere else.
 
@@ -90,7 +90,8 @@ From loosest to tightest:
 
 The condition of an `if` or `while`, the iterable of a `for` and the subject of a `match` are parsed below lambda level. A lambda in one of those positions needs parentheses.
 
+What follows [`is`](user-types.md#is) is a pattern, not an operand: it runs as far as a pattern can, so a `|` after `is` separates alternatives, and the pattern ends at what can't continue one, such as `&&`, `||`, `=>`, `{`, `)`, `,` or `]`. So `a | b is P` tests `a | b`, and `x is P == y` is an error, as `a == b == c` is.
+
 ## Current implementation
 
 - `tail` isn't reserved yet.
-- [`is`](user-types.md#is) isn't built yet, so it isn't an operator or a reserved word.

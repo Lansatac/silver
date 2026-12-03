@@ -178,7 +178,7 @@ These work on an error union as they do on an option, and drop the error:
 - `a?.b` and `a?.f(...)` with `a: T ! E` are a `U ! E` when the field or call gives a `U`, and a `U` with `E` and `F` [listed together](#where-errors-meet) when it gives a `U ! F`, so `readFile(path)?.parse()?` passes on either function's error.
 
 
-`while val` doesn't take an error union, since the loop would end on an error without a word. Unwrap the error first: `while val line = read()? { ... }`.
+`while val` doesn't take an error union, since the loop would end on an error without a word. Unwrap the error first: `while val line = read()? { ... }`. A `while` that tests with [`is`](user-types.md#is) is accepted, as in `while read() is Ok(Some(line)) { ... }`: there `Ok` is the word, and says that an error ends the loop.
 
 ### match
 

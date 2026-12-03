@@ -46,8 +46,15 @@ package void checkCoverage(const MatchExpr match_, CoveragePattern[] patterns, T
     Coverage(types, declarer, collector).check(match_, patterns, subject, span);
 }
 
-/// Reports each alternative of `pattern` that an alternative before it covers, for an `if val`,
-/// which has no other arms to be covered by and needn't be exhaustive.
+/// Whether `pattern` matches every value of `subject`.
+package bool matchesEverything(CoveragePattern pattern, Type subject, TypeTable types, Declarer declarer, Collector collector)
+{
+    string[] witness;
+    return !Coverage(types, declarer, collector).findUncovered([[pattern]], [subject], witness);
+}
+
+/// Reports each alternative of `pattern` that an alternative before it covers, for an `is`, which
+/// has no other arms to be covered by and needn't be exhaustive.
 package void checkRepeatedAlternatives(CoveragePattern pattern, Type subject, TypeTable types, Declarer declarer,
     Collector collector)
 {
