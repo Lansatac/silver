@@ -56,6 +56,9 @@ private struct Value
 {
     Expr expr;
     Held held;
+    /// The locals of the `binding` blocks in a condition that are still held when it's true, outermost
+    /// first, which the `If`'s true branch drops.
+    Local[] bound;
 }
 
 /// What a value is for when it's the last thing worked out before control leaves some scopes: it
@@ -109,9 +112,6 @@ private struct Counting
     Expr[const(Local)] partNamed;
     /// The parts a `Move` has taken out of a local that is still dropped, which its drop leaves out.
     Step[][][const(Local)] partly;
-    /// The locals of the `binding` blocks visited since the condition being visited began, which the
-    /// `If`'s true branch drops.
-    Local[] carried;
 
     /// A function's body, giving back an owned result.
     Expr result(Expr body)
@@ -496,12 +496,9 @@ private struct Counting
 
     private Value visitIf(Expr e, ref If if_, Leave* leave)
     {
-        auto outer = carried;
-        carried = null;
-        auto condition = plain(*if_.condition).expr;
-        auto bound = carried;
-        carried = outer;
-        auto whenTrue = bound.length == 0 ? visit(*if_.trueBody, leave) : visitBound(*if_.trueBody, bound, leave);
+        auto condition = plain(*if_.condition);
+        auto whenTrue = condition.bound.length == 0 ? visit(*if_.trueBody, leave)
+            : visitBound(*if_.trueBody, condition.bound, leave);
         auto whenFalse = visit(*if_.falseBody, leave);
         auto held = Held.flat;
         if (holds(e.type))
@@ -519,7 +516,9 @@ private struct Counting
             else held = arms.any!(arm => arrives(*arm) && arm.held == Held.borrowed) ? Held.borrowed
                 : arms.any!(arm => arrives(*arm)) ? Held.permanent : Held.flat;
         }
-        return Value(Expr(e.type, e.span, ExprKind(If(boxed(condition), boxed(whenTrue.expr), boxed(whenFalse.expr)))), held);
+        // Inside a condition, the true branch can be a `binding` block, whose locals this `If` passes on.
+        return Value(Expr(e.type, e.span, ExprKind(If(boxed(condition.expr), boxed(whenTrue.expr), boxed(whenFalse.expr)))),
+            held, whenTrue.bound);
     }
 
     /// `body`, the true branch of an `If` whose condition's `binding` blocks let `bound`, which are
@@ -536,17 +535,18 @@ private struct Counting
     }
 
     /// A `binding` block, which drops its locals only when its value is false: when it's true, the
-    /// `If` it's in the condition of has them in its true branch.
+    /// `If` it's in the condition of has them, given back as `bound`, in its true branch.
     private Value visitBinding(Expr e, ref Block block)
     {
         scopes ~= Scope();
         Stmt[] statements;
         foreach (ref statement; block.statements) statements ~= visitStmt(statement);
-        auto result = plain(*block.result).expr;
+        auto inner = plain(*block.result);
+        auto result = inner.expr;
         Stmt[] mine;
         foreach_reverse (local; scopes[$ - 1].owned) mine ~= dropsOf(local, e.span);
         mine = stillOwed(mine);
-        carried ~= scopes[$ - 1].owned;
+        auto bound = scopes[$ - 1].owned ~ inner.bound;
         scopes.length--;
         if (mine.length > 0)
         {
@@ -554,7 +554,7 @@ private struct Counting
             auto passed = Expr(e.type, e.span, ExprKind(BoolLit(true)));
             result = Expr(e.type, e.span, ExprKind(If(boxed(result), boxed(passed), boxed(failed))));
         }
-        return Value(Expr(e.type, e.span, ExprKind(Block(statements, boxed(result)))), Held.flat);
+        return Value(Expr(e.type, e.span, ExprKind(Block(statements, boxed(result)))), Held.flat, bound);
     }
 
     private Value visitBlock(Expr e, ref Block block, Leave* leave)
