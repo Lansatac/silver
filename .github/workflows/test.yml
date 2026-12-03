@@ -4,10 +4,13 @@
 # redub's version from the same Dockerfile.
 name: test
 
+# A change that touches only the documentation doesn't run it: nothing built or tested reads docs/.
 on:
   push:
     branches: [master]
+    paths-ignore: ['docs/**', 'README.md']
   pull_request:
+    paths-ignore: ['docs/**', 'README.md']
   workflow_dispatch:
 
 concurrency:
