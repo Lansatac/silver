@@ -22,7 +22,7 @@ if isReady {
 
 `if` is an expression. Its arms must have a common type unless the value is dropped. An `if` without `else` has value `()`.
 
-`if val` unwraps an option. The name is immutable and is in scope only in the then-branch:
+`if val` unwraps an option, or the success of an [error union](errors.md#the-option-operators). It takes a name and nothing else, which is immutable and is in scope only in the then-branch:
 
 ```silver
 val size = if val found = lookup(key) => found.size else 0
@@ -34,7 +34,13 @@ A condition can test a value against a pattern with [`is`](user-types.md#is), an
 if shape is Circle(radius) && radius > 1.0 {
     printl("a big circle")
 }
+
+if lookup(key) is Some(found) && found.size > 0 {
+    use(found)
+}
 ```
+
+`if val` can't be joined to a condition with `&&`: `if val x = a && b` would take all of `a && b` as the value, which is an error. Write `a is Some(x) && b` instead.
 
 ## while
 
@@ -53,6 +59,16 @@ while val line = read()! {
     printl(line)
 }
 ```
+
+A `while` condition can bind names with [`is`](user-types.md#is), as an `if` condition can. The condition is tested again before each iteration, and its names are in scope in the body:
+
+```silver
+while pending(queue) is Some(job) && job.ready {
+    run(job)
+}
+```
+
+`while val` refuses an error union, since it would end the loop on an error without a word; `while read() is Ok(Some(line))` says that it does (see [Errors](errors.md#the-option-operators)).
 
 ## for
 
@@ -178,9 +194,9 @@ Otherwise `-O` is meant to change only speed: a program that stays within the st
 
 ## Open questions
 
-None.
+- Whether `if val name = option` takes `&&` conditions after it, as `is` does: see [User types](user-types.md#open-questions).
 
 ## Current implementation
 
-- [`is`](user-types.md#is) isn't built yet. Until it is, `if val` also takes a constructor pattern, as in `if val Circle(radius) = shape`; see [User types](user-types.md#current-implementation).
+- [`is`](user-types.md#is) is built as described, in `if` and `while` conditions alike; see [User types](user-types.md#current-implementation).
 - An array and an `Interval` each have a loop of their own, which does what their `next` would. A generic function given one for a type parameter steps it through `next`.
