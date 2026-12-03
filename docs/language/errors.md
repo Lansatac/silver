@@ -174,7 +174,7 @@ val z: Int = none()?                                      // none<Int ! Oops>, i
 These work on an error union as they do on an option, and drop the error:
 
 - `a ?? b` is the value, or else `b`, with the result types `??` has on an option. So `parseInt(text) ?? None` is an `Int?`.
-- `if val n = parseInt(text)` binds the value. `if val Error(reason) = parseInt(text)` binds the error.
+- `if val n = parseInt(text)` binds the value. `if parseInt(text) is Error(reason)` binds the error, with [`is`](user-types.md#is).
 - `a?.b` and `a?.f(...)` with `a: T ! E` are a `U ! E` when the field or call gives a `U`, and a `U` with `E` and `F` [listed together](#where-errors-meet) when it gives a `U ! F`, so `readFile(path)?.parse()?` passes on either function's error.
 
 

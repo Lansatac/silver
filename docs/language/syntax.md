@@ -75,7 +75,7 @@ From loosest to tightest:
 | `if`, `while`, `for`, `match`, lambdas | |
 | `\|\|` | left |
 | `&&` | left |
-| `==` `!=` | none |
+| `==` `!=` `is` | none |
 | `<` `<=` `>` `>=` | none |
 | `..` | none |
 | `??` | right |
@@ -93,3 +93,4 @@ The condition of an `if` or `while`, the iterable of a `for` and the subject of 
 ## Current implementation
 
 - `tail` isn't reserved yet.
+- [`is`](user-types.md#is) isn't built yet, so it isn't an operator or a reserved word.

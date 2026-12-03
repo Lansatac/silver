@@ -185,6 +185,7 @@ The patterns are:
 | Pattern | Matches |
 | --- | --- |
 | `Member(p, q)` | a member, with nested positional patterns |
+| `Member`, `Type` | a member, whatever it holds |
 | `name: Type` | a member by type, bound to `name` |
 | `name` | anything, bound to `name` |
 | `_` | anything |
@@ -197,6 +198,15 @@ The patterns are:
 A match must be exhaustive, and the error names what's missing, including through nested patterns and tuples. `Bool` is exhausted by `true` and `false`, while integer and string literals need a `_`. An unreachable arm is an error.
 
 Bindings are immutable and in scope only in their arm.
+
+A member's name alone matches any value of that member, so `Circle` is `Circle(_)` and `Int` is `_: Int`, for an arm that needs nothing from the value. `Some`, `Ok` and `Error` work the same way.
+
+```silver
+val round = match shape {
+    Circle => true
+    Square | Nothing => false
+}
+```
 
 ### Alternatives
 
@@ -233,22 +243,64 @@ An instance the value can't be is an error, as `Box<String>(s)` on a `Box<Int>` 
 
 A pattern compares by structure: a member pattern looks at the value's fields, and never calls the type's `opEquals`. So for a type whose `opEquals` treats `Fraction(1, 2)` and `Fraction(2, 4)` as equal, `f == Fraction(1, 2)` can be true where the pattern `Fraction(1, 2)` doesn't match `f`. To branch on the type's own equality, compare with `==`.
 
-`if val` is the one-arm form. It takes a constructor pattern, including `Some(p)`, `None`, `Ok(p)` and `Error(p)`, and doesn't need to be exhaustive:
+## is
+
+`value is Pattern` is a `Bool`: whether the value matches the pattern. It takes any pattern a `match` arm does, and needn't be exhaustive.
 
 ```silver
-val r = if val Circle(radius) = shape => radius else 0.0
+val sign = kind is Plus | Minus
+val missing = found is None
+if shape is Circle { printl("round") }
 ```
 
-Its pattern can be alternatives of constructor patterns, which tests whether a value is one of several members:
+It binds as tightly as `==`, and like `==` it doesn't chain. Everything after `is` up to the next `&&`, `||`, `=>` or `{` is the pattern, so a `|` there separates alternatives.
+
+In the condition of an `if` or a `while`, the pattern can bind names. They are in scope in the rest of the condition and in the branch or body, and not in an `else`:
 
 ```silver
-val sign = if val Plus | Minus = kind => true else false
+val r = if shape is Circle(radius) => radius else 0.0
+
+if value is n: Int {
+    printl(n + 1)
+}
+
+while pending(queue) is Some(job) {
+    run(job)
+}
 ```
+
+Conditions joined by `&&` run left to right and stop at the first that fails, so each can use the names bound before it:
+
+```silver
+if shape is Circle(radius) && radius > 1.0 {
+    printl("a big circle of {radius}")
+}
+
+if token is Word(text) && lookup(text) is Some(entry) && entry.arity == 2 {
+    apply(entry)
+}
+```
+
+Names pass only through `&&`. An `is` that binds a name is an error anywhere it could be skipped or its names would have nowhere to go: under `||` or `!`, and outside the condition of an `if` or `while`. Write `_` for the parts instead, or use a `match`:
+
+```silver
+val big = shape is Circle(r) && r > 1.0       // error: `r` is bound outside a condition
+if !(shape is Circle(r)) { ... }              // error: `r` is bound under `!`
+if !(shape is Circle) { ... }                 // fine
+if shape is Circle || shape is Square { ... } // fine, and so is `shape is Circle | Square`
+```
+
+A pattern that can't fail, as in `shape is _` or `shape is s`, is an error, like an unreachable arm: there is nothing to test. So is a pattern the value can never match.
+
+An option or error union is more often unwrapped with [`if val`](control-flow.md#if), which binds the present value without naming `Some` or `Ok`.
 
 ## Open questions
 
 - Guards on match arms. A guard will apply to its whole arm, every alternative included; whether a guard that fails after one alternative matched goes on to try the next is part of this question.
 - Names bound in alternatives, allowed when every alternative binds the same names at the same types, as in `Circle(r) | Sphere(r) => r`
+- A spelling for "isn't", such as `shape is not Circle`, in place of `!(shape is Circle)`
+- Narrowing the tested value itself, so that after `if shape is Circle` the branch can read `shape.radius` with no second name. It would apply to an immutable name, and `is` as designed leaves room for it.
+- Whether `if val name = option` takes `&&` conditions after it, as `is` does
 - The rest of [the shared fields proposal](../proposals/shared-fields.md): what an enum has beyond data, the way back from a value to a member, crossing to C, flags, and a member backed by a whole value
 - Named constants as patterns, as in `match p { origin => ... }`, and whether one compares with `==`, since it's a whole value rather than a structure
 - Named patterns, alongside named arguments
@@ -256,5 +308,7 @@ val sign = if val Plus | Minus = kind => true else false
 - Construction that's private to a type's module, with its fields still readable and matchable everywhere, so a function such as `percent` above is the only way to a value. `with` and assignment would be the module's too. See [Modules](modules.md#open-questions) for hiding the fields as well.
 
 ## Current implementation
+
+[`is`](#is) isn't built yet, and `is` is still an ordinary name. What stands in for it is `if val Pattern = value`, a one-arm `match` that takes a constructor pattern or alternatives of them, as in `if val Circle(radius) = shape => radius else 0.0` and `if val Plus | Minus = kind => true else false`; it can't be joined to a condition with `&&`, and `while val` takes only a name. `is` replaces it, and `if val` then takes only a name. A member's name alone isn't a pattern yet either, except a marker's: `Circle` for a member with fields is `T0019` and is written `Circle(_)`, and `Int` is written `_: Int`.
 
 [Alternatives](#alternatives) in patterns are built, in `match` and `if val`, as described. A name in an alternative is `T0061`, and a redundant alternative is `T0025` at that alternative, or once at the arm when all of its alternatives are covered. The rest matches this description. A marker stays a tag and holds none of its values: sema evaluates each marker's values once, and a read of a shared field on a value of the sum calls one function per sum and field that chooses by member, giving a marker's value built as a [constant](bindings.md#current-implementation)'s use is, or reading a product member's own field. Neither backend has anything of its own for it.

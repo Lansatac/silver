@@ -28,7 +28,13 @@ if isReady {
 val size = if val found = lookup(key) => found.size else 0
 ```
 
-`if val` also takes a constructor pattern, as a one-arm [`match`](user-types.md#match).
+A condition can test a value against a pattern with [`is`](user-types.md#is), and use the names the pattern binds in the rest of the condition and in the branch:
+
+```silver
+if shape is Circle(radius) && radius > 1.0 {
+    printl("a big circle")
+}
+```
 
 ## while
 
@@ -176,4 +182,5 @@ None.
 
 ## Current implementation
 
+- [`is`](user-types.md#is) isn't built yet. Until it is, `if val` also takes a constructor pattern, as in `if val Circle(radius) = shape`; see [User types](user-types.md#current-implementation).
 - An array and an `Interval` each have a loop of their own, which does what their `next` would. A generic function given one for a type parameter steps it through `next`.
