@@ -1,0 +1,10 @@
+// `Box<Int>` alone is no more a member of a `Box<Int>` than `Box` is.
+type Box<T>(value: T)
+
+def describe(b: Box<Int>): String => match b {
+    Box<Int> => "box"
+}
+
+def main(): Unit {
+    printl(describe(Box(1)))
+}

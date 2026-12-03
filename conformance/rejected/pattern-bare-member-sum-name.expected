@@ -1,1 +1,1 @@
-T0019: `Shape` is a sum, which no member's name alone stands for; write one of its members, or bind a value of it with `name: Shape`
+T0019: `Shape` alone stands for a member of the value's type, and a value of exactly type `Shape` has none; use `_`, or a name to bind it

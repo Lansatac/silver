@@ -1,0 +1,11 @@
+// A name alone stands for a member of the value's type, and a `Box<Int>` has none, with or without
+// its type arguments.
+type Box<T>(value: T)
+
+def describe(b: Box<Int>): String => match b {
+    Box => "box"
+}
+
+def main(): Unit {
+    printl(describe(Box(1)))
+}

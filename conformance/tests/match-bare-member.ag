@@ -50,10 +50,6 @@ def products(p: Pair): String => match p {
     Pair => "other pair"
 }
 
-def whole(b: Box<Int>): String => match b {
-    Box => "box"
-}
-
 def instance(b: Boxes): String => match b {
     Box<Int> => "int box"
     Box<String> => "string box"
@@ -63,10 +59,6 @@ def viaAlias(m: Mixed): String => match m {
     IntBox => "int box"
     StrBox => "string box"
     Dot => "dot"
-}
-
-def onInt(n: Int): String => match n {
-    Int => "any int"
 }
 
 def ifVal(s: Shape): String {
@@ -96,12 +88,10 @@ def main(): Unit {
     printl(tuples(Nothing, 3))
     printl(products(Pair(Circle(1), Square(2, "x"))))
     printl(products(Pair(Nothing, Nothing)))
-    printl(whole(Box(1)))
     printl(instance(Box(1)))
     printl(instance(Box("s")))
     printl(viaAlias(Box(1)))
     printl(viaAlias(Dot))
-    printl(onInt(5))
     printl(ifVal(Circle(1)))
     printl(ifVal(Nothing))
 }

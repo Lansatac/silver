@@ -10207,14 +10207,17 @@ private final class TypeChecker
                 type = instance.length > 0 ? instance[0] : _types.substitute(type, unknown);
             }
         }
-        // A member's name alone takes nothing apart, so it is `_: Type` whatever the type is. A
-        // sum's own name on a value of that sum is left an error until it's decided.
+        // A member's name alone takes nothing apart, so it is `_: Type` whatever the type is. It has
+        // to be a member of the value's type, so a value that is exactly that type has no use for
+        // it. A marker alone is the exception, as it always was.
         if (bare)
         {
-            if (members > 0 && type == subject)
+            auto marker = decl.isValid && members == 0 && !_declarer.isHandle(decl) && !_declarer.isIntrinsic(decl)
+                && _declarer.fieldsOf(type).length == 0;
+            if (type == subject && !marker)
             {
-                return reportPattern(pattern.span, "`%s` is a sum, which no member's name alone stands for; write one of its members, or bind a value of it with `name: %s`"
-                    .format(printTypeExpr(constructor.type), printTypeExpr(constructor.type)));
+                return reportPattern(pattern.span, "`%s` alone stands for a member of the value's type, and a value of exactly type `%s` has none; use `_`, or a name to bind it"
+                    .format(printTypeExpr(constructor.type), _types.describe(type)));
             }
             if (decl.isValid) _typing.patternConstructors[pattern.id] = decl;
             return testsForMember(pattern, type, subject);

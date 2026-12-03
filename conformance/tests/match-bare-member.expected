@@ -19,11 +19,9 @@ string
 rest
 circle then square
 other pair
-box
 int box
 string box
 int box
 dot
-any int
 circle
 not

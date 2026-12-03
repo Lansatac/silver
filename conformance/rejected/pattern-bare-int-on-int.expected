@@ -1,0 +1,1 @@
+T0019: `Int` alone stands for a member of the value's type, and a value of exactly type `Int` has none; use `_`, or a name to bind it
