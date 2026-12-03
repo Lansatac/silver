@@ -192,10 +192,31 @@ The patterns are:
 | `Some(p)`, `None` | options |
 | `Ok(p)`, `Error(p)` | error unions; see [Errors](errors.md#match) |
 | `(p, q)` | a tuple, with nested patterns |
+| `p \| q` | what either alternative matches |
 
 A match must be exhaustive, and the error names what's missing, including through nested patterns and tuples. `Bool` is exhausted by `true` and `false`, while integer and string literals need a `_`. An unreachable arm is an error.
 
 Bindings are immutable and in scope only in their arm.
+
+### Alternatives
+
+`p | q` matches a value that any of its alternatives matches, trying them left to right, so one arm can serve several patterns:
+
+```silver
+def parseSuit(text: String): Suit? => match text {
+    "h" | "♥" => Heart
+    "d" | "♦" => Diamond
+    "s" | "♠" => Spade
+    "c" | "♣" => Club
+    _ => None
+}
+```
+
+Alternatives can be written wherever a pattern can, and `|` binds loosest: in `Some(1 | 2)` they're inside the `Some`, and `(Heart | Diamond, _)` is a tuple whose first element is either. A line can end or begin with `|`, so a long list wraps. After a type, a `|` belongs to the type, as in `r: Int ! NotFound | Denied`.
+
+An alternative binds no names, and using one is an error: write `_` for a part that isn't needed, as in `Circle(_) | Square(_)` or `_: Int | _: Float`. A name the arm needs is bound outside the alternatives, as `Some(n)` isn't in `(Some(n), Heart | Diamond)`, or read from the value, which a sum's [shared fields](#shared-fields) allow for every member.
+
+Alternatives count towards a match being exhaustive, so `Heart | Diamond` and `Spade | Club` cover a `Suit` in two arms. An alternative that can never match, because earlier arms or earlier alternatives cover it, is an error like an unreachable arm, reported at that alternative: `1 | 1`, `_ | 1`, or `Heart | Spade` after an arm for `Heart`.
 
 A member pattern of a [generic](generics.md) type can write its type arguments, as construction does, and then matches only that instance. Without them it takes the instance from the value, as `Box(v)` on a `Box<Int>` binds an `Int`. Written ones are how a sum over two instances of one type is taken apart:
 
@@ -218,9 +239,16 @@ A pattern compares by structure: a member pattern looks at the value's fields, a
 val r = if val Circle(radius) = shape => radius else 0.0
 ```
 
+Its pattern can be alternatives of constructor patterns, which tests whether a value is one of several members:
+
+```silver
+val sign = if val Plus | Minus = kind => true else false
+```
+
 ## Open questions
 
-- Guards on match arms
+- Guards on match arms. A guard will apply to its whole arm, every alternative included; whether a guard that fails after one alternative matched goes on to try the next is part of this question.
+- Names bound in alternatives, allowed when every alternative binds the same names at the same types, as in `Circle(r) | Sphere(r) => r`
 - The rest of [the shared fields proposal](../proposals/shared-fields.md): what an enum has beyond data, the way back from a value to a member, crossing to C, flags, and a member backed by a whole value
 - Named constants as patterns, as in `match p { origin => ... }`, and whether one compares with `==`, since it's a whole value rather than a structure
 - Named patterns, alongside named arguments
@@ -229,4 +257,4 @@ val r = if val Circle(radius) = shape => radius else 0.0
 
 ## Current implementation
 
-The implementation matches this description. A marker stays a tag and holds none of its values: sema evaluates each marker's values once, and a read of a shared field on a value of the sum calls one function per sum and field that chooses by member, giving a marker's value built as a [constant](bindings.md#current-implementation)'s use is, or reading a product member's own field. Neither backend has anything of its own for it.
+[Alternatives](#alternatives) in patterns aren't built yet: `p | q` is a parse error, in `match` and in `if val`. The rest matches this description. A marker stays a tag and holds none of its values: sema evaluates each marker's values once, and a read of a shared field on a value of the sum calls one function per sum and field that chooses by member, giving a marker's value built as a [constant](bindings.md#current-implementation)'s use is, or reading a product member's own field. Neither backend has anything of its own for it.
