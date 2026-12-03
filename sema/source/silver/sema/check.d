@@ -10213,7 +10213,7 @@ private final class TypeChecker
         {
             if (type == subject)
             {
-                return reportPattern(pattern.span, "`%s` alone stands for a member of the value's type, and a value of exactly type `%s` has none; use `_`, or a name to bind it"
+                return reportPattern(pattern.span, "`%s` alone stands for a member of the value's type, but the value is a `%s` itself; use `_`, or a name to bind it"
                     .format(printTypeExpr(constructor.type), _types.describe(type)));
             }
             if (decl.isValid) _typing.patternConstructors[pattern.id] = decl;
