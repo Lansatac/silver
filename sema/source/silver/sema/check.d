@@ -9821,10 +9821,12 @@ private final class TypeChecker
     private Type synthesizeIs(const IsExpr test, BodyContext ctx)
     {
         auto reported = _collector.diagnostics.length;
+        Type subject;
         if (auto not = test.value.kind.match!((ref const UnaryExpr u) => u.op == UnaryOp.Not ? &u : null, (ref const _) => null))
         {
-            // `!s is Circle` is `(!s) is Circle`: the operand is typed first, so that one that
-            // isn't a `Bool` gets one error saying so rather than two that don't say why.
+            // `!s is Circle` is `(!s) is Circle`: the operand is typed here, so that one that isn't
+            // a `Bool` gets one error saying so rather than two that don't say why. It's typed once:
+            // typing the whole `!` after it would double the work at each level of nesting.
             auto operand = synthesize(*not.operand, ctx);
             if (_collector.diagnostics.length > reported || isUnknown(operand)) return _types.bool_;
             if (!isAssignable(operand, _types.bool_))
@@ -9834,8 +9836,10 @@ private final class TypeChecker
                     ~ "doesn't match, write `!(value is Pattern)`").format(_types.describe(operand)));
                 return _types.bool_;
             }
+            subject = _types.bool_;
+            _typing.exprTypes[test.value.id] = subject;
         }
-        auto subject = _declarer.requireTyped(synthesize(*test.value, ctx), test.value.span);
+        else subject = _declarer.requireTyped(synthesize(*test.value, ctx), test.value.span);
         reported = _collector.diagnostics.length;
         auto outer = _unresolvedPattern;
         _unresolvedPattern = false;
@@ -9847,9 +9851,11 @@ private final class TypeChecker
         {
             // A pattern that only takes the value apart is a `val`'s job, or a `match`'s.
             auto whole = test.pattern.kind.match!((ref const VarDecl _) => true, (ref const _) => false);
+            auto tuple = test.pattern.kind.match!((ref const TuplePattern _) => true, (ref const _) => false);
             auto apart = !bindsNames(*test.pattern) ? ""
                 : isValPattern(*test.pattern) ? "; to name %s, write `val %s = ` and the value before it"
                     .format(whole ? "it" : "its parts", patternText(*test.pattern))
+                : tuple ? "; to name its parts, use a `match`"
                 : "; to name its parts, read its fields or use a `match`";
             _collector.reportError(DiagnosticCode.PatternCannotFail, test.pattern.span,
                 "Every `%s` matches this pattern, so the `is` is always true and tests nothing%s"
