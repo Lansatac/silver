@@ -1,0 +1,11 @@
+// A marker's name alone is no more a member of a value of exactly that marker's type than `Int` is
+// of an `Int`.
+type Earth
+
+def describe(planet: Earth): String => match planet {
+    Earth => "home"
+}
+
+def main(): Unit {
+    printl(describe(Earth))
+}

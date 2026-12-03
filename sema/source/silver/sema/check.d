@@ -10208,13 +10208,10 @@ private final class TypeChecker
             }
         }
         // A member's name alone takes nothing apart, so it is `_: Type` whatever the type is. It has
-        // to be a member of the value's type, so a value that is exactly that type has no use for
-        // it. A marker alone is the exception, as it always was.
+        // to be a member of the value's type, so a value that is exactly that type has no use for it.
         if (bare)
         {
-            auto marker = decl.isValid && members == 0 && !_declarer.isHandle(decl) && !_declarer.isIntrinsic(decl)
-                && _declarer.fieldsOf(type).length == 0;
-            if (type == subject && !marker)
+            if (type == subject)
             {
                 return reportPattern(pattern.span, "`%s` alone stands for a member of the value's type, and a value of exactly type `%s` has none; use `_`, or a name to bind it"
                     .format(printTypeExpr(constructor.type), _types.describe(type)));
