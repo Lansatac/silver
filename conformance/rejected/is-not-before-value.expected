@@ -1,0 +1,1 @@
+T0001: `!` applies to the `Shape` before `is`, not to the `is`, and needs a `Bool`; to test that a value doesn't match, write `!(value is Pattern)`

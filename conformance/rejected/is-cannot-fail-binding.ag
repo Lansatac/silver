@@ -1,0 +1,7 @@
+// A pattern that only takes a value apart can't fail, even when it binds names in a chain: a `val` names the parts.
+def main(): Unit {
+    val pair = (1, 2)
+    if pair is (a, b) && a < b {
+        printl(a)
+    }
+}

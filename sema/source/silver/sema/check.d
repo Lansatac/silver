@@ -1535,6 +1535,7 @@ private final class TypeChecker
             (const UnaryExpr unary) => requireConstantExpr(*unary.operand),
             (const BinaryExpr binary) => requireConstantExpr(*binary.left) && requireConstantExpr(*binary.right),
             (const Identifier _) => requireConstantName(expr),
+            (const IsExpr _) => reportNonConstant(expr, "A top-level constant can't test a value with `is`"),
             (const MemberAccess access) => expr.id in _resolutions.resolutions || isModulePath(expr) || isModulePath(*access.object)
                 ? requireConstantName(expr) : requireFieldOfConstant(*access.object),
             (_) => reportNonConstant(expr),
@@ -9819,8 +9820,23 @@ private final class TypeChecker
     /// fail: one every value matches tests nothing.
     private Type synthesizeIs(const IsExpr test, BodyContext ctx)
     {
-        auto subject = _declarer.requireTyped(synthesize(*test.value, ctx), test.value.span);
         auto reported = _collector.diagnostics.length;
+        if (auto not = test.value.kind.match!((ref const UnaryExpr u) => u.op == UnaryOp.Not ? &u : null, (ref const _) => null))
+        {
+            // `!s is Circle` is `(!s) is Circle`: the operand is typed first, so that one that
+            // isn't a `Bool` gets one error saying so rather than two that don't say why.
+            auto operand = synthesize(*not.operand, ctx);
+            if (_collector.diagnostics.length > reported || isUnknown(operand)) return _types.bool_;
+            if (!isAssignable(operand, _types.bool_))
+            {
+                _collector.reportError(DiagnosticCode.TypeMismatch, test.value.span,
+                    ("`!` applies to the `%s` before `is`, not to the `is`, and needs a `Bool`; to test that a value "
+                    ~ "doesn't match, write `!(value is Pattern)`").format(_types.describe(operand)));
+                return _types.bool_;
+            }
+        }
+        auto subject = _declarer.requireTyped(synthesize(*test.value, ctx), test.value.span);
+        reported = _collector.diagnostics.length;
         auto outer = _unresolvedPattern;
         _unresolvedPattern = false;
         scope (exit) _unresolvedPattern = outer;
@@ -9829,12 +9845,36 @@ private final class TypeChecker
         if (isUnknown(subject) || _collector.diagnostics.length > reported || _unresolvedPattern) return _types.bool_;
         if (matchesEverything(pattern, subject, _types, _declarer, _collector))
         {
+            // A pattern that only takes the value apart is a `val`'s job, or a `match`'s.
+            auto apart = !bindsNames(*test.pattern) ? ""
+                : isValPattern(*test.pattern) ? "; to name its parts, write `val %s = ` and the value before it".format(patternText(*test.pattern))
+                : "; to name its parts, read its fields or use a `match`";
             _collector.reportError(DiagnosticCode.PatternCannotFail, test.pattern.span,
-                "Every `%s` matches this pattern, so the `is` is always true and tests nothing"
-                    .format(_types.describe(subject)));
+                "Every `%s` matches this pattern, so the `is` is always true and tests nothing%s"
+                    .format(_types.describe(subject), apart));
         }
         else checkRepeatedAlternatives(pattern, subject, _types, _declarer, _collector);
         return _types.bool_;
+    }
+
+    /// Whether a `val` takes `pattern`: a name, `_`, or a tuple of those.
+    private static bool isValPattern(ref const Pattern pattern)
+    {
+        return pattern.kind.match!(
+            (ref const VarDecl binding) => binding.type is null,
+            (ref const TuplePattern tuple) => tuple.elements.length >= 2 && tuple.elements.all!((ref e) => isValPattern(e)),
+            (ref const _) => false,
+        );
+    }
+
+    /// `pattern`, which `isValPattern`, as it's written.
+    private static string patternText(ref const Pattern pattern)
+    {
+        return pattern.kind.match!(
+            (ref const VarDecl binding) => binding.name,
+            (ref const TuplePattern tuple) => "(" ~ tuple.elements.map!((ref e) => patternText(e)).join(", ") ~ ")",
+            (ref const _) => assert(0, "not a val's pattern"),
+        );
     }
 
     private Type checkDiscardedMatch(const MatchExpr match_, Span span, BodyContext ctx)
