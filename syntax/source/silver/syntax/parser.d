@@ -2064,7 +2064,25 @@ private final class Parser
         return Expr(ids.next!Expr, spanFrom(start), ExprKind(MatchExpr(boxed(subject), arms, MatchOrigin.Match)));
     }
 
-    private Pattern parseMatchPattern()
+    /// One or more patterns joined by `|`, which binds loosest. A line break either side of the `|`
+    /// is whitespace, since a `|` can neither end nor begin a statement.
+    private Pattern parseMatchPattern() => parseAlternatives(false);
+
+    /// With `constructors`, each alternative has to be a constructor pattern, as in `if val`.
+    private Pattern parseAlternatives(bool constructors)
+    {
+        auto start = here;
+        auto first = constructors ? parseConstructorPattern() : parseSingleMatchPattern();
+        if (!at(TokenKind.pipe)) return first;
+        Pattern[] alternatives = [first];
+        while (accept(TokenKind.pipe))
+        {
+            alternatives ~= constructors ? parseConstructorPattern() : parseSingleMatchPattern();
+        }
+        return Pattern(ids.next!Pattern, spanFrom(start), PatternKind(AlternativesPattern(alternatives)));
+    }
+
+    private Pattern parseSingleMatchPattern()
     {
         auto start = here;
         Pattern pattern(K)(K kind) => Pattern(ids.next!Pattern, spanFrom(start), PatternKind(kind));
@@ -2238,7 +2256,7 @@ private final class Parser
     /// `if val Literal(text) = p => a else b`, as a match of that pattern and `_`.
     private Expr parsePatternIf(size_t start)
     {
-        auto pattern = parseConstructorPattern();
+        auto pattern = parseAlternatives(true);
         expect(TokenKind.assign, "`=`");
         auto subject = parseCondition();
         skipNewlineBefore(TokenKind.leftBrace);

@@ -1,0 +1,12 @@
+// An earlier arm for Heart covers the Heart alternative, which is reported where it's written.
+type Suit = Heart | Diamond | Spade | Club
+
+def f(s: Suit): Int => match s {
+    Heart => 1
+    Heart | Spade => 2
+    _ => 3
+}
+
+def main(): Unit {
+    printl(f(Heart))
+}

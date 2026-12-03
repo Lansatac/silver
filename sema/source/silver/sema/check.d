@@ -182,6 +182,8 @@ private final class TypeChecker
     /// Whether a pattern of the match being checked names a type that name resolution couldn't,
     /// which it reported before checking began.
     private bool _unresolvedPattern;
+    /// How many alternatives a pattern being checked is inside, since none of them can bind a name.
+    private size_t _inAlternatives;
     private const Resolution _resolutions;
     /// What checking produces, built up in place.
     private Typing _typing;
@@ -9842,12 +9844,15 @@ private final class TypeChecker
     /// Checks `pattern` against a value of `subject`, giving each binding its type.
     private CoveragePattern checkArmPattern(const Pattern pattern, Type subject, BodyContext ctx, bool throughLists = true)
     {
+        auto alternatives = pattern.kind.match!((ref const AlternativesPattern a) => &a, _ => null);
+        if (alternatives !is null) return checkAlternatives(pattern, *alternatives, subject, ctx, throughLists);
         if (throughLists && _types.isErrorList(subject)) return checkListPattern(pattern, subject, ctx);
         _typing.patternSubjects[pattern.id] = subject;
         if (_types.isParameter(subject))
         {
             auto bound = pattern.kind.match!(
                 (const VarDecl binding) {
+                    rejectAlternativeBinding(binding);
                     auto type = binding.type is null ? subject : _declarer.resolveType(*binding.type);
                     _typing.symbolTypes[SymbolId(binding.id)] = type;
                     return type == subject || type == _types.error;
@@ -9907,7 +9912,33 @@ private final class TypeChecker
                 if (isUnknown(subject)) return CoveragePattern.init;
                 return reportPattern(pattern.span, "A literal can't match a value of type `%s`".format(_types.describe(subject)));
             },
+            (const AlternativesPattern _) => assert(0, "alternatives are checked before the subject is looked at"),
         );
+    }
+
+    /// `p | q`: each alternative is checked against the whole subject, as a lone pattern would be.
+    private CoveragePattern checkAlternatives(const Pattern pattern, const AlternativesPattern alternatives, Type subject,
+        BodyContext ctx, bool throughLists)
+    {
+        _typing.patternSubjects[pattern.id] = subject;
+        _inAlternatives++;
+        scope (exit) _inAlternatives--;
+        CoveragePattern[] parts;
+        foreach (ref alternative; alternatives.alternatives)
+        {
+            auto part = checkArmPattern(alternative, subject, ctx, throughLists);
+            part.span = alternative.span;
+            parts ~= part;
+        }
+        return CoveragePattern(null, null, pattern.span, parts);
+    }
+
+    private void rejectAlternativeBinding(const VarDecl binding)
+    {
+        if (_inAlternatives == 0 || binding.name == discardName) return;
+        _collector.reportError(DiagnosticCode.AlternativeBinding, binding.nameSpan,
+            "An alternative can't bind a name, and `%s` here would be a new binding, not a use of one that exists; write `_` for a part you don't need"
+                .format(binding.name));
     }
 
     /// A pattern on a value of the error list `subject`. One that names a member of a declared sum
@@ -10041,6 +10072,7 @@ private final class TypeChecker
 
     private CoveragePattern checkArmBinding(const Pattern pattern, const VarDecl binding, Type subject)
     {
+        rejectAlternativeBinding(binding);
         if (binding.type is null)
         {
             _typing.symbolTypes[SymbolId(binding.id)] = subject;

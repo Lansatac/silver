@@ -13,10 +13,14 @@ import silver.sema.declare;
 import silver.sema.type;
 
 /// A pattern as coverage sees it: a head (null for one that matches anything) and what's under it.
+/// One with `alternatives` has no head of its own and matches what any of them does; `span` is
+/// where an alternative is written, for the ones that are.
 package struct CoveragePattern
 {
     string head;
     CoveragePattern[] args;
+    Span span;
+    CoveragePattern[] alternatives;
 }
 
 /// One of the shapes a type's values come in, and the types of what's inside it.
@@ -84,6 +88,18 @@ private struct Coverage
         );
     }
 
+    /// `rows` with each whose first pattern is alternatives replaced by one row per alternative.
+    private static CoveragePattern[][] expanded(CoveragePattern[][] rows)
+    {
+        CoveragePattern[][] result;
+        foreach (row; rows)
+        {
+            if (row[0].alternatives.length == 0) result ~= row;
+            else foreach (alternative; row[0].alternatives) result ~= expanded([[alternative] ~ row[1 .. $]]);
+        }
+        return result;
+    }
+
     private static CoveragePattern[][] specialize(CoveragePattern[][] rows, string key, size_t arity)
     {
         CoveragePattern[][] result;
@@ -106,9 +122,14 @@ private struct Coverage
     }
 
     /// Whether `row` matches a value no row of `rows` does. Each is a list of patterns for values of `types`.
-    private bool isUseful(CoveragePattern[][] rows, CoveragePattern[] row, const(Type)[] types)
+    private bool isUseful(CoveragePattern[][] unexpanded, CoveragePattern[] row, const(Type)[] types)
     {
-        if (types.length == 0) return rows.length == 0;
+        if (types.length == 0) return unexpanded.length == 0;
+        if (row[0].alternatives.length > 0)
+        {
+            return row[0].alternatives.any!(a => isUseful(unexpanded, [a] ~ row[1 .. $], types));
+        }
+        auto rows = expanded(unexpanded);
 
         auto heads = headsOf(types[0]);
         auto rest = types[1 .. $];
@@ -131,9 +152,10 @@ private struct Coverage
     }
 
     /// Finds values of `types` that no row matches, written as patterns in `witness`.
-    private bool findUncovered(CoveragePattern[][] rows, const(Type)[] types, out string[] witness)
+    private bool findUncovered(CoveragePattern[][] unexpanded, const(Type)[] types, out string[] witness)
     {
-        if (types.length == 0) return rows.length == 0;
+        if (types.length == 0) return unexpanded.length == 0;
+        auto rows = expanded(unexpanded);
 
         auto heads = headsOf(types[0]);
         auto rest = types[1 .. $];
@@ -158,6 +180,56 @@ private struct Coverage
         return true;
     }
 
+    /// Reports each alternative in `pattern`, an arm that isn't wholly covered already, that adds
+    /// nothing to what `rows` and the alternatives before it in its group match. Each is judged
+    /// with the rest of the pattern as written, so one inside another is reported on its own.
+    private void reportRedundantAlternatives(CoveragePattern[][] rows, CoveragePattern pattern, const(Type)[] types)
+    {
+        CoveragePattern[][] groups;
+        void collect(CoveragePattern p)
+        {
+            if (p.alternatives.length > 0) groups ~= p.alternatives;
+            foreach (a; p.alternatives) collect(a);
+            foreach (a; p.args) collect(a);
+        }
+        collect(pattern);
+        foreach (node, options; groups)
+        {
+            auto earlier = rows.dup;
+            foreach (option; options)
+            {
+                auto alone = [substituted(pattern, node, option)];
+                if (!isUseful(earlier, alone, types))
+                {
+                    _collector.reportError(DiagnosticCode.UnreachableArm, option.span,
+                        "This alternative can never match, because the arms and alternatives before it cover everything it matches");
+                }
+                earlier ~= alone;
+            }
+        }
+    }
+
+    /// `pattern` with the alternatives numbered `node` in the walk `reportRedundantAlternatives`
+    /// makes, which counts a group before what's inside it, replaced by `option`.
+    private static CoveragePattern substituted(CoveragePattern pattern, size_t node, CoveragePattern option)
+    {
+        size_t seen;
+        CoveragePattern walk(CoveragePattern p)
+        {
+            p.args = p.args.dup;
+            p.alternatives = p.alternatives.dup;
+            if (p.alternatives.length > 0)
+            {
+                if (seen++ == node) return option;
+                foreach (ref a; p.alternatives) a = walk(a);
+                return p;
+            }
+            foreach (ref a; p.args) a = walk(a);
+            return p;
+        }
+        return walk(pattern);
+    }
+
     void check(const MatchExpr match_, CoveragePattern[] patterns, Type subject, Span span)
     {
         const(Type)[] types = [subject];
@@ -169,9 +241,11 @@ private struct Coverage
                 _collector.reportError(DiagnosticCode.UnreachableArm, match_.arms[i].pattern.span,
                     "This arm can never run, because the arms before it cover everything it matches");
             }
+            else reportRedundantAlternatives(rows, pattern, types);
             rows ~= [pattern];
         }
 
+        rows = expanded(rows);
         string[] missing;
         auto heads = headsOf(subject);
         foreach (head; heads)

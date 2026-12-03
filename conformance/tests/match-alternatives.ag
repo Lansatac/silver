@@ -1,0 +1,154 @@
+// `p | q` in patterns: one arm for several patterns, in any pattern position.
+type Suit = Heart | Diamond | Spade | Club
+type Shape = Circle(r: Float) | Square(side: Float) | Triangle(base: Float, height: Float)
+type Num = :Int | :Float | :String
+type Oops(n: Int)
+type Odd(n: Int)
+
+def suitOf(text: String): Suit? => match text {
+    "h" | "♥" => Heart
+    "d" | "♦" => Diamond
+    "s" | "♠" => Spade
+    "c" | "♣" => Club
+    _ => None
+}
+
+def small(n: Int): String => match n {
+    1 | 2 | 3 => "small"
+    10 |
+    20 |
+    30 => "round"
+    0
+        | 100 => "edge"
+    _ => "other"
+}
+
+def vowel(c: Char): Bool => match c {
+    'a' | 'e' | 'i' | 'o' | 'u' => true
+    _ => false
+}
+
+def both(a: Bool, b: Bool): String => match (a, b) {
+    (true, true) | (false, false) => "same"
+    (true, false) | (false, true) => "different"
+}
+
+def kind(s: Shape): String => match s {
+    Circle(_) | Square(_) => "round or square"
+    Triangle(_, _) => "triangle"
+}
+
+def numeric(v: Num): String => match v {
+    _: Int | _: Float => "number"
+    _: String => "text"
+}
+
+def inside(o: Int?): String => match o {
+    Some(1 | 2) => "one or two"
+    Some(_) => "some"
+    None => "none"
+}
+
+def zero(o: Int?): String => match o {
+    None | Some(0) => "nothing"
+    Some(_) => "something"
+}
+
+def colours(p: (Suit, Suit)): String => match p {
+    (Heart | Diamond, Heart | Diamond) => "reds"
+    (Spade | Club, Spade | Club) => "blacks"
+    (_, _) => "mixed"
+}
+
+def named(p: (Int?, Suit)): Int => match p {
+    (Some(n), Heart | Diamond) => n
+    (Some(n), _) => 0 - n
+    (None, _) => 0
+}
+
+def result(r: Int ! Oops): String => match r {
+    Ok(1 | 2) => "low"
+    Ok(_) => "ok"
+    Error(Oops(0) | Oops(1)) => "tiny"
+    Error(_) => "oops"
+}
+
+def listed(r: Int ! Oops | Odd): String => match r {
+    Ok(_) => "ok"
+    Error(Oops(_) | Odd(_)) => "an error"
+}
+
+def listedByType(r: Int ! Oops | Odd): String => match r {
+    Ok(_) => "ok"
+    Error(_: Oops | _: Odd) => "an error"
+}
+
+def membership(s: Shape): Bool => if val Circle(_) | Square(_) = s => true else false
+
+def lone(s: Shape): String
+{
+    if val Triangle(_, _) | Square(_) = s => return "angular"
+    "not angular"
+}
+
+def exhaustive(s: Suit): Int => match s {
+    Heart | Diamond => 1
+    Spade | Club => 2
+}
+
+def main(): Unit {
+    printl(suitOf("♥"))
+    printl(suitOf("d"))
+    printl(suitOf("♠"))
+    printl(suitOf("x"))
+    printl(small(2))
+    printl(small(20))
+    printl(small(100))
+    printl(small(7))
+    printl(vowel('e'))
+    printl(vowel('z'))
+    printl(both(true, true))
+    printl(both(false, true))
+    printl(kind(Circle(1.0)))
+    printl(kind(Square(2.0)))
+    printl(kind(Triangle(1.0, 2.0)))
+    printl(numeric(3))
+    printl(numeric(2.5))
+    printl(numeric("a"))
+    printl(inside(Some(2)))
+    printl(inside(Some(5)))
+    printl(inside(None))
+    printl(zero(None))
+    printl(zero(Some(0)))
+    printl(zero(Some(3)))
+    printl(colours((Diamond, Heart)))
+    printl(colours((Club, Spade)))
+    printl(colours((Club, Heart)))
+    printl(named((Some(4), Diamond)))
+    printl(named((Some(4), Club)))
+    printl(named((None, Club)))
+    val a: Int ! Oops = 2
+    val b: Int ! Oops = 9
+    val c: Int ! Oops = Error(Oops(1))
+    val d: Int ! Oops = Error(Oops(7))
+    printl(result(a))
+    printl(result(b))
+    printl(result(c))
+    printl(result(d))
+    val e: Int ! Oops | Odd = Error(Odd(3))
+    val f: Int ! Oops | Odd = 3
+    printl(listed(e))
+    printl(listed(f))
+    printl(listedByType(e))
+    printl(listedByType(f))
+    printl(membership(Circle(1.0)))
+    printl(membership(Triangle(1.0, 1.0)))
+    printl(lone(Square(1.0)))
+    printl(lone(Circle(1.0)))
+    printl(exhaustive(Diamond))
+    printl(exhaustive(Club))
+    printl(if val Heart | Spade = Spade => "found" else "none")
+    printl(if val Heart | Spade = Club => "found" else "none")
+    if val Heart | Spade = Heart => printl("no else")
+    printl(if val Some(1) | None = Some(2) => "yes" else "no")
+}

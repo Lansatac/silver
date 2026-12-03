@@ -1,0 +1,12 @@
+// Nested alternatives on both sides of a tuple: the second pair is already covered by the first,
+// so the arm's alternative `(Heart, Diamond)` adds nothing.
+type Suit = Heart | Diamond | Spade | Club
+
+def f(p: (Suit, Suit)): Int => match p {
+    (Heart | Diamond, Heart | Diamond) | (Heart, Diamond) => 1
+    _ => 2
+}
+
+def main(): Unit {
+    printl(f((Heart, Heart)))
+}

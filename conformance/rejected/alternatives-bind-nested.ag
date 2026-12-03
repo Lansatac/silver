@@ -1,0 +1,10 @@
+// Inside a constructor's argument too.
+def f(o: Int?): Int => match o {
+    Some(n | 2) => 1
+    Some(_) => 2
+    None => 3
+}
+
+def main(): Unit {
+    printl(f(None))
+}

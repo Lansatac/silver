@@ -1,0 +1,11 @@
+// Alternatives count towards coverage, and Club is left.
+type Suit = Heart | Diamond | Spade | Club
+
+def f(s: Suit): Int => match s {
+    Heart | Diamond => 1
+    Spade => 2
+}
+
+def main(): Unit {
+    printl(f(Heart))
+}

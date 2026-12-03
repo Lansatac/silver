@@ -659,6 +659,9 @@ private final class NameResolver
     private SideTable!(Id!Expr, Candidates[string]) _operatorLookups;
     private Declarations _declarations;
     private Collector _collector;
+    /// How many alternatives of a pattern are being declared, whose names are reported by the
+    /// checker as a whole and so aren't also reported here as clashing.
+    private size_t _inAlternatives;
     /// Each module's own top-level declarations, by module name.
     private Scope[string] _moduleScopes;
     private Id!Module[string] _moduleIds;
@@ -2654,7 +2657,9 @@ private final class NameResolver
             (ref const VarDecl binding) {
                 _declarations.locals[binding.id] = &binding;
                 if (binding.type !is null) resolveTypeExpr(*binding.type, scopeTable, InterfaceUse.patternBinding);
-                if (binding.name != discardName)
+                if (binding.name == discardName) return;
+                if (_inAlternatives > 0) scopeTable.declare(binding.name, SymbolId(binding.id));
+                else
                 {
                     declareLocal(binding.name, binding.nameSpan, SymbolId(binding.id), scopeTable,
                         DiagnosticCode.DuplicateDeclaration, "'%s' is already declared in this scope");
@@ -2684,6 +2689,14 @@ private final class NameResolver
             (ref const OkPattern ok) => declarePattern(*ok.inner, scopeTable),
             (ref const ErrorPattern error) => declarePattern(*error.inner, scopeTable),
             (ref const LiteralPattern _) {},
+            (ref const AlternativesPattern alternatives) {
+                _inAlternatives++;
+                scope (exit) _inAlternatives--;
+                foreach (ref alternative; alternatives.alternatives)
+                {
+                    declarePattern(alternative, scopeTable);
+                }
+            },
         );
     }
 

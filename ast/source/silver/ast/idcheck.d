@@ -160,6 +160,12 @@ private final class IdCheck
             (const OkPattern o) => visit(*o.inner),
             (const ErrorPattern e) => visit(*e.inner),
             (const LiteralPattern l) => visit(l.value),
+            (const AlternativesPattern a) {
+                foreach (alternative; a.alternatives)
+                {
+                    visit(alternative);
+                }
+            },
         );
     }
 

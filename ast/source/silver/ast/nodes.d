@@ -723,8 +723,15 @@ struct ErrorPattern
     Pattern* inner;
 }
 
+/// `p | q`, with at least two alternatives, none of which is itself one. It matches a value that
+/// any alternative matches, and binds no names.
+struct AlternativesPattern
+{
+    Pattern[] alternatives;
+}
+
 alias PatternKind = SumType!(VarDecl, TuplePattern, ConstructorPattern, SomePattern, NonePattern, LiteralPattern,
-    OkPattern, ErrorPattern);
+    OkPattern, ErrorPattern, AlternativesPattern);
 
 /// The tuple literal `value` is when `pattern` takes it apart element by element, so each element is
 /// bound as its own `val` would be and no tuple is built; null when the whole value is taken apart.
@@ -1035,6 +1042,7 @@ string printPattern(const Pattern pattern)
         (const OkPattern o) => "Ok(" ~ printPattern(*o.inner) ~ ")",
         (const ErrorPattern e) => "Error(" ~ printPattern(*e.inner) ~ ")",
         (const LiteralPattern l) => printExpr(*l.value),
+        (const AlternativesPattern a) => a.alternatives.map!printPattern.join(" | "),
     );
 }
 

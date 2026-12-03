@@ -3430,6 +3430,60 @@ unittest
     sumMain("    val q = match Red {\n        Red => 1\n        Green => 2\n        Blue => 3\n        _ => 4\n    }").shouldReport(DiagnosticCode.UnreachableArm, At("_", 1));
 }
 
+@("alternatives count towards covering the subject")
+unittest
+{
+    sumMain("    val q = match Red {\n        Red | Green => 1\n        Blue => 2\n    }").shouldHaveNoDiagnostics();
+    sumMain("    val q = match Red {\n        Red | Green => 1\n    }").shouldReport(DiagnosticCode.NonExhaustiveMatch,
+        At("match Red {\n        Red | Green => 1\n    }", 1));
+    sumMain("    val o: Int? = 1\n    val q = match o {\n        Some(1 | 2) => 1\n        Some(_) | None => 2\n    }").shouldHaveNoDiagnostics();
+    sumMain("    val o: Int? = 1\n    val q = match o {\n        Some(1 | 2) => 1\n        None => 2\n    }").shouldReport(
+        DiagnosticCode.NonExhaustiveMatch, At("match o {\n        Some(1 | 2) => 1\n        None => 2\n    }", 1));
+    sumMain("    val p: Point = P2(1)\n    val q = match (p, true) {\n        (P2(_) | P3(_, _), true) => 1\n        (_, false) => 3\n    }")
+        .shouldHaveNoDiagnostics();
+    // Alternatives on both sides of a tuple.
+    sumMain("    val q = match (Red, Green) {\n        (Red | Green, Red) => 1\n        (Blue, _) | (_, Blue) => 2\n    }")
+        .shouldReport(DiagnosticCode.NonExhaustiveMatch, At("match (Red, Green) {\n        (Red | Green, Red) => 1\n        (Blue, _) | (_, Blue) => 2\n    }", 1));
+    sumMain("    val q = match (Red, Green) {\n        (Red | Green, Red | Green) => 1\n        (Blue, _) | (_, Blue) => 2\n    }")
+        .shouldHaveNoDiagnostics();
+    sumMain("    val q = match (Red, Green) {\n        (Red | Green | Blue, Red | Green) => 1\n        (_, Blue) => 2\n    }")
+        .shouldHaveNoDiagnostics();
+}
+
+@("an alternative that can't match is reported where it's written")
+unittest
+{
+    sumMain("    val q = match 1 {\n        1 | 1 => 1\n        _ => 2\n    }").shouldReport(DiagnosticCode.UnreachableArm, At("1", 3));
+    sumMain("    val q = match 1 {\n        _ | 1 => 1\n    }").shouldReport(DiagnosticCode.UnreachableArm, At("1", 2));
+    sumMain("    val q = match Red {\n        Red => 1\n        Red | Green => 2\n        _ => 3\n    }")
+        .shouldReport(DiagnosticCode.UnreachableArm, At("Red", 4));
+    sumMain("    val o: Int? = 1\n    val q = match o {\n        Some(1 | 2 | 1) => 1\n        _ => 2\n    }")
+        .shouldReport(DiagnosticCode.UnreachableArm, At("1", 3));
+    sumMain("    val q = match (Red, Green) {\n        (Red | Green, Red | Green) => 1\n        (Red, Green) | (Blue, _) => 2\n        _ => 3\n    }")
+        .shouldReport(DiagnosticCode.UnreachableArm, At("(Red, Green)", 2));
+    // An arm covered whole is reported once, as an arm.
+    auto whole = sumMain("    val q = match Red {\n        Red | Green | Blue => 1\n        Red | Green => 2\n    }");
+    whole.shouldReport(DiagnosticCode.UnreachableArm, At("Red | Green", 3));
+    assert(whole.collector.diagnostics.length == 1);
+}
+
+@("an alternative binds no names")
+unittest
+{
+    sumMain("    val p: Point = P2(1)\n    val q = match p {\n        P2(a) | P3(_, _) => 1\n        _ => 2\n    }")
+        .shouldReport(DiagnosticCode.AlternativeBinding, At("a", 1));
+    sumMain("    val o: Int? = 1\n    val q = match o {\n        Some(n | 2) => 1\n        _ => 2\n    }")
+        .shouldReport(DiagnosticCode.AlternativeBinding, At("n", 1));
+    sumMain("    val q = match Red {\n        x | Red => 1\n    }").shouldReport(DiagnosticCode.AlternativeBinding, At("x", 3));
+    sumMain("    val o: Int? = 1\n    val q = match o {\n        Some(_) | None => 1\n    }").shouldHaveNoDiagnostics();
+}
+
+@("an alternative has to fit the subject")
+unittest
+{
+    sumMain("    val q = match Red {\n        Red | Some(1) => 1\n        _ => 2\n    }").shouldReport(DiagnosticCode.PatternMismatch, At("Some(1)", 1));
+}
+
 @("patterns have to fit their subject")
 unittest
 {
