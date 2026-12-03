@@ -9846,8 +9846,10 @@ private final class TypeChecker
         if (matchesEverything(pattern, subject, _types, _declarer, _collector))
         {
             // A pattern that only takes the value apart is a `val`'s job, or a `match`'s.
+            auto whole = test.pattern.kind.match!((ref const VarDecl _) => true, (ref const _) => false);
             auto apart = !bindsNames(*test.pattern) ? ""
-                : isValPattern(*test.pattern) ? "; to name its parts, write `val %s = ` and the value before it".format(patternText(*test.pattern))
+                : isValPattern(*test.pattern) ? "; to name %s, write `val %s = ` and the value before it"
+                    .format(whole ? "it" : "its parts", patternText(*test.pattern))
                 : "; to name its parts, read its fields or use a `match`";
             _collector.reportError(DiagnosticCode.PatternCannotFail, test.pattern.span,
                 "Every `%s` matches this pattern, so the `is` is always true and tests nothing%s"
