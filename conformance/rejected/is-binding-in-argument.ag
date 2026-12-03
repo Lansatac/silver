@@ -1,0 +1,9 @@
+// An argument isn't an operand of the condition's `&&` chain, even inside the condition.
+type Shape = Circle(radius: Float) | Square(side: Float)
+
+def same(b: Bool): Bool => b
+
+def main(): Unit {
+    val s: Shape = Circle(1.0)
+    if same(s is Circle(r)) { printl("a circle") }
+}

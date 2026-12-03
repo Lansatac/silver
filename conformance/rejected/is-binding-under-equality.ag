@@ -1,0 +1,7 @@
+// An operand of `==` isn't an operand of the condition's `&&` chain.
+type Shape = Circle(radius: Float) | Square(side: Float)
+
+def main(): Unit {
+    val s: Shape = Circle(1.0)
+    if (s is Circle(r)) == true { printl("a circle") }
+}

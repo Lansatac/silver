@@ -1,0 +1,13 @@
+// A lambda's body inside a condition isn't part of the condition's `&&` chain.
+type Shape = Circle(radius: Float) | Square(side: Float)
+
+def any(shapes: [Shape], test: (Shape) -> Bool): Bool {
+    for s in shapes {
+        if test(s) => return true
+    }
+    return false
+}
+
+def main(): Unit {
+    if any([Square(1.0)], s => s is Circle(r)) { printl("a circle") }
+}

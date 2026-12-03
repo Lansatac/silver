@@ -1,0 +1,7 @@
+// Alternatives that cover every member can't fail either.
+type Shape = Circle(radius: Float) | Square(side: Float)
+
+def main(): Unit {
+    val s: Shape = Circle(1.0)
+    printl(s is Circle | Square)
+}

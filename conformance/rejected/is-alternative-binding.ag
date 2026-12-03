@@ -1,0 +1,7 @@
+// An alternative binds no names, under `is` as in a `match`.
+type Shape = Circle(radius: Float) | Square(side: Float)
+
+def main(): Unit {
+    val s: Shape = Circle(1.0)
+    if s is Circle(r) | Square(_) { printl("shape") }
+}

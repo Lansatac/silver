@@ -1,0 +1,7 @@
+// A pattern the value can never match is an error, as in a `match`.
+type Shape = Circle(radius: Float) | Square(side: Float)
+
+def main(): Unit {
+    val o: Int? = 3
+    printl(o is Some(Circle))
+}

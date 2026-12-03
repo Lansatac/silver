@@ -1,0 +1,5 @@
+// The value of an `if val` isn't a condition.
+def main(): Unit {
+    val o: Int? = 3
+    if val b = Some(o is Some(n)) { printl(b) }
+}
