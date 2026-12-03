@@ -539,6 +539,16 @@ struct IsExpr
     Pattern* pattern;
 }
 
+/// The operands of the `&&` chain at the top of an `if` or `while` condition, in order. An `is`
+/// among them binds its names for the operands after it and the true branch or body. Parentheses
+/// aren't in the tree, so `(a is P(x) && b) && c` is one chain.
+const(Expr)[] conditionOperands(ref const Expr condition)
+{
+    auto and = condition.kind.match!((ref const BinaryExpr b) => b.op == BinaryOp.And ? &b : null, (ref const _) => null);
+    if (and is null) return [condition];
+    return conditionOperands(*and.left) ~ conditionOperands(*and.right);
+}
+
 /// Whether `pattern` binds a name: one that isn't `_`, outside alternatives, which can't bind any.
 bool bindsNames(ref const Pattern pattern)
 {

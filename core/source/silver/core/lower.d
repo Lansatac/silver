@@ -2252,7 +2252,7 @@ private final class Lowering
     {
         auto label = newLabel();
         Stmt[] head;
-        if (while_.binding is null && bindsInChain(*while_.condition))
+        if (while_.binding is null && bindsInChain(ast.conditionOperands(*while_.condition)))
         {
             // What the condition binds is read in the body, so the body is the true branch of its `If`.
             auto condition = lowerCondition(*while_.condition);
@@ -2427,30 +2427,14 @@ private final class Lowering
     /// branch reads those locals: every way it can fail gives `false`, and the `If`'s one else.
     private Expr lowerCondition(const ast.Expr condition)
     {
-        if (!bindsInChain(condition)) return lowerExpr(condition);
-        const(ast.Expr)[] operands;
-        chainOperands(condition, operands);
+        auto operands = ast.conditionOperands(condition);
+        if (!bindsInChain(operands)) return lowerExpr(condition);
         return lowerChain(operands);
     }
 
-    /// The operands of the `&&` chain at the top of `condition`, in order.
-    private static void chainOperands(const ast.Expr condition, ref const(ast.Expr)[] operands)
+    /// Whether an `is` among a condition's `operands` binds a name.
+    private static bool bindsInChain(const(ast.Expr)[] operands)
     {
-        auto and = condition.kind.match!((ref const ast.BinaryExpr b) => b.op == ast.BinaryOp.And ? &b : null, (ref const _) => null);
-        if (and is null)
-        {
-            operands ~= condition;
-            return;
-        }
-        chainOperands(*and.left, operands);
-        chainOperands(*and.right, operands);
-    }
-
-    /// Whether an `is` among the operands of the `&&` chain at the top of `condition` binds a name.
-    private static bool bindsInChain(const ast.Expr condition)
-    {
-        const(ast.Expr)[] operands;
-        chainOperands(condition, operands);
         return operands.any!(o => o.kind.match!((ref const ast.IsExpr i) => ast.bindsNames(*i.pattern), (ref const _) => false));
     }
 

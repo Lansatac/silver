@@ -2654,28 +2654,26 @@ private final class NameResolver
     }
 
     /// Resolves the condition of an `if` or `while`, and gives the scope its true branch or body is in.
-    /// An `is` that is an operand of the `&&` chain at the condition's top binds its names in a scope
-    /// of its own, which the operands after it and the branch are in. Parentheses aren't in the tree,
-    /// so `(a is P(x) && b) && c` is one chain.
+    /// Each `is` among `conditionOperands` binds its names in a scope of its own, which the operands
+    /// after it and the branch are in.
     private Scope resolveCondition(const Expr condition, Scope scopeTable)
     {
-        Scope plain()
+        foreach (ref operand; conditionOperands(condition))
         {
-            resolveExpr(condition, scopeTable);
-            return scopeTable;
+            scopeTable = operand.kind.match!(
+                (const IsExpr test) {
+                    resolveExpr(*test.value, scopeTable);
+                    auto bound = new Scope(scopeTable);
+                    declarePattern(*test.pattern, bound);
+                    return bound;
+                },
+                (_) {
+                    resolveExpr(operand, scopeTable);
+                    return scopeTable;
+                },
+            );
         }
-
-        return condition.kind.match!(
-            (const BinaryExpr binary) => binary.op != BinaryOp.And ? plain()
-                : resolveCondition(*binary.right, resolveCondition(*binary.left, scopeTable)),
-            (const IsExpr test) {
-                resolveExpr(*test.value, scopeTable);
-                auto bound = new Scope(scopeTable);
-                declarePattern(*test.pattern, bound);
-                return bound;
-            },
-            (_) => plain(),
-        );
+        return scopeTable;
     }
 
     /// Reports each name `pattern`, an `is` that isn't an operand of a condition's `&&` chain, binds.
