@@ -26,6 +26,26 @@ immutable Case[] operators = [
     rejects("a = b != c == d"),
     parsesAs("a = (b == c) == d", "(assign a (Equal (Equal b c) d))"),
 
+    parsesAs("a = b is C", "(assign a (is b C))"),
+    parsesAs("a = b | c is D | E", "(assign a (is (BitOr b c) D | E))"),
+    parsesAs("a = b is C(x) && x > 1 || d is None", "(assign a (Or (And (is b C(x)) (Greater x 1)) (is d None)))"),
+    parsesAs("a = !b is true", "(assign a (is (Not b) true))"),
+    parsesAs("a = b + 1 is 2", "(assign a (is (Add b 1) 2))"),
+    parsesAs("a = b is
+    C |
+    D", "(assign a (is b C | D))"),
+    parsesAs("a = b
+    is C", "(assign a (is b C))"),
+    parsesAs("a = f(b is (1, _), [c is n: Int])", "(assign a (call f (is b (1, _)) (array (is c n: Int))))"),
+    parsesAs("a = b is r: Int ! E | F", "(assign a (is b r: Int ! E | F))"),
+    parsesAs("a = (b is C) == d", "(assign a (Equal (is b C) d))"),
+    rejects("a = b is C == d"), // `is` doesn't chain with `==`, `!=` or itself
+    rejects("a = b == c is D"),
+    rejects("a = b != c is D"),
+    rejects("a = b is C is D"),
+    rejects("a = b is 1 + 2"),
+    rejects("val is = 1"),
+
     parsesAs("a = b ?? 0", "(assign a (Coalesce b 0))"),
 
     parsesAs("a = b ~ c", "(assign a (Concat b c))"),

@@ -95,6 +95,7 @@ void eachChild(ref const Expr e, scope void delegate(ref const Expr) visit)
             maybe(m.subject);
             foreach (ref arm; m.arms) visit(arm.body);
         },
+        (ref const IsExpr i) => maybe(i.value),
         (ref const Lambda l) => maybe(l.body),
     );
 }

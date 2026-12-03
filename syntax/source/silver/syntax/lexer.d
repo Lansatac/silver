@@ -42,6 +42,7 @@ enum TokenKind : ubyte
     kwIn,
     kwInterface,
     kwIntrinsic,
+    kwIs,
     kwMatch,
     kwModule,
     kwMutable,
@@ -152,6 +153,7 @@ TokenKind keywordKind(const(char)[] word)
     case "in": return TokenKind.kwIn;
     case "interface": return TokenKind.kwInterface;
     case "intrinsic": return TokenKind.kwIntrinsic;
+    case "is": return TokenKind.kwIs;
     case "match": return TokenKind.kwMatch;
     case "module": return TokenKind.kwModule;
     case "mutable": return TokenKind.kwMutable;
@@ -721,7 +723,7 @@ unittest
 {
     with (TokenKind)
     {
-        assert(kinds("val interface in _ _a") == [kwVal, kwInterface, kwIn, underscore, identifier, end]);
+        assert(kinds("val interface in is _ _a") == [kwVal, kwInterface, kwIn, kwIs, underscore, identifier, end]);
         assert(kinds("conform test when forward library") == [identifier, identifier, identifier, identifier, identifier, end]);
         assert(kinds("value Int") == [identifier, typeName, end]);
     }

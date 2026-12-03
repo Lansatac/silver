@@ -2565,7 +2565,7 @@ private final class NameResolver
                 }
                 else if (ifExpr.binding is null)
                 {
-                    resolveExpr(*ifExpr.condition, scopeTable);
+                    trueScope = resolveCondition(*ifExpr.condition, scopeTable);
                 }
                 else
                 {
@@ -2581,7 +2581,7 @@ private final class NameResolver
                 auto bodyScope = scopeTable;
                 if (whileExpr.binding is null)
                 {
-                    resolveExpr(*whileExpr.condition, scopeTable);
+                    bodyScope = resolveCondition(*whileExpr.condition, scopeTable);
                 }
                 else
                 {
@@ -2598,6 +2598,12 @@ private final class NameResolver
                 recordOperators(expr, ["opIndex", "opIndexAssign", "length"], scopeTable);
                 resolveExpr(*index.object, scopeTable);
                 resolveExpr(*index.index, scopeTable);
+            },
+            (const IsExpr test) {
+                // Names bound here would have nowhere to be in scope: see `resolveCondition`.
+                resolveExpr(*test.value, scopeTable);
+                declarePattern(*test.pattern, new Scope(scopeTable));
+                reportBindingOutsideCondition(*test.pattern);
             },
             (const MatchExpr match_) {
                 resolveExpr(*match_.subject, scopeTable);
@@ -2644,6 +2650,58 @@ private final class NameResolver
                 if (name.name != discardName) resolveExpr(target, scopeTable);
             },
             (_) => resolveExpr(target, scopeTable),
+        );
+    }
+
+    /// Resolves the condition of an `if` or `while`, and gives the scope its true branch or body is in.
+    /// An `is` that is an operand of the `&&` chain at the condition's top binds its names in a scope
+    /// of its own, which the operands after it and the branch are in. Parentheses aren't in the tree,
+    /// so `(a is P(x) && b) && c` is one chain.
+    private Scope resolveCondition(const Expr condition, Scope scopeTable)
+    {
+        Scope plain()
+        {
+            resolveExpr(condition, scopeTable);
+            return scopeTable;
+        }
+
+        return condition.kind.match!(
+            (const BinaryExpr binary) => binary.op != BinaryOp.And ? plain()
+                : resolveCondition(*binary.right, resolveCondition(*binary.left, scopeTable)),
+            (const IsExpr test) {
+                resolveExpr(*test.value, scopeTable);
+                auto bound = new Scope(scopeTable);
+                declarePattern(*test.pattern, bound);
+                return bound;
+            },
+            (_) => plain(),
+        );
+    }
+
+    /// Reports each name `pattern`, an `is` that isn't an operand of a condition's `&&` chain, binds.
+    /// One inside alternatives is reported as that instead.
+    private void reportBindingOutsideCondition(ref const Pattern pattern)
+    {
+        pattern.kind.match!(
+            (ref const VarDecl binding) {
+                if (binding.name == discardName) return;
+                _collector.reportError(DiagnosticCode.BindingOutsideCondition, binding.nameSpan,
+                    ("`%s` can't be bound here: an `is` binds names only as an operand of the `&&` chain of an `if` or `while` "
+                    ~ "condition, where they're in scope after it; write `_` for a part that isn't needed, or use a `match`")
+                        .format(binding.name));
+            },
+            (ref const TuplePattern tuple) {
+                foreach (ref element; tuple.elements) reportBindingOutsideCondition(element);
+            },
+            (ref const ConstructorPattern constructor) {
+                foreach (ref argument; constructor.arguments) reportBindingOutsideCondition(argument);
+            },
+            (ref const SomePattern some) => reportBindingOutsideCondition(*some.inner),
+            (ref const NonePattern _) {},
+            (ref const OkPattern ok) => reportBindingOutsideCondition(*ok.inner),
+            (ref const ErrorPattern error) => reportBindingOutsideCondition(*error.inner),
+            (ref const LiteralPattern _) {},
+            (ref const AlternativesPattern _) {},
         );
     }
 

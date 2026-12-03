@@ -3481,7 +3481,7 @@ unittest
 @("an if val alternative covered by an earlier one is reported")
 unittest
 {
-    sumMain("    val q = if val Red | Red = Green => 1 else 2").shouldReport(DiagnosticCode.UnreachableArm, At("Red", 3));
+    sumMain("    val q = if Green is Red | Red => 1 else 2").shouldReport(DiagnosticCode.UnreachableArm, At("Red", 3));
 }
 
 @("an alternative binds no names")

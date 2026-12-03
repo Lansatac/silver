@@ -1410,6 +1410,12 @@ private final class Parser
         auto assoc = assocOf(level);
         while (true)
         {
+            if (level == Level.equality && accept(TokenKind.kwIs))
+            {
+                // Everything up to what can't continue a pattern is the pattern, so a `|` after `is` is its.
+                auto pattern = parseMatchPattern();
+                return Expr(ids.next!Expr, spanFrom(start), ExprKind(IsExpr(boxed(lhs), boxed(pattern))));
+            }
             BinaryOp op;
             size_t length;
             if (!binaryOpAt(level, op, length)) return lhs;
@@ -2061,24 +2067,18 @@ private final class Parser
             requireSeparator();
         }
         pos++;
-        return Expr(ids.next!Expr, spanFrom(start), ExprKind(MatchExpr(boxed(subject), arms, MatchOrigin.Match)));
+        return Expr(ids.next!Expr, spanFrom(start), ExprKind(MatchExpr(boxed(subject), arms)));
     }
 
     /// One or more patterns joined by `|`, which binds loosest. A line break either side of the `|`
     /// is whitespace, since a `|` can neither end nor begin a statement.
-    private Pattern parseMatchPattern() => parseAlternatives(false);
-
-    /// With `constructors`, each alternative has to be a constructor pattern, as in `if val`.
-    private Pattern parseAlternatives(bool constructors)
+    private Pattern parseMatchPattern()
     {
         auto start = here;
-        auto first = constructors ? parseConstructorPattern() : parseSingleMatchPattern();
+        auto first = parseSingleMatchPattern();
         if (!at(TokenKind.pipe)) return first;
         Pattern[] alternatives = [first];
-        while (accept(TokenKind.pipe))
-        {
-            alternatives ~= constructors ? parseConstructorPattern() : parseSingleMatchPattern();
-        }
+        while (accept(TokenKind.pipe)) alternatives ~= parseSingleMatchPattern();
         return Pattern(ids.next!Pattern, spanFrom(start), PatternKind(AlternativesPattern(alternatives)));
     }
 
@@ -2199,7 +2199,7 @@ private final class Parser
         pos++;
         Expr* condition;
         VarDecl* binding;
-        if (at(TokenKind.kwVal)) binding = parseOptionBinding();
+        if (at(TokenKind.kwVal)) binding = parseOptionBinding("while");
         else condition = boxed(parseCondition());
         skipNewlineBefore(TokenKind.leftBrace);
         auto body = parseBlock();
@@ -2207,17 +2207,23 @@ private final class Parser
     }
 
     /// `val x = option`, after `if` or `while`.
-    private VarDecl* parseOptionBinding()
+    private VarDecl* parseOptionBinding(string keyword)
     {
         pos++;
         auto nameToken = expectBindingName();
         expect(TokenKind.assign, "`=`");
-        return boxed(VarDecl(ids.next!VarDecl, text(nameToken), spanOf(nameToken), parseCondition(), null, false));
+        auto value = parseCondition();
+        auto joined = value.kind.match!((ref BinaryExpr b) => b.op == BinaryOp.And, (ref _) => false);
+        if (joined)
+        {
+            throw error(value.span, ("`%s val` can't be joined to a condition with `&&`, so its value here is the whole `&&`; "
+                ~ "test the option with `is` instead, as in `%s option is Some(%s) && condition`").format(keyword, keyword, text(nameToken)));
+        }
+        return boxed(VarDecl(ids.next!VarDecl, text(nameToken), spanOf(nameToken), value, null, false));
     }
 
-    /// `if c => a else b`, `if c { ... } else { ... }`, and the same with `val x = option`,
-    /// `val Pattern(x) = value` or `type T: I` in place of the condition. An else-if is just an
-    /// else branch that's another if.
+    /// `if c => a else b`, `if c { ... } else { ... }`, and the same with `val x = option` or
+    /// `type T: I` in place of the condition. An else-if is just an else branch that's another if.
     private Expr parseIf()
     {
         auto start = here;
@@ -2234,10 +2240,7 @@ private final class Parser
         }
         else if (at(TokenKind.kwVal))
         {
-            pos++;
-            if (atTypePath()) return parsePatternIf(start);
-            pos--;
-            binding = parseOptionBinding();
+            binding = parseOptionBinding("if");
         }
         else
         {
@@ -2258,28 +2261,6 @@ private final class Parser
     }
 
     private Expr parseElseBranch() => at(TokenKind.leftBrace) ? parseBlock() : parseExpression();
-
-    /// `if val Literal(text) = p => a else b`, as a match of that pattern and `_`.
-    private Expr parsePatternIf(size_t start)
-    {
-        auto pattern = parseAlternatives(true);
-        expect(TokenKind.assign, "`=`");
-        auto subject = parseCondition();
-        skipNewlineBefore(TokenKind.leftBrace);
-        auto thenBranch = parseIfBranch();
-        auto hasElse = accept(TokenKind.kwElse);
-        Expr otherwise;
-        if (hasElse) otherwise = parseElseBranch();
-        auto span = spanFrom(start);
-        if (!hasElse) otherwise = Expr(ids.next!Expr, span, ExprKind(UnitLiteral()));
-        auto discard = VarDecl(ids.next!VarDecl, discardName, span, Expr.init, null, false);
-        auto arms = [
-            MatchArm(pattern.span, pattern, thenBranch),
-            MatchArm(span, Pattern(ids.next!Pattern, span, PatternKind(discard)), otherwise),
-        ];
-        return Expr(ids.next!Expr, span, ExprKind(MatchExpr(boxed(subject), arms,
-            hasElse ? MatchOrigin.IfValElse : MatchOrigin.IfVal)));
-    }
 
     /// Copies `node` to the heap, for nodes that hold their children by pointer.
     private T* boxed(T)(T node)
@@ -2539,6 +2520,21 @@ unittest
     assert(error(`''`).diagnostic.message.canFind("exactly one character"));
     assert(error(`'ab'`).diagnostic.message.canFind("exactly one character"));
     assert(error(`'\u{D800}'`).diagnostic.message.canFind("scalar value"));
+}
+
+@("`if val` and `while val` joined to a condition with `&&` point at `is`")
+unittest
+{
+    import std.exception : collectException;
+    import silver.syntax.parse : parse;
+
+    string message(string source) =>
+        collectException!ParseException(parse("def f(): Unit {\n    " ~ source ~ "\n}", "test", new NodeIds)).diagnostic.message;
+
+    assert(message("if val n = o && n > 1 { }") == "`if val` can't be joined to a condition with `&&`, so its value here "
+        ~ "is the whole `&&`; test the option with `is` instead, as in `if option is Some(n) && condition`");
+    assert(message("while val line = next() && true { }") == "`while val` can't be joined to a condition with `&&`, so its "
+        ~ "value here is the whole `&&`; test the option with `is` instead, as in `while option is Some(line) && condition`");
 }
 
 @("a \\u{...} escape names a Unicode scalar value")

@@ -63,10 +63,10 @@ def main(): Unit {
     }
     val fallback = if val n = parse("x") => n else -1
     printl(fallback)
-    if val Error(reason) = read("q") {
+    if read("q") is Error(reason) {
         printl("failed: {reason}")
     }
-    if val Error(BadDigit(at)) = parse("x") {
+    if parse("x") is Error(BadDigit(at)) {
         printl("at {at}")
     }
 

@@ -109,6 +109,9 @@ private struct Counting
     Expr[const(Local)] partNamed;
     /// The parts a `Move` has taken out of a local that is still dropped, which its drop leaves out.
     Step[][][const(Local)] partly;
+    /// The locals of the `binding` blocks visited since the condition being visited began, which the
+    /// `If`'s true branch drops.
+    Local[] carried;
 
     /// A function's body, giving back an owned result.
     Expr result(Expr body)
@@ -493,8 +496,12 @@ private struct Counting
 
     private Value visitIf(Expr e, ref If if_, Leave* leave)
     {
+        auto outer = carried;
+        carried = null;
         auto condition = plain(*if_.condition).expr;
-        auto whenTrue = visit(*if_.trueBody, leave);
+        auto bound = carried;
+        carried = outer;
+        auto whenTrue = bound.length == 0 ? visit(*if_.trueBody, leave) : visitBound(*if_.trueBody, bound, leave);
         auto whenFalse = visit(*if_.falseBody, leave);
         auto held = Held.flat;
         if (holds(e.type))
@@ -515,8 +522,48 @@ private struct Counting
         return Value(Expr(e.type, e.span, ExprKind(If(boxed(condition), boxed(whenTrue.expr), boxed(whenFalse.expr)))), held);
     }
 
+    /// `body`, the true branch of an `If` whose condition's `binding` blocks let `bound`, which are
+    /// dropped once it's done, as a block's own locals are.
+    private Value visitBound(Expr body, Local[] bound, Leave* leave)
+    {
+        scopes ~= Scope(bound);
+        Stmt[] mine;
+        foreach_reverse (local; bound) mine ~= dropsOf(local, body.span);
+        auto inner = Leave(leave !is null && leave.tail, stillOwed(mine) ~ (leave is null ? null : stillOwed(leave.drops)));
+        auto value = visit(body, &inner);
+        scopes.length--;
+        return value;
+    }
+
+    /// A `binding` block, which drops its locals only when its value is false: when it's true, the
+    /// `If` it's in the condition of has them in its true branch.
+    private Value visitBinding(Expr e, ref Block block)
+    {
+        scopes ~= Scope();
+        Stmt[] statements;
+        foreach (ref statement; block.statements) statements ~= visitStmt(statement);
+        auto result = plain(*block.result).expr;
+        Stmt[] mine;
+        foreach_reverse (local; scopes[$ - 1].owned) mine ~= dropsOf(local, e.span);
+        mine = stillOwed(mine);
+        carried ~= scopes[$ - 1].owned;
+        scopes.length--;
+        if (mine.length > 0)
+        {
+            auto failed = Expr(e.type, e.span, ExprKind(Block(mine, boxed(Expr(e.type, e.span, ExprKind(BoolLit(false)))))));
+            auto passed = Expr(e.type, e.span, ExprKind(BoolLit(true)));
+            result = Expr(e.type, e.span, ExprKind(If(boxed(result), boxed(passed), boxed(failed))));
+        }
+        return Value(Expr(e.type, e.span, ExprKind(Block(statements, boxed(result)))), Held.flat);
+    }
+
     private Value visitBlock(Expr e, ref Block block, Leave* leave)
     {
+        if (block.binding)
+        {
+            assert(leave is null, "a binding block is only ever in a condition");
+            return visitBinding(e, block);
+        }
         scopes ~= Scope();
         Stmt[] statements;
         foreach (ref statement; block.statements) statements ~= visitStmt(statement);

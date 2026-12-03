@@ -322,6 +322,7 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
         (const WhileExpr while_) => while_.condition !is null ? [*while_.condition] : [while_.binding.value],
         (const ForExpr for_) => valueOrBounds(for_.binding.value),
         (const MatchExpr match_) => [*match_.subject],
+        (const IsExpr test) => [*test.value],
         (const UnaryExpr unary) => [*unary.operand],
         (const BinaryExpr binary) => binary.op == BinaryOp.And || binary.op == BinaryOp.Or || binary.op == BinaryOp.Coalesce
             ? [*binary.left] : [*binary.left, *binary.right],

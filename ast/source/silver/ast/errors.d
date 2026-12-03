@@ -82,6 +82,9 @@ enum DiagnosticCode : string
     TestsNonParameter = "S0032",
     /// A function in a companion test file named like one of its module's own.
     CompanionOverload = "S0033",
+    /// A name bound by an `is` that isn't an operand of the `&&` chain at the top of an `if` or
+    /// `while` condition, where nothing could use it.
+    BindingOutsideCondition = "S0034",
 
     TypeMismatch = "T0001",
     NotCallable = "T0002",
@@ -175,6 +178,8 @@ enum DiagnosticCode : string
     ComparedWithNone = "T0060",
     /// A name in an alternative of a pattern, as in `Circle(r) | Square(r)`.
     AlternativeBinding = "T0061",
+    /// An `is` whose pattern every value of its type matches, so it tests nothing.
+    PatternCannotFail = "T0062",
 
     /// A runtime failure nothing has classified yet.
     RuntimeError = "R0001",

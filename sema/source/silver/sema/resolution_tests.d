@@ -476,6 +476,10 @@ private final class Indexer
                     visit(arm.body);
                 }
             },
+            (const IsExpr i) {
+                visit(i.value);
+                visit(*i.pattern);
+            },
             (const TupleLiteral t) {
                 foreach (element; t.elements)
                 {

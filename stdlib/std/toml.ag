@@ -646,7 +646,7 @@ private def parseMultilineBasic(text: String, data: [UInt8], mutable at: Int): S
     while at < length(data) {
         val b = data[at]
         if b == 34 {
-            if val Some(extra) = closingQuotes(data, mutable at, 34)? {
+            if closingQuotes(data, mutable at, 34)? is Some(extra) {
                 return value ~ slice(text, start, at - 3)
             }
         } else if b == 92 {
@@ -680,7 +680,7 @@ private def parseMultilineLiteral(text: String, data: [UInt8], mutable at: Int):
     while at < length(data) {
         val b = data[at]
         if b == 39 {
-            if val Some(extra) = closingQuotes(data, mutable at, 39)? {
+            if closingQuotes(data, mutable at, 39)? is Some(extra) {
                 return value ~ slice(text, start, at - 3)
             }
         } else if b == 13 {

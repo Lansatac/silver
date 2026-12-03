@@ -54,7 +54,7 @@ def main(): Unit {
     printl(unbox(Also(12)))
     printl(describe(IntBox(13)))
     printl(describe(Entry("c", 14)))
-    if val IntBox(v) = Nested(IntBox(15)).value => printl(v)
+    match Nested(IntBox(15)).value { IntBox(v) => printl(v) }
 
     val done: IntOutcome = IntDone(16)
     printl(done)

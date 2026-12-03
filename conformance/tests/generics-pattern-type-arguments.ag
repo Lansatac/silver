@@ -36,8 +36,8 @@ def main(): Unit {
     printl(both(pair(Box("t"), Done(6))))
     printl(both(pair(Box(7), Failed("failed"))))
     printl(both(pair(Box(8), Done(9))))
-    if val Box<UInt8>(n) = Box<UInt8>(200) => printl(n + 50)
+    match Box<UInt8>(200) { Box<UInt8>(n) => printl(n + 50) }
     val held: Held = Box("u")
-    if val Box<String>(s) = held => printl(s) else printl("not a string")
-    if val Box<Int>(n) = held => printl(n) else printl("not an int")
+    if held is Box<String>(s) => printl(s) else printl("not a string")
+    if held is Box<Int>(n) => printl(n) else printl("not an int")
 }

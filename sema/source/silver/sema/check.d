@@ -3149,7 +3149,8 @@ private final class TypeChecker
             (const IndexExpr index) => synthesizeIndex(expr, index, ctx),
             (const RangeExpr _) => assert(0, "a range with a bound left out is only an index"),
             (const TupleLiteral _) => assert(0, "typed as a form"),
-            (const MatchExpr match_) => synthesizeMatch(match_, expr.span, ctx),
+            (const MatchExpr _) => assert(0, "typed as a form"),
+            (const IsExpr test) => synthesizeIs(test, ctx),
             (const Lambda lambda) => typeLambda(expr, lambda, null, ctx.site),
         );
         if (type != _types.error && unfinishedPart(expr)) type = _types.never;
@@ -3402,7 +3403,6 @@ private final class TypeChecker
         return expr.kind.match!(
             (const IfExpr if_) => if_.falseBody is null ? Type.init : chain(expr, if_, false, expected, ctx, within),
             (const MatchExpr match_) {
-                if (match_.origin == MatchOrigin.IfVal) return Type.init;
                 checkMatchHead(match_, expr.span, ctx);
                 return chosen("Match arms", match_.arms.map!(arm => arm.body).array);
             },
@@ -7470,7 +7470,7 @@ private final class TypeChecker
     {
         return expr.kind.match!(
             (const IfExpr if_) => if_.falseBody !is null,
-            (const MatchExpr match_) => match_.origin != MatchOrigin.IfVal,
+            (const MatchExpr _) => true,
             (const BlockExpr block) => block.value !is null,
             (const SomeExpr _) => true,
             (const ArrayLiteral literal) => literal.elements.length > 0,
@@ -9812,16 +9812,29 @@ private final class TypeChecker
         // A pattern that's already wrong would only be reported again as a gap in the coverage, or
         // make the arms after it look unreachable.
         if (_collector.diagnostics.length > reported || _unresolvedPattern) return;
-        // An `if val` needn't be exhaustive, so only its alternatives are checked.
-        if (match_.origin != MatchOrigin.Match) checkRepeatedAlternatives(patterns[0], subject, _types, _declarer, _collector);
-        else checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
+        checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
     }
 
-    /// An `if val` with no `else`, which has no value.
-    private Type synthesizeMatch(const MatchExpr match_, Span span, BodyContext ctx)
+    /// `value is pattern`. Unlike an arm's, the pattern needn't cover the value, and has to be able to
+    /// fail: one every value matches tests nothing.
+    private Type synthesizeIs(const IsExpr test, BodyContext ctx)
     {
-        checkDiscardedMatch(match_, span, ctx);
-        return _types.unit;
+        auto subject = _declarer.requireTyped(synthesize(*test.value, ctx), test.value.span);
+        auto reported = _collector.diagnostics.length;
+        auto outer = _unresolvedPattern;
+        _unresolvedPattern = false;
+        scope (exit) _unresolvedPattern = outer;
+        reportAlternativeBindings(*test.pattern, false);
+        auto pattern = checkArmPattern(*test.pattern, subject, ctx, true, true);
+        if (isUnknown(subject) || _collector.diagnostics.length > reported || _unresolvedPattern) return _types.bool_;
+        if (matchesEverything(pattern, subject, _types, _declarer, _collector))
+        {
+            _collector.reportError(DiagnosticCode.PatternCannotFail, test.pattern.span,
+                "Every `%s` matches this pattern, so the `is` is always true and tests nothing"
+                    .format(_types.describe(subject)));
+        }
+        else checkRepeatedAlternatives(pattern, subject, _types, _declarer, _collector);
+        return _types.bool_;
     }
 
     private Type checkDiscardedMatch(const MatchExpr match_, Span span, BodyContext ctx)
@@ -9842,11 +9855,14 @@ private final class TypeChecker
         return CoveragePattern.init;
     }
 
-    /// Checks `pattern` against a value of `subject`, giving each binding its type.
-    private CoveragePattern checkArmPattern(const Pattern pattern, Type subject, BodyContext ctx, bool throughLists = true)
+    /// Checks `pattern` against a value of `subject`, giving each binding its type. `isTop` says it's the
+    /// whole pattern of an `is`, or an alternative of that, where a type's own name alone matches any
+    /// value of it, rather than being an error, so that it's reported as a pattern that can't fail.
+    private CoveragePattern checkArmPattern(const Pattern pattern, Type subject, BodyContext ctx, bool throughLists = true,
+        bool isTop = false)
     {
         auto alternatives = pattern.kind.match!((ref const AlternativesPattern a) => &a, _ => null);
-        if (alternatives !is null) return checkAlternatives(pattern, *alternatives, subject, ctx, throughLists);
+        if (alternatives !is null) return checkAlternatives(pattern, *alternatives, subject, ctx, throughLists, isTop);
         if (throughLists && _types.isErrorList(subject)) return checkListPattern(pattern, subject, ctx);
         _typing.patternSubjects[pattern.id] = subject;
         if (_types.isParameter(subject))
@@ -9869,7 +9885,7 @@ private final class TypeChecker
         return pattern.kind.match!(
             (const VarDecl binding) => checkArmBinding(pattern, binding, subject),
             (const TuplePattern tuple) => checkArmTuple(pattern, tuple, subject, ctx),
-            (const ConstructorPattern constructor) => checkArmConstructor(pattern, constructor, subject, ctx),
+            (const ConstructorPattern constructor) => checkArmConstructor(pattern, constructor, subject, ctx, isTop),
             (const SomePattern some) {
                 if (_types.isOption(subject))
                 {
@@ -9918,13 +9934,13 @@ private final class TypeChecker
 
     /// `p | q`: each alternative is checked against the whole subject, as a lone pattern would be.
     private CoveragePattern checkAlternatives(const Pattern pattern, const AlternativesPattern alternatives, Type subject,
-        BodyContext ctx, bool throughLists)
+        BodyContext ctx, bool throughLists, bool isTop)
     {
         _typing.patternSubjects[pattern.id] = subject;
         CoveragePattern[] parts;
         foreach (ref alternative; alternatives.alternatives)
         {
-            auto part = checkArmPattern(alternative, subject, ctx, throughLists);
+            auto part = checkArmPattern(alternative, subject, ctx, throughLists, isTop);
             part.span = alternative.span;
             parts ~= part;
         }
@@ -10133,7 +10149,7 @@ private final class TypeChecker
     }
 
     private CoveragePattern checkArmConstructor(const Pattern pattern, const ConstructorPattern constructor,
-        Type subject, BodyContext ctx)
+        Type subject, BodyContext ctx, bool isTop)
     {
         void checkArgumentsAsUnknown()
         {
@@ -10211,6 +10227,7 @@ private final class TypeChecker
         // to be a member of the value's type, so a value that is exactly that type has no use for it.
         if (bare)
         {
+            if (type == subject && isTop) return CoveragePattern.init;
             if (type == subject)
             {
                 return reportPattern(pattern.span, "`%s` alone stands for a member of the value's type, but the value is a `%s` itself; use `_`, or a name to bind it"

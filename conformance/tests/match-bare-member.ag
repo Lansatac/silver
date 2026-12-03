@@ -62,7 +62,7 @@ def viaAlias(m: Mixed): String => match m {
 }
 
 def ifVal(s: Shape): String {
-    if val Circle = s => "circle" else "not"
+    if s is Circle => "circle" else "not"
 }
 
 def main(): Unit {

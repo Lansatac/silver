@@ -508,7 +508,7 @@ private def emitArray(items: [Json], mutable out: String, strict: Bool, indented
         if broken {
             newline(mutable out, depth + 1)
         }
-        if val Error(e) = emit(items[i], mutable out, strict, indented, depth + 1) {
+        if emit(items[i], mutable out, strict, indented, depth + 1) is Error(e) {
             fail NotFinite(e.value, "/{i}{e.path}")
         }
     }
@@ -531,7 +531,7 @@ private def emitObject(members: [String: Json], mutable out: String, strict: Boo
         }
         quote(key, mutable out)
         out ~= if indented => ": " else ":"
-        if val Error(e) = emit(member, mutable out, strict, indented, depth + 1) {
+        if emit(member, mutable out, strict, indented, depth + 1) is Error(e) {
             fail NotFinite(e.value, "/{pointerSegment(key)}{e.path}")
         }
     }
