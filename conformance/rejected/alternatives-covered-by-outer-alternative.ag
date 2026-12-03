@@ -1,0 +1,9 @@
+// `Some(1)` comes first, so the `1` inside `Some(1 | 2)` can never match.
+def f(o: Int?): Int => match o {
+    Some(1) | Some(1 | 2) => 1
+    _ => 2
+}
+
+def main(): Unit {
+    printl(f(None))
+}

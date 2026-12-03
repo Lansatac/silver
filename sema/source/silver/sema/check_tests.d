@@ -3467,6 +3467,23 @@ unittest
     assert(whole.collector.diagnostics.length == 1);
 }
 
+@("an alternative inside another is reported when an earlier alternative around it covers it")
+unittest
+{
+    // `Some(1)` before it covers the inner `1` of `Some(1 | 2)`.
+    sumMain("    val o: Int? = 1\n    val q = match o {\n        Some(1) | Some(1 | 2) => 1\n        _ => 2\n    }")
+        .shouldReport(DiagnosticCode.UnreachableArm, At("1", 3));
+    // `(1, _)` before it covers the `1` of `(1 | 2, 3)`.
+    sumMain("    val q = match (1, 3) {\n        (1, _) | (1 | 2, 3) => 1\n        _ => 2\n    }")
+        .shouldReport(DiagnosticCode.UnreachableArm, At("1", 3));
+}
+
+@("an if val alternative covered by an earlier one is reported")
+unittest
+{
+    sumMain("    val q = if val Red | Red = Green => 1 else 2").shouldReport(DiagnosticCode.UnreachableArm, At("Red", 3));
+}
+
 @("an alternative binds no names")
 unittest
 {
