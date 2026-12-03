@@ -182,8 +182,6 @@ private final class TypeChecker
     /// Whether a pattern of the match being checked names a type that name resolution couldn't,
     /// which it reported before checking began.
     private bool _unresolvedPattern;
-    /// How many alternatives a pattern being checked is inside, since none of them can bind a name.
-    private size_t _inAlternatives;
     private const Resolution _resolutions;
     /// What checking produces, built up in place.
     private Typing _typing;
@@ -9808,12 +9806,15 @@ private final class TypeChecker
         auto outer = _unresolvedPattern;
         _unresolvedPattern = false;
         scope (exit) _unresolvedPattern = outer;
+        foreach (ref arm; match_.arms) reportAlternativeBindings(arm.pattern, false);
         auto patterns = match_.arms.map!(arm => checkArmPattern(arm.pattern, subject, ctx)).array;
-        if (match_.origin != MatchOrigin.Match || subject == _types.error || subject == _types.never) return;
+        if (subject == _types.error || subject == _types.never) return;
         // A pattern that's already wrong would only be reported again as a gap in the coverage, or
         // make the arms after it look unreachable.
         if (_collector.diagnostics.length > reported || _unresolvedPattern) return;
-        checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
+        // An `if val` needn't be exhaustive, so only its alternatives are checked.
+        if (match_.origin != MatchOrigin.Match) checkRepeatedAlternatives(patterns[0], subject, _types, _declarer, _collector);
+        else checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
     }
 
     /// An `if val` with no `else`, which has no value.
@@ -9852,7 +9853,6 @@ private final class TypeChecker
         {
             auto bound = pattern.kind.match!(
                 (const VarDecl binding) {
-                    rejectAlternativeBinding(binding);
                     auto type = binding.type is null ? subject : _declarer.resolveType(*binding.type);
                     _typing.symbolTypes[SymbolId(binding.id)] = type;
                     return type == subject || type == _types.error;
@@ -9921,8 +9921,6 @@ private final class TypeChecker
         BodyContext ctx, bool throughLists)
     {
         _typing.patternSubjects[pattern.id] = subject;
-        _inAlternatives++;
-        scope (exit) _inAlternatives--;
         CoveragePattern[] parts;
         foreach (ref alternative; alternatives.alternatives)
         {
@@ -9933,12 +9931,29 @@ private final class TypeChecker
         return CoveragePattern(null, null, pattern.span, parts);
     }
 
-    private void rejectAlternativeBinding(const VarDecl binding)
+    /// Reports each name `pattern` binds while it's inside an alternative, which `inside` says.
+    private void reportAlternativeBindings(const Pattern pattern, bool inside)
     {
-        if (_inAlternatives == 0 || binding.name == discardName) return;
-        _collector.reportError(DiagnosticCode.AlternativeBinding, binding.nameSpan,
-            "An alternative can't bind a name, and `%s` here would be a new binding, not a use of one that exists; write `_` for a part you don't need"
-                .format(binding.name));
+        pattern.kind.match!(
+            (const VarDecl binding) {
+                if (!inside || binding.name == discardName) return;
+                _collector.reportError(DiagnosticCode.AlternativeBinding, binding.nameSpan,
+                    "An alternative can't bind a name, and `%s` here would be a new binding, not a use of one that exists; write `_` for a part you don't need"
+                        .format(binding.name));
+            },
+            (const TuplePattern tuple) { foreach (element; tuple.elements) reportAlternativeBindings(element, inside); },
+            (const ConstructorPattern constructor) {
+                foreach (argument; constructor.arguments) reportAlternativeBindings(argument, inside);
+            },
+            (const SomePattern some) => reportAlternativeBindings(*some.inner, inside),
+            (const NonePattern _) {},
+            (const OkPattern ok) => reportAlternativeBindings(*ok.inner, inside),
+            (const ErrorPattern error) => reportAlternativeBindings(*error.inner, inside),
+            (const LiteralPattern _) {},
+            (const AlternativesPattern alternatives) {
+                foreach (alternative; alternatives.alternatives) reportAlternativeBindings(alternative, true);
+            },
+        );
     }
 
     /// A pattern on a value of the error list `subject`. One that names a member of a declared sum
@@ -10072,7 +10087,6 @@ private final class TypeChecker
 
     private CoveragePattern checkArmBinding(const Pattern pattern, const VarDecl binding, Type subject)
     {
-        rejectAlternativeBinding(binding);
         if (binding.type is null)
         {
             _typing.symbolTypes[SymbolId(binding.id)] = subject;

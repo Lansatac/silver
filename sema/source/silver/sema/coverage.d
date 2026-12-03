@@ -46,6 +46,14 @@ package void checkCoverage(const MatchExpr match_, CoveragePattern[] patterns, T
     Coverage(types, declarer, collector).check(match_, patterns, subject, span);
 }
 
+/// Reports each alternative of `pattern` that an alternative before it covers, for an `if val`,
+/// which has no other arms to be covered by and needn't be exhaustive.
+package void checkRepeatedAlternatives(CoveragePattern pattern, Type subject, TypeTable types, Declarer declarer,
+    Collector collector)
+{
+    Coverage(types, declarer, collector).reportRedundantAlternatives(null, pattern, [subject]);
+}
+
 private struct Coverage
 {
     private TypeTable _types;
@@ -181,53 +189,48 @@ private struct Coverage
     }
 
     /// Reports each alternative in `pattern`, an arm that isn't wholly covered already, that adds
-    /// nothing to what `rows` and the alternatives before it in its group match. Each is judged
-    /// with the rest of the pattern as written, so one inside another is reported on its own.
+    /// nothing to what `rows` and the alternatives before it match, whether those are its siblings
+    /// or siblings of a group it's inside. An alternative that's reported isn't looked into.
     private void reportRedundantAlternatives(CoveragePattern[][] rows, CoveragePattern pattern, const(Type)[] types)
     {
-        CoveragePattern[][] groups;
-        void collect(CoveragePattern p)
+        reportRedundantIn(rows, pattern, (CoveragePattern p) => p, types);
+    }
+
+    /// `wrap` gives the whole arm with `node` replaced by what it's passed.
+    private void reportRedundantIn(CoveragePattern[][] rows, CoveragePattern node,
+        CoveragePattern delegate(CoveragePattern) wrap, const(Type)[] types)
+    {
+        if (node.alternatives.length == 0)
         {
-            if (p.alternatives.length > 0) groups ~= p.alternatives;
-            foreach (a; p.alternatives) collect(a);
-            foreach (a; p.args) collect(a);
-        }
-        collect(pattern);
-        foreach (node, options; groups)
-        {
-            auto earlier = rows.dup;
-            foreach (option; options)
+            foreach (i; 0 .. node.args.length)
             {
-                auto alone = [substituted(pattern, node, option)];
-                if (!isUseful(earlier, alone, types))
-                {
-                    _collector.reportError(DiagnosticCode.UnreachableArm, option.span,
-                        "This alternative can never match, because the arms and alternatives before it cover everything it matches");
-                }
-                earlier ~= alone;
+                reportRedundantIn(rows, node.args[i], replacingArgument(wrap, node, i), types);
             }
+            return;
+        }
+        auto earlier = rows.dup;
+        foreach (option; node.alternatives)
+        {
+            auto whole = wrap(option);
+            if (!isUseful(earlier, [whole], types))
+            {
+                _collector.reportError(DiagnosticCode.UnreachableArm, option.span,
+                    "This alternative can never match, because the arms and alternatives before it cover everything it matches");
+            }
+            else reportRedundantIn(earlier, option, wrap, types);
+            earlier ~= [whole];
         }
     }
 
-    /// `pattern` with the alternatives numbered `node` in the walk `reportRedundantAlternatives`
-    /// makes, which counts a group before what's inside it, replaced by `option`.
-    private static CoveragePattern substituted(CoveragePattern pattern, size_t node, CoveragePattern option)
+    private static CoveragePattern delegate(CoveragePattern) replacingArgument(
+        CoveragePattern delegate(CoveragePattern) wrap, CoveragePattern node, size_t index)
     {
-        size_t seen;
-        CoveragePattern walk(CoveragePattern p)
-        {
-            p.args = p.args.dup;
-            p.alternatives = p.alternatives.dup;
-            if (p.alternatives.length > 0)
-            {
-                if (seen++ == node) return option;
-                foreach (ref a; p.alternatives) a = walk(a);
-                return p;
-            }
-            foreach (ref a; p.args) a = walk(a);
-            return p;
-        }
-        return walk(pattern);
+        return (CoveragePattern replacement) {
+            auto copy = node;
+            copy.args = node.args.dup;
+            copy.args[index] = replacement;
+            return wrap(copy);
+        };
     }
 
     void check(const MatchExpr match_, CoveragePattern[] patterns, Type subject, Span span)
