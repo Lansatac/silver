@@ -10171,23 +10171,57 @@ private final class TypeChecker
             }
         }
         auto bare = constructor.arguments.length == 0;
-        // A built-in, native or intrinsic type's name alone is `_: Type`, for a value that holds one.
-        if (bare && written == Type.init && (!decl.isValid
-            || (_resolutions.declarations.types[decl].members.length == 0
-                && (_declarer.isHandle(decl) || _declarer.isIntrinsic(decl)) && _declarer.typeParamsOf(decl).length == 0)))
+        auto members = decl.isValid ? _resolutions.declarations.types[decl].members.length : 0;
+
+        // A generic type takes the arguments written after it or of the instance an alias names,
+        // or else of the instance the subject is or holds.
+        Type type;
+        if (!decl.isValid)
         {
-            auto type = aliased != Type.init && aliased != _types.error ? aliased : _declarer.resolveType(constructor.type);
+            type = aliased != Type.init && aliased != _types.error ? aliased : _declarer.resolveType(constructor.type);
             if (type == _types.error) _unresolvedPattern = true;
-            return testsForMember(pattern, type, subject);
         }
-        if (!decl.isValid || _resolutions.declarations.types[decl].members.length > 0)
+        else
         {
-            checkArgumentsAsUnknown();
-            if (bare && decl.isValid)
+            type = _typing.nominalTypes[decl];
+            if (written != Type.init)
+            {
+                type = written;
+            }
+            else if (aliased != Type.init && aliased != _types.error && declOf(aliased) == decl)
+            {
+                type = aliased;
+            }
+            else if (_declarer.typeParamsOf(decl).length > 0)
+            {
+                auto instance = (declOf(subject) == decl ? [subject] : _declarer.membersOf(subject).filter!(m => declOf(m) == decl).array);
+                if (instance.length > 1)
+                {
+                    checkArgumentsAsUnknown();
+                    _collector.reportError(DiagnosticCode.AmbiguousInstance, pattern.span,
+                        ambiguousInstanceMessage(subject, pattern, instance));
+                    return CoveragePattern.init;
+                }
+                Substitution unknown;
+                foreach (param; _declarer.typeParamsOf(decl)) unknown[param.id] = _types.error;
+                type = instance.length > 0 ? instance[0] : _types.substitute(type, unknown);
+            }
+        }
+        // A member's name alone takes nothing apart, so it is `_: Type` whatever the type is. A
+        // sum's own name on a value of that sum is left an error until it's decided.
+        if (bare)
+        {
+            if (members > 0 && type == subject)
             {
                 return reportPattern(pattern.span, "`%s` is a sum, which no member's name alone stands for; write one of its members, or bind a value of it with `name: %s`"
                     .format(printTypeExpr(constructor.type), printTypeExpr(constructor.type)));
             }
+            if (decl.isValid) _typing.patternConstructors[pattern.id] = decl;
+            return testsForMember(pattern, type, subject);
+        }
+        if (!decl.isValid || members > 0)
+        {
+            checkArgumentsAsUnknown();
             return reportPattern(pattern.span, "`%s` has no constructor; bind a value of it with `name: %s`"
                 .format(printTypeExpr(constructor.type), printTypeExpr(constructor.type)));
         }
@@ -10205,42 +10239,8 @@ private final class TypeChecker
                 .format(printTypeExpr(constructor.type)));
         }
 
-        // A generic type takes the arguments written after it or of the instance an alias names,
-        // or else of the instance the subject is or holds.
-        auto type = _typing.nominalTypes[decl];
-        if (written != Type.init)
-        {
-            type = written;
-        }
-        else if (aliased != Type.init && aliased != _types.error && declOf(aliased) == decl)
-        {
-            type = aliased;
-        }
-        else if (_declarer.typeParamsOf(decl).length > 0)
-        {
-            auto instance = (declOf(subject) == decl ? [subject] : _declarer.membersOf(subject).filter!(m => declOf(m) == decl).array);
-            if (instance.length > 1)
-            {
-                checkArgumentsAsUnknown();
-                _collector.reportError(DiagnosticCode.AmbiguousInstance, pattern.span,
-                    ambiguousInstanceMessage(subject, pattern, instance));
-                return CoveragePattern.init;
-            }
-            Substitution unknown;
-            foreach (param; _declarer.typeParamsOf(decl)) unknown[param.id] = _types.error;
-            type = instance.length > 0 ? instance[0] : _types.substitute(type, unknown);
-        }
         auto fields = _declarer.fieldsOf(type);
         _typing.patternConstructors[pattern.id] = decl;
-        // A member's name alone takes none of its fields apart, as if each were `_`.
-        if (bare && fields.length > 0)
-        {
-            if (isUnknown(subject)) return CoveragePattern.init;
-            if (type == subject) return CoveragePattern("product", wildcardsFor(type));
-            string key;
-            if (!recordMember(pattern, type, subject, key)) return CoveragePattern.init;
-            return CoveragePattern(key, wildcardsFor(type));
-        }
         if (constructor.arguments.length != fields.length)
         {
             checkArgumentsAsUnknown();
