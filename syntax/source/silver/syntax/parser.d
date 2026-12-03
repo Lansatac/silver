@@ -2141,6 +2141,12 @@ private final class Parser
             return pattern(ConstructorPattern(type, arguments));
         }
         if (path == ["None"] && arguments.length == 0) return pattern(NonePattern());
+        // Alone, `Some`, `Ok` and `Error` take any payload, as `Some(_)` does.
+        if (arguments.length == 0 && (path == ["Some"] || path == ["Ok"] || path == ["Error"]))
+        {
+            arguments = [Pattern(ids.next!Pattern, pathSpan, PatternKind(VarDecl(ids.next!VarDecl, discardName, pathSpan,
+                Expr.init, null, false)))];
+        }
         if (arguments.length == 1)
         {
             if (path == ["Some"]) return pattern(SomePattern(boxed(arguments[0])));

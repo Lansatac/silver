@@ -1,0 +1,11 @@
+// A member's name alone covers that member, so a match that names only some of them misses the rest.
+type Shape = Circle(radius: Int) | Square(side: Int) | Dot
+
+def describe(s: Shape): String => match s {
+    Circle => "circle"
+    Square => "square"
+}
+
+def main(): Unit {
+    printl(describe(Dot))
+}

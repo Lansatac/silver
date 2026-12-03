@@ -1,0 +1,11 @@
+// A name alone has to be a member of the value's type, as `_: Type` has to be.
+type Shape = Circle(radius: Int) | Dot
+
+def describe(s: Shape): String => match s {
+    Int => "int"
+    _ => "other"
+}
+
+def main(): Unit {
+    printl(describe(Dot))
+}

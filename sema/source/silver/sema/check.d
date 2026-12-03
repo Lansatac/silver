@@ -10095,6 +10095,13 @@ private final class TypeChecker
         auto type = _declarer.resolveType(*binding.type);
         _typing.symbolTypes[SymbolId(binding.id)] = type;
         if (type == _types.error) _unresolvedPattern = true;
+        return testsForMember(pattern, type, subject);
+    }
+
+    /// What a pattern that matches any value of `type` covers in `subject`: everything if it's the
+    /// subject's own type, else the member of the sum it names.
+    private CoveragePattern testsForMember(const Pattern pattern, Type type, Type subject)
+    {
         if (type == _types.error || isUnknown(subject) || type == subject) return CoveragePattern.init;
 
         string key;
@@ -10163,9 +10170,24 @@ private final class TypeChecker
                 return CoveragePattern.init;
             }
         }
+        auto bare = constructor.arguments.length == 0;
+        // A built-in, native or intrinsic type's name alone is `_: Type`, for a value that holds one.
+        if (bare && written == Type.init && (!decl.isValid
+            || (_resolutions.declarations.types[decl].members.length == 0
+                && (_declarer.isHandle(decl) || _declarer.isIntrinsic(decl)) && _declarer.typeParamsOf(decl).length == 0)))
+        {
+            auto type = aliased != Type.init && aliased != _types.error ? aliased : _declarer.resolveType(constructor.type);
+            if (type == _types.error) _unresolvedPattern = true;
+            return testsForMember(pattern, type, subject);
+        }
         if (!decl.isValid || _resolutions.declarations.types[decl].members.length > 0)
         {
             checkArgumentsAsUnknown();
+            if (bare && decl.isValid)
+            {
+                return reportPattern(pattern.span, "`%s` is a sum, which no member's name alone stands for; write one of its members, or bind a value of it with `name: %s`"
+                    .format(printTypeExpr(constructor.type), printTypeExpr(constructor.type)));
+            }
             return reportPattern(pattern.span, "`%s` has no constructor; bind a value of it with `name: %s`"
                 .format(printTypeExpr(constructor.type), printTypeExpr(constructor.type)));
         }
@@ -10210,6 +10232,15 @@ private final class TypeChecker
         }
         auto fields = _declarer.fieldsOf(type);
         _typing.patternConstructors[pattern.id] = decl;
+        // A member's name alone takes none of its fields apart, as if each were `_`.
+        if (bare && fields.length > 0)
+        {
+            if (isUnknown(subject)) return CoveragePattern.init;
+            if (type == subject) return CoveragePattern("product", wildcardsFor(type));
+            string key;
+            if (!recordMember(pattern, type, subject, key)) return CoveragePattern.init;
+            return CoveragePattern(key, wildcardsFor(type));
+        }
         if (constructor.arguments.length != fields.length)
         {
             checkArgumentsAsUnknown();

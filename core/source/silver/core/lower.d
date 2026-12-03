@@ -2426,6 +2426,7 @@ private final class Lowering
                 }
             },
             (const ast.ConstructorPattern constructor) {
+                if (constructor.arguments.length == 0) return;
                 auto fields = fieldTypes(value.type);
                 foreach (i, ref argument; constructor.arguments)
                 {

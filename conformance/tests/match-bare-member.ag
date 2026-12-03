@@ -1,0 +1,107 @@
+// A member's name alone matches any value of that member, as the member with `_` for each field
+// does, or `_: Type` for a referenced member; `Some`, `Ok` and `Error` do the same.
+type Shape = Circle(radius: Int) | Square(side: Int, tag: String) | Nothing
+type Dot
+type Held = :Int | :String | :Dot
+type Box<T>(value: T)
+type Pair(left: Shape, right: Shape)
+type Boxes = :Box<Int> | :Box<String>
+alias IntBox = Box<Int>
+alias StrBox = Box<String>
+type Mixed = :IntBox | :StrBox | :Dot
+
+def kind(s: Shape): String => match s {
+    Circle => "circle"
+    Square | Nothing => "other"
+}
+
+def held(h: Held): String => match h {
+    Int => "int"
+    String => "string"
+    Dot => "dot"
+}
+
+def alternatives(h: Held): String => match h {
+    Int | String => "value"
+    Dot => "dot"
+}
+
+def options(x: Shape?): String => match x {
+    Some(Circle) => "some circle"
+    Some => "some other"
+    None => "none"
+}
+
+def results(r: Shape ! String): String => match r {
+    Ok(Circle) => "ok circle"
+    Ok => "ok other"
+    Error => "error"
+}
+
+def tuples(a: Shape, b: Held): String => match (a, b) {
+    (Circle, Int) => "circle and int"
+    (Circle, _) => "circle"
+    (_, String) => "string"
+    _ => "rest"
+}
+
+def products(p: Pair): String => match p {
+    Pair(Circle, Square) => "circle then square"
+    Pair => "other pair"
+}
+
+def whole(b: Box<Int>): String => match b {
+    Box => "box"
+}
+
+def instance(b: Boxes): String => match b {
+    Box<Int> => "int box"
+    Box<String> => "string box"
+}
+
+def viaAlias(m: Mixed): String => match m {
+    IntBox => "int box"
+    StrBox => "string box"
+    Dot => "dot"
+}
+
+def onInt(n: Int): String => match n {
+    Int => "any int"
+}
+
+def ifVal(s: Shape): String {
+    if val Circle = s => "circle" else "not"
+}
+
+def main(): Unit {
+    printl(kind(Circle(1)))
+    printl(kind(Square(1, "a")))
+    printl(kind(Nothing))
+    printl(held(3))
+    printl(held("s"))
+    printl(held(Dot))
+    printl(alternatives(3))
+    printl(alternatives("s"))
+    printl(alternatives(Dot))
+    printl(options(Circle(2)))
+    printl(options(Nothing))
+    printl(options(None))
+    val ok: Shape ! String = Square(1, "t")
+    printl(results(Circle(2)))
+    printl(results(ok))
+    printl(results(Error("bad")))
+    printl(tuples(Circle(1), 4))
+    printl(tuples(Circle(1), "s"))
+    printl(tuples(Nothing, "s"))
+    printl(tuples(Nothing, 3))
+    printl(products(Pair(Circle(1), Square(2, "x"))))
+    printl(products(Pair(Nothing, Nothing)))
+    printl(whole(Box(1)))
+    printl(instance(Box(1)))
+    printl(instance(Box("s")))
+    printl(viaAlias(Box(1)))
+    printl(viaAlias(Dot))
+    printl(onInt(5))
+    printl(ifVal(Circle(1)))
+    printl(ifVal(Nothing))
+}

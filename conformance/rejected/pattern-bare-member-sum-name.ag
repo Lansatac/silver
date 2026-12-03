@@ -1,0 +1,10 @@
+// A sum's own name alone isn't one of its members.
+type Shape = Circle(radius: Int) | Dot
+
+def describe(s: Shape): String => match s {
+    Shape => "shape"
+}
+
+def main(): Unit {
+    printl(describe(Dot))
+}

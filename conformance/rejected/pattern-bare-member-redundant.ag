@@ -1,0 +1,13 @@
+// A member's name alone covers what the member with `_` for each field does, so an arm after
+// either is unreachable.
+type Shape = Circle(radius: Int) | Dot
+
+def describe(s: Shape): String => match s {
+    Circle(_) => "circle"
+    Circle => "again"
+    Dot => "dot"
+}
+
+def main(): Unit {
+    printl(describe(Dot))
+}
