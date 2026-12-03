@@ -544,9 +544,20 @@ struct IsExpr
 /// aren't in the tree, so `(a is P(x) && b) && c` is one chain.
 const(Expr)[] conditionOperands(ref const Expr condition)
 {
-    auto and = condition.kind.match!((ref const BinaryExpr b) => b.op == BinaryOp.And ? &b : null, (ref const _) => null);
-    if (and is null) return [condition];
-    return conditionOperands(*and.left) ~ conditionOperands(*and.right);
+    const(Expr)[] operands;
+    void gather(ref const Expr e)
+    {
+        auto and = e.kind.match!((ref const BinaryExpr b) => b.op == BinaryOp.And ? &b : null, (ref const _) => null);
+        if (and is null)
+        {
+            operands ~= e;
+            return;
+        }
+        gather(*and.left);
+        gather(*and.right);
+    }
+    gather(condition);
+    return operands;
 }
 
 /// Whether `pattern` binds a name: one that isn't `_`, outside alternatives, which can't bind any.
