@@ -47,7 +47,7 @@ def tuples(a: Shape, b: Held): String => match (a, b) {
 
 def products(p: Pair): String => match p {
     Pair(Circle, Square) => "circle then square"
-    Pair => "other pair"
+    _ => "other pair"
 }
 
 def instance(b: Boxes): String => match b {
