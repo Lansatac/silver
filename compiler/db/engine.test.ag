@@ -21,6 +21,11 @@ val pongT: Int = 6
 val loopT: Int = 7
 val evenT: Int = 8
 val sumEvenT: Int = 9
+val headT: Int = 10
+val tailT: Int = 11
+val topT: Int = 12
+val sideT: Int = 13
+val underT: Int = 14
 
 type Tables(
     nums: Memo<Int>,
@@ -32,16 +37,76 @@ type Tables(
     pongs: Memo<Int>,
     loops: Memo<Int>,
     evens: Memo<Bool>,
-    sumEvens: Memo<Int>
+    sumEvens: Memo<Int>,
+    heads: Memo<Int>,
+    tails: Memo<Int>,
+    tops: Memo<Int>,
+    sides: Memo<Int>,
+    unders: Memo<Int>
 )
 
 alias World = Db<Tables>
 
 def newWorld(): World => newDb(
-    Tables(memo(0), memo(0), memo(0), memo(0), memo(0), memo(100), memo(200), memo(5), memo(false), memo(0)),
+    Tables(memo(0), memo(0), memo(0), memo(0), memo(0), memo(100), memo(200), memo(5), memo(false), memo(0),
+        memo(0), memo(0), memo(0), memo(0), memo(0)),
     [input, computeDouble, computeParity, input, computeTotal, computePing, computePong, computeLoop,
-        computeEven, computeSumEven]
+        computeEven, computeSumEven, computeHead, computeTail,
+        computeTop, computeSide, computeUnder]
 )
+
+// Head asks Tail, which asks Head back: a cycle whose answers depend on inputs.
+def head(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, headT, i)
+    answer(db.tables.heads, i, ok)
+}
+
+def tail(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, tailT, i)
+    answer(db.tables.tails, i, ok)
+}
+
+def computeHead(mutable db: World, i: Int): Bool {
+    val value = tail(mutable db, i) + 100 * num(mutable db, 0)
+    store(mutable db.tables.heads, i, value)
+}
+
+def computeTail(mutable db: World, i: Int): Bool {
+    val value = num(mutable db, 1) + head(mutable db, i)
+    store(mutable db.tables.tails, i, value)
+}
+
+// Top asks Side, then Under, then Num(0); Side asks Top back; Under asks Side and Num(2), and is in
+// the cycle only through Top, so its answer is always Side's plus 1000 times Num(2).
+def top(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, topT, i)
+    answer(db.tables.tops, i, ok)
+}
+
+def side(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, sideT, i)
+    answer(db.tables.sides, i, ok)
+}
+
+def under(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, underT, i)
+    answer(db.tables.unders, i, ok)
+}
+
+def computeTop(mutable db: World, i: Int): Bool {
+    val value = side(mutable db, i) + under(mutable db, i) + 100 * num(mutable db, 0)
+    store(mutable db.tables.tops, i, value)
+}
+
+def computeSide(mutable db: World, i: Int): Bool {
+    val value = num(mutable db, 1) + top(mutable db, i)
+    store(mutable db.tables.sides, i, value)
+}
+
+def computeUnder(mutable db: World, i: Int): Bool {
+    val value = side(mutable db, i) + 1000 * num(mutable db, 2)
+    store(mutable db.tables.unders, i, value)
+}
 
 def num(mutable db: World, i: Int): Int {
     val ok = refresh(mutable db, numT, i)
@@ -293,6 +358,59 @@ test "a cycle is the same answer after an unrelated input changes" {
     setNum(mutable db, 0, 9)
     expect(ping(mutable db, 0) == 111)
     expect(pong(mutable db, 0) == 110)
+}
+
+def headTailWorld(a: Int, b: Int): World {
+    mutable val db = worldOf(2)
+    setNum(mutable db, 0, a)
+    setNum(mutable db, 1, b)
+    db
+}
+
+test "a cycle worked out again after its inputs change answers as a fresh database asked in the same order" {
+    // Head first: Tail gets Head's 0 and is 1, so Head is 1 + 100.
+    mutable val db = headTailWorld(1, 1)
+    expect(head(mutable db, 0) == 101)
+    expect(tail(mutable db, 0) == 1)
+    setNum(mutable db, 0, 2)
+    setNum(mutable db, 1, 2)
+    mutable val fresh = headTailWorld(2, 2)
+    val freshHead = head(mutable fresh, 0)
+    val freshTail = tail(mutable fresh, 0)
+    expect(freshHead == 202 && freshTail == 2)
+    // Checking Head recomputes Tail, which must not be worked out from Head's old answer and kept.
+    expect(head(mutable db, 0) == freshHead)
+    expect(tail(mutable db, 0) == freshTail)
+    // Nor stay that way after an unrelated edit.
+    setCount(mutable db, 7)
+    expect(head(mutable db, 0) == freshHead)
+    expect(tail(mutable db, 0) == freshTail)
+}
+
+test "a cycle member worked out again in a check keeps no answer made from an old one, when only it changed" {
+    mutable val db = headTailWorld(1, 1)
+    expect(head(mutable db, 0) == 101)
+    setNum(mutable db, 1, 2)
+    mutable val fresh = headTailWorld(1, 2)
+    val freshHead = head(mutable fresh, 0)
+    val freshTail = tail(mutable fresh, 0)
+    expect(head(mutable db, 0) == freshHead)
+    expect(tail(mutable db, 0) == freshTail)
+}
+
+test "an answer worked out in a check from one that passed only by assuming the check keeps nothing old" {
+    mutable val db = worldOf(3)
+    setNum(mutable db, 1, 1)
+    // Side first, so its answer is made from Top's (and Under, asked while Side runs, from Side's 0).
+    _ = side(mutable db, 0)
+    setNum(mutable db, 2, 5)
+    setNum(mutable db, 0, 7)
+    // Checking Top passes Side only by assuming Top, recomputes Under from Side, then finds Top
+    // stale; Side is worked out again from Top's 0, and Under, asked when Side isn't running, must
+    // follow it.
+    _ = top(mutable db, 0)
+    expect(under(mutable db, 0) == side(mutable db, 0) + 1000 * 5)
+    expect(top(mutable db, 0) == side(mutable db, 0) + under(mutable db, 0) + 100 * 7)
 }
 
 test "checking an old answer while a query is worked out doesn't count as that query asking" {
