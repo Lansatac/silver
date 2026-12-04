@@ -1,0 +1,1 @@
+S0010: `counter` is not mutable and cannot be changed by `bump`; declare it with `mutable val`

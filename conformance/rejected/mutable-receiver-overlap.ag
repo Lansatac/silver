@@ -1,0 +1,12 @@
+// A receiver the call changes is a `mutable` argument, so another `mutable` argument can't be it.
+type Counter(value: Int)
+
+def pour(mutable from: Counter, mutable into: Counter): Unit {
+    into.value += from.value
+    from.value = 0
+}
+
+def main(): Unit {
+    mutable val a = Counter(1)
+    a.pour(mutable a)
+}

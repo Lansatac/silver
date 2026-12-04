@@ -42,8 +42,35 @@ unittest
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("advance(g)", "Int");
     a.shouldHaveType("advance(mutable g)", "String");
-    a.shouldHaveType("g.advance()", "Int");
+    a.shouldHaveType("g.advance()", "String");
     analyzedWith(decls, "val p: (G) -> Int = advance\nval q: (mutable G) -> String = advance").shouldHaveNoDiagnostics();
+}
+
+@("a method call's receiver chooses between a function that changes it and one that doesn't")
+unittest
+{
+    enum decls = "type G(n: Int)\ntype H(g: G)\ndef advance(g: G): Int => 1\ndef advance(mutable g: G): String => \"\"";
+    auto a = analyzedWith(decls, "val g = G(1)\nval c = g.advance()\nval d = G(2).advance()");
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("g.advance()", "Int");
+    a.shouldHaveType("G(2).advance()", "Int");
+    auto b = analyzedWith(decls, "mutable val h = H(G(1))\nval c = h.g.advance()\nval d = h.advance()");
+    b.shouldReport(DiagnosticCode.NoMatchingOverload, At("h", 3));
+    b.shouldHaveType("h.g.advance()", "String");
+    analyzed(decls ~ "\ndef f(mutable g: G): String => g.advance()\ndef main(): Unit => ()").shouldHaveNoDiagnostics();
+}
+
+@("a place reaches a function that changes it whenever one takes exactly its type")
+unittest
+{
+    auto a = analyzedWith("def f(x: Int?): Int => 1\ndef f(mutable x: Int): String => \"\"",
+        "mutable val w = 1\nval b = w.f()\nval u = 1\nval c = u.f()");
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("w.f()", "String");
+    a.shouldHaveType("u.f()", "Int");
+    auto b = analyzedWith("def f(x: Int): Int => 1\ndef f(mutable x: Int?): String => \"\"", "mutable val w = 1\nval b = w.f()");
+    b.shouldHaveNoDiagnostics();
+    b.shouldHaveType("w.f()", "Int");
 }
 
 @("a call without mutable doesn't reach the only mutable function")
@@ -53,7 +80,16 @@ unittest
     auto a = analyzedWith(decls, "mutable val g = G(1)\nval a = advance(g)");
     a.shouldReport(DiagnosticCode.MutabilityMismatch, At("g", 3));
     assert(a.collector.diagnostics[0].message.canFind("`mutable`"));
-    analyzedWith(decls, "mutable val g = G(1)\nval a = g.advance()").shouldReport(DiagnosticCode.MutabilityMismatch, At("g", 3));
+    analyzedWith(decls, "mutable val g = G(1)\nval a = g.advance()").shouldHaveNoDiagnostics();
+    analyzedWith(decls, "val g = G(1)\nval a = g.advance()").shouldReport(DiagnosticCode.AssignToImmutable, At("g", 3));
+}
+
+@("a val receiver reaches the overload that changes it when only that one fits, and says it isn't mutable")
+unittest
+{
+    auto a = analyzedWith("type G(n: Int)\ndef advance(g: Int): Int => 1\ndef advance(mutable g: G): String => \"\"",
+        "val g = G(1)\nval a = g.advance()");
+    a.shouldReport(DiagnosticCode.AssignToImmutable, At("g", 4));
 }
 
 @("a candidate that fits but for mutable says so in the listing")

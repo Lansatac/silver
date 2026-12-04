@@ -3162,11 +3162,73 @@ unittest
     a.shouldDeclareType(At("r", 1), "Int");
 }
 
-@("x.f() can't hide a write to x")
+@("x.f() changes x when f changes its first argument, and x is a place")
 unittest
 {
-    analyzed("def bump(mutable n: Int): Int => n\ndef main(): Unit {\n    mutable val qq = 1\n    val r = qq.bump()\n}")
-        .shouldReport(DiagnosticCode.MutabilityMismatch, At("qq", 2));
+    enum bump = "def bump(mutable n: Int): Int => n\ndef main(): Unit {\n";
+    analyzed(bump ~ "    mutable val qq = 1\n    val r = qq.bump()\n}").shouldHaveNoDiagnostics();
+    analyzed(bump ~ "    val qq = 1\n    val r = qq.bump()\n}").shouldReport(DiagnosticCode.AssignToImmutable, At("qq", 2));
+    analyzed(bump ~ "    val r = 1.bump()\n}").shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("1", 1));
+    analyzed(bump ~ "    mutable val qq = [1]\n    val r = qq[0].bump()\n}")
+        .shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("qq", 2));
+    analyzed(bump ~ "    val qq: Int? = 1\n    val r = qq?.bump()\n}").shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("qq", 2));
+}
+
+@("a receiver that x.f() changes has to be exactly the parameter's type")
+unittest
+{
+    analyzed("def bump(mutable n: Int?): Int => 1\ndef main(): Unit {\n    mutable val qq = 1\n    val r = qq.bump()\n}")
+        .shouldReport(DiagnosticCode.TypeMismatch, At("qq", 2));
+}
+
+@("a receiver that x.f() changes can't overlap another mutable argument")
+unittest
+{
+    analyzed("def f(mutable a: Int, mutable b: Int): Unit => ()\ndef main(): Unit {\n    mutable val qq = 1\n    qq.f(mutable qq)\n}")
+        .shouldReport(DiagnosticCode.OverlappingWrites, At("qq", 3));
+}
+
+@("x.f() that changes x writes it, for a compound assignment's value")
+unittest
+{
+    analyzed("def bump(mutable n: [Int]): Int => 1\ndef main(): Unit {\n    mutable val qq = [1]\n    qq[0] += qq.bump()\n}")
+        .shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("qq", 3));
+}
+
+@("an argument can't read a place before a later argument of the call changes it")
+unittest
+{
+    enum decls = "type L(pos: Int)\ntype P(l: L, d: Int)\ndef get(mutable p: P): Int => 1\ndef lget(mutable l: L): Int => 1\n"
+        ~ "def two(a: P, b: Int): Int => 1\ndef ints(a: Int, b: Int): Int => 1\ndef mut(mutable p: P, b: Int): Int => 1\n"
+        ~ "def main(): Unit {\n    mutable val pp = P(L(0), 0)\n    mutable val qq = P(L(0), 0)\n";
+    auto a = analyzed(decls ~ "    val r = two(pp, get(mutable pp))\n}");
+    a.shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    import std.algorithm : canFind;
+
+    assert(a.collector.diagnostics[0].message.canFind("`pp` is read here, in argument 1 of `two`, before `get` changes `pp` in argument 2"));
+    analyzed(decls ~ "    val r = two(pp, pp.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = pp.two(pp.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = ints(ints(pp.d, 1), pp.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = ints(pp.l.pos, pp.l.lget())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = two(pp, pp.l.lget())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = ints(pp.l.pos, pp.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    def inner(mutable mm: P): Int => two(mm, mm.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("mm", 2));
+    analyzed(decls ~ "    val f = (mutable mm: P) => two(mm, mm.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("mm", 2));
+}
+
+@("what may read a place in a call that changes it")
+unittest
+{
+    enum decls = "type L(pos: Int)\ntype P(l: L, d: Int)\ndef get(mutable p: P): Int => 1\ndef lget(mutable l: L): Int => 1\n"
+        ~ "def two(a: P, b: Int): Int => 1\ndef ints(a: Int, b: Int): Int => 1\ndef mut(mutable p: P, b: Int): Int => 1\n"
+        ~ "def fn(f: (Int) -> Int, b: Int): Int => 1\n"
+        ~ "def main(): Unit {\n    mutable val pp = P(L(0), 0)\n    mutable val qq = P(L(0), 0)\n";
+    foreach (body; ["val r = two(pp, qq.get())", "val r = ints(pp.d, pp.l.lget())", "val r = mut(mutable pp, pp.d)",
+        "val r = mut(mutable pp, pp.get())", "val r = pp.mut(pp.d)", "val r = ints(pp.get(), pp.d)",
+        "val r = fn(x => x + 1, pp.get())", "val r = ints(get(mutable pp), get(mutable pp))", "val r = ints(pp.get(), pp.get())"])
+    {
+        analyzed(decls ~ "    " ~ body ~ "\n}").shouldHaveNoDiagnostics();
+    }
 }
 
 @("a later mutable argument of x.f(...) is fine, and still has to be marked")

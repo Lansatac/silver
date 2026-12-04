@@ -1,0 +1,30 @@
+// A change to a field of the place that's read counts.
+type Lexer(pos: Int)
+type Parser(lexer: Lexer, depth: Int)
+type Node(start: Int, size: Int)
+
+def parseFunction(mutable p: Parser): Int {
+    p.lexer.pos += 5
+    p.lexer.pos
+}
+
+def parse(mutable p: Parser): Int => parseFunction(mutable p)
+
+def make(p: Parser, start: Int, end: Int): Node => Node(start, end - p.lexer.pos)
+
+def spanFrom(p: Parser, start: Int): Int => p.lexer.pos - start
+
+def span(size: Int, end: Int): Node => Node(size, end)
+
+def one(p: Parser, start: Int, end: Int): Node => Node(start, end + p.depth)
+
+def advance(mutable l: Lexer): Int {
+    l.pos += 1
+    l.pos
+}
+
+def main(): Unit {
+    mutable val p = Parser(Lexer(0), 0)
+    val start = 0
+    printl(make(p, start, p.lexer.advance()))
+}

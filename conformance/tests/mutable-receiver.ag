@@ -1,0 +1,70 @@
+// A function that changes its first argument can be called on it with a method call, with nothing
+// more written: `counter.bump()` is `bump(mutable counter)`.
+
+type Counter(value: Int)
+type Game(score: Counter, name: String)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def add(mutable c: Counter, by: Int): Int {
+    c.value += by
+    c.value
+}
+
+// A later argument the function changes is still marked.
+def pour(mutable from: Counter, mutable into: Counter): Unit {
+    into.value += from.value
+    from.value = 0
+}
+
+def push<T>(mutable items: [T], item: T): Unit { items = items ~ [item] }
+
+interface Ticker {
+    def tick(mutable t: Self): Int
+}
+
+conform Counter: Ticker
+
+def tick(mutable c: Counter): Int {
+    c.value += 10
+    c.value
+}
+
+def tickTwice<T: Ticker>(mutable t: T): Int {
+    _ = t.tick()
+    t.tick()
+}
+
+// A mutable parameter is a place, and the caller sees what the call wrote.
+def bumpTwice(mutable c: Counter): Unit {
+    c.bump()
+    c.bump()
+}
+
+def main(): Unit {
+    mutable val counter = Counter(0)
+    counter.bump()
+    printl(counter.value)
+    printl(counter.add(5))
+    printl(counter.value)
+
+    bumpTwice(mutable counter)
+    printl(counter.value)
+
+    mutable val game = Game(Counter(10), "g")
+    game.score.bump()
+    printl(game.score.add(2))
+    printl(game)
+
+    mutable val other = Counter(1)
+    counter.pour(mutable other)
+    printl(counter)
+    printl(other)
+
+    mutable val names = ["a"]
+    names.push("b")
+    printl(names)
+
+    printl(tickTwice(mutable other))
+    printl(other)
+}

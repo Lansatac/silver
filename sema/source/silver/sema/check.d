@@ -1659,13 +1659,19 @@ private final class TypeChecker
     private void checkFunction(const FunctionDecl func)
     {
         _remembered = null;
-        if (func.id in _resolutions.resultFloors) return settleResult(func.id);
-        auto returnType = _types[_typing.symbolTypes[SymbolId(func.id)]].match!(
-            (const FunctionData fd)=>fd.ret,
-            (_)=>_types.error
-            );
-        if (func.body is null) return;
-        checkBody(*func.body, returnType, siteOf(func.id), func.testName !is null);
+        if (func.id in _resolutions.resultFloors)
+        {
+            settleResult(func.id);
+        }
+        else if (func.body !is null)
+        {
+            auto returnType = _types[_typing.symbolTypes[SymbolId(func.id)]].match!(
+                (const FunctionData fd)=>fd.ret,
+                (_)=>_types.error
+                );
+            checkBody(*func.body, returnType, siteOf(func.id), func.testName !is null);
+        }
+        if (func.body !is null) rejectReadsBeforeChanges(*func.body);
     }
 
     /// Works out the result type of `f` from its body, checking the body, when it's written with
@@ -2662,11 +2668,14 @@ private final class TypeChecker
             e.kind.match!(
                 (const Lambda _) {},
                 (const CallExpr c) {
-                    visit(c.callee);
-                    foreach (i, ref arg; c.args)
+                    // A method call's receiver is its first argument, and may be a `mutable` one.
+                    auto method = e.id in _typing.methodCalls;
+                    if (method is null) visit(c.callee);
+                    auto called = method is null ? &c : *method;
+                    foreach (i, ref arg; called.args)
                     {
                         if (found) return;
-                        if (c.isMutable(i) && isIn(arg)) write(arg.span);
+                        if (called.isMutable(i) && isIn(arg)) write(arg.span);
                         else visit(&arg);
                     }
                 },
@@ -2690,6 +2699,163 @@ private final class TypeChecker
 
         visitExpr(e);
         return found;
+    }
+
+    /// A place an argument reads, or a call in it changes: the local or parameter it starts at, its
+    /// name and the fields after it, and for a change the call that makes it.
+    private static struct PlaceUse
+    {
+        SymbolId root;
+        string[] path;
+        Span span;
+        string by;
+    }
+
+    /// What one argument of a call reads, and what the calls in it change.
+    private static struct ArgumentUses
+    {
+        PlaceUse[] reads;
+        PlaceUse[] changes;
+    }
+
+    /// Reports each argument of each call in `body` that reads a place before a later argument
+    /// of the call changes it, which it would see as it was. Run once the body is typed, since
+    /// what a method call changes is known only then.
+    private void rejectReadsBeforeChanges(const Expr body)
+    {
+        Span[] reported;
+        void visit(ref const Expr e)
+        {
+            e.kind.match!(
+                (const CallExpr call) => checkCallOrder(e, call, reported),
+                (const BlockExpr block) {
+                    foreach (ref statement; block.statements)
+                    {
+                        statement.kind.match!(
+                            (const FunctionDecl nested) {
+                                if (nested.body !is null) visit(*nested.body);
+                            },
+                            (_) {},
+                        );
+                    }
+                },
+                (_) {},
+            );
+            eachChild(e, &visit);
+        }
+        visit(body);
+    }
+
+    /// Reports each argument of the call `e` that reads a place a later argument changes, except
+    /// at `reported`, where an outer call has. The call's own `mutable` arguments are neither read
+    /// nor changed by evaluating them, so they don't count.
+    private void checkCallOrder(const Expr e, const CallExpr written, ref Span[] reported)
+    {
+        auto method = e.id in _typing.methodCalls;
+        auto call = method is null ? &written : *method;
+        auto args = call.args;
+        if (args.length < 2) return;
+        auto uses = new ArgumentUses[args.length];
+        auto changes = false;
+        foreach (i, ref arg; args)
+        {
+            if (call.isMutable(i)) continue;
+            usesIn(arg, uses[i]);
+            changes |= i > 0 && uses[i].changes.length > 0;
+        }
+        if (!changes) return;
+
+        string argument(size_t i) => method !is null && i == 0 ? "the receiver"
+            : "argument %s".format(method !is null ? i : i + 1);
+        foreach (i; 0 .. args.length)
+        {
+            foreach (read; uses[i].reads)
+            {
+                if (reported.canFind(read.span)) continue;
+                foreach (j; i + 1 .. args.length)
+                {
+                    auto change = uses[j].changes.find!(c => c.root == read.root
+                        && c.path[1 .. min($, read.path.length)] == read.path[1 .. min($, c.path.length)]);
+                    if (change.empty) continue;
+                    auto changer = change.front.by;
+                    _collector.reportError(DiagnosticCode.ReadBeforeChange, read.span,
+                        "`%s` is read here, in %s of `%s`, before `%s` changes `%s` in %s, so this sees it as it was; name `%s`'s result with a `val` before the call"
+                            .format(read.path.join("."), argument(i), calledName(written), changer,
+                                change.front.path.join("."), argument(j), changer));
+                    reported ~= read.span;
+                    break;
+                }
+            }
+        }
+    }
+
+    /// The name a call is written with, for a message: a method's without its receiver.
+    private static string calledName(const CallExpr call)
+    {
+        return call.callee.kind.match!(
+            (const MemberAccess access) => access.member,
+            (const SafeMemberAccess access) => access.member,
+            _ => spelling(*call.callee),
+        );
+    }
+
+    /// Adds to `uses` the places `e` reads and those the calls in it change, as `mutable`
+    /// arguments or as receivers, outside any lambda, which doesn't run where it's written.
+    private void usesIn(ref const Expr e, ref ArgumentUses uses)
+    {
+        PlaceUse place;
+        if (fieldChain(e, place))
+        {
+            place.span = e.span;
+            uses.reads ~= place;
+            return;
+        }
+        e.kind.match!(
+            (const Lambda _) {},
+            (const CallExpr written) {
+                auto method = e.id in _typing.methodCalls;
+                auto call = method is null ? &written : *method;
+                if (method is null) usesIn(*written.callee, uses);
+                foreach (i, ref arg; call.args)
+                {
+                    PlaceUse changed;
+                    if (call.isMutable(i) && fieldChain(arg, changed))
+                    {
+                        changed.span = e.span;
+                        changed.by = calledName(written);
+                        uses.changes ~= changed;
+                    }
+                    else
+                    {
+                        usesIn(arg, uses);
+                    }
+                }
+            },
+            (_) => eachChild(e, (ref const Expr child) { usesIn(child, uses); }),
+        );
+    }
+
+    /// Whether `e` is a local or parameter, or a chain of fields of one, filling in `place`'s root
+    /// and path when it is.
+    private bool fieldChain(const Expr e, ref PlaceUse place)
+    {
+        return e.kind.match!(
+            (const Identifier name) {
+                auto symbol = e.id in _resolutions.resolutions;
+                if (symbol is null) return false;
+                auto local = (*symbol).match!((const Id!VarDecl _) => true, (const Id!Param _) => true, _ => false);
+                if (!local) return false;
+                place.root = *symbol;
+                place.path = [name.name];
+                return true;
+            },
+            (const MemberAccess access) {
+                if (!fieldChain(*access.object, place)) return false;
+                place.path ~= access.member;
+                return true;
+            },
+            _ => false,
+        );
     }
 
     /// The type a value assigned to `target` has to have, with what's read on the way synthesized,
@@ -4880,7 +5046,7 @@ private final class TypeChecker
         {
             typed = new Type[call.args.length];
             auto chosen = chooseFunction(*call.callee, spelling(*call.callee), typeArgsOf(*call.callee), distinct(*candidates),
-                call, typed, false, ctx);
+                call, typed, Receiver.none, ctx);
             if (!chosen.isValid)
             {
                 _typing.exprTypes[call.callee.id] = _types.error;
@@ -4966,12 +5132,23 @@ private final class TypeChecker
         bool fitsAll() const => problem is null;
     }
 
+    /// What a call's first argument is: an argument like any other, or the receiver of a method
+    /// call, which fits a function whether or not it changes it, and is a place or isn't.
+    private enum Receiver
+    {
+        none,
+        value,
+        place,
+    }
+
     /// Chooses which of `candidates` a call of `name` invokes, by its arguments alone, reporting it
     /// when none or several do. Each argument with a type of its own is synthesized first, once,
     /// and its type is left in `typed`; the rest are tried against each candidate, and checked once
-    /// one is chosen. What the call is expected to be counts only for the chosen function.
+    /// one is chosen. What the call is expected to be counts only for the chosen function. A
+    /// receiver that's a place reaches a function that changes it whenever one fits, and any other
+    /// receiver one that doesn't.
     private Candidate chooseFunction(const Expr name, string spelled, const(TypeExpr)[] written,
-        const Candidates candidates, const CallExpr call, Type[] typed, bool hasReceiver, BodyContext ctx)
+        const Candidates candidates, const CallExpr call, Type[] typed, Receiver receiver, BodyContext ctx)
     {
         auto args = call.args;
         Trial[][] groups;
@@ -5000,9 +5177,10 @@ private final class TypeChecker
             {
                 foreach (ref trial; group)
                 {
-                    if (trial.fitsAll) fitTrial(trial, call, typed, writtenTypes, hasReceiver, ctx);
+                    if (trial.fitsAll) fitTrial(trial, call, typed, writtenTypes, receiver, ctx);
                 }
             }
+            if (receiver != Receiver.none) preferReceiver(tried, receiver == Receiver.place);
             return tried;
         }
         // Whether the last ranking left more than one function fitting.
@@ -5056,6 +5234,23 @@ private final class TypeChecker
         return merged;
     }
 
+    /// Rules out the fitting trials that take a receiver the other way from what it chooses, when
+    /// one that takes it that way fits: a function that changes it for a place (`changes`), and
+    /// one that doesn't for anything else.
+    private void preferReceiver(Trial[][] tried, bool changes)
+    {
+        bool chosenWay(const Trial t) => signatureOf(t.candidate).isMutable(0) == changes;
+        if (!tried.joiner.any!(t => t.fitsAll && chosenWay(t))) return;
+        foreach (group; tried)
+        {
+            foreach (ref trial; group)
+            {
+                if (!trial.fitsAll || chosenWay(trial)) continue;
+                trial.problem = changes ? "doesn't change the receiver, and one that does fits"
+                    : "changes the receiver, and one that doesn't fits";
+            }
+        }
+    }
 
     /// Whether `functions` are declared in more than one module, so a message has to say which.
     private bool acrossModules(R)(R functions)
@@ -5116,12 +5311,15 @@ private final class TypeChecker
     /// nothing. An argument with a type in `typed` is fitted by it, and one without is checked
     /// against its parameter as that call would check it. Bounds are checked once a function is
     /// chosen, so a failing one doesn't keep it from fitting.
-    private void fitTrial(ref Trial trial, const CallExpr call, const(Type)[] typed, const(Type)[] written, bool hasReceiver,
+    private void fitTrial(ref Trial trial, const CallExpr call, const(Type)[] typed, const(Type)[] written, Receiver receiver,
         BodyContext ctx)
     {
         auto params = typeParamsOf(trial.candidate);
         auto signature = signatureOf(trial.candidate);
         auto func = trial.candidate.func;
+        auto hasReceiver = receiver != Receiver.none;
+        // A receiver is passed as its function takes it, which `chooseFunction` then ranks.
+        bool passedMutable(size_t i) => hasReceiver && i == 0 ? signature.isMutable(0) : call.isMutable(i);
         // An integer literal is tried even when it's been synthesized, so it still adapts.
         bool tried(size_t i) => typed[i] == Type.init || isIntLiteral(call.args[i]) && call.args[i].id.isValid;
         /// What binding found, and how each tried argument then fitted and read.
@@ -5153,7 +5351,7 @@ private final class TypeChecker
                 foreach (param; params) open.require(param.id, _types.error);
                 foreach (i, arg; call.args)
                 {
-                    if (!tried(i) || call.isMutable(i) != signature.isMutable(i)) continue;
+                    if (!tried(i) || passedMutable(i) != signature.isMutable(i)) continue;
                     found.fits[i] = fitOf(arg, _types.substitute(signature.params[i], open), ctx, found.readings[i]);
                 }
             });
@@ -5177,7 +5375,7 @@ private final class TypeChecker
         trial.readings = new int[call.args.length];
         foreach (i; 0 .. call.args.length)
         {
-            if (call.isMutable(i) == signature.isMutable(i)) continue;
+            if (passedMutable(i) == signature.isMutable(i)) continue;
             trial.problem = call.isMutable(i)
                 ? "%s is passed as `mutable`, and its parameter isn't".format(argument(i))
                 : "%s has to be passed as `mutable`".format(argument(i));
@@ -5187,7 +5385,7 @@ private final class TypeChecker
         foreach (i, arg; call.args)
         {
             auto param = _types.substitute(signature.params[i], plain.binding.bound);
-            auto fit = tried(i) ? plain.fits[i] : typedFit(typed[i], param, params, call.isMutable(i));
+            auto fit = tried(i) ? plain.fits[i] : typedFit(typed[i], param, params, passedMutable(i));
             if (fit == Fit.none)
             {
                 trial.problem = misfit(i, param);
@@ -5203,7 +5401,7 @@ private final class TypeChecker
         {
             if (tried(i)) continue;
             auto param = _types.substitute(signature.params[i], plain.binding.bound);
-            if (typedFit(typed[i], param, params, call.isMutable(i), false) != Fit.none) continue;
+            if (typedFit(typed[i], param, params, passedMutable(i), false) != Fit.none) continue;
             trial.problem = misfit(i, param);
             return;
         }
@@ -8571,7 +8769,7 @@ private final class TypeChecker
                 auto fallback = aloneType(*object, ctx);
                 if (fallback != _types.error && hasField(fallback, member)) objectType = synthesize(*object, ctx);
             }
-            return callOn(expr, call, object, member, typeArgs, objectType, ctx, expected, within);
+            return callOn(expr, call, object, member, typeArgs, objectType, false, ctx, expected, within);
         }
 
         auto held = _declarer.requireTyped(synthesize(*object, ctx), object.span);
@@ -8594,7 +8792,7 @@ private final class TypeChecker
         auto inner = expected == Type.init || expected == _types.error ? Type.init
             : _types.isOption(expected) ? _types.optionInner(expected)
             : _types.isErrorUnion(expected) ? _types.successOf(expected) : Type.init;
-        auto called = callOn(expr, call, object, member, typeArgs, value, ctx, inner, within);
+        auto called = callOn(expr, call, object, member, typeArgs, value, true, ctx, inner, within);
         if (called == _types.error) return called;
         auto promotion = object.id in _typing.promotions;
         _typing.safeCalls[expr.id] = SafeCall(called, promotion is null ? Type.init : *promotion);
@@ -8614,9 +8812,11 @@ private final class TypeChecker
         return _types.errorUnion(_types.successOf(inner), mergedErrors(reason, _types.errorOf(inner)));
     }
 
-    /// `object.f(args)` with `object` of type `objectType`, as `methodCall` describes.
+    /// `object.f(args)` with `object` of type `objectType`, as `methodCall` describes, or
+    /// `object?.f(args)` on its value when `safe`. A function that changes its first argument
+    /// takes the receiver as a `mutable` argument, unmarked.
     private Type callOn(const Expr expr, const CallExpr call, const(Expr)* object, string member,
-        const(TypeExpr)[] typeArgs, Type objectType, BodyContext ctx, Type expected, Fitted* within)
+        const(TypeExpr)[] typeArgs, Type objectType, bool safe, BodyContext ctx, Type expected, Fitted* within)
     {
         Type asField()
         {
@@ -8646,7 +8846,8 @@ private final class TypeChecker
         }
         else if (receiver != _types.error)
         {
-            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed, true, ctx).func;
+            auto place = !safe && isMutablePlace(*object) ? Receiver.place : Receiver.value;
+            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed, place, ctx).func;
         }
         if (!function_.isValid)
         {
@@ -8660,9 +8861,16 @@ private final class TypeChecker
         _typing.methodCallees[expr.id] = function_;
 
         auto decl = _resolutions.declarations.functions[function_];
-        if (!receiverFits(member, object.span, functionType, receiver, call.callee.span))
+        if (!receiverFits(member, functionType, receiver, call.callee.span))
         {
             return applyCallee(_types.error, *rewritten, expr.span, ctx, typed);
+        }
+        if (signatureOf(functionType).isMutable(0))
+        {
+            if (!receiverChangeable(*object, member, safe)) return applyCallee(_types.error, *rewritten, expr.span, ctx, typed);
+            auto changed = true ~ (call.mutableArgs.length > 0 ? call.mutableArgs.dup : new bool[call.args.length]);
+            rewritten = new const CallExpr(cast(Expr*) call.callee, arguments, changed);
+            _typing.methodCalls[expr.id] = rewritten;
         }
         if (isGenericFunction(function_))
         {
@@ -8684,27 +8892,60 @@ private final class TypeChecker
 
     /// Whether a receiver of type `receiver` can be the first argument of a function of type
     /// `functionType`, reporting why not. Its type is checked as any argument's is.
-    private bool receiverFits(string member, Span objectSpan, Type functionType, Type receiver, Span calleeSpan)
+    private bool receiverFits(string member, Type functionType, Type receiver, Span calleeSpan)
     {
         if (receiver == _types.error) return false;
-        auto signature = _types[functionType].match!(
-            (const FunctionData data) => data,
-            (_) => assert(0, "a function's type is a function type"),
+        if (signatureOf(functionType).params.length > 0) return true;
+        _collector.reportError(DiagnosticCode.WrongArgumentCount, calleeSpan,
+            "`%s` takes no arguments, so it can't be called on a value".format(member));
+        return false;
+    }
+
+    /// Whether `object`, the receiver of a call of `member`, which changes it, is a place it can
+    /// change, reporting why not. What's before `?.` (`safe`) never is.
+    private bool receiverChangeable(const Expr object, string member, bool safe)
+    {
+        if (safe)
+        {
+            _collector.reportError(DiagnosticCode.InvalidAssignmentTarget, object.span,
+                "`%s` changes its first argument, and what's before `?.` isn't a place it can change; take the value out into a `mutable val` first"
+                    .format(member));
+            return false;
+        }
+        if (namesPlace(object)) return checkAssignable(object, "changed by `%s`".format(member));
+        _collector.reportError(DiagnosticCode.InvalidAssignmentTarget, object.span,
+            "`%s` changes its first argument, so the receiver has to be a place: a `mutable val`, a `mutable` parameter or a field of one; name this value with a `mutable val` first"
+                .format(member));
+        return false;
+    }
+
+    /// Whether `e` is a name, or a field of a field of one, whatever it names.
+    private static bool namesPlace(const Expr e)
+    {
+        return e.kind.match!(
+            (const Identifier _) => true,
+            (const MemberAccess access) => namesPlace(*access.object),
+            _ => false,
         );
-        if (signature.params.length == 0)
-        {
-            _collector.reportError(DiagnosticCode.WrongArgumentCount, calleeSpan,
-                "`%s` takes no arguments, so it can't be called on a value".format(member));
-            return false;
-        }
-        if (signature.isMutable(0))
-        {
-            _collector.reportError(DiagnosticCode.MutabilityMismatch, objectSpan,
-                "`%s` changes its first argument, so the write has to show at the call; write `%s(mutable ...)`"
-                    .format(member, member));
-            return false;
-        }
-        return true;
+    }
+
+    /// Whether `e` is a place a call can change, as `checkAssignable` would find it for a
+    /// `mutable` argument, without reporting anything.
+    private bool isMutablePlace(const Expr e)
+    {
+        return e.kind.match!(
+            (const Identifier _) {
+                auto symbol = e.id in _resolutions.resolutions;
+                if (symbol is null) return false;
+                return (*symbol).match!(
+                    (const Id!VarDecl local) => _resolutions.declarations.locals[local].mutable,
+                    (const Id!Param param) => _resolutions.declarations.params[param].mutable,
+                    _ => false,
+                );
+            },
+            (const MemberAccess access) => (e.id in _typing.sharedFieldReads) is null && isMutablePlace(*access.object),
+            _ => false,
+        );
     }
 
     private bool hasField(Type type, string name)
@@ -9065,7 +9306,7 @@ private final class TypeChecker
                 foreach (f; group)
                 {
                     auto trial = arityTrial(Candidate(f), args.length, 0);
-                    if (trial.fitsAll) fitTrial(trial, call, typed, null, false, ctx);
+                    if (trial.fitsAll) fitTrial(trial, call, typed, null, Receiver.none, ctx);
                     all ~= trial;
                     if (trial.fitsAll) fits ~= trial;
                 }
@@ -9083,7 +9324,7 @@ private final class TypeChecker
             }
 
             auto named = Expr(Id!Expr.init, span, ExprKind(Identifier(name)));
-            function_ = chooseFunction(named, name, null, fitting, call, typed, false, ctx).func;
+            function_ = chooseFunction(named, name, null, fitting, call, typed, Receiver.none, ctx).func;
         }
         if (!function_.isValid)
         {

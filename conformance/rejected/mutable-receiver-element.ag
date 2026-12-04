@@ -1,0 +1,9 @@
+// A receiver a call changes has to be a place, and an element isn't one.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def main(): Unit {
+    mutable val counters = [Counter(0)]
+    counters[0].bump()
+}

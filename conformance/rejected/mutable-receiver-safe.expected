@@ -1,0 +1,1 @@
+S0011: `bump` changes its first argument, and what's before `?.` isn't a place it can change; take the value out into a `mutable val` first

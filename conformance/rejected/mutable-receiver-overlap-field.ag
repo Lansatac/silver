@@ -1,0 +1,19 @@
+// A receiver the call changes can't hold another `mutable` argument of the call, though two fields
+// apart are fine.
+type Counter(value: Int)
+type Pair(left: Counter, right: Counter)
+
+def pour(mutable from: Counter, mutable into: Counter): Unit {
+    into.value += from.value
+    from.value = 0
+}
+
+def spill(mutable pair: Pair, mutable into: Counter): Unit {
+    into.value += pair.left.value
+}
+
+def main(): Unit {
+    mutable val pair = Pair(Counter(1), Counter(2))
+    pair.left.pour(mutable pair.right)
+    pair.spill(mutable pair.right)
+}

@@ -1,0 +1,10 @@
+// A receiver a call changes has to be a place, and a call's result isn't one.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def make(): Counter => Counter(0)
+
+def main(): Unit {
+    make().bump()
+}

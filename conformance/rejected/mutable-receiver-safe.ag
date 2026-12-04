@@ -1,0 +1,9 @@
+// `x?.f()` can't reach a function that changes its first argument: what's before `?.` isn't a place.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def main(): Unit {
+    mutable val maybe: Counter? = Counter(1)
+    maybe?.bump()
+}

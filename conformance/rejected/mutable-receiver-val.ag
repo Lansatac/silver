@@ -1,0 +1,10 @@
+// A method call can change its receiver only when the receiver is a place: on a `val` it's the
+// error passing it as `mutable` is.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def main(): Unit {
+    val counter = Counter(0)
+    counter.bump()
+}

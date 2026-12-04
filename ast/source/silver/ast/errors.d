@@ -102,6 +102,7 @@ enum DiagnosticCode : string
     NotSupportedYet = "T0016",
     UnusedValue = "T0017",
     PatternMismatch = "T0019",
+    /// An argument written `mutable` for a parameter that isn't, or not written so for one that is.
     MutabilityMismatch = "T0020",
     /// Two `mutable` arguments of one call, or two updates of one `with`, that reach the same place.
     OverlappingWrites = "T0021",
@@ -180,6 +181,8 @@ enum DiagnosticCode : string
     AlternativeBinding = "T0061",
     /// An `is` whose pattern every value of its type matches, so it tests nothing.
     PatternCannotFail = "T0062",
+    /// An argument that reads a place before a later argument of the same call changes it.
+    ReadBeforeChange = "T0063",
 
     /// A runtime failure nothing has classified yet.
     RuntimeError = "R0001",

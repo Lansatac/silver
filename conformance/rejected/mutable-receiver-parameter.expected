@@ -1,0 +1,1 @@
+S0010: `c` is a parameter, which is not mutable and cannot be changed by `bump`; declare it `mutable c`
