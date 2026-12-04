@@ -482,9 +482,11 @@ test "verifying 100,000 unchanged answers is fast" {
     _ = total(mutable db)
     val spent = monotonicNanos() - started
     expect(executed(db) == before)
-    // Optimized it takes under 10 ms and fails above 30 ms (or, where a build runs code more slowly
-    // than that, above 200 times the fastest of five calibration loops). The time is in the failure's message and not printed,
-    // since the backends' output has to agree.
+    // Optimized it takes under 12 ms and fails at about 36 to 40 ms (or, where a build runs code
+    // more slowly than that, above 200 times the fastest of five calibration loops). The time is
+    // in the failure's message and not printed, since the backends' output has to agree.
     val limit = if baseline * 200 > 30000000 => baseline * 200 else 30000000
-    expect(spent < limit, "verifying 100000 answers took {Float(spent) / 1000000.0} ms, {Float(spent) / Float(baseline)} times a loop of 200000 array writes")
+    val millis = Float(spent) / 1000000.0
+    val loops = Float(spent) / Float(baseline)
+    expect(spent < limit, "verifying 100000 answers took {millis} ms, {loops} times a loop of 200000 writes")
 }
