@@ -9,6 +9,8 @@
 // taken out, it and the declaration after it, since recovery takes up again at a declaration's line
 // and what follows parses as it did before. In a large function or test the same is done a level
 // down, with its body's statements: the header, the statements reached, and the closing brace.
+// A file of under 200 tokens is mutated whole, and only the declarations starting in a file's first
+// 20,000 tokens are mutated, which leaves out most of the generated suites.
 //
 //     recovery <list>
 module silver.recovery.main
@@ -48,14 +50,21 @@ def main(args: [String]): Unit ! IoError {
     }
 }
 
+// A file of fewer tokens is mutated as a whole.
+private val wholeBelow: Int = 200
+
+// Only the declarations starting in a file's first so many tokens are mutated, which leaves out most
+// of the generated suites, each one shape repeated thousands of times.
+private val mutatedTokens: Int = 20000
+
 // The number of parses found wrong and the number made, for one file.
 private def checkFile(path: String, source: String): (Int, Int) {
     val t = parse(source)
     mutable val failures = check(path, "whole", source, t)
     mutable val parses = 1
-    val units = unitStarts(t)
+    val units =if tokenCount(t) < wholeBelow => [0, tokenCount(t) - 1] else unitStarts(t)
     mutable val u = 0
-    while u + 1 < length(units) {
+    while u + 1 < length(units) && units[u] < mutatedTokens {
         val from = units[u]
         val to = units[u + 1]
         val reach = tokenStart(t, if u + 2 < length(units) => units[u + 2] else to)
@@ -114,9 +123,9 @@ private def mutate(path: String, source: String, t: Tree, from: Int, to: Int, be
 }
 
 // The body of the declaration that runs from token `from` to `to`, when it's a function or test of
-// more than a few hundred tokens whose body is a closed block of statements, else NoNode.
+// 120 tokens or more whose body is a closed block of statements, else NoNode.
 private def bigBody(t: Tree, from: Int, to: Int): Int {
-    if to - from < 300 {
+    if to - from < 120 {
         return 0
     }
     for item in children(t, root(t)) {
@@ -179,7 +188,43 @@ private def problemIn(text: String, t: Tree): String {
         if kind(t, n) == Malformed && childCount(t, n) > 0 {
             return "a Malformed node has children"
         }
+        if kind(t, n) != File {
+            for c in children(t, n) {
+                if c != 0 && (firstToken(t, c) < firstToken(t, n) || lastToken(t, c) > lastToken(t, n)) {
+                    return "node {n}, a {kind(t, n)}, doesn't hold its child {c}, a {kind(t, c)}"
+                }
+            }
+        }
+        val k = kind(t, n)
+        if k == File || k == Block || k == Match || k == Interface {
+            mutable val previous = -1
+            for c in children(t, n) {
+                if c != 0 {
+                    if firstToken(t, c) <= previous {
+                        return "the children of node {n}, a {k}, overlap or are out of order at {c}"
+                    }
+                    previous = lastToken(t, c)
+                }
+            }
+        }
         n += 1
+    }
+    // Every token but separators and those passed over is in one of the File's children, which the
+    // check above has in order.
+    val items = children(t, root(t))
+    mutable val item = 0
+    mutable val token = 0
+    while token < tokenCount(t) - 1 {
+        val tk = tokenKind(t, token)
+        if !passedOver(tk) && tk != Newline && tk != Semicolon {
+            while item < length(items) && lastToken(t, items[item]) < token {
+                item += 1
+            }
+            if item == length(items) || firstToken(t, items[item]) > token {
+                return "token {token}, `{tokenText(t, token)}`, isn't in a declaration or a Malformed"
+            }
+        }
+        token += 1
     }
     ""
 }

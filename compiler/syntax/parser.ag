@@ -181,10 +181,13 @@ private def failure(p: Parser, expected: String): SyntaxError {
     val start = startOf(p, p.pos)
     val end = endOf(p, p.pos)
     if k == Bad {
-        for e in p.tokens.errors {
-            if e.start == start && e.end == end {
+        mutable val i = firstLexErrorFrom(p, start)
+        while i < length(p.tokens.errors) && p.tokens.errors[i].start == start {
+            val e = p.tokens.errors[i]
+            if e.end == end {
                 return SyntaxError(start, end, e.message)
             }
+            i += 1
         }
     }
     val described = match k {
@@ -208,7 +211,8 @@ private def failure(p: Parser, expected: String): SyntaxError {
 // The end of the file, and a line that starts in its first column with a declaration, close what
 // an error left open: each loop around ends there, a block without its `}`, and `closing` keeps out
 // the errors of the constructs around, which find what they wanted missing, until the next
-// declaration.
+// declaration. A block left open goes back to its first statement written as a declaration's line
+// and ends before it (`closeAtDeclaration`).
 
 // Records an error, unless it's a consequence of one already recorded: found while closing, at the
 // same place as the last, or found again when a declaration is parsed again at the top.
@@ -218,6 +222,11 @@ private def report(mutable p: Parser, e: SyntaxError): Unit {
     }
     mutable val i = length(p.errors) - 1
     if i >= 0 && p.errors[i].start == e.start {
+        return
+    }
+    // The errors are in order of start but for the first, which an unclosed block's going back
+    // (`closeAtDeclaration`) can leave after the ones it's followed by.
+    if i >= 0 && p.errors[0].start == e.start && p.errors[0].message == e.message {
         return
     }
     while i >= 0 && p.errors[i].start >= e.start {
@@ -232,12 +241,26 @@ private def report(mutable p: Parser, e: SyntaxError): Unit {
 // The lexer's error for the Bad token at place `i`.
 private def reportBad(mutable p: Parser, i: Int): Unit {
     val start = startOf(p, i)
-    for e in p.tokens.errors {
-        if e.start == start {
-            report(mutable p, SyntaxError(e.start, e.end, e.message))
-            return
+    val found = firstLexErrorFrom(p, start)
+    if found < length(p.tokens.errors) && p.tokens.errors[found].start == start {
+        val e = p.tokens.errors[found]
+        report(mutable p, SyntaxError(e.start, e.end, e.message))
+    }
+}
+
+// The index of the lexer's first error starting at or after `start`; they're in order of start.
+private def firstLexErrorFrom(p: Parser, start: Int): Int {
+    mutable val low = 0
+    mutable val high = length(p.tokens.errors)
+    while low < high {
+        val middle = (low + high) / 2
+        if p.tokens.errors[middle].start < start {
+            low = middle + 1
+        } else {
+            high = middle
         }
     }
+    low
 }
 
 // Records `e`, found in what began at place `start` when there were `mark` nodes, passes over what
@@ -280,7 +303,8 @@ private def truncate(mutable p: Parser, count: Int): Unit {
 //   and in a statement that line may be the one it started on, so a `def` is parsed again at the top;
 // - in a statement, a separator outside the brackets opened since `start`, or inside a parenthesis
 //   or square bracket, which can't hold one, unless a brace follows it as an `if`'s body can; or a
-//   closing brace that opened nothing since `start`, which is the block's;
+//   closing brace that opened nothing since `start`, which is the block's; or the token the error
+//   was found at when it starts a line outside any brace opened since `start`, as after `a = b +`;
 // - at the top, a separator outside the brackets opened since `start` with a declaration after it.
 // A closing bracket closes the one it matches and those opened inside it, and one that matches
 // nothing is passed over. Each Bad token passed over has its lexer's error recorded.
@@ -301,6 +325,10 @@ private def skipAfterError(mutable p: Parser, start: Int, failed: Int, inStateme
             if i > start && startsDeclarationLine(p, i) {
                 p.pos = i
                 return true
+            }
+            if inStatement && i == failed && i > start && startsLine(p, i) && !holdsBrace(opens) {
+                p.pos = i
+                return false
             }
             if k == Newline || k == Semicolon {
                 val depth = length(opens)
@@ -340,6 +368,30 @@ private def opening(k: TokenKind): TokenKind => match k {
     RightBracket => LeftBracket
     RightBrace => LeftBrace
     _ => HoleStart
+}
+
+private def holdsBrace(opens: [TokenKind]): Bool {
+    for k in opens {
+        if k == LeftBrace || k == HoleStart {
+            return true
+        }
+    }
+    false
+}
+
+// Whether the token at place `i` is the first on its line.
+private def startsLine(p: Parser, i: Int): Bool {
+    if i == 0 {
+        return true
+    }
+    mutable val at = endOf(p, i - 1)
+    while at < startOf(p, i) {
+        if p.data[at] == 10 || p.data[at] == 13 {
+            return true
+        }
+        at += 1
+    }
+    false
 }
 
 // Whether the token at place `i` starts a declaration in the first column of its line.
@@ -386,20 +438,7 @@ private def parseFile(mutable p: Parser): Int {
         if at(p, End) {
             break
         }
-        if (recovered || p.closing) && startsDeclarationLine(p, p.pos) {
-            continue
-        }
-        val after = p.pos
-        match requireSeparator(mutable p) {
-            Ok(_) => {}
-            Error(e) => {
-                val node = recover(mutable p, e, after, length(p.kinds), false)
-                if node != 0 {
-                    items ~= [node]
-                }
-                skipSeparators(mutable p)
-            }
-        }
+        items ~= separatorOrRecover(mutable p, false, recovered)
     }
     make(mutable p, File, 0, 0, items)
 }
@@ -762,18 +801,20 @@ private def parseInterface(mutable p: Parser): Int ! SyntaxError {
     while !at(p, RightBrace) && !p.closing {
         val functionStart = p.pos
         val mark = length(p.kinds)
+        mutable val recovered = false
         match parseRequiredFunction(mutable p) {
             Ok(function) => {
                 parts ~= [function]
             }
             Error(e) => {
                 parts ~= recoverStatement(mutable p, e, functionStart, mark)
+                recovered = true
             }
         }
         if at(p, RightBrace) || p.closing {
             break
         }
-        parts ~= separatorOrRecover(mutable p)
+        parts ~= separatorOrRecover(mutable p, true, recovered)
     }
     if !p.closing {
         p.pos += 1
@@ -788,16 +829,23 @@ private def parseRequiredFunction(mutable p: Parser): Int ! SyntaxError {
     parseFunction(mutable p, RequiredDef)
 }
 
-// The separators after a statement, arm or function, or what's passed over in recovering when
-// there isn't one.
-private def separatorOrRecover(mutable p: Parser): [Int] {
+// The separators after a declaration, statement, arm or function, or what's passed over in
+// recovering when there isn't one. After one that `recovered`, recovery may have stopped where a
+// line starts without a separator before it: in a statement any line, at the top a declaration's.
+private def separatorOrRecover(mutable p: Parser, inStatement: Bool, recovered: Bool): [Int] {
+    if (recovered || p.closing) && !atSeparator(p) {
+        val lineStart = if inStatement => startsLine(p, p.pos) else startsDeclarationLine(p, p.pos)
+        if lineStart {
+            return []
+        }
+    }
     val start = p.pos
     match requireSeparator(mutable p) {
         Ok(_) => []
         Error(e) => {
-            val malformed = recoverStatement(mutable p, e, start, length(p.kinds))
+            val node = recover(mutable p, e, start, length(p.kinds), inStatement)
             skipSeparators(mutable p)
-            malformed
+            if node == 0 => [] else [node]
         }
     }
 }
@@ -1077,26 +1125,62 @@ private def parseBlock(mutable p: Parser): Int ! SyntaxError {
     val open = expect(mutable p, LeftBrace, "`\{`")?
     skipSeparators(mutable p)
     mutable val statements: [Int] = []
+    // The first statement written as a declaration's line, which the block ends before if it isn't
+    // closed: its place in `statements`, its token, and the nodes and errors there were before it.
+    mutable val declaration = -1
+    mutable val declarationStart = 0
+    mutable val declarationMark = 0
+    mutable val declarationErrors = 0
     while !at(p, RightBrace) && !p.closing {
         val start = p.pos
         val mark = length(p.kinds)
+        if declaration < 0 && startsDeclarationLine(p, start) {
+            declaration = length(statements)
+            declarationStart = start
+            declarationMark = mark
+            declarationErrors = length(p.errors)
+        }
+        mutable val recovered = false
         match parseStatement(mutable p) {
             Ok(statement) => {
                 statements ~= [statement]
             }
             Error(e) => {
                 statements ~= recoverStatement(mutable p, e, start, mark)
+                recovered = true
             }
         }
         if at(p, RightBrace) || p.closing {
             break
         }
-        statements ~= separatorOrRecover(mutable p)
+        statements ~= separatorOrRecover(mutable p, true, recovered)
+    }
+    if p.closing && declaration >= 0 {
+        statements = statements[..declaration]
+        closeAtDeclaration(mutable p, declarationStart, declarationMark, declarationErrors)
     }
     if !p.closing {
         p.pos += 1
     }
     make(mutable p, Block, open, open, statements)
+}
+
+// Ends a block that isn't closed before its first statement written as a declaration's line, at
+// place `start` with `mark` nodes and `errorCount` errors before it, which is parsed again at the top.
+// A nested `def` is allowed, so without this every function after a missing `}` would be nested,
+// and the error at the end of the file. The errors found from there on are dropped, as the parse
+// again finds them, except the first error in the file, which stays the D parser's. In their place
+// is one saying the `}` is missing.
+private def closeAtDeclaration(mutable p: Parser, start: Int, mark: Int, errorCount: Int): Unit {
+    truncate(mutable p, mark)
+    val kept = if errorCount == 0 && length(p.errors) > 0 => 1 else errorCount
+    if kept < length(p.errors) {
+        p.errors = p.errors[..kept]
+    }
+    p.pos = start
+    p.closing = false
+    report(mutable p, failure(p, "`}`"))
+    p.closing = true
 }
 
 private def parseStatement(mutable p: Parser): Int ! SyntaxError {
@@ -2113,18 +2197,20 @@ private def parseMatch(mutable p: Parser): Int ! SyntaxError {
     while !at(p, RightBrace) && !p.closing {
         val armStart = p.pos
         val mark = length(p.kinds)
+        mutable val recovered = false
         match parseArm(mutable p) {
             Ok(arm) => {
                 parts ~= [arm]
             }
             Error(e) => {
                 parts ~= recoverStatement(mutable p, e, armStart, mark)
+                recovered = true
             }
         }
         if at(p, RightBrace) || p.closing {
             break
         }
-        parts ~= separatorOrRecover(mutable p)
+        parts ~= separatorOrRecover(mutable p, true, recovered)
     }
     if !p.closing {
         p.pos += 1

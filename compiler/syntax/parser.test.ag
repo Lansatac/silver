@@ -281,11 +281,46 @@ test "a declaration's line closes what an error left open, and what follows pars
     expect(childKinds(t, root(t)) == [Function, TypeDecl, Function])
     expect(writeBack(t) == source)
 
-    // A `def` that fails in a block that wasn't closed is parsed again as a declaration.
+    // A `def` that fails in a block that wasn't closed is parsed again as a declaration, and the
+    // block is said to be missing its `}`.
     val nested = "def f(): Unit \{\n    g()\n\ndef h(): Int => 1 +* 2\ndef k(): Int => 3\n"
     val n = parse(nested)
-    expect(errorList(n) == [(offsetOf(nested, "* 2"), "expected an expression, but got `*`")])
+    expect(errorList(n) == [(offsetOf(nested, "* 2"), "expected an expression, but got `*`"),
+        (offsetOf(nested, "def h"), "expected `}`, but got `def`")])
     expect(childKinds(n, root(n)) == [Function, Malformed, Function])
+}
+
+test "a block left open ends before its first line written as a declaration" {
+    // The functions after a missing `}` aren't nested in the one missing it. The first error stays
+    // the D parser's, at the end of the file, and the second says where the `}` was wanted.
+    val source = "def f(): Unit \{\n    if a \{\n        g()\n    }\n    h()\n\ndef g(x: Int): Int => x\n" ~
+        "def h(): Int \{\n    1\n}\n"
+    val t = parse(source)
+    expect(errorList(t) == [(length(bytes(source)), "expected a new line or `;`, but got the end of the file"),
+        (offsetOf(source, "def g"), "expected `}`, but got `def`")])
+    expect(childKinds(t, root(t)) == [Function, Function, Function])
+    expect(childKinds(t, child(t, child(t, root(t), 0), 3)) == [If, Call])
+    expect(writeBack(t) == source)
+
+    // Generic functions after it: the D parser's first error, that the first is a nested `def` with
+    // type parameters, stays first, but the others aren't said to be.
+    val generic = "def f(): Unit \{\n    h()\n\ndef g<T>(x: T): T => x\ndef k<T>(x: T): T => x\n"
+    val g = parse(generic)
+    expect(errorList(g) == [(offsetOf(generic, "T>(x: T): T => x\ndef k") , "A nested `def` can't take type parameters, " ~
+        "but it can use those of the function around it"), (offsetOf(generic, "def g"), "expected `}`, but got `def`")])
+    expect(childKinds(g, root(g)) == [Function, Function, Function])
+
+    // An inner block left open: the outer one ends there too.
+    val inner = "def f(): Unit \{\n    if a \{\n        g()\n    h()\n}\n\ndef g(): Int => 1\n"
+    val i = parse(inner)
+    expect(length(errors(i)) == 2)
+    expect(childKinds(i, root(i)) == [Function, Function])
+
+    // A `val` written in the first column in a block is taken for a constant at the top.
+    val column = "def f(): Unit \{\n    g()\nval x = 1\n    h()\n"
+    val c = parse(column)
+    expect(childKinds(c, root(c)) == [Function, Constant, Malformed])
+    expect(writeBack(c) == column)
 }
 
 test "a check made once a construct is parsed doesn't stop the parse" {
@@ -307,6 +342,17 @@ test "the text written back from the tree is the source whatever the errors" {
     // What follows a bad escape on its line is passed over, and the next line parses.
     val escape = parse("val s: String = \"a\\qb\" + c\nval t: Int = 1\n")
     expect(childKinds(escape, root(escape)) == [Malformed, Constant])
+}
+
+test "each bad token passed over gives its lexer's error once" {
+    mutable val source = "def f(): Int => 1\n"
+    for _ in 0..2000 {
+        source ~= "@ "
+    }
+    val t = parse(source)
+    expect(length(errors(t)) == 2000)
+    expect(errors(t)[1999].start == length(bytes(source)) - 2)
+    expect(childKinds(t, root(t)) == [Function, Malformed])
 }
 
 test "the text written back isn't the source's when two tokens overlap" {
