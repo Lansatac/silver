@@ -130,11 +130,10 @@ Looking up, adding, replacing and removing a key take time that grows with the l
 
 - A dictionary whose keys are kept sorted, by their `Ord`.
 - Sets.
-- Whether a constant can be a dictionary.
 
 ## Current implementation
 
-- Everything above is built. `Dictionary<K, V>` and its functions are plain Silver in `stdlib/lang/dictionary.ag`, and a literal is an empty dictionary with each entry written into it in turn.
+- Everything above is built. A dictionary can't be a [constant](compile-time.md#what-a-constant-can-be) yet. `Dictionary<K, V>` and its functions are plain Silver in `stdlib/lang/dictionary.ag`, and a literal is an empty dictionary with each entry written into it in turn.
 - `[:]` takes its type from an annotation, a parameter or a field it's given to, a result type, the other side of `??` or `==`, the option, error union or sum it's promoted into, the other arm of an `if` or a `match`, the other elements of an array or values of a dictionary, and a type parameter that another argument decides, as in `put([:], "a", 1)`. With none of those, as in `val x = [:]`, `first([:])` or `Some([:])`, it's `T0015`, which asks for an annotation.
 - An expected type doesn't reach a `[:]` or a `[]` inside a generic constructor that is itself an argument, as in `val t: Table<String, Int> = Table(Branch(0, [:]), 0)`, which is `T0015`.
 - The same constant as two keys is caught when both are literals, with a sign or as tuples of literals, compared by the value the key type holds rather than by spelling: `["a": 1, "a": 2]`, `[(1, 2): 0, (1, 2): 1]`, `[0x10: 1, 16: 2]`, `[0.1: 1, 0.10: 2]`, `[0.0: 1, -0.0: 2]`, and for `Float32` keys two literals that round to one `Float32`. Two names for one constant aren't caught, and the later value wins as for any repeated key.

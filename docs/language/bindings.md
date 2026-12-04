@@ -36,40 +36,17 @@ A `mutable val` of an option type can omit its initializer and starts as `None`.
 val limit: Int = 100
 val doubled: Int = limit * 2
 val greeting: String = "limit is {limit}"
-```
-
-A constant has a lowercase name, a required type annotation, and is reached like a function (`limit`, `some.module.limit`). Top-level bindings can't be mutable. Constants may refer to each other in any order, but not in a cycle. The values a marker gives its sum's [shared fields](user-types.md#shared-fields) are constants too, and the cycle rule takes them a marker at a time: `Mercury(Earth.mass, 1.0) | Earth(Mercury.radius, 2.0)` is a cycle.
-
-A constant's value is evaluated at compile time under the same rules as at runtime, so anything that would panic is a compile error.
-
-### Constants of constructed types
-
-```silver
-type Point(x: Int, y: Int)
-type Suit = Clubs | Hearts
-type Color(r: UInt8, g: UInt8, b: UInt8, a: UInt8)
-
 val origin: Point = Point(0, 0)
-val trump: Suit = Hearts
-val corner: (Int, Point) = (1, Point(origin.x, 5))
-val start: Point? = origin
-val none: Point? = None
-val rayWhite: Color = Color(245, 245, 245, 255)
+val primes: [Int] = sieve(100)
 ```
 
-A constant's type can be `Bool`, an integer type, `Char`, `Float`, `Float32`, `String` or `Unit`, or a product, a marker, a sum, a tuple or an option, when every type inside it can be a constant's too. A [native type with fields](native.md) is a product here, and an instance of a generic type, as `Box<Int>`, is allowed. A type that is or holds an array, a dictionary, a function, an error union, a `Ref` or a native type with no fields can't be a constant's, even when the value written has none of them: `type Shape = Polygon(points: [Int]) | Circle(radius: Float)` can't be, though `Circle(1.0)` holds no array.
+A constant has a lowercase name, a required type annotation, and is reached like a function (`limit`, `some.module.limit`). Top-level bindings can't be mutable. Constants may refer to each other in any order, but not in a [cycle](compile-time.md#cycles). The values a marker gives its sum's [shared fields](user-types.md#shared-fields) are constants too.
 
-The initializer is built from:
+A constant's value is [worked out at compile time](compile-time.md) under the same rules as at runtime, so anything that would panic is a compile error. Its initializer is any expression that doesn't reach outside the program, and can call any function. Its type is [any type whose values can't change](compile-time.md#what-a-constant-can-be): not a function, a `Ref` or a native type with no fields, or a type holding one.
 
-- literals, parentheses and other constants, by name or qualified;
-- a type's constructor called with constants, and a marker's name;
-- a tuple of constants, `None` and `Some(...)`;
-- a field of a constant, or of a field of one, as `origin.x` or `segment.to.y`, and a [shared field](user-types.md#shared-fields) of a marker, as `Mercury.radius`. A field of a value built in place, as `Point(1, 2).x`, isn't one;
-- unary and binary operators and string interpolation, on `Bool`s, numbers, `String`s and `Unit`. `origin == Point(0, 0)` and `"{origin}"` aren't constants, and an operator that calls an operator function is a function call. [`is`](user-types.md#is) isn't one of them.
+A literal adapts to the type it's given for, as `Color(245, ...)` makes `UInt8`s, and a value is promoted into an option or a sum as anywhere.
 
-A literal adapts to the field it's given for, as `Color(245, ...)` makes `UInt8`s, and a value is promoted into an option or a sum as anywhere. No function is called and no value is converted, and there's no `with`, `if`, `match` or block.
-
-A constant is a value like any other: each use is that value, compared and printed structurally. It isn't a pattern: a lowercase name in a pattern binds what arrives, whatever constant has that name.
+A constant is [one value](compile-time.md#one-value) like any other: each use is that value, compared and printed structurally. It isn't a pattern: a lowercase name in a pattern binds what arrives, whatever constant has that name.
 
 ## Shadowing
 
@@ -103,10 +80,14 @@ Type `[Card]` has no member named `handSize`
 
 ## Open questions
 
-- Constants of arrays and dictionaries, which a literal could build without calling anything, but whose sharing and `~=` frontier want a look first.
-- Anything that calls a function, which depends on compile-time evaluation.
 - A named constant as a pattern, which [User types](user-types.md#open-questions) lists.
+- What [Compile-time evaluation](compile-time.md#open-questions) lists.
 
 ## Current implementation
 
-The implementation matches this description. Sema evaluates each constant once, and each use is built afresh from that value where it's used, a product as its fields and a sum as its member, so neither backend stores a constant or evaluates anything.
+[Compile-time evaluation](compile-time.md) isn't built, so a constant is narrower than described above:
+
+- Its type can be `Bool`, an integer type, `Char`, `Float`, `Float32`, `String` or `Unit`, or a product, a marker, a sum, a tuple or an option, when every type inside it can be a constant's too. A [native type with fields](native.md) is a product here, and an instance of a generic type, as `Box<Int>`, is allowed. A type that is or holds an array, a dictionary or an error union can't be a constant's (`S0017`), even when the value written has none of them: `type Shape = Polygon(points: [Int]) | Circle(radius: Float)` can't be, though `Circle(1.0)` holds no array.
+- Its initializer is built from literals, parentheses and other constants, by name or qualified; a type's constructor called with constants, and a marker's name; a tuple of constants, `None` and `Some(...)`; a field of a constant, or of a field of one, as `origin.x` or `segment.to.y`, and a shared field of a marker, as `Mercury.radius`, but not a field of a value built in place, as `Point(1, 2).x`; and unary and binary operators and string interpolation, on `Bool`s, numbers, `String`s and `Unit`. Anything else is `T0008`: a function call, a conversion, `with`, `if`, `match`, a block, `is`, and an operator on another type or one that calls an operator function, so `origin == Point(0, 0)` and `"{origin}"` aren't constants.
+- A cycle is found from the names an initializer mentions, whether or not they'd be reached, so `val on: Bool = false && on` is a cycle (`T0009`). The cycle rule takes a marker's shared-field values a marker at a time: `Mercury(Earth.mass, 1.0) | Earth(Mercury.radius, 2.0)` is a cycle.
+- Sema evaluates each constant once, and each use is built afresh from that value where it's used, a product as its fields and a sum as its member, so neither backend stores a constant or evaluates anything.

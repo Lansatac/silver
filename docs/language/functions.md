@@ -96,7 +96,7 @@ A constructor can also be used as a function value. Two function values are equa
 
 ## Mutable parameters
 
-A parameter marked `mutable` can be assigned by the function, and the final value is written back to the caller. `mutable` is required at the call as well, so a write is visible where it happens.
+A parameter marked `mutable` can be assigned by the function, and the final value is written back to the caller. `mutable` is required at the call as well, so a write is visible where it happens. The one argument that isn't marked is the receiver of a [method call](#a-mutable-receiver).
 
 ```silver
 def advance(mutable c: Counter, by: Int): Int {
@@ -110,10 +110,26 @@ val now = advance(mutable counter, 2)
 
 - The argument must be a place: a `mutable val`, a mutable parameter, or a field path rooted at one (`mutable state.counter`). An array element or a `?.` path isn't a place.
 - Its type must be exactly the parameter's type.
-- A place is read when the call starts, after all arguments are evaluated, and is written when the call returns, including through `return` and `?`. So in `f(mutable c, g(mutable c))`, `f` sees `g`'s write. A plain argument naming the same variable is a snapshot.
+- A place is read when the call starts, after all arguments are evaluated, and is written when the call returns, including through `return` and `?`. So in `f(mutable c, g(mutable c))`, `f` sees `g`'s write. A plain argument naming the same variable is a snapshot, and one that comes before a call changing the variable is [an error](#reading-a-place-before-its-changed).
 - Two `mutable` arguments of one call can't overlap, which means neither path may be a prefix of the other. Disjoint fields are fine.
 - Mutability is part of a function type: `(mutable Counter) -> Int`. A lambda can take a mutable parameter: `(mutable c) => ...`.
 - A native function can't take one.
+
+### Reading a place before it's changed
+
+Arguments are evaluated left to right, so an argument that reads a place sees it as it was before any later argument changes it. That is almost never what was meant, so it's an error:
+
+```silver
+val node = make(p, start, p.parseFunction()?)       // error: `p` is read before `parseFunction` changes it
+val span = make(spanFrom(p, start), parse(mutable p))    // error, the same
+
+val function = p.parseFunction()?                    // name the result first
+val node = make(p, start, function)
+```
+
+- It applies within one call, its receiver included: an argument that names a place, anywhere inside it, can't come before an argument that holds a call changing that place or one overlapping it, whether that call marks it `mutable` or has it as its receiver.
+- The call's own `mutable` arguments don't count, since the function changes them after every argument has been evaluated: `advance(mutable c, c.value)` is fine, and `c.value` is what `c` held when the call started.
+- A lambda in an argument doesn't read anything where it's written.
 
 ## Method-call syntax
 
@@ -128,6 +144,26 @@ val bigger = point.scaled(2)
 `f` is looked up as a plain name would be, but only module-level functions are candidates. Constructors, conversions and constants aren't.
 
 The receiver behaves as any first argument does. It takes part in overload selection, and it adapts and promotes like any argument, so with `m8(d: [String: Int8])`, `["a": 1].m8()` is `m8(["a": 1])`, and `(if c => 1 else 2).u()` with `u(x: UInt8)` passes a `UInt8`. A literal and a variable holding its value meet the same fields: an `Interval` has a field `from`, so `(1..5).from()` is that field, as `r.from()` is, whatever functions are named `from`. A value is promoted after the field lookup, which uses its own type. So with `f(x: Int?)`, `value.f()` works on an `Int`. Promotion only wraps, so `optional.f()` with `f(x: Int)` is an error, for which `?.` is the appropriate form.
+
+### A mutable receiver
+
+A function that changes its first argument can be called on it, with nothing more written:
+
+```silver
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+mutable val counter = Counter(0)
+counter.bump()               // bump(mutable counter)
+game.score.bump()            // bump(mutable game.score)
+```
+
+The receiver is the thing the call is about, and it has to be something that can change, so the call already says what `mutable` would.
+
+- The receiver must be a place, as any `mutable` argument must: a `mutable val`, a mutable parameter, or a field path rooted at one. On a `val` it's the error passing it as `mutable` is, and on anything else, as `make().bump()` or `xs[0].bump()`, the error says the receiver has to be a place.
+- Only the receiver goes unmarked. A later argument the function changes is still written `mutable`, as in `deck.dealTo(mutable hand)`.
+- Everything else about a [mutable argument](#mutable-parameters) holds: the type is exactly the parameter's, and the receiver can't overlap another `mutable` argument of the call.
+- `x?.f(args)` can't reach a function that changes its first argument, since what's before `?.` isn't a place.
+- When functions of the name fit both ways, one taking the receiver as it is and one changing it, the receiver chooses: a place reaches the one that changes it, and anything else, a `val` included, the one that doesn't. So `rng.next()` advances a `mutable val rng` and leaves a `val rng` alone. To reach the other from a place, write the call out, as `next(rng)`. The two almost always differ in what they return, the one handing back the new value and the other not, so a call that reaches the wrong one doesn't type-check.
 
 `x?.f(args)` calls `f` on `x`'s value when `x` is an option or error union, and is otherwise `None` or `x`'s error, without evaluating `args`. Its type follows the [`?.` rule](options.md#through-a-value-), and on an error union, the errors of `x` and `f` are [listed together](errors.md#where-errors-meet):
 
@@ -195,7 +231,7 @@ describe([true])   // describe<T>([T])
 
   next(g)            // the first
   next(mutable g)    // the second
-  g.next()           // the first, since a method call doesn't pass its receiver as `mutable`
+  g.next()           // the first when `g` is a `val`, the second when `g` is a `mutable val`
   ```
 
   A call that leaves out `mutable` reaches the other function rather than an error, which the result's type almost always catches: the pure form has to give back the new value, and a result that's dropped is an error.
@@ -431,12 +467,12 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 
 ## Open questions
 
+- Whether a place read before it's changed is an error outside a call's arguments too: in a tuple, an array literal, or the operands of an operator, as `p.pos + bump(mutable p)`.
 - Whether `x.f()` can drop its parentheses.
 - The fields `lang`'s own types are built from, as an `Interval`'s `from` and a dictionary's, are fields like any other, so they win over a function of the same name called as a method. Whether a type can keep its fields to its module is with [private construction](user-types.md#checking-a-condition).
 - Whether a nested `def` can be called as `x.f()`.
 - Whether a generic or overloaded function's name can take the parameter types from a function type whose result isn't known yet, as a lambda does, so that `map(xs, dbl)` chooses `dbl(Int)` and its result decides the rest.
 - Whether written type arguments can choose among overloads when the name is used as a value, as `printl<Int>`.
-- Whether a method call can have a `mutable` receiver.
 - Whether a call that no nested overload fits falls through to the module's functions of the name, as module-level overloading falls through to imports. Today the nested defs hide them:
 
   ```silver
@@ -459,6 +495,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - Typing a call with nothing expected to choose among functions that fit alike is tried for any argument a lambda's body would decide, whether or not that is what made them fit alike.
 - An operator finds the module-level functions and a bound's, as `x[i]` does, so a nested `def opAdd` or a local `val opMul` holding a function is found by a written call `opAdd(a, b)` but not by `a + b`, and likewise for the bitwise operators. An `opAdd` of another arity is an ordinary function, and a nested `def` of an operator function's name isn't checked for taking only numbers.
 - Two native functions of one name in a module have to bind different C symbols, and two intrinsics can't share a name.
-- A `mutable` first parameter is rejected for a method call. A later `mutable` argument is fine.
+- [Reading a place before it's changed](#reading-a-place-before-its-changed) isn't an error yet: `show(p, bump(mutable p))` passes `p` as it was before `bump`.
+- [A mutable receiver](#a-mutable-receiver) isn't built: a method call on a function that changes its first argument is `T0020`, which says to write `f(mutable x)`, and `g.next()` with both forms declared is always the one that doesn't change `g`. A later `mutable` argument is fine.
 - `tail` isn't available.
 - Type functions aren't built. A function for a type only in its result takes a parameter of the marker type `Of<T>` from `std.of`, as [Interfaces](interfaces.md#current-implementation) describes, and `Point.describe()` is still a method call with `Point`'s constructor as its receiver.

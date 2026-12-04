@@ -27,7 +27,8 @@ Silver is designed to be compiled a package at a time. A package compiles to its
 | [Syntax](language/syntax.md) | Comments, names, literals, newlines, operator precedence | Implemented |
 | [Types](language/types.md) | Built-in types, promotion, what decides an expression's type, equality, ordering, printing | Implemented |
 | [Numbers](language/numbers.md) | Numeric types, literals, operators, overflow, conversions | Implemented |
-| [Bindings](language/bindings.md) | `val`, `mutable val`, discards, shadowing, constants | Implemented |
+| [Bindings](language/bindings.md) | `val`, `mutable val`, discards, shadowing, constants | Partial: a constant can't call a function, or be an array or a dictionary |
+| [Compile-time evaluation](language/compile-time.md) | What runs while compiling, what can't, failures, cycles, what a constant can be | Not built |
 | [Functions](language/functions.md) | Declarations, lambdas, mutable parameters, method-call syntax, overloading, operator functions | Partial: no tail calls |
 | [Control flow](language/control-flow.md) | Blocks, `if`, `while`, `for`, jumps, panics | Implemented |
 | [Options](language/options.md) | `T?`, `Some`, `None` and their operators | Implemented |
@@ -70,5 +71,5 @@ The modules of `std` are described in `stdlib/`, one file to a module, in the sa
 
 These areas are expected but have no settled design, so the documents mention them only where they affect another feature:
 
-- Compile-time evaluation
+- Values as generic parameters, and the rest of what follows [compile-time evaluation](language/compile-time.md#open-questions)
 - Files held open, and directories
