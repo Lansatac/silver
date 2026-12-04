@@ -17,6 +17,9 @@ try
     Push-Location compiler
     & $silver test -b both
     if ($LASTEXITCODE -ne 0) { $status = 1 }
+    # silver.db's timing test only means something optimized.
+    & $silver test -b llvm -O
+    if ($LASTEXITCODE -ne 0) { $status = 1 }
     Pop-Location
 
     New-Item -ItemType Directory -Force $work | Out-Null

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests the compiler written in Silver: the tests of every package compiler/silver.toml names,
-# interpreted and compiled (which have to agree), then silver.syntax held to the D parser. For every
+# interpreted and compiled (which have to agree) and compiled optimized, then silver.syntax held to the D parser. For every
 # .ag file git has and each of the D parser's own test cases, both parsers' trees are dumped in one
 # form, every position included, and have to be the same, as does a rejected file's first error;
 # the text written back from silver.syntax's tree has to be the file's. $SILVER is the front end,
@@ -13,6 +13,8 @@ work=build/syntax
 status=0
 
 (cd compiler && "$silver" test -b both) || status=1
+# silver.db's timing test only means something optimized.
+(cd compiler && "$silver" test -b llvm -O) || status=1
 
 mkdir -p "$work"
 rm -f "$work/d.txt" "$work/silver.txt"

@@ -3,6 +3,10 @@
 name = "silver"
 
 [[package]]
+name = "silver.db"
+path = "db"
+
+[[package]]
 name = "silver.syntax"
 path = "syntax"
 
