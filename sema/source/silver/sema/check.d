@@ -2668,10 +2668,9 @@ private final class TypeChecker
             e.kind.match!(
                 (const Lambda _) {},
                 (const CallExpr c) {
-                    // A method call's receiver is its first argument, and may be a `mutable` one.
-                    auto method = e.id in _typing.methodCalls;
-                    if (method is null) visit(c.callee);
-                    auto called = method is null ? &c : *method;
+                    bool withCallee;
+                    auto called = asMade(e, c, withCallee);
+                    if (withCallee) visit(c.callee);
                     foreach (i, ref arg; called.args)
                     {
                         if (found) return;
@@ -2751,8 +2750,9 @@ private final class TypeChecker
     /// nor changed by evaluating them, so they don't count.
     private void checkCallOrder(const Expr e, const CallExpr written, ref Span[] reported)
     {
-        auto method = e.id in _typing.methodCalls;
-        auto call = method is null ? &written : *method;
+        bool withCallee;
+        auto call = asMade(e, written, withCallee);
+        auto method = !withCallee;
         auto args = call.args;
         if (args.length < 2) return;
         auto uses = new ArgumentUses[args.length];
@@ -2765,8 +2765,7 @@ private final class TypeChecker
         }
         if (!changes) return;
 
-        string argument(size_t i) => method !is null && i == 0 ? "the receiver"
-            : "argument %s".format(method !is null ? i : i + 1);
+        string argument(size_t i) => method && i == 0 ? "the receiver" : "argument %s".format(method ? i : i + 1);
         foreach (i; 0 .. args.length)
         {
             foreach (read; uses[i].reads)
@@ -2787,6 +2786,15 @@ private final class TypeChecker
                 }
             }
         }
+    }
+
+    /// The call `e` as it's made: a method call with its receiver as its first argument, which may
+    /// be a `mutable` one, or `written` itself, whose callee is then evaluated too (`withCallee`).
+    private const(CallExpr)* asMade(const Expr e, return ref const CallExpr written, out bool withCallee)
+    {
+        if (auto method = e.id in _typing.methodCalls) return *method;
+        withCallee = true;
+        return &written;
     }
 
     /// The name a call is written with, for a message: a method's without its receiver.
@@ -2813,9 +2821,9 @@ private final class TypeChecker
         e.kind.match!(
             (const Lambda _) {},
             (const CallExpr written) {
-                auto method = e.id in _typing.methodCalls;
-                auto call = method is null ? &written : *method;
-                if (method is null) usesIn(*written.callee, uses);
+                bool withCallee;
+                auto call = asMade(e, written, withCallee);
+                if (withCallee) usesIn(*written.callee, uses);
                 foreach (i, ref arg; call.args)
                 {
                     PlaceUse changed;
@@ -5234,22 +5242,54 @@ private final class TypeChecker
         return merged;
     }
 
-    /// Rules out the fitting trials that take a receiver the other way from what it chooses, when
-    /// one that takes it that way fits: a function that changes it for a place (`changes`), and
-    /// one that doesn't for anything else.
-    private void preferReceiver(Trial[][] tried, bool changes)
+    /// Rules out the fitting trials that take a receiver the other way from what it chooses. A
+    /// receiver that isn't a place (`!place`) reaches a function that doesn't change it when one
+    /// fits. A place reaches one that changes it when one fits, unless a function that doesn't is
+    /// more specific in the receiver's parameter, as `receiverNarrower` judges.
+    private void preferReceiver(Trial[][] tried, bool place)
     {
-        bool chosenWay(const Trial t) => signatureOf(t.candidate).isMutable(0) == changes;
-        if (!tried.joiner.any!(t => t.fitsAll && chosenWay(t))) return;
+        bool changing(const Trial t) => signatureOf(t.candidate).isMutable(0);
+        auto fitting = tried.joiner.filter!(t => t.fitsAll).array;
+        // The functions that change the receiver which it reaches: those no fitting pure one is
+        // more specific than, in the receiver.
+        auto reached = fitting.filter!(t => changing(t) == place
+            && (!place || !fitting.any!(p => !changing(p) && receiverNarrower(p.candidate, t.candidate))))
+            .map!(t => t.candidate).array;
+        if (reached.length == 0) return;
         foreach (group; tried)
         {
             foreach (ref trial; group)
             {
-                if (!trial.fitsAll || chosenWay(trial)) continue;
-                trial.problem = changes ? "doesn't change the receiver, and one that does fits"
-                    : "changes the receiver, and one that doesn't fits";
+                if (!trial.fitsAll) continue;
+                if (changing(trial) == place)
+                {
+                    if (!reached.canFind(trial.candidate)) trial.problem = "changes the receiver, and one that doesn't is more specific in it";
+                }
+                else if (!place || reached.any!(c => !receiverNarrower(trial.candidate, c)))
+                {
+                    trial.problem = place ? "doesn't change the receiver, and one that does fits"
+                        : "changes the receiver, and one that doesn't fits";
+                }
             }
         }
+    }
+
+    /// Whether `a` is more specific than `b` in its first parameter, by the judgment `moreSpecific`
+    /// makes of whole functions: a parameter that mentions no type parameter is more specific than
+    /// one that does, and of two that do, the one the other takes every type of and more.
+    private bool receiverNarrower(Candidate a, Candidate b)
+    {
+        auto aParam = signatureOf(a).params[0], bParam = signatureOf(b).params[0];
+        auto aParams = typeParamsOf(a), bParams = typeParamsOf(b);
+        auto aGeneric = mentionsAny(aParam, aParams), bGeneric = mentionsAny(bParam, bParams);
+        if (aGeneric != bGeneric) return bGeneric;
+        bool takes(Type wider, const(TypeParam)[] params, Type narrower)
+        {
+            Substitution bound;
+            bindParams(wider, narrower, params, bound);
+            return _types.substitute(wider, bound) == narrower;
+        }
+        return aGeneric && takes(bParam, bParams, aParam) && !takes(aParam, aParams, bParam);
     }
 
     /// Whether `functions` are declared in more than one module, so a message has to say which.

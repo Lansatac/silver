@@ -127,7 +127,8 @@ val function = p.parseFunction()?                    // name the result first
 val node = make(p, start, function)
 ```
 
-- It applies within one call, its receiver included: an argument that names a place, anywhere inside it, can't come before an argument that holds a call changing that place or one overlapping it, whether that call marks it `mutable` or has it as its receiver.
+- It applies within one call, its receiver included: an argument that reads a place, anywhere inside it, can't come before an argument that holds a call changing that place or one overlapping it, whether that call marks it `mutable` or has it as its receiver.
+- A place a call inside an earlier argument changes, as a `mutable` argument or its receiver, isn't read there: that call starts from the place as it is and leaves it changed for the next. So `make(p.parseA(), p.parseB())` and `pair(next(mutable p), next(mutable p))` are fine, each call seeing what the one before left.
 - The call's own `mutable` arguments don't count, since the function changes them after every argument has been evaluated: `advance(mutable c, c.value)` is fine, and `c.value` is what `c` held when the call started.
 - A lambda in an argument doesn't read anything where it's written.
 
@@ -164,6 +165,16 @@ The receiver is the thing the call is about, and it has to be something that can
 - Everything else about a [mutable argument](#mutable-parameters) holds: the type is exactly the parameter's, and the receiver can't overlap another `mutable` argument of the call.
 - `x?.f(args)` can't reach a function that changes its first argument, since what's before `?.` isn't a place.
 - When functions of the name fit both ways, one taking the receiver as it is and one changing it, the receiver chooses: a place reaches the one that changes it, and anything else, a `val` included, the one that doesn't. So `rng.next()` advances a `mutable val rng` and leaves a `val rng` alone. To reach the other from a place, write the call out, as `next(rng)`. The two almost always differ in what they return, the one handing back the new value and the other not, so a call that reaches the wrong one doesn't type-check.
+- A function written for the receiver's type is more specific than one generic in it, and the receiver's choice doesn't pass over the more specific: a place reaches the function that changes it unless the one that doesn't is more specific in the receiver's parameter, judged as the [ranking](#overloading) judges whole functions (a parameter with no type parameter in it beats one with, and of two generic ones, the one the other takes everything of). Where they're alike in it, the place reaches the one that changes it, whichever module declares it.
+
+  ```silver
+  def update(s: State, by: Int): State      // pure, for a State
+  def update<T>(mutable x: T, by: Int)      // in place, for anything
+
+  mutable val s = State(1)
+  val t = s.update(2)      // the pure one, written for State
+  update(mutable s, 2)     // the generic one, asked for by `mutable`
+  ```
 
 `x?.f(args)` calls `f` on `x`'s value when `x` is an option or error union, and is otherwise `None` or `x`'s error, without evaluating `args`. Its type follows the [`?.` rule](options.md#through-a-value-), and on an error union, the errors of `x` and `f` are [listed together](errors.md#where-errors-meet):
 
@@ -467,7 +478,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 
 ## Open questions
 
-- Whether a place read before it's changed is an error outside a call's arguments too: in a tuple, an array literal, or the operands of an operator, as `p.pos + bump(mutable p)`.
+- Whether a place read before it's changed is an error outside a call's arguments too: in a tuple, an array literal, or the operands of an operator, as `p.pos + bump(mutable p)`, or in the callee, as a function held in a field of the place in `p.handler(p.parse())`.
 - Whether `x.f()` can drop its parentheses.
 - The fields `lang`'s own types are built from, as an `Interval`'s `from` and a dictionary's, are fields like any other, so they win over a function of the same name called as a method. Whether a type can keep its fields to its module is with [private construction](user-types.md#checking-a-condition).
 - Whether a nested `def` can be called as `x.f()`.
@@ -495,7 +506,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - Typing a call with nothing expected to choose among functions that fit alike is tried for any argument a lambda's body would decide, whether or not that is what made them fit alike.
 - An operator finds the module-level functions and a bound's, as `x[i]` does, so a nested `def opAdd` or a local `val opMul` holding a function is found by a written call `opAdd(a, b)` but not by `a + b`, and likewise for the bitwise operators. An `opAdd` of another arity is an ordinary function, and a nested `def` of an operator function's name isn't checked for taking only numbers.
 - Two native functions of one name in a module have to bind different C symbols, and two intrinsics can't share a name.
-- [Reading a place before it's changed](#reading-a-place-before-its-changed) is `T0063`, reported at the read. Only a call changes a place for it, so an assignment in a block written as an argument doesn't count, and a place passed as `mutable` to a call inside an earlier argument is that call's change, not a read.
+- [Reading a place before it's changed](#reading-a-place-before-its-changed) is `T0063`, reported at the read. Only a call changes a place for it, so an assignment in a block written as an argument doesn't count.
 - A receiver that a call would change and that isn't a place is `S0010` when it's a `val` or a parameter that isn't `mutable`, and `S0011` otherwise, through `?.` included.
 - `tail` isn't available.
 - Type functions aren't built. A function for a type only in its result takes a parameter of the marker type `Of<T>` from `std.of`, as [Interfaces](interfaces.md#current-implementation) describes, and `Point.describe()` is still a method call with `Point`'s constructor as its receiver.

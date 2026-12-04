@@ -1,0 +1,55 @@
+// A place reaches the function that changes it, unless one that doesn't is more specific in the
+// receiver's parameter: a function written for the receiver's type beats one generic in it.
+
+import receiver_support.steps
+
+type State(n: Int)
+type Clock(t: Int)
+type Box(n: Int)
+
+interface Ticker {
+    def tick(mutable s: Self): Unit
+}
+
+// Pure and written for `State`: more specific than the imported `update<T>(mutable x: T, by: Int)`.
+def update(s: State, by: Int): Unit { printl("own pure update {s.n + by}") }
+
+// A `Clock` isn't a `Ticker`, and the bounded generic one is never reached for it.
+def tick(c: Clock): Unit { printl("pure tick {c.t}") }
+def tick<T: Ticker>(mutable t: T): Unit { printl("generic in-place tick") }
+
+// Both generic and alike in the receiver: the place reaches the one that changes it.
+def wrap<T>(x: T): String => "pure wrap"
+def wrap<T>(mutable x: T): String => "in-place wrap"
+
+// The one that changes it is the more specific: the place reaches it.
+def grow<T>(x: T): String => "generic pure grow"
+def grow(mutable b: Box): String {
+    b.n += 1
+    "in-place grow {b.n}"
+}
+
+// Alike in the receiver, the pure one the module's own and the one that changes it imported.
+def read(m: Meter): Int => 0 - m.n
+
+def main(): Unit {
+    mutable val s = State(1)
+    s.update(2)
+    update(mutable s, 3)
+    val fixed = State(1)
+    fixed.update(4)
+
+    mutable val c = Clock(5)
+    c.tick()
+
+    mutable val b = Box(1)
+    printl(b.wrap())
+    printl(wrap(b))
+    printl(b.grow())
+    val still = Box(7)
+    printl(still.grow())
+
+    mutable val m = Meter(10)
+    printl(m.read())
+    printl(read(m))
+}

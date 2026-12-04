@@ -73,6 +73,19 @@ unittest
     b.shouldHaveType("w.f()", "Int");
 }
 
+@("a place doesn't reach a function generic in the receiver over one written for its type")
+unittest
+{
+    enum decls = "type S(n: Int)\ndef up(s: S): Int => 1\ndef up<T>(mutable x: T): String => \"\"";
+    auto a = analyzedWith(decls, "mutable val s = S(1)\nval b = s.up()\nval c = up(mutable s)");
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("s.up()", "Int");
+    a.shouldHaveType("up(mutable s)", "String");
+    auto both = analyzedWith("def up<T>(x: T): Int => 1\ndef up<T>(mutable x: T): String => \"\"", "mutable val s = 1\nval b = s.up()");
+    both.shouldHaveNoDiagnostics();
+    both.shouldHaveType("s.up()", "String");
+}
+
 @("a call without mutable doesn't reach the only mutable function")
 unittest
 {
