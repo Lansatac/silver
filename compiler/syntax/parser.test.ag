@@ -266,6 +266,14 @@ test "one mistake gives one error, where it's made" {
     expect(childKinds(u, child(u, child(u, root(u), 0), 3)) == [Malformed, Call])
 }
 
+test "an expression left unfinished at the end of a line doesn't take the next statement with it" {
+    val source = "def f(): Int \{\n    val a = b +\n    val c = d\n    c\n}\n"
+    val t = parse(source)
+    expect(errorList(t) == [(offsetOf(source, "val c"), "expected an expression, but got `val`")])
+    expect(childKinds(t, child(t, child(t, root(t), 0), 3)) == [Malformed, Val, Identifier])
+    expect(writeBack(t) == source)
+}
+
 test "a declaration's line closes what an error left open, and what follows parses at the top" {
     val source = "def f(): Unit \{\n    if x \{\n        g()\n}\n\ntype T = A | B\ndef h(): Int => 1\n"
     val t = parse(source)
