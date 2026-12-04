@@ -4,6 +4,8 @@
 # form, every position included, and have to be the same, as does a rejected file's first error;
 # the text written back from silver.syntax's tree has to be the file's. $env:SILVER is the front end,
 # else the one a build of this repository ships in out\, and $env:DMD the D compiler, else dmd.
+# A command that can't be started stops the script, which then fails.
+$ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $silver = if ($env:SILVER) { $env:SILVER } else { Join-Path $root 'out\silver.exe' }
 $dmd = if ($env:DMD) { $env:DMD } else { 'dmd' }
@@ -18,6 +20,7 @@ try
     Pop-Location
 
     New-Item -ItemType Directory -Force $work | Out-Null
+    Remove-Item -Force "$work\d.txt", "$work\silver.txt" -ErrorAction SilentlyContinue
     & $dmd -unittest -i -Iast/source -Isyntax/source "-of=$work\syntaxdump-d.exe" compiler/tests/syntaxdump.d
     if ($LASTEXITCODE -ne 0) { exit 1 }
     & "$work\syntaxdump-d.exe" files "$work\cases" "$work\files.txt"

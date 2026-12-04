@@ -163,13 +163,18 @@ int compare(string dPath, string silverPath)
     string[] order, silverOrder;
     auto d = sections(dPath, order);
     auto silver = sections(silverPath, silverOrder);
-    size_t differing, rejected;
+    size_t differing, rejected, unreadable;
     enum limit = 10;
     foreach (name; order)
     {
         auto expected = d[name];
         if (expected.length > 0 && expected[0].length > 6 && expected[0][0 .. 6] == "error ") rejected++;
         auto found = name in silver;
+        // Every file listed is meant to be read, so one that can't be is a broken run, even when both agree.
+        if ((expected.length > 0 && expected[0] == "unreadable") || (found !is null && (*found).length > 0 && (*found)[0] == "unreadable"))
+        {
+            if (++unreadable <= limit) writeln("unreadable: ", name);
+        }
         if (found is null)
         {
             if (++differing <= limit) writeln("missing from silver.syntax's dump: ", name);
@@ -197,8 +202,8 @@ int compare(string dPath, string silverPath)
     {
         if (name !in d && ++differing <= limit) writeln("only in silver.syntax's dump: ", name);
     }
-    writefln("%s files, %s of them rejected, %s differing", order.length, rejected, differing);
-    return differing == 0 ? 0 : 1;
+    writefln("%s files, %s of them rejected, %s differing, %s unreadable", order.length, rejected, differing, unreadable);
+    return differing == 0 && unreadable == 0 ? 0 : 1;
 }
 
 string dumpModule(Module m)

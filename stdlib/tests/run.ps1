@@ -2,6 +2,7 @@
 # and compiled (which have to agree), then compiled optimized. $env:SILVERC is the compiler, else the
 # one a build of this repository ships in out\. They run through out\stdlib, where the compiler
 # declares the package std, since its modules have to be where it says.
+$ErrorActionPreference = 'Stop'
 $silverc = if ($env:SILVERC) { $env:SILVERC } else { 'out\silverc.exe' }
 $status = 0
 Push-Location (Join-Path $PSScriptRoot '..\..')

@@ -441,7 +441,7 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): Int ! 
             val body = parseBody(mutable p)?
             make(mutable p, Function, name, token(p, start), [typeParams, paramList, returnType, body])
         }
-        NativeDef => make(mutable p, NativeFunction, name, token(p, start), [paramList, returnType, symbol])
+        NativeDef => make(mutable p, NativeFunction, name, token(p, start), [symbol, paramList, returnType])
         IntrinsicDef => make(mutable p, IntrinsicFunction, name, token(p, start), [typeParams, paramList, returnType])
         RequiredDef => {
             if at(p, FatArrow) || at(p, LeftBrace) {
@@ -737,10 +737,11 @@ private def isBuiltin(name: String): Bool => match name {
 
 // An unmarked sum member, which declares a marker, so it must be a plain new name.
 private def markerMember(p: Parser, member: Int, typeParams: Int): Unit ! SyntaxError {
-    val inner = withoutParenType(p, member)
-    val plain = p.kinds[inner] == NamedType && childOf(p, inner, 0) == 0 && p.firsts[inner] == p.mains[inner]
-    val (start, end) = typeSpan(p, member)
-    val written = printType(p, member)
+    val t = view(p)
+    val inner = withoutParens(t, member)
+    val plain = kind(t, inner) == NamedType && child(t, inner, 0) == 0 && firstToken(t, inner) == mainToken(t, inner)
+    val (start, end) = typeExtent(t, member)
+    val written = printType(t, member)
     if !plain {
         fail SyntaxError(start, end, "only a new name declares a member; write `:{written}` to use an existing type")
     }
@@ -750,48 +751,31 @@ private def markerMember(p: Parser, member: Int, typeParams: Int): Unit ! Syntax
     }
 }
 
-private def withoutParenType(p: Parser, node: Int): Int =>
-    if p.kinds[node] == ParenType => withoutParenType(p, childOf(p, node, 0)) else node
-
-private def withoutParen(p: Parser, node: Int): Int =>
-    if p.kinds[node] == Paren => withoutParen(p, childOf(p, node, 0)) else node
-
-// Where the D parser has a type, which leaves out parentheses around one and runs a joined type
-// from its first part to its last.
-private def typeSpan(p: Parser, node: Int): (Int, Int) {
-    match p.kinds[node] {
-        ParenType => typeSpan(p, childOf(p, node, 0))
-        JoinedType => {
-            val parts = childrenOf(p, node)
-            val (start, _) = typeSpan(p, parts[0])
-            val (_, end) = typeSpan(p, parts[length(parts) - 1])
-            (start, end)
-        }
-        _ => extent(p, node)
-    }
-}
+// The nodes built so far, as a tree, for the functions that read one.
+private def view(p: Parser): Tree =>
+    Tree(p.source, p.data, p.tokens, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, 0, [])
 
 // A type as `printTypeExpr` in the D compiler prints it, for messages.
-private def printType(p: Parser, node: Int): String {
-    val parts = childrenOf(p, node)
-    match p.kinds[node] {
-        ParenType => printType(p, parts[0])
+private def printType(t: Tree, node: Int): String {
+    val parts = children(t, node)
+    match kind(t, node) {
+        ParenType => printType(t, parts[0])
         OptionType => {
-            val inner = withoutParenType(p, parts[0])
-            val k = p.kinds[inner]
+            val inner = withoutParens(t, parts[0])
+            val k = kind(t, inner)
             val parens = k == FunctionType || k == OptionType || k == ErrorUnionType || k == JoinedType
-            if parens => "({printType(p, inner)})?" else "{printType(p, inner)}?"
+            if parens => "({printType(t, inner)})?" else "{printType(t, inner)}?"
         }
-        ArrayType => "[{printType(p, parts[0])}]"
-        DictionaryType => "[{printType(p, parts[0])}: {printType(p, parts[1])}]"
+        ArrayType => "[{printType(t, parts[0])}]"
+        DictionaryType => "[{printType(t, parts[0])}: {printType(t, parts[1])}]"
         NamedType => {
             mutable val text = ""
-            mutable val t = p.firsts[node]
-            while t <= p.mains[node] {
-                text ~= textOfToken(p, t)
-                t += 1
+            mutable val first = true
+            for word in nameWords(t, node) {
+                text ~= if first => word else ".{word}"
+                first = false
             }
-            if parts[0] == 0 => text else "{text}<{printTypes(p, childrenOf(p, parts[0]), ", ")}>"
+            if parts[0] == 0 => text else "{text}<{printTypes(t, children(t, parts[0]), ", ")}>"
         }
         FunctionType => {
             mutable val params = ""
@@ -800,62 +784,46 @@ private def printType(p: Parser, node: Int): String {
                 if i > 0 {
                     params ~= ", "
                 }
-                if isMutableType(p, parts[i]) {
+                if markedMutable(t, parts[i]) {
                     params ~= "mutable "
                 }
-                params ~= printType(p, parts[i])
+                params ~= printType(t, parts[i])
                 i += 1
             }
-            "({params}) -> {printType(p, parts[length(parts) - 1])}"
+            "({params}) -> {printType(t, parts[length(parts) - 1])}"
         }
         UnitType => "()"
-        TupleType => "({printTypes(p, parts, ", ")})"
+        TupleType => "({printTypes(t, parts, ", ")})"
         ErrorUnionType => {
-            mutable val errors: [String] = []
+            mutable val text = "{printErrorPart(t, parts[0])} !"
+            mutable val separator = " "
             for e in parts[1..] {
-                errors ~= [printErrorPart(p, e)]
-            }
-            mutable val text = "{printErrorPart(p, parts[0])} ! "
-            mutable val i = 0
-            for e in errors {
-                if i > 0 {
-                    text ~= " | "
-                }
-                text ~= e
-                i += 1
+                text ~= separator ~ printErrorPart(t, e)
+                separator = " | "
             }
             text
         }
-        _ => printTypes(p, parts, " & ")
+        _ => printTypes(t, parts, " & ")
     }
 }
 
-private def printTypes(p: Parser, types: [Int], separator: String): String {
+private def printTypes(t: Tree, types: [Int], separator: String): String {
     mutable val text = ""
     mutable val first = true
-    for t in types {
+    for one in types {
         if !first {
             text ~= separator
         }
-        text ~= printType(p, t)
+        text ~= printType(t, one)
         first = false
     }
     text
 }
 
-private def printErrorPart(p: Parser, node: Int): String {
-    val inner = withoutParenType(p, node)
-    val k = p.kinds[inner]
-    if k == FunctionType || k == ErrorUnionType => "({printType(p, inner)})" else printType(p, inner)
-}
-
-// Whether a function type's parameter type `node` is written `mutable`.
-private def isMutableType(p: Parser, node: Int): Bool {
-    mutable val t = p.firsts[node] - 1
-    while t >= 0 && isComment(p.tokens.kinds[t]) {
-        t -= 1
-    }
-    t >= 0 && p.tokens.kinds[t] == KwMutable
+private def printErrorPart(t: Tree, node: Int): String {
+    val inner = withoutParens(t, node)
+    val k = kind(t, inner)
+    if k == FunctionType || k == ErrorUnionType => "({printType(t, inner)})" else printType(t, inner)
 }
 
 // `(a: Int, b: T)`, or `()`.
@@ -949,7 +917,7 @@ private def parseValueDeclaration(mutable p: Parser, isMutable: Bool): Int ! Syn
     if accept(mutable p, Assign) {
         value = parseExpression(mutable p)?
     } else if isMutable && annotation != 0 {
-        if p.kinds[withoutParenType(p, annotation)] != OptionType {
+        if kind(view(p), withoutParens(view(p), annotation)) != OptionType {
             fail SyntaxError(p.tokens.starts[name], tokenEnd(p.data, p.tokens, name),
                 "`{textOfToken(p, name)}` needs an initializer; only an option type defaults to `None`")
         }
@@ -1484,7 +1452,7 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                     going = false
                 } else {
                     val arguments = parseTypeArguments(mutable p)?
-                    val named = withoutParen(p, lhs)
+                    val named = withoutParens(view(p), lhs)
                     val k2 = p.kinds[named]
                     val isName = (k2 == Identifier && textOfToken(p, p.mains[named]) != "None") || k2 == Member
                     if !isName {
@@ -1742,17 +1710,12 @@ private def checkEscape(p: Parser, start: Int, end: Int): Unit ! SyntaxError {
     mutable val scalar = 0
     mutable val i = start + 3
     while i < end - 1 {
-        scalar = scalar * 16 + hexValue(p.data[i])
+        scalar = scalar * 16 + hexDigitValue(p.data[i])
         i += 1
     }
     if scalar > 0x10FFFF || (scalar >= 0xD800 && scalar <= 0xDFFF) {
         fail SyntaxError(start, end, "`{slice(p.source, start, end)}` isn't a Unicode scalar value, which is at most 10FFFF and not in D800 to DFFF")
     }
-}
-
-private def hexValue(b: UInt8): Int {
-    val n = Int(b)
-    if n <= 57 => n - 48 else if n <= 70 => n - 55 else n - 87
 }
 
 // `[a, b]`, `[k: v]`, or the empty map `[:]`. Either can end with a comma.
@@ -2018,8 +1981,8 @@ private def parseOptionBinding(mutable p: Parser, keyword: String): Int ! Syntax
     val name = expectBindingName(mutable p)?
     require(mutable p, Assign, "`=`")?
     val value = parseCondition(mutable p)?
-    val inner = withoutParen(p, value)
-    if p.kinds[inner] == Binary && p.tokens.kinds[p.mains[inner]] == AmpAmp {
+    val inner = withoutParens(view(p), value)
+    if p.kinds[inner] == Binary && operator(view(p), inner) == "&&" {
         fail errorAt(p, inner, "`{keyword} val` can't be joined to a condition with `&&`, so its value here is the " ~
             "whole `&&`; test the option with `is` instead, as in `{keyword} option is Some({textOfToken(p, name)}) && condition`")
     }

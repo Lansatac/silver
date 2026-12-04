@@ -180,6 +180,12 @@ private def isDigit(b: UInt8): Bool => b >= 48 && b <= 57
 private def isHexDigit(b: UInt8): Bool => isDigit(b) || (b >= 97 && b <= 102) || (b >= 65 && b <= 70)
 private def isIdentChar(b: UInt8): Bool => isLower(b) || isUpper(b) || isDigit(b) || b == 95
 
+// The value of a hex digit, as in a `\u{...}` escape or a hex literal.
+def hexDigitValue(b: UInt8): Int {
+    val n = Int(b)
+    if n <= 57 => n - 48 else if n <= 70 => n - 55 else n - 87
+}
+
 // The byte at `i`, or 0 past the end.
 private def byteAt(data: [UInt8], i: Int): UInt8 => if i < length(data) => data[i] else 0
 

@@ -31,7 +31,7 @@ type NodeKind = NoNode
     // A declaration's first token is `private` when it's written. A function's main token is its
     // name; TypeParams?, Params, its result type, its body.
     | Function
-    // Params, its result type, and a StringLiteral? for the symbol after `native`.
+    // A StringLiteral? for the symbol after `native`, Params, its result type.
     | NativeFunction
     // TypeParams?, Params, its result type.
     | IntrinsicFunction
@@ -257,26 +257,106 @@ def nodeStart(t: Tree, node: Int): Int => tokenStart(t, firstToken(t, node))
 
 def nodeEnd(t: Tree, node: Int): Int => if lastToken(t, node) < 0 => 0 else tokenEnd(t, lastToken(t, node))
 
+// ---- What a node's tokens say, beyond its children ----
+
+// Whether a declaration is written `private`.
+def isPrivate(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == KwPrivate
+
+// Whether a Param, Val or PatternVal is written `mutable`.
+def isMutable(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == KwMutable
+
+// Whether an argument of a Call or a parameter's type in a FunctionType is written `mutable`, which
+// is the token before it.
+def markedMutable(t: Tree, node: Int): Bool {
+    val before = previousToken(t, firstToken(t, node))
+    before >= 0 && tokenKind(t, before) == KwMutable
+}
+
+// Whether an Import is written `forward`.
+def isForward(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == Ident
+
+// The token of a Member's or SafeMember's name, the one after its `.` or `?.`.
+def memberName(t: Tree, node: Int): Int => nextToken(t, mainToken(t, node))
+
+// The words of a QualifiedName, or of a NamedType's path up to its own name, which are written with
+// no spaces and every other token.
+def nameWords(t: Tree, node: Int): [String] {
+    val last = if kind(t, node) == NamedType => mainToken(t, node) else lastToken(t, node)
+    mutable val words: [String] = []
+    mutable val i = firstToken(t, node)
+    while i <= last {
+        words ~= [tokenText(t, i)]
+        i += 2
+    }
+    words
+}
+
+// The tokens of a FieldUpdate's path, the names up to its `=`.
+def fieldPath(t: Tree, node: Int): [Int] {
+    mutable val names: [Int] = []
+    mutable val i = mainToken(t, node)
+    while tokenKind(t, i) != Assign {
+        if tokenKind(t, i) != Dot {
+            names ~= [i]
+        }
+        i = nextToken(t, i)
+    }
+    names
+}
+
+// A Binary's or Assignment's operator as it's written. `>=`, `>>` and `>>=` are a `>` and the
+// tokens touching it.
+def operator(t: Tree, node: Int): String {
+    val main = mainToken(t, node)
+    if tokenKind(t, main) != GreaterThan {
+        return tokenText(t, main)
+    }
+    if kind(t, node) == Assignment {
+        return ">>="
+    }
+    val touching = tokenEnd(t, main) == tokenStart(t, main + 1)
+    if touching && tokenKind(t, main + 1) == Assign => ">=" else if touching && tokenKind(t, main + 1) == GreaterThan
+        => ">>" else ">"
+}
+
+// The node inside any parentheses around an expression or a type.
+def withoutParens(t: Tree, node: Int): Int =>
+    if kind(t, node) == Paren || kind(t, node) == ParenType => withoutParens(t, child(t, node, 0)) else node
+
+// Where a type is as the D parser has it, leaving out parentheses around it, with a joined type from
+// its first part's start to its last part's end.
+def typeExtent(t: Tree, node: Int): (Int, Int) {
+    match kind(t, node) {
+        ParenType => typeExtent(t, child(t, node, 0))
+        JoinedType => {
+            val parts = children(t, node)
+            val (start, _) = typeExtent(t, parts[0])
+            val (_, end) = typeExtent(t, parts[length(parts) - 1])
+            (start, end)
+        }
+        _ => (nodeStart(t, node), nodeEnd(t, node))
+    }
+}
+
 // The source again, from the tokens and the whitespace between them. Anything between two tokens
-// that isn't whitespace is left out, so this equals the source only if the tokens cover it.
+// that isn't whitespace is left out, and a token starting inside the one before is written again, so
+// this equals the source only if the tokens cover it and don't overlap.
 def writeBack(t: Tree): String {
     mutable val out: [UInt8] = []
     mutable val at = 0
     mutable val i = 0
     while i < tokenCount(t) {
         val start = tokenStart(t, i)
-        if start >= at {
-            while at < start {
-                val b = t.data[at]
-                if b == 32 || b == 9 || b == 10 || b == 13 {
-                    out ~= [b]
-                }
-                at += 1
+        while at < start {
+            val b = t.data[at]
+            if b == 32 || b == 9 || b == 10 || b == 13 {
+                out ~= [b]
             }
-            val end = tokenEnd(t, i)
-            out ~= t.data[start..end]
-            at = end
+            at += 1
         }
+        val end = tokenEnd(t, i)
+        out ~= t.data[start..end]
+        at = end
         i += 1
     }
     while at < length(t.data) {
