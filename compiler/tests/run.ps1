@@ -1,0 +1,38 @@
+# Tests the compiler written in Silver: the tests of every package compiler\silver.toml names,
+# interpreted and compiled (which have to agree), then silver.syntax held to the D parser. For every
+# .ag file git has and each of the D parser's own test cases, both parsers' trees are dumped in one
+# form, every position included, and have to be the same, as does a rejected file's first error;
+# the text written back from silver.syntax's tree has to be the file's. $env:SILVER is the front end,
+# else the one a build of this repository ships in out\, and $env:DMD the D compiler, else dmd.
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$silver = if ($env:SILVER) { $env:SILVER } else { Join-Path $root 'out\silver.exe' }
+$dmd = if ($env:DMD) { $env:DMD } else { 'dmd' }
+$work = 'build\syntax'
+$status = 0
+Push-Location $root
+try
+{
+    Push-Location compiler
+    & $silver test -b both
+    if ($LASTEXITCODE -ne 0) { $status = 1 }
+    Pop-Location
+
+    New-Item -ItemType Directory -Force $work | Out-Null
+    & $dmd -unittest -i -Iast/source -Isyntax/source "-of=$work\syntaxdump-d.exe" compiler/tests/syntaxdump.d
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    & "$work\syntaxdump-d.exe" files "$work\cases" "$work\files.txt"
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    & "$work\syntaxdump-d.exe" dump "$work\files.txt" "$work\d.txt"
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    & $silver build -O -o "$work\syntaxdump.exe" compiler/tests/syntaxdump
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    & "$work\syntaxdump.exe" "$work\files.txt" "$work\silver.txt"
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    & "$work\syntaxdump-d.exe" compare "$work\d.txt" "$work\silver.txt"
+    if ($LASTEXITCODE -ne 0) { $status = 1 }
+}
+finally
+{
+    Pop-Location
+}
+exit $status

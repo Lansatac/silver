@@ -1,0 +1,290 @@
+// A file's syntax tree, flat: its tokens, each a kind and a start, and its nodes, each a kind, a
+// main token, the first and last tokens it covers and its children, all held by index in arrays.
+// Every byte of the source is in a token or in the whitespace between two, so the file's text can
+// be written back from the tree. What follows the parser reads it only through these functions.
+//
+// A node's children come in an order its kind fixes, with node 0, `NoNode`, in a slot left empty.
+// The children of each kind, and its main token, are listed with `NodeKind`.
+module silver.syntax.tree
+
+import lang.string : decode, slice
+import silver.syntax.lexer
+
+// Where the parser stopped, as byte offsets into the source.
+type SyntaxError(start: Int, end: Int, message: String)
+
+// What each kind's main token is, and its children in order; `?` marks a slot that may be empty.
+type NodeKind = NoNode
+    // The first token; every declaration, `native library` and `module` line, in order.
+    | File
+    // `module`; QualifiedName.
+    | ModuleHeader
+    // Its first word, which with each word after a `.` is the name.
+    | QualifiedName
+    // `native`; the library's StringLiteral.
+    | NativeLibrary
+    // `import`, with `forward` before it as the first token if it's written; QualifiedName, then a
+    // Name for each name listed.
+    | Import
+    // The name.
+    | Name
+    // A declaration's first token is `private` when it's written. A function's main token is its
+    // name; TypeParams?, Params, its result type, its body.
+    | Function
+    // Params, its result type, and a StringLiteral? for the symbol after `native`.
+    | NativeFunction
+    // TypeParams?, Params, its result type.
+    | IntrinsicFunction
+    // A function an interface requires: Params, its result type.
+    | RequiredFunction
+    // `test`; its name's StringLiteral, its body.
+    | Test
+    // `<`; a TypeParam each.
+    | TypeParams
+    // Its name; its bounds' types.
+    | TypeParam
+    // `(`, or a lambda's one name; a Param or PatternParam each.
+    | Params
+    // Its name, with `mutable` before it as the first token if it's written; its type?.
+    | Param
+    // `(`; TuplePattern, its type?.
+    | PatternParam
+    // `type Name`, with fields and members: its name; TypeParams?, Fields?, Members?.
+    | TypeDecl
+    // `(`; a Field each, and none for `()`.
+    | Fields
+    // Its name; its type.
+    | Field
+    // `=`; for each member, an ExistingMember, a ValuesMember, an InlineMember, or the type of one
+    // named bare.
+    | Members
+    // `:`; its type.
+    | ExistingMember
+    // Its name; the values it gives the sum's shared fields.
+    | ValuesMember
+    // Its name; Fields.
+    | InlineMember
+    // Its name; Fields?.
+    | NativeType
+    // Its name; TypeParams?, Fields.
+    | IntrinsicType
+    // Its name.
+    | IntrinsicAlias
+    // Its name; the type it names.
+    | Alias
+    // Its name; TypeParams?, Interfaces? for those it requires, then a RequiredFunction each.
+    | Interface
+    // The first interface's first token; each interface's NamedType.
+    | Interfaces
+    // `conform`; the type, Interfaces, When?.
+    | Conform
+    // `when`; a TypeParam each.
+    | When
+    // A top-level `val`: its name; its type?, its value.
+    | Constant
+    // The type's own name, after any module path, from the first token; TypeArgs?.
+    | NamedType
+    // `<`; a type each.
+    | TypeArgs
+    // `?`; the type.
+    | OptionType
+    // `[`; the element's type.
+    | ArrayType
+    // `[`; the key's type, the value's.
+    | DictionaryType
+    // `->`; each parameter's type, with `mutable` as the token before it if it's written, then the
+    // result type.
+    | FunctionType
+    // `(`.
+    | UnitType
+    // `(`; the elements' types.
+    | TupleType
+    // `(`; the type in the parentheses.
+    | ParenType
+    // `!`; the success type, then the errors' types.
+    | ErrorUnionType
+    // The first `&`; the types joined.
+    | JoinedType
+    // The name, or `_` as a target.
+    | Identifier
+    // `<`; the name, TypeArgs.
+    | Instantiate
+    // The digits, with a sign right before them as the first token if it's part of the literal.
+    | IntLiteral
+    | FloatLiteral
+    | BoolLiteral
+    | CharLiteral
+    // `"`; a Hole each. Its text is its tokens outside the holes.
+    | StringLiteral
+    // `{`; the expression.
+    | Hole
+    // `(`.
+    | UnitLiteral
+    // `(`; the elements.
+    | TupleLiteral
+    // `(`; the expression in the parentheses.
+    | Paren
+    // `{`; the statements.
+    | Block
+    // `[`; the elements.
+    | ArrayLiteral
+    // `[`; each key followed by its value, and none for `[:]`.
+    | MapLiteral
+    // The operator; the operand.
+    | Unary
+    // The operator, whose first `>` it is for `>=` and `>>`; the left operand, the right.
+    | Binary
+    // `..`; the start?, the end?.
+    | RangeLiteral
+    // `is`; the value, the pattern.
+    | Is
+    // `(`; the callee, then the arguments, each with `mutable` as the token before it if it's written.
+    | Call
+    // `[`; the object, the index.
+    | Index
+    // `.`, with the member's name the token after it; the object.
+    | Member
+    // `?.`, likewise.
+    | SafeMember
+    // `!`; the operand.
+    | Assert
+    // `?`; the operand.
+    | Propagate
+    // `with`; the object, a FieldUpdate each.
+    | With
+    // The path's first name, with each after a `.` up to `=`; the value.
+    | FieldUpdate
+    // The keyword; the value?.
+    | Return
+    | Fail
+    | Break
+    | Continue
+    // `=>`; Params, the result type?, the body.
+    | Lambda
+    // `match`; the subject, an Arm each.
+    | Match
+    // `=>`; the pattern, the body.
+    | Arm
+    // `for`; a BindingPattern or TuplePattern, what it goes over, the body.
+    | For
+    // `while`; the condition or an OptionBinding, the body.
+    | While
+    // `if`; the condition, an OptionBinding or a TypeTest, the branch taken, the else branch?.
+    | If
+    // `val name = option` after `if` or `while`: the name; the option.
+    | OptionBinding
+    // `type T: I` after `if`: the type parameter's name; each interface's NamedType.
+    | TypeTest
+    // `val`, with `mutable` before it as the first token if it's written: the name; its type?, its value?.
+    | Val
+    // Its first token is `val` or `mutable`: `(`; TuplePattern, the value.
+    | PatternVal
+    // `_ = value`: `_`; the value.
+    | Discard
+    // The operator, whose first `>` it is for `>>=`; the target, the value.
+    | Assignment
+    // `(`; the targets.
+    | TargetTuple
+    // The name; its type?.
+    | BindingPattern
+    // `(`; the elements.
+    | TuplePattern
+    // The NamedType's main token; the NamedType, then the arguments, which are written in parentheses
+    // when there are any.
+    | ConstructorPattern
+    // The first `|`; the alternatives.
+    | Alternatives
+
+// `kinds` to `children` are by node: `childStarts` has one more, so node n's children are
+// `children[childStarts[n]..childStarts[n + 1]]`. A node's children come before it.
+type Tree(source: String, data: [UInt8], tokens: Lexed, kinds: [NodeKind], mains: [Int], firsts: [Int],
+    lasts: [Int], childStarts: [Int], children: [Int], root: Int, errors: [SyntaxError])
+
+def source(t: Tree): String => t.source
+
+// The File node, or NoNode when the file didn't parse.
+def root(t: Tree): Int => t.root
+
+def errors(t: Tree): [SyntaxError] => t.errors
+
+def tokenCount(t: Tree): Int => length(t.tokens.kinds)
+
+def tokenKind(t: Tree, token: Int): TokenKind => t.tokens.kinds[token]
+
+def tokenStart(t: Tree, token: Int): Int => t.tokens.starts[token]
+
+def tokenEnd(t: Tree, token: Int): Int => tokenEnd(t.data, t.tokens, token)
+
+def tokenText(t: Tree, token: Int): String => slice(t.source, tokenStart(t, token), tokenEnd(t, token))
+
+// The token after `token` that isn't a comment.
+def nextToken(t: Tree, token: Int): Int {
+    mutable val i = token + 1
+    while i < tokenCount(t) && isComment(tokenKind(t, i)) {
+        i += 1
+    }
+    i
+}
+
+// The token before `token` that isn't a comment, or -1.
+def previousToken(t: Tree, token: Int): Int {
+    mutable val i = token - 1
+    while i >= 0 && isComment(tokenKind(t, i)) {
+        i -= 1
+    }
+    i
+}
+
+def nodeCount(t: Tree): Int => length(t.kinds)
+
+def kind(t: Tree, node: Int): NodeKind => t.kinds[node]
+
+def mainToken(t: Tree, node: Int): Int => t.mains[node]
+
+def firstToken(t: Tree, node: Int): Int => t.firsts[node]
+
+// For a File that holds nothing, -1.
+def lastToken(t: Tree, node: Int): Int => t.lasts[node]
+
+def childCount(t: Tree, node: Int): Int => t.childStarts[node + 1] - t.childStarts[node]
+
+def child(t: Tree, node: Int, index: Int): Int => t.children[t.childStarts[node] + index]
+
+def children(t: Tree, node: Int): [Int] => t.children[t.childStarts[node]..t.childStarts[node + 1]]
+
+// Where a node starts and ends, as byte offsets.
+def nodeStart(t: Tree, node: Int): Int => tokenStart(t, firstToken(t, node))
+
+def nodeEnd(t: Tree, node: Int): Int => if lastToken(t, node) < 0 => 0 else tokenEnd(t, lastToken(t, node))
+
+// The source again, from the tokens and the whitespace between them. Anything between two tokens
+// that isn't whitespace is left out, so this equals the source only if the tokens cover it.
+def writeBack(t: Tree): String {
+    mutable val out: [UInt8] = []
+    mutable val at = 0
+    mutable val i = 0
+    while i < tokenCount(t) {
+        val start = tokenStart(t, i)
+        if start >= at {
+            while at < start {
+                val b = t.data[at]
+                if b == 32 || b == 9 || b == 10 || b == 13 {
+                    out ~= [b]
+                }
+                at += 1
+            }
+            val end = tokenEnd(t, i)
+            out ~= t.data[start..end]
+            at = end
+        }
+        i += 1
+    }
+    while at < length(t.data) {
+        val b = t.data[at]
+        if b == 32 || b == 9 || b == 10 || b == 13 {
+            out ~= [b]
+        }
+        at += 1
+    }
+    decode(out) ?? ""
+}

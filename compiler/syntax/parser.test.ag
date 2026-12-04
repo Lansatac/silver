@@ -1,0 +1,125 @@
+import lang.string : slice
+import silver.syntax.lexer
+import silver.syntax.tree
+
+// The first error parsing `source` gives, as its start and message, or None when it parses.
+def firstError(source: String): (Int, String)? {
+    val errors = errors(parse(source))
+    if length(errors) == 0 => None else Some((errors[0].start, errors[0].message))
+}
+
+def rejected(source: String): Bool => firstError(source) != None
+
+def nodeText(t: Tree, node: Int): String => slice(source(t), nodeStart(t, node), nodeEnd(t, node))
+
+// The body of the file's only function.
+def body(t: Tree): Int {
+    val function = child(t, root(t), 0)
+    child(t, function, childCount(t, function) - 1)
+}
+
+test "the text written back from the tree is the source, comments and line breaks included" {
+    for source in ["", "// only a comment", "#!/usr/bin/env silver\r\ndef main(): Unit \{\r\n    printl(1) // one\r\n}\r\n",
+        "module a.b\n\n/* a /* nested */ comment */\nval x: Int = 1 +\n    2\n\ttest \"t\" \{ }\n",
+        "def f(): String => \"a\{ x /* in a hole */ }b\\n\\u\{41}\"  \n\n"] {
+        val t = parse(source)
+        expect(length(errors(t)) == 0, source)
+        expect(writeBack(t) == source, source)
+    }
+}
+
+test "a file's nodes hold what's written, by kind and children" {
+    val t = parse("def f(a: Int): Int => (a + 1) * 2")
+    val file = root(t)
+    expect(kind(t, file) == File)
+    expect(childCount(t, file) == 1)
+    val function = child(t, file, 0)
+    expect(kind(t, function) == Function)
+    expect(tokenText(t, mainToken(t, function)) == "f")
+    expect(child(t, function, 0) == 0)
+    val params = child(t, function, 1)
+    expect(kind(t, params) == Params && childCount(t, params) == 1)
+    expect(tokenText(t, mainToken(t, child(t, params, 0))) == "a")
+    val product = body(t)
+    expect(kind(t, product) == Binary && tokenText(t, mainToken(t, product)) == "*")
+    expect(nodeText(t, product) == "(a + 1) * 2")
+    val sum = child(t, product, 0)
+    expect(kind(t, sum) == Paren)
+    expect(kind(t, child(t, sum, 0)) == Binary)
+    expect(nodeText(t, child(t, sum, 0)) == "a + 1")
+}
+
+test "a node's children come before it" {
+    val t = parse("def f(x: [Int]): Int => match x \{ [] => 0\n _ => x[0] + f(x[1..]) }")
+    mutable val n = 0
+    while n < nodeCount(t) {
+        for c in children(t, n) {
+            expect(c < n)
+        }
+        n += 1
+    }
+}
+
+test "what the D parser rewrites stays as it's written" {
+    val compound = parse("def f(): Unit \{\n    a += 1\n}")
+    val assignment = child(compound, body(compound), 0)
+    expect(kind(compound, assignment) == Assignment)
+    expect(tokenKind(compound, mainToken(compound, assignment)) == PlusAssign)
+
+    val sum = parse("type Shape = Circle(r: Float) | Square | :Int")
+    val members = child(sum, child(sum, root(sum), 0), 2)
+    expect(kind(sum, members) == Members)
+    expect(kind(sum, child(sum, members, 0)) == InlineMember)
+    expect(kind(sum, child(sum, members, 1)) == NamedType)
+    expect(kind(sum, child(sum, members, 2)) == ExistingMember)
+}
+
+test "an empty string hole is a syntax error that points at the hole and says how to write a brace" {
+    for source in ["val a: String = \"b\{}\"", "val a: String = \"b\{ }\""] {
+        expect(firstError(source) == Some((18, "A string hole needs an expression; write `\\\{` for a literal brace")), source)
+    }
+}
+
+test "the parser stops at the first error, which names what it expected" {
+    expect(firstError("val = 1") == Some((4, "expected a name, but got `=`")))
+    expect(firstError("def f(a") == Some((7, "expected `:`, but got the end of the file")))
+    expect(firstError("def f(): Unit \{\n    mutable val x: Int\n}") == Some((32,
+        "`x` needs an initializer; only an option type defaults to `None`")))
+    expect(!rejected("def f(): Unit \{\n    mutable val x: Int?\n}"))
+}
+
+test "a module names at most one native library, and a native's symbol and library and a test's name are plain strings" {
+    expect(rejected("native library \"a\"\nnative library \"b\""))
+    expect(rejected("native library \"\{name}\""))
+    expect(rejected("native library \"\""))
+    expect(rejected("native(\"\") def f(): Int"))
+    expect(rejected("native(\"f\{x}\") def f(): Int"))
+    expect(rejected("test \"\" \{}"))
+    expect(rejected("test \"a\{1}\" \{}"))
+    expect(!rejected("native library \"a\"\nnative(\"b\") def f(): Int"))
+}
+
+test "a character literal holds one character, and an escape names a Unicode scalar value" {
+    val one = "A character literal holds exactly one character; a String is written with `\"`"
+    expect(!rejected("val a: Char = 'a'"))
+    expect(!rejected("val a: Char = '\\u\{1F600}'"))
+    expect(firstError("val a: Char = ''") == Some((14, one)))
+    expect(firstError("val a: Char = 'ab'") == Some((14, one)))
+    expect(firstError("val a: Char = '\\u\{D800}'") == Some((15,
+        "`\\u\{D800}` isn't a Unicode scalar value, which is at most 10FFFF and not in D800 to DFFF")))
+    expect(!rejected("val a: String = \"\\u\{10FFFF}\\u\{D7FF}\\u\{E000}\""))
+    expect(rejected("val a: String = \"\\u\{110000}\""))
+    expect(rejected("val a: String = \"\\u\{dfff}\""))
+}
+
+test "`if val` and `while val` joined to a condition with `&&` point at `is`" {
+    val (_, message) = firstError("def f(): Unit \{\n    if val n = o && n > 1 \{ }\n}") ?? (0, "")
+    expect(message == "`if val` can't be joined to a condition with `&&`, so its value here is the whole `&&`; " ~
+        "test the option with `is` instead, as in `if option is Some(n) && condition`")
+}
+
+test "only `=` assigns to a tuple of targets" {
+    expect(!rejected("def f(): Unit \{\n    (a, b) = (1, 2)\n}"))
+    expect(rejected("def f(): Unit \{\n    (a, b) += (1, 2)\n}"))
+    expect(rejected("def f(): Unit \{\n    (a, _) ~= ([1], [2])\n}"))
+}

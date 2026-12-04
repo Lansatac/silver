@@ -1,0 +1,635 @@
+// Splits Silver source into tokens, each a kind and the byte offset it starts at. Every byte of a
+// file that lexes is in a token or is whitespace between two: comments and a first line starting
+// with `#!` are tokens too, which the parser passes over. The newline rule is applied here, as
+// `notes/syntax.md` has it.
+module silver.syntax.lexer
+
+import lang.string : slice
+
+type TokenKind = End
+    // A run of line breaks that separates statements: see `separates`. It starts at the first of
+    // them and is one byte long.
+    | Newline
+    | Semicolon
+    // Lexing failed here; the lexer's `errors` say why.
+    | Bad
+    | LineComment | BlockComment | Shebang
+    | Ident | TypeName | Integer | HexInteger | BinaryInteger | FloatNumber | CharToken
+    | StringStart | StringText | StringEscape | HoleStart | HoleEnd | StringEnd
+    | KwAlias | KwBreak | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn
+    | KwInterface | KwIntrinsic | KwIs | KwMatch | KwModule | KwMutable | KwNative | KwPrivate | KwReturn | KwTrue
+    | KwType | KwVal | KwWhile | KwWith | Underscore
+    | LeftParen | RightParen | LeftBracket | RightBracket | LeftBrace | RightBrace
+    | Comma | Dot | DotDot | Colon | Question | QuestionDot | QuestionQuestion | Bang | BangEqual | Assign
+    | EqualEqual | FatArrow | ThinArrow | LessThan | LessOrEqual | LessLess
+    // Always a single `>`; the parser reads `>=`, `>>` and `>>=` from adjacent tokens.
+    | GreaterThan
+    | PlusSign | PlusPercent | MinusSign | MinusPercent | Star | StarPercent | Slash | Percent | Caret | Tilde
+    | Amp | AmpAmp | Pipe | PipePipe
+    | PlusAssign | MinusAssign | StarAssign | SlashAssign | CaretAssign | TildeAssign | PlusPercentAssign
+    | MinusPercentAssign | StarPercentAssign | AmpAssign | PipeAssign | LessLessAssign
+
+type LexError(start: Int, end: Int, message: String)
+
+// `errors` has one for each `Bad` token, in order.
+type Lexed(kinds: [TokenKind], starts: [Int], errors: [LexError])
+
+def isComment(kind: TokenKind): Bool => kind == LineComment || kind == BlockComment || kind == Shebang
+
+def isKeyword(kind: TokenKind): Bool => match kind {
+    KwAlias | KwBreak | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn => true
+    KwInterface | KwIntrinsic | KwIs | KwMatch | KwModule | KwMutable | KwNative | KwPrivate | KwReturn => true
+    KwTrue | KwType | KwVal | KwWhile | KwWith | Underscore => true
+    _ => false
+}
+
+// `conform`, `forward`, `library`, `test` and `when` only mean something where an identifier can't
+// go, so they lex as identifiers.
+def keywordKind(word: String): TokenKind => match word {
+    "alias" => KwAlias
+    "break" => KwBreak
+    "continue" => KwContinue
+    "def" => KwDef
+    "else" => KwElse
+    "fail" => KwFail
+    "false" => KwFalse
+    "for" => KwFor
+    "if" => KwIf
+    "import" => KwImport
+    "in" => KwIn
+    "interface" => KwInterface
+    "intrinsic" => KwIntrinsic
+    "is" => KwIs
+    "match" => KwMatch
+    "module" => KwModule
+    "mutable" => KwMutable
+    "native" => KwNative
+    "private" => KwPrivate
+    "return" => KwReturn
+    "true" => KwTrue
+    "type" => KwType
+    "val" => KwVal
+    "while" => KwWhile
+    "with" => KwWith
+    "_" => Underscore
+    _ => Ident
+}
+
+// Whether a statement can end with a token of this kind.
+def canEnd(kind: TokenKind): Bool => match kind {
+    Ident | TypeName | Integer | HexInteger | BinaryInteger | FloatNumber | CharToken | StringEnd => true
+    RightParen | RightBracket | RightBrace | Question | Bang | GreaterThan => true
+    KwReturn | KwBreak | KwContinue | KwTrue | KwFalse | Underscore | Bad => true
+    _ => false
+}
+
+// Whether a statement can begin with a token of this kind.
+def canBegin(kind: TokenKind): Bool => match kind {
+    Ident | TypeName | Integer | HexInteger | BinaryInteger | FloatNumber | CharToken | StringStart => true
+    LeftParen | LeftBracket | LeftBrace | MinusSign | Bang | Tilde => true
+    KwVal | KwMutable | KwDef | KwType | KwNative | KwIntrinsic | KwPrivate | KwWhile | KwFor | KwIf => true
+    KwReturn | KwFail | KwBreak | KwContinue | KwTrue | KwFalse | KwImport | KwModule | KwMatch | KwAlias => true
+    KwInterface | Underscore | Bad => true
+    _ => false
+}
+
+// The newline rule: line breaks between two tokens separate statements only when the first can
+// end one and the second can begin one.
+def separates(before: TokenKind, after: TokenKind): Bool => canEnd(before) && canBegin(after)
+
+// `holes` is the brace depth inside each string hole that's open, innermost last, and `inString`
+// is between a string's quotes, outside any hole. `last` is the kind of the last token that isn't
+// a comment, `End` before the first. `newlineAt` is where the first line break since then was,
+// when `sawNewline`. The comments since then wait in `waiting` and `waitingAt` until the next
+// token, since a newline token for that line break goes among them.
+private type Lexer(source: String, data: [UInt8], i: Int, kinds: [TokenKind], starts: [Int], errors: [LexError],
+    holes: [Int], inString: Bool, last: TokenKind, sawNewline: Bool, newlineAt: Int, waiting: [TokenKind],
+    waitingAt: [Int])
+
+// Splits `source` into tokens, ending with an `End` token. Line breaks become a `Newline` token
+// where `separates` says so; spaces, tabs and other line breaks are left between tokens.
+def lex(source: String): Lexed {
+    val data = bytes(source)
+    mutable val lx = Lexer(source, data, 0, [], [], [], [], false, End, false, 0, [], [])
+    // A shebang line, so a script can be run as `./script.ag`.
+    if length(data) >= 2 && data[0] == 35 && data[1] == 33 {
+        lx.i = lineEnd(data, 0)
+        comment(mutable lx, Shebang, 0)
+    }
+    while true {
+        if lx.inString {
+            lexStringPart(mutable lx)
+            continue
+        }
+        skipSpace(mutable lx)
+        if lx.i >= length(data) {
+            if length(lx.holes) > 0 {
+                report(mutable lx, lx.i, lx.i, "A string ends on the line it starts")
+            }
+            emit(mutable lx, End, lx.i)
+            break
+        }
+        lexToken(mutable lx)
+    }
+    Lexed(lx.kinds, lx.starts, lx.errors)
+}
+
+// Where the token at `index` ends.
+def tokenEnd(data: [UInt8], lexed: Lexed, index: Int): Int {
+    val start = lexed.starts[index]
+    match lexed.kinds[index] {
+        End => start
+        Newline | Semicolon | StringStart | StringEnd | HoleStart | HoleEnd => start + 1
+        Bad => {
+            for e in lexed.errors {
+                if e.start == start {
+                    return e.end
+                }
+            }
+            start
+        }
+        LineComment | Shebang => lineEnd(data, start)
+        BlockComment => blockCommentEnd(data, start) ?? length(data)
+        Ident | TypeName => identEnd(data, start)
+        Integer | FloatNumber => {
+            val (end, _) = decimalEnd(data, start)
+            end
+        }
+        HexInteger => hexEnd(data, start + 2)
+        BinaryInteger => binaryEnd(data, start + 2)
+        CharToken => charEnd(data, start)
+        StringText => textEnd(data, start)
+        StringEscape => escapeEnd(data, start, true) ?? start + 2
+        k => if isKeyword(k) => identEnd(data, start) else start + punctuationSize(k)
+    }
+}
+
+// How many bytes a token of punctuation or an operator is.
+private def punctuationSize(kind: TokenKind): Int => match kind {
+    DotDot | QuestionDot | QuestionQuestion | BangEqual | EqualEqual | FatArrow | ThinArrow | LessOrEqual => 2
+    LessLess | PlusPercent | MinusPercent | StarPercent | AmpAmp | PipePipe | PlusAssign | MinusAssign => 2
+    StarAssign | SlashAssign | CaretAssign | TildeAssign | AmpAssign | PipeAssign => 2
+    PlusPercentAssign | MinusPercentAssign | StarPercentAssign | LessLessAssign => 3
+    _ => 1
+}
+
+private def isLineBreak(b: UInt8): Bool => b == 10 || b == 13
+private def isLower(b: UInt8): Bool => b >= 97 && b <= 122
+private def isUpper(b: UInt8): Bool => b >= 65 && b <= 90
+private def isDigit(b: UInt8): Bool => b >= 48 && b <= 57
+private def isHexDigit(b: UInt8): Bool => isDigit(b) || (b >= 97 && b <= 102) || (b >= 65 && b <= 70)
+private def isIdentChar(b: UInt8): Bool => isLower(b) || isUpper(b) || isDigit(b) || b == 95
+
+// The byte at `i`, or 0 past the end.
+private def byteAt(data: [UInt8], i: Int): UInt8 => if i < length(data) => data[i] else 0
+
+private def lineEnd(data: [UInt8], from: Int): Int {
+    mutable val i = from
+    while i < length(data) && !isLineBreak(data[i]) {
+        i += 1
+    }
+    i
+}
+
+private def identEnd(data: [UInt8], from: Int): Int {
+    mutable val i = from
+    while i < length(data) && isIdentChar(data[i]) {
+        i += 1
+    }
+    i
+}
+
+private def digitsEnd(data: [UInt8], from: Int): Int {
+    mutable val i = from
+    while i < length(data) && isDigit(data[i]) {
+        i += 1
+    }
+    i
+}
+
+private def hexEnd(data: [UInt8], from: Int): Int {
+    mutable val i = from
+    while i < length(data) && isHexDigit(data[i]) {
+        i += 1
+    }
+    i
+}
+
+private def binaryEnd(data: [UInt8], from: Int): Int {
+    mutable val i = from
+    while i < length(data) && (data[i] == 48 || data[i] == 49 || data[i] == 95) {
+        i += 1
+    }
+    i
+}
+
+// The end of a decimal number starting at `from`, and whether it has a fraction or an exponent.
+private def decimalEnd(data: [UInt8], from: Int): (Int, Bool) {
+    mutable val i = digitsEnd(data, from)
+    mutable val isFloat = false
+    if byteAt(data, i) == 46 && isDigit(byteAt(data, i + 1)) {
+        isFloat = true
+        i = digitsEnd(data, i + 1)
+    }
+    if byteAt(data, i) == 101 || byteAt(data, i) == 69 {
+        val sign = if byteAt(data, i + 1) == 43 || byteAt(data, i + 1) == 45 => 1 else 0
+        if isDigit(byteAt(data, i + 1 + sign)) {
+            isFloat = true
+            i = digitsEnd(data, i + 1 + sign)
+        }
+    }
+    (i, isFloat)
+}
+
+// The end of a block comment starting at `from`, or None when it isn't closed.
+private def blockCommentEnd(data: [UInt8], from: Int): Int? {
+    mutable val i = from
+    mutable val depth = 0
+    while i < length(data) {
+        if data[i] == 47 && byteAt(data, i + 1) == 42 {
+            depth += 1
+            i += 2
+        } else if data[i] == 42 && byteAt(data, i + 1) == 47 {
+            i += 2
+            depth -= 1
+            if depth == 0 {
+                return i
+            }
+        } else {
+            i += 1
+        }
+    }
+    None
+}
+
+// The end of a run of a string's text: anything but `"`, `\`, `{` and a line break.
+private def textEnd(data: [UInt8], from: Int): Int {
+    mutable val i = from
+    while i < length(data) && data[i] != 34 && data[i] != 92 && data[i] != 123 && !isLineBreak(data[i]) {
+        i += 1
+    }
+    i
+}
+
+// The end of the escape at `from`, or None when it isn't one. Only a string's can be `\{` or `\}`,
+// and only a character's `\'`.
+private def escapeEnd(data: [UInt8], from: Int, inString: Bool): Int? {
+    val c = byteAt(data, from + 1)
+    val ownQuote = if inString => c == 34 || c == 123 || c == 125 else c == 39
+    if c == 92 || c == 110 || c == 114 || c == 116 || c == 48 || ownQuote {
+        return from + 2
+    }
+    if c == 117 && byteAt(data, from + 2) == 123 {
+        mutable val digits = 0
+        while isHexDigit(byteAt(data, from + 3 + digits)) && digits < 6 {
+            digits += 1
+        }
+        if digits > 0 && byteAt(data, from + 3 + digits) == 125 {
+            return from + 4 + digits
+        }
+    }
+    None
+}
+
+// The end of a character literal that lexed, quotes included.
+private def charEnd(data: [UInt8], from: Int): Int {
+    mutable val i = from + 1
+    while i < length(data) && data[i] != 39 {
+        i = if data[i] == 92 => escapeEnd(data, i, false) ?? i + 2 else i + 1
+    }
+    i + 1
+}
+
+// The offset after the UTF-8 sequence that starts at `at`.
+private def nextCharacter(data: [UInt8], at: Int): Int {
+    mutable val after = at + 1
+    while after < length(data) && (data[after] & 0xC0) == 0x80 {
+        after += 1
+    }
+    after
+}
+
+private def emit(mutable lx: Lexer, kind: TokenKind, start: Int): Unit {
+    val newline = lx.sawNewline && separates(lx.last, kind)
+    lx.sawNewline = false
+    if length(lx.waiting) > 0 || newline {
+        mutable val placed = !newline
+        mutable val w = 0
+        while w < length(lx.waiting) {
+            if !placed && lx.waitingAt[w] > lx.newlineAt {
+                append(mutable lx, Newline, lx.newlineAt)
+                placed = true
+            }
+            append(mutable lx, lx.waiting[w], lx.waitingAt[w])
+            w += 1
+        }
+        if !placed {
+            append(mutable lx, Newline, lx.newlineAt)
+        }
+        lx.waiting = []
+        lx.waitingAt = []
+    }
+    append(mutable lx, kind, start)
+    lx.last = kind
+}
+
+private def append(mutable lx: Lexer, kind: TokenKind, start: Int): Unit {
+    lx.kinds ~= [kind]
+    lx.starts ~= [start]
+}
+
+private def comment(mutable lx: Lexer, kind: TokenKind, start: Int): Unit {
+    lx.waiting ~= [kind]
+    lx.waitingAt ~= [start]
+}
+
+private def report(mutable lx: Lexer, start: Int, end: Int, message: String): Unit {
+    emit(mutable lx, Bad, start)
+    lx.errors ~= [LexError(start, end, message)]
+}
+
+// Spaces, tabs, comments and line breaks. A line break inside a block comment doesn't count.
+private def skipSpace(mutable lx: Lexer): Unit {
+    while lx.i < length(lx.data) {
+        val c = lx.data[lx.i]
+        if c == 32 || c == 9 {
+            lx.i += 1
+        } else if isLineBreak(c) {
+            if length(lx.holes) > 0 {
+                // Taken as an error token, so the hole and its string are reported.
+                return
+            }
+            if !lx.sawNewline {
+                lx.sawNewline = true
+                lx.newlineAt = lx.i
+            }
+            lx.i += 1
+        } else if c == 47 && byteAt(lx.data, lx.i + 1) == 47 {
+            val start = lx.i
+            lx.i = lineEnd(lx.data, start)
+            comment(mutable lx, LineComment, start)
+        } else if c == 47 && byteAt(lx.data, lx.i + 1) == 42 {
+            val start = lx.i
+            match blockCommentEnd(lx.data, start) {
+                Some(end) => {
+                    lx.i = end
+                    comment(mutable lx, BlockComment, start)
+                }
+                None => {
+                    lx.i = length(lx.data)
+                    report(mutable lx, start, lx.i, "A block comment needs a closing `*/`")
+                }
+            }
+        } else {
+            return
+        }
+    }
+}
+
+private def lexToken(mutable lx: Lexer): Unit {
+    val start = lx.i
+    val c = lx.data[start]
+
+    if isLower(c) || c == 95 {
+        lx.i = identEnd(lx.data, start)
+        emit(mutable lx, keywordKind(slice(lx.source, start, lx.i)), start)
+        return
+    }
+    if isUpper(c) {
+        lx.i = identEnd(lx.data, start)
+        emit(mutable lx, TypeName, start)
+        return
+    }
+    if isDigit(c) {
+        lexNumber(mutable lx)
+        return
+    }
+
+    val second = byteAt(lx.data, start + 1)
+    val third = byteAt(lx.data, start + 2)
+    match c {
+        // Only reached inside a string hole.
+        10 | 13 => {
+            lx.i += 1
+            report(mutable lx, start, lx.i, "A string ends on the line it starts")
+            lx.holes = []
+        }
+        34 => {
+            lx.i += 1
+            emit(mutable lx, StringStart, start)
+            lx.inString = true
+        }
+        39 => lexChar(mutable lx)
+        123 => {
+            val open = length(lx.holes)
+            if open > 0 {
+                lx.holes[open - 1] += 1
+            }
+            taking(mutable lx, LeftBrace, 1)
+        }
+        125 => {
+            val open = length(lx.holes)
+            if open > 0 && lx.holes[open - 1] == 0 {
+                lx.holes = lx.holes[..open - 1]
+                lx.i += 1
+                emit(mutable lx, HoleEnd, start)
+                lx.inString = true
+            } else {
+                if open > 0 {
+                    lx.holes[open - 1] -= 1
+                }
+                taking(mutable lx, RightBrace, 1)
+            }
+        }
+        40 => taking(mutable lx, LeftParen, 1)
+        41 => taking(mutable lx, RightParen, 1)
+        91 => taking(mutable lx, LeftBracket, 1)
+        93 => taking(mutable lx, RightBracket, 1)
+        44 => taking(mutable lx, Comma, 1)
+        59 => taking(mutable lx, Semicolon, 1)
+        58 => taking(mutable lx, Colon, 1)
+        62 => taking(mutable lx, GreaterThan, 1)
+        46 => if second == 46 => taking(mutable lx, DotDot, 2) else taking(mutable lx, Dot, 1)
+        63 => {
+            if second == 63 {
+                taking(mutable lx, QuestionQuestion, 2)
+            } else if second == 46 && third != 46 {
+                // `a?..b` is `a?` and then a range.
+                taking(mutable lx, QuestionDot, 2)
+            } else {
+                taking(mutable lx, Question, 1)
+            }
+        }
+        33 => if second == 61 => taking(mutable lx, BangEqual, 2) else taking(mutable lx, Bang, 1)
+        61 => {
+            if second == 61 {
+                taking(mutable lx, EqualEqual, 2)
+            } else if second == 62 {
+                taking(mutable lx, FatArrow, 2)
+            } else {
+                taking(mutable lx, Assign, 1)
+            }
+        }
+        60 => {
+            if second == 60 {
+                if third == 61 => taking(mutable lx, LessLessAssign, 3) else taking(mutable lx, LessLess, 2)
+            } else if second == 61 {
+                taking(mutable lx, LessOrEqual, 2)
+            } else {
+                taking(mutable lx, LessThan, 1)
+            }
+        }
+        45 => {
+            if second == 62 {
+                taking(mutable lx, ThinArrow, 2)
+            } else if second == 37 {
+                if third == 61 => taking(mutable lx, MinusPercentAssign, 3) else taking(mutable lx, MinusPercent, 2)
+            } else if second == 61 {
+                taking(mutable lx, MinusAssign, 2)
+            } else {
+                taking(mutable lx, MinusSign, 1)
+            }
+        }
+        43 => {
+            if second == 37 {
+                if third == 61 => taking(mutable lx, PlusPercentAssign, 3) else taking(mutable lx, PlusPercent, 2)
+            } else if second == 61 {
+                taking(mutable lx, PlusAssign, 2)
+            } else {
+                taking(mutable lx, PlusSign, 1)
+            }
+        }
+        42 => {
+            if second == 37 {
+                if third == 61 => taking(mutable lx, StarPercentAssign, 3) else taking(mutable lx, StarPercent, 2)
+            } else if second == 61 {
+                taking(mutable lx, StarAssign, 2)
+            } else {
+                taking(mutable lx, Star, 1)
+            }
+        }
+        47 => if second == 61 => taking(mutable lx, SlashAssign, 2) else taking(mutable lx, Slash, 1)
+        37 => taking(mutable lx, Percent, 1)
+        94 => if second == 61 => taking(mutable lx, CaretAssign, 2) else taking(mutable lx, Caret, 1)
+        126 => if second == 61 => taking(mutable lx, TildeAssign, 2) else taking(mutable lx, Tilde, 1)
+        38 => {
+            if second == 38 {
+                taking(mutable lx, AmpAmp, 2)
+            } else if second == 61 {
+                taking(mutable lx, AmpAssign, 2)
+            } else {
+                taking(mutable lx, Amp, 1)
+            }
+        }
+        124 => {
+            if second == 124 {
+                taking(mutable lx, PipePipe, 2)
+            } else if second == 61 {
+                taking(mutable lx, PipeAssign, 2)
+            } else {
+                taking(mutable lx, Pipe, 1)
+            }
+        }
+        _ => {
+            lx.i = nextCharacter(lx.data, start)
+            report(mutable lx, start, lx.i, "`{slice(lx.source, start, lx.i)}` can't appear here")
+        }
+    }
+}
+
+// A token of `size` bytes.
+private def taking(mutable lx: Lexer, kind: TokenKind, size: Int): Unit {
+    val start = lx.i
+    lx.i += size
+    emit(mutable lx, kind, start)
+}
+
+private def lexNumber(mutable lx: Lexer): Unit {
+    val start = lx.i
+    if lx.data[start] == 48 && byteAt(lx.data, start + 1) == 120 && isHexDigit(byteAt(lx.data, start + 2)) {
+        lx.i = hexEnd(lx.data, start + 2)
+        emit(mutable lx, HexInteger, start)
+        return
+    }
+    val b = byteAt(lx.data, start + 2)
+    if lx.data[start] == 48 && byteAt(lx.data, start + 1) == 98 && (b == 48 || b == 49) {
+        lx.i = binaryEnd(lx.data, start + 2)
+        emit(mutable lx, BinaryInteger, start)
+        return
+    }
+    val (end, isFloat) = decimalEnd(lx.data, start)
+    lx.i = end
+    emit(mutable lx, if isFloat => FloatNumber else Integer, start)
+}
+
+// From a string's opening quote, or the end of a hole, to its closing quote or the next hole.
+private def lexStringPart(mutable lx: Lexer): Unit {
+    val start = lx.i
+    if start >= length(lx.data) || isLineBreak(lx.data[start]) {
+        lx.inString = false
+        lx.holes = []
+        report(mutable lx, start, start, "A string ends on the line it starts; this one has no closing `\"`")
+        return
+    }
+    match lx.data[start] {
+        34 => {
+            lx.i += 1
+            lx.inString = false
+            emit(mutable lx, StringEnd, start)
+        }
+        123 => {
+            lx.i += 1
+            lx.inString = false
+            lx.holes ~= [0]
+            emit(mutable lx, HoleStart, start)
+        }
+        92 => match escapeEnd(lx.data, start, true) {
+            Some(end) => {
+                lx.i = end
+                emit(mutable lx, StringEscape, start)
+            }
+            None => {
+                lx.i = nextCharacter(lx.data, if start + 1 < length(lx.data) => start + 1 else start)
+                lx.inString = false
+                lx.holes = []
+                report(mutable lx, start, lx.i,
+                    "`{slice(lx.source, start, lx.i)}` isn't an escape; write `\\\\` for a backslash")
+                lx.i = lineEnd(lx.data, lx.i)
+            }
+        }
+        _ => {
+            lx.i = textEnd(lx.data, start)
+            emit(mutable lx, StringText, start)
+        }
+    }
+}
+
+private def lexChar(mutable lx: Lexer): Unit {
+    val start = lx.i
+    lx.i += 1
+    while lx.i < length(lx.data) && lx.data[lx.i] != 39 && !isLineBreak(lx.data[lx.i]) {
+        if lx.data[lx.i] != 92 {
+            lx.i += 1
+            continue
+        }
+        val escapeStart = lx.i
+        match escapeEnd(lx.data, escapeStart, false) {
+            Some(end) => {
+                lx.i = end
+            }
+            None => {
+                lx.i = nextCharacter(lx.data, if escapeStart + 1 < length(lx.data) => escapeStart + 1 else escapeStart)
+                report(mutable lx, start, lx.i,
+                    "`{slice(lx.source, escapeStart, lx.i)}` isn't an escape; write `\\\\` for a backslash")
+                lx.i = lineEnd(lx.data, lx.i)
+                return
+            }
+        }
+    }
+    if byteAt(lx.data, lx.i) != 39 {
+        report(mutable lx, start, lx.i, "A character literal needs a closing `'`")
+        return
+    }
+    lx.i += 1
+    emit(mutable lx, CharToken, start)
+}

@@ -1,0 +1,13 @@
+# The compiler written in Silver, a library of packages. `silver test` here tests every package
+# below, and compiler/tests/run.sh (run.ps1) runs that and holds silver.syntax to the D parser.
+name = "silver"
+
+[[package]]
+name = "silver.syntax"
+path = "syntax"
+
+# A program printing the tree silver.syntax makes of each file, for the comparison.
+[[package]]
+name = "silver.syntaxdump"
+path = "tests/syntaxdump"
+uses = ["silver.syntax"]

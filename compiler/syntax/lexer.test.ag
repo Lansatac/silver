@@ -1,0 +1,134 @@
+// The kinds of the tokens that aren't comments.
+def kinds(source: String): [TokenKind] {
+    mutable val found: [TokenKind] = []
+    for k in lex(source).kinds {
+        if !isComment(k) {
+            found ~= [k]
+        }
+    }
+    found
+}
+
+// Whether lexing `source` gives a newline token, for sources of two lines.
+def separated(source: String): Bool => lex(source).kinds.any(k => k == Newline)
+
+test "a line break separates only where the token before can end a statement and the one after can begin one" {
+    // Both can end and begin a statement.
+    expect(separated("a\nb"))
+    expect(separated("a = b\n- 1"))
+    expect(separated("a = b\n!c"))
+    expect(separated("a = b\n~c"))
+    expect(separated("a = b\n(c)"))
+    expect(separated("a = b\n[c]"))
+    expect(separated("return\na"))
+    expect(separated("val w = Box<Int>\n(1)"))
+    expect(separated("if a\n\{ 1 }"))
+    expect(separated("def f\n(): Int => 1"))
+    expect(separated("def f(): A\n! E"))
+
+    // The token before can't end one.
+    expect(!separated("a = 1 +\n    2"))
+    expect(!separated("a =\n    1"))
+    expect(!separated("mutable\nval\na = 1"))
+    expect(!separated("a = b.\n    c"))
+    expect(!separated("val f: (Int) ->\n    Int = g"))
+    expect(!separated("for\n    x in xs \{ 1 }"))
+    expect(!separated("a = [\n    1]"))
+
+    // The token after can't begin one.
+    expect(!separated("a = b\n    .c"))
+    expect(!separated("a = b\n    ?.c"))
+    expect(!separated("a = b\n    ?"))
+    expect(!separated("a = b\n    ?? c"))
+    expect(!separated("a = b\n    && c"))
+    expect(!separated("a = 1\n    + 2"))
+    expect(!separated("a = 1\n    == 2"))
+    expect(!separated("a = 1\n    << 2"))
+    expect(!separated("a = 1\n    | 2"))
+    expect(!separated("a = xs[1\n    .. 2]"))
+    expect(!separated("a\n    = 1"))
+    expect(!separated("a\n    ~= b"))
+    expect(!separated("val a\n    : Int = 1"))
+    expect(!separated("val f: (Int)\n    -> Int = g"))
+    expect(!separated("if a \{ 1 }\nelse \{ 2 }"))
+    expect(!separated("f(\n    1\n)"))
+
+    // Comments between the lines don't change it, and a line break in a block comment isn't one.
+    expect(!separated("a = b ||\n\n    // why\n    c"))
+    expect(separated("a = 1\n// between\nb = 2"))
+    expect(!separated("a = 1 /*\n*/ b = 2"))
+}
+
+test "comments are tokens, and a newline goes between them where the line breaks" {
+    expect(lex("a = 1 // one\n// two\nb").kinds
+        == [Ident, Assign, Integer, LineComment, Newline, LineComment, Ident, End])
+    expect(lex("a /* x */ b").kinds == [Ident, BlockComment, Ident, End])
+    expect(lex("a\n/* x */ /* y */ b").kinds == [Ident, Newline, BlockComment, BlockComment, Ident, End])
+    expect(lex("// only").kinds == [LineComment, End])
+    expect(lex("a /* x\n */").kinds == [Ident, BlockComment, End])
+}
+
+test "a first line starting with #! is a token of its own, and #! anywhere else is an error" {
+    expect(lex("#!/usr/bin/env silver\na").kinds == [Shebang, Ident, End])
+    expect(lex("#!/usr/bin/env silver\r\na\nb").kinds == [Shebang, Ident, Newline, Ident, End])
+    expect(lex("#!/usr/bin/env silver").kinds == [Shebang, End])
+    expect(length(lex("a\n#!/usr/bin/env silver").errors) > 0)
+    expect(length(lex(" #!/usr/bin/env silver\na").errors) > 0)
+}
+
+test "operators lex by the longest match, except that `>` is always one token" {
+    expect(kinds("a >>= b") == [Ident, GreaterThan, GreaterThan, Assign, Ident, End])
+    expect(kinds("List<List<Int>>") == [TypeName, LessThan, TypeName, LessThan, TypeName, GreaterThan, GreaterThan, End])
+    expect(kinds("a <<= b <= c") == [Ident, LessLessAssign, Ident, LessOrEqual, Ident, End])
+    expect(kinds("a?.b?..c??d") == [Ident, QuestionDot, Ident, Question, DotDot, Ident, QuestionQuestion, Ident, End])
+    expect(kinds("b!=c!") == [Ident, BangEqual, Ident, Bang, End])
+    expect(kinds("a -%= b -% c -> d") == [Ident, MinusPercentAssign, Ident, MinusPercent, Ident, ThinArrow, Ident, End])
+    expect(kinds("x => y == z") == [Ident, FatArrow, Ident, EqualEqual, Ident, End])
+}
+
+test "keywords are reserved, and contextual words are identifiers" {
+    expect(kinds("val interface in is _ _a") == [KwVal, KwInterface, KwIn, KwIs, Underscore, Ident, End])
+    expect(kinds("conform test when forward library") == [Ident, Ident, Ident, Ident, Ident, End])
+    expect(kinds("value Int") == [Ident, TypeName, End])
+}
+
+test "numbers lex as integers, radix integers and floats" {
+    expect(kinds("1 0x1F 0b1_0 1.5 1e5 1.5E-3") == [Integer, HexInteger, BinaryInteger, FloatNumber, FloatNumber,
+        FloatNumber, End])
+    expect(kinds("1..2") == [Integer, DotDot, Integer, End])
+    expect(kinds("1.b") == [Integer, Dot, Ident, End])
+    expect(kinds("1else") == [Integer, KwElse, End])
+}
+
+test "a string's holes hold tokens, and strings nest in them" {
+    expect(kinds("\"a\{x}b\{\"c\{y}\"}\"") == [StringStart, StringText, HoleStart, Ident, HoleEnd, StringText,
+        HoleStart, StringStart, StringText, HoleStart, Ident, HoleEnd, StringEnd, HoleEnd, StringEnd, End])
+    expect(kinds("\"\{ \{a} }\"") == [StringStart, HoleStart, LeftBrace, Ident, RightBrace, HoleEnd, StringEnd, End])
+    expect(kinds("\"a\\n\\\{\\u\{1F600}\"") == [StringStart, StringText, StringEscape, StringEscape, StringEscape,
+        StringEnd, End])
+}
+
+test "lexing reports unterminated strings and comments, unknown escapes and stray characters" {
+    expect(length(lex("\"abc\nd").errors) == 1)
+    expect(length(lex("\"a\{b\nc}\"").errors) >= 1)
+    expect(length(lex("\"\\q\"").errors) == 1)
+    expect(length(lex("'\\\{'").errors) == 1)
+    expect(length(lex("a /* b").errors) == 1)
+    expect(length(lex("a @ b").errors) == 1)
+    expect(length(lex("'ab'").errors) == 0)
+}
+
+test "each token's end is found again from its start and kind" {
+    val source = "#!x\nval s = \"a\{b}\\n\\u\{41}\" // c\n/* d /* e */ */ 0x1F 0b1_0 1.5e-3 '\\'' '\\u\{1F600}' >>= ~= x?.y"
+    val lexed = lex(source)
+    val data = bytes(source)
+    mutable val i = 0
+    mutable val at = 0
+    while i < length(lexed.kinds) {
+        val start = lexed.starts[i]
+        expect(start >= at)
+        at = tokenEnd(data, lexed, i)
+        i += 1
+    }
+    expect(at == length(data))
+}

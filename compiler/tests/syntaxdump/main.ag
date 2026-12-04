@@ -1,0 +1,1039 @@
+// Prints the tree silver.syntax makes of each file a list names, as the D parser's AST, in the form
+// compiler/tests/syntaxdump.d prints that parser's, so the two can be compared. Where the D parser
+// rewrites what's written (`a += 1` as `a = a + 1`, a sum's bare members as declarations, a `test`
+// as a function), this does the same from the tree, which keeps what's written. It reads the tree
+// only through silver.syntax's functions.
+//
+//     syntaxdump <list> <output>
+module silver.syntaxdump.main
+
+import lang.string : decode, slice
+import std.file
+import std.string
+import silver.syntax
+
+// The tree, and for each node a `for` taking its element apart or a parameter written as a
+// pattern, the number the D parser names its local with, in the order they're written.
+private type Dump(t: Tree, numbers: [Int])
+
+def main(args: [String]): Unit ! IoError {
+    if length(args) != 2 {
+        eprintl("usage: syntaxdump <file listing the files to parse> <output>")
+        return
+    }
+    mutable val out = ""
+    for path in lines(readFile(args[0])?) {
+        if isEmpty(path) {
+            continue
+        }
+        out ~= "=== {path}\n"
+        match readFile(path) {
+            Ok(source) => {
+                val t = parse(source)
+                val errors = errors(t)
+                if length(errors) > 0 {
+                    val e = errors[0]
+                    out ~= "error {at(e.start, e.end)} {quoted(e.message)}\n"
+                } else {
+                    out ~= dumpModule(Dump(t, numbered(t)))
+                    // A line the D parser's dump never has, so a file whose tokens don't give its text back differs.
+                    if writeBack(t) != source {
+                        out ~= "the text written back from the tree isn't the file's\n"
+                    }
+                }
+            }
+            Error(_) => {
+                out ~= "unreadable\n"
+            }
+        }
+    }
+    writeFile(args[1], out)?
+}
+
+// Each `for` that takes its element apart and each parameter written as a pattern gets the number
+// of those of its kind written before it.
+private def numbered(t: Tree): [Int] {
+    mutable val loops: [Int] = []
+    mutable val params: [Int] = []
+    mutable val numbers: [Int] = []
+    mutable val n = 0
+    while n < nodeCount(t) {
+        numbers ~= [-1]
+        if kind(t, n) == For && kind(t, child(t, n, 0)) == TuplePattern {
+            loops ~= [n]
+        } else if kind(t, n) == PatternParam {
+            params ~= [n]
+        }
+        n += 1
+    }
+    for group in [loops, params] {
+        for node in group {
+            mutable val before = 0
+            for other in group {
+                if mainToken(t, other) < mainToken(t, node) {
+                    before += 1
+                }
+            }
+            numbers[node] = before
+        }
+    }
+    numbers
+}
+
+// ---- Printing ----
+
+private def at(start: Int, end: Int): String => "@{start}-{end}"
+
+private def span(where: (Int, Int)): String {
+    val (start, end) = where
+    "@{start}-{end}"
+}
+
+private def quoted(text: String): String {
+    mutable val out: [UInt8] = [34]
+    for b in bytes(text) {
+        if b == 92 || b == 34 {
+            out ~= [92, b]
+        } else if b < 32 || b == 127 {
+            out ~= [92, 120, hexDigit(b >> 4), hexDigit(b & 15)]
+        } else {
+            out ~= [b]
+        }
+    }
+    out ~= [34]
+    decode(out) ?? "?"
+}
+
+private def hexDigit(n: UInt8): UInt8 => if n < 10 => 48 + n else 55 + n
+
+private def list(items: [String]): String {
+    mutable val text = "["
+    mutable val first = true
+    for item in items {
+        if !first {
+            text ~= " "
+        }
+        text ~= item
+        first = false
+    }
+    text ~ "]"
+}
+
+private def optional(item: String?): String => item ?? "_"
+
+// ---- Spans ----
+
+private def extent(d: Dump, node: Int): (Int, Int) => (nodeStart(d.t, node), nodeEnd(d.t, node))
+
+private def tokenSpan(d: Dump, token: Int): (Int, Int) => (tokenStart(d.t, token), tokenEnd(d.t, token))
+
+private def text(d: Dump, token: Int): String => tokenText(d.t, token)
+
+// Where the D parser has an expression: its own span leaves out parentheses around it, and a
+// postfix operation, a prefix operator or a range runs from where its operands do.
+private def exprSpan(d: Dump, node: Int): (Int, Int) {
+    val (start, end) = extent(d, node)
+    match kind(d.t, node) {
+        Paren => exprSpan(d, child(d.t, node, 0))
+        Unary => {
+            val (_, operandEnd) = exprSpan(d, child(d.t, node, 0))
+            (start, operandEnd)
+        }
+        RangeLiteral => {
+            val (from, to) = (child(d.t, node, 0), child(d.t, node, 1))
+            if from == 0 || to == 0 {
+                return (start, end)
+            }
+            val (fromStart, _) = exprSpan(d, from)
+            val (_, toEnd) = exprSpan(d, to)
+            (fromStart, toEnd)
+        }
+        Call | Index | Member | SafeMember | Assert | Propagate | With | Instantiate => {
+            val (objectStart, _) = exprSpan(d, child(d.t, node, 0))
+            (objectStart, end)
+        }
+        _ => (start, end)
+    }
+}
+
+// Where the D parser has a type, which leaves out parentheses around one and runs a joined type
+// from its first part to its last.
+private def typeSpan(d: Dump, node: Int): (Int, Int) {
+    match kind(d.t, node) {
+        ParenType => typeSpan(d, child(d.t, node, 0))
+        JoinedType => {
+            val parts = children(d.t, node)
+            val (start, _) = typeSpan(d, parts[0])
+            val (_, end) = typeSpan(d, parts[length(parts) - 1])
+            (start, end)
+        }
+        _ => extent(d, node)
+    }
+}
+
+private def withoutParen(d: Dump, node: Int): Int =>
+    if kind(d.t, node) == Paren => withoutParen(d, child(d.t, node, 0)) else node
+
+private def withoutParenType(d: Dump, node: Int): Int =>
+    if kind(d.t, node) == ParenType => withoutParenType(d, child(d.t, node, 0)) else node
+
+// Whether the token before `node` is `mutable`, as it is for a mutable argument or parameter type.
+private def markedMutable(d: Dump, node: Int): Bool {
+    val before = previousToken(d.t, firstToken(d.t, node))
+    before >= 0 && tokenKind(d.t, before) == KwMutable
+}
+
+private def isPrivate(d: Dump, node: Int): Bool => tokenKind(d.t, firstToken(d.t, node)) == KwPrivate
+
+// A declaration's span, which starts after `private`.
+private def declSpan(d: Dump, node: Int): (Int, Int) {
+    val first = firstToken(d.t, node)
+    val start = if tokenKind(d.t, first) == KwPrivate => tokenStart(d.t, nextToken(d.t, first)) else tokenStart(d.t, first)
+    (start, nodeEnd(d.t, node))
+}
+
+// The words of a qualified name or a type's path, which are every other token from `first` to `last`.
+private def words(d: Dump, first: Int, last: Int): [String] {
+    mutable val parts: [String] = []
+    mutable val i = first
+    while i <= last {
+        parts ~= [text(d, i)]
+        i += 2
+    }
+    parts
+}
+
+private def strings(items: [String]): String => list(items.map(quoted).array())
+
+private def bools(items: [Bool]): String {
+    mutable val parts: [String] = []
+    for b in items {
+        parts ~= [if b => "true" else "false"]
+    }
+    list(parts)
+}
+
+// ---- Literals ----
+
+// A string literal's text, escapes decoded, with no holes.
+private def stringValue(d: Dump, literal: Int): String {
+    val (value, _, _) = textRun(d, mainToken(d.t, literal) + 1)
+    value
+}
+
+// The text from the token `from` up to a hole or the closing quote, where that run starts and
+// ends, and the token it stops at.
+private def textRun(d: Dump, from: Int): (String, (Int, Int), Int) {
+    mutable val value = ""
+    mutable val i = from
+    while tokenKind(d.t, i) == StringText || tokenKind(d.t, i) == StringEscape {
+        value ~= if tokenKind(d.t, i) == StringText => text(d, i) else decodeEscape(text(d, i))
+        i += 1
+    }
+    val where = if i == from => (0, 0) else (tokenStart(d.t, from), tokenEnd(d.t, i - 1))
+    (value, where, i)
+}
+
+private def decodeEscape(escape: String): String {
+    val data = bytes(escape)
+    match data[1] {
+        117 => utf8(hexNumber(data[3..length(data) - 1]))
+        110 => "\n"
+        114 => "\r"
+        116 => "\t"
+        48 => "\0"
+        _ => decode(data[1..2]) ?? "?"
+    }
+}
+
+private def hexNumber(digits: [UInt8]): Int {
+    mutable val value = 0
+    for b in digits {
+        val n = Int(b)
+        value = value * 16 + (if n <= 57 => n - 48 else if n <= 70 => n - 55 else n - 87)
+    }
+    value
+}
+
+private def utf8(scalar: Int): String {
+    val encoded: [UInt8] = if scalar < 0x80 {
+        [UInt8(scalar)]
+    } else if scalar < 0x800 {
+        [UInt8(0xC0 | (scalar >> 6)), UInt8(0x80 | (scalar & 0x3F))]
+    } else if scalar < 0x10000 {
+        [UInt8(0xE0 | (scalar >> 12)), UInt8(0x80 | ((scalar >> 6) & 0x3F)), UInt8(0x80 | (scalar & 0x3F))]
+    } else {
+        [UInt8(0xF0 | (scalar >> 18)), UInt8(0x80 | ((scalar >> 12) & 0x3F)), UInt8(0x80 | ((scalar >> 6) & 0x3F)),
+            UInt8(0x80 | (scalar & 0x3F))]
+    }
+    decode(encoded) ?? "?"
+}
+
+// A character literal's character, as a number.
+private def charValue(d: Dump, token: Int): Int {
+    val data = bytes(text(d, token))
+    if data[1] == 92 {
+        return match data[2] {
+            117 => hexNumber(data[4..length(data) - 2])
+            110 => 10
+            114 => 13
+            116 => 9
+            48 => 0
+            b => Int(b)
+        }
+    }
+    val first = Int(data[1])
+    if first < 0x80 {
+        return first
+    }
+    val size = if first < 0xE0 => 2 else if first < 0xF0 => 3 else 4
+    mutable val value = if size == 2 => first & 0x1F else if size == 3 => first & 0x0F else first & 0x07
+    mutable val i = 2
+    while i < size + 1 {
+        value = (value << 6) | (Int(data[i]) & 0x3F)
+        i += 1
+    }
+    value
+}
+
+// An integer literal as the D parser holds it: its value, or for one too large for 64 bits, its
+// digits and radix.
+private def intValue(d: Dump, token: Int): String {
+    val written = bytes(text(d, token))
+    val (radix, from) = match tokenKind(d.t, token) {
+        HexInteger => (16, 2)
+        BinaryInteger => (2, 2)
+        _ => (10, 0)
+    }
+    val base = UInt64(radix)
+    mutable val value: UInt64 = 0
+    mutable val plain: [UInt8] = []
+    mutable val tooLarge = false
+    for b in written[from..] {
+        if b == 95 {
+            continue
+        }
+        plain ~= [b]
+        val n = Int(b)
+        val digit = UInt64(if n <= 57 => n - 48 else if n <= 70 => n - 55 else n - 87)
+        if tooLarge || value > (18446744073709551615 - digit) / base {
+            tooLarge = true
+        } else {
+            value = value * base + digit
+        }
+    }
+    if tooLarge => "0 tooLarge=true {quoted(decode(plain) ?? "")} {radix}" else "{value} tooLarge=false \"\" 10"
+}
+
+// ---- Module and declarations ----
+
+private def dumpModule(d: Dump): String {
+    val root = root(d.t)
+    mutable val header = "_"
+    mutable val library = "_"
+    mutable val declarations: [String] = []
+    mutable val sums: [Int] = []
+    for item in children(d.t, root) {
+        match kind(d.t, item) {
+            ModuleHeader => {
+                val path = child(d.t, item, 0)
+                header = "(path {strings(words(d, firstToken(d.t, path), lastToken(d.t, path)))} {span(extent(d, item))})"
+            }
+            NativeLibrary => {
+                library = "({quoted(stringValue(d, child(d.t, item, 0)))} {span(extent(d, item))})"
+            }
+            _ => {
+                declarations ~= declarationLines(d, item)
+                if kind(d.t, item) == TypeDecl && child(d.t, item, 2) != 0 {
+                    sums ~= [item]
+                }
+            }
+        }
+    }
+    mutable val out = "(module {at(0, nodeEnd(d.t, root))} header={header} library={library})\n"
+    for line in declarations {
+        out ~= line ~ "\n"
+    }
+    for sum in sums {
+        for line in implicitMarkers(d, sum) {
+            out ~= line ~ "\n"
+        }
+    }
+    out
+}
+
+private def decl(where: (Int, Int), what: String): String => "(decl {span(where)} {what})"
+
+private def typeDecl(name: String, nameSpan: (Int, Int), fields: String, emptyParens: Bool, members: String,
+    implicit: Bool, isPrivate: Bool, typeParams: String, inherits: Bool, isIntrinsic: Bool, isNative: Bool,
+    shared: String): String =>
+    "(type {quoted(name)} {span(nameSpan)} fields={fields} emptyParens={emptyParens} members={members} implicit={implicit} private={isPrivate} typeParams={typeParams} inherits={inherits} intrinsic={isIntrinsic} native={isNative} shared={shared})"
+
+// A declaration's lines: one, except for a sum with members it declares inline, which come first.
+private def declarationLines(d: Dump, node: Int): [String] {
+    val where = declSpan(d, node)
+    val isPrivate = isPrivate(d, node)
+    val name = text(d, mainToken(d.t, node))
+    val nameSpan = tokenSpan(d, mainToken(d.t, node))
+    val parts = children(d.t, node)
+    match kind(d.t, node) {
+        Import => {
+            val forward = tokenKind(d.t, firstToken(d.t, node)) == Ident
+            val path = parts[0]
+            mutable val names: [String] = []
+            for imported in parts[1..] {
+                names ~= ["({quoted(text(d, mainToken(d.t, imported)))} {span(tokenSpan(d, mainToken(d.t, imported)))})"]
+            }
+            [decl(where, "(import {strings(words(d, firstToken(d.t, path), lastToken(d.t, path)))} {list(names)} forward={forward})")]
+        }
+        Function => [decl(where, dumpFunction(d, node, "ordinary", "_", isPrivate))]
+        NativeFunction => {
+            val symbol = if parts[2] == 0 => quoted(name) else quoted(stringValue(d, parts[2]))
+            [decl(where, dumpFunction(d, node, "native", symbol, isPrivate))]
+        }
+        IntrinsicFunction => [decl(where, dumpFunction(d, node, "intrinsic", "_", isPrivate))]
+        Test => {
+            val testName = stringValue(d, parts[0])
+            val literalSpan = extent(d, parts[0])
+            [decl(where, "(function {quoted("test " ~ testName)} {span(literalSpan)} kind=ordinary symbol=_ private=true typeParams=[] params=[] returns=(unit{span(literalSpan)}) body={dumpExpr(d, parts[1])} test={quoted(testName)})")]
+        }
+        TypeDecl => {
+            val typeParams = typeParamList(d, parts[0])
+            val (fields, emptyParens) = fieldList(d, parts[1])
+            if parts[2] == 0 {
+                return [decl(where, typeDecl(name, nameSpan, fields, emptyParens, "[]", false, isPrivate, typeParams, false,
+                    false, false, "[]"))]
+            }
+            mutable val lines: [String] = []
+            mutable val members: [String] = []
+            for member in children(d.t, parts[2]) {
+                members ~= [dumpMember(d, member, parts[0])]
+                if kind(d.t, member) == InlineMember {
+                    val memberName = text(d, mainToken(d.t, member))
+                    val memberSpan = tokenSpan(d, mainToken(d.t, member))
+                    val (memberFields, memberEmpty) = fieldList(d, child(d.t, member, 0))
+                    val inherited = mentioned(d, parts[0], child(d.t, member, 0))
+                    mutable val params: [String] = []
+                    for param in inherited {
+                        params ~= [dumpTypeParam(d, param)]
+                    }
+                    lines ~= [decl(extent(d, member), typeDecl(memberName, memberSpan, memberFields, memberEmpty, "[]", false,
+                        isPrivate, list(params), length(inherited) > 0, false, false, "[]"))]
+                }
+            }
+            lines ~ [decl(where, typeDecl(name, nameSpan, "[]", emptyParens, list(members), false, isPrivate, typeParams,
+                false, false, false, fields))]
+        }
+        NativeType => {
+            val (fields, _) = fieldList(d, parts[0])
+            [decl(where, typeDecl(name, nameSpan, fields, false, "[]", false, isPrivate, "[]", false, false, true, "[]"))]
+        }
+        IntrinsicType => {
+            val (fields, emptyParens) = fieldList(d, parts[1])
+            [decl(where, typeDecl(name, nameSpan, fields, emptyParens, "[]", false, isPrivate, typeParamList(d, parts[0]),
+                false, true, false, "[]"))]
+        }
+        IntrinsicAlias => [decl(where, "(alias {quoted(name)} {span(nameSpan)} (named{span(nameSpan)} {strings([name])} []) private={isPrivate} intrinsic=true)")]
+        Alias => [decl(where, "(alias {quoted(name)} {span(nameSpan)} {dumpType(d, parts[0])} private={isPrivate} intrinsic=false)")]
+        Interface => {
+            mutable val functions: [String] = []
+            for f in parts[2..] {
+                functions ~= [dumpFunction(d, f, "required", "_", false)]
+            }
+            val requires = if parts[1] == 0 => "[]" else typeList(d, children(d.t, parts[1]))
+            [decl(where, "(interface {quoted(name)} {span(nameSpan)} typeParams={typeParamList(d, parts[0])} self=(tp \"Self\" {span(nameSpan)} []) functions={list(functions)} requires={requires} private={isPrivate})")]
+        }
+        Conform => {
+            val when = if parts[2] == 0 => "[]" else typeParamList(d, parts[2])
+            [decl(where, "(conform {dumpType(d, parts[0])} {typeList(d, children(d.t, parts[1]))} when={when})")]
+        }
+        Constant => {
+            val annotation = if parts[0] == 0 => "_" else dumpType(d, parts[0])
+            [decl(where, "(const {quoted(name)} {span(nameSpan)} {annotation} {dumpExpr(d, parts[1])} private={isPrivate})")]
+        }
+        _ => ["unexpected declaration"]
+    }
+}
+
+// A declaration for each marker a sum names bare, once each.
+private def implicitMarkers(d: Dump, sum: Int): [String] {
+    val isPrivate = isPrivate(d, sum)
+    mutable val seen: [String] = []
+    mutable val lines: [String] = []
+    for member in children(d.t, child(d.t, sum, 2)) {
+        if kind(d.t, member) == ExistingMember || kind(d.t, member) == InlineMember {
+            continue
+        }
+        val (name, where) = if kind(d.t, member) == ValuesMember {
+            (text(d, mainToken(d.t, member)), tokenSpan(d, mainToken(d.t, member)))
+        } else {
+            (text(d, mainToken(d.t, withoutParenType(d, member))), typeSpan(d, member))
+        }
+        if seen.any(s => s == name) {
+            continue
+        }
+        seen ~= [name]
+        lines ~= [decl(where, typeDecl(name, where, "[]", false, "[]", true, isPrivate, "[]", false, false, false, "[]"))]
+    }
+    lines
+}
+
+private def dumpMember(d: Dump, member: Int, typeParams: Int): String {
+    match kind(d.t, member) {
+        ExistingMember => "(member {dumpType(d, child(d.t, member, 0))} owned=false values=false [])"
+        ValuesMember => {
+            val name = text(d, mainToken(d.t, member))
+            val named = "(named{span(tokenSpan(d, mainToken(d.t, member)))} {strings([name])} [])"
+            mutable val values: [String] = []
+            for value in children(d.t, member) {
+                values ~= [dumpExpr(d, value)]
+            }
+            "(member {named} owned=true values=true {list(values)})"
+        }
+        InlineMember => {
+            val name = text(d, mainToken(d.t, member))
+            val nameSpan = span(tokenSpan(d, mainToken(d.t, member)))
+            mutable val args: [String] = []
+            for param in mentioned(d, typeParams, child(d.t, member, 0)) {
+                args ~= ["(named{nameSpan} {strings([text(d, mainToken(d.t, param))])} [])"]
+            }
+            "(member (named{nameSpan} {strings([name])} {list(args)}) owned=true values=false [])"
+        }
+        _ => "(member {dumpType(d, member)} owned=true values=false [])"
+    }
+}
+
+// The type parameters in `typeParams` that a field in `fields` names by a bare name, in their order.
+private def mentioned(d: Dump, typeParams: Int, fields: Int): [Int] {
+    if typeParams == 0 {
+        return []
+    }
+    mutable val named: [String] = []
+    for field in children(d.t, fields) {
+        namesIn(d, child(d.t, field, 0), mutable named)
+    }
+    mutable val found: [Int] = []
+    for param in children(d.t, typeParams) {
+        val name = text(d, mainToken(d.t, param))
+        if named.any(n => n == name) {
+            found ~= [param]
+        }
+    }
+    found
+}
+
+private def namesIn(d: Dump, node: Int, mutable named: [String]): Unit {
+    if node == 0 {
+        return
+    }
+    if kind(d.t, node) == NamedType && firstToken(d.t, node) == mainToken(d.t, node) {
+        named ~= [text(d, mainToken(d.t, node))]
+    }
+    if kind(d.t, node) == NamedType || kind(d.t, node) == TypeArgs || kind(d.t, node) == OptionType
+        || kind(d.t, node) == ErrorUnionType || kind(d.t, node) == ArrayType || kind(d.t, node) == DictionaryType
+        || kind(d.t, node) == FunctionType || kind(d.t, node) == TupleType || kind(d.t, node) == JoinedType
+        || kind(d.t, node) == ParenType {
+        for part in children(d.t, node) {
+            namesIn(d, part, mutable named)
+        }
+    }
+}
+
+private def fieldList(d: Dump, fields: Int): (String, Bool) {
+    if fields == 0 {
+        return ("[]", false)
+    }
+    mutable val parts: [String] = []
+    for field in children(d.t, fields) {
+        val token = mainToken(d.t, field)
+        parts ~= ["(field {quoted(text(d, token))} {span(tokenSpan(d, token))} {dumpType(d, child(d.t, field, 0))})"]
+    }
+    (list(parts), childCount(d.t, fields) == 0)
+}
+
+private def typeParamList(d: Dump, typeParams: Int): String {
+    if typeParams == 0 {
+        return "[]"
+    }
+    mutable val parts: [String] = []
+    for param in children(d.t, typeParams) {
+        parts ~= [dumpTypeParam(d, param)]
+    }
+    list(parts)
+}
+
+private def dumpTypeParam(d: Dump, param: Int): String {
+    val token = mainToken(d.t, param)
+    "(tp {quoted(text(d, token))} {span(tokenSpan(d, token))} {typeList(d, children(d.t, param))})"
+}
+
+private def typeList(d: Dump, types: [Int]): String {
+    mutable val parts: [String] = []
+    for t in types {
+        parts ~= [dumpType(d, t)]
+    }
+    list(parts)
+}
+
+// A function's parts, with any parameters written as patterns taken apart at the start of its body.
+private def dumpFunction(d: Dump, node: Int, functionKind: String, symbol: String, isPrivate: Bool): String {
+    val token = mainToken(d.t, node)
+    val parts = children(d.t, node)
+    val (typeParams, params, returnType, body) = match kind(d.t, node) {
+        Function => (parts[0], parts[1], parts[2], parts[3])
+        IntrinsicFunction => (parts[0], parts[1], parts[2], 0)
+        _ => (0, parts[0], parts[1], 0)
+    }
+    val bodyText = if body == 0 => "_" else dumpBody(d, params, body)
+    "(function {quoted(text(d, token))} {span(tokenSpan(d, token))} kind={functionKind} symbol={symbol} private={isPrivate} typeParams={typeParamList(d, typeParams)} params={paramList(d, params)} returns={dumpType(d, returnType)} body={bodyText} test=_)"
+}
+
+private def paramList(d: Dump, params: Int): String {
+    mutable val parts: [String] = []
+    for param in children(d.t, params) {
+        parts ~= [dumpParam(d, param)]
+    }
+    list(parts)
+}
+
+private def dumpParam(d: Dump, param: Int): String {
+    if kind(d.t, param) == PatternParam {
+        val pattern = child(d.t, param, 0)
+        val annotation = child(d.t, param, 1)
+        val written = if annotation != 0 => dumpType(d, annotation) else typeOfParts(d, pattern) ?? "_"
+        return "(param {quoted(patternParamName(d, param))} {span(extent(d, pattern))} {written} mutable=false apart=true)"
+    }
+    val token = mainToken(d.t, param)
+    val annotation = child(d.t, param, 0)
+    val written = if annotation == 0 => "_" else dumpType(d, annotation)
+    val isMutable = tokenKind(d.t, firstToken(d.t, param)) == KwMutable
+    "(param {quoted(text(d, token))} {span(tokenSpan(d, token))} {written} mutable={isMutable} apart=false)"
+}
+
+private def patternParamName(d: Dump, param: Int): String => "parameter.{d.numbers[param]}"
+
+// The tuple type a pattern's annotations spell, when every name in it has one.
+private def typeOfParts(d: Dump, pattern: Int): String? {
+    if kind(d.t, pattern) == BindingPattern {
+        val annotation = child(d.t, pattern, 0)
+        return if annotation == 0 => None else Some(dumpType(d, annotation))
+    }
+    mutable val elements: [String] = []
+    for element in children(d.t, pattern) {
+        elements ~= [typeOfParts(d, element)?]
+    }
+    "(tuple{span(extent(d, pattern))} {list(elements)})"
+}
+
+// A function's or lambda's body, after the statements that take apart each parameter written as a
+// pattern.
+private def dumpBody(d: Dump, params: Int, body: Int): String {
+    mutable val unpacks: [String] = []
+    for param in children(d.t, params) {
+        if kind(d.t, param) == PatternParam {
+            val pattern = child(d.t, param, 0)
+            val where = span(extent(d, pattern))
+            unpacks ~= ["(stmt {where} (patterndecl {dumpPattern(d, pattern, false)} (id{where} {quoted(patternParamName(d, param))} [])))"]
+        }
+    }
+    if length(unpacks) == 0 {
+        return dumpExpr(d, body)
+    }
+    val inner = withoutParen(d, body)
+    if kind(d.t, inner) == Block {
+        return dumpBlock(d, inner, unpacks)
+    }
+    "(block{span(exprSpan(d, body))} {list(unpacks)} {dumpExpr(d, body)})"
+}
+
+// ---- Types ----
+
+private def dumpType(d: Dump, node: Int): String {
+    val where = span(typeSpan(d, node))
+    val parts = children(d.t, node)
+    match kind(d.t, node) {
+        ParenType => dumpType(d, parts[0])
+        OptionType => "(option{where} {dumpType(d, parts[0])})"
+        ArrayType => "(array{where} {dumpType(d, parts[0])})"
+        DictionaryType => "(dict{where} {dumpType(d, parts[0])} {dumpType(d, parts[1])})"
+        NamedType => {
+            val args = if parts[0] == 0 => "[]" else typeList(d, children(d.t, parts[0]))
+            "(named{where} {strings(words(d, firstToken(d.t, node), mainToken(d.t, node)))} {args})"
+        }
+        FunctionType => {
+            val params = parts[..length(parts) - 1]
+            mutable val mutables: [Bool] = []
+            mutable val anyMutable = false
+            for param in params {
+                val marked = markedMutable(d, param)
+                mutables ~= [marked]
+                anyMutable = anyMutable || marked
+            }
+            "(fn{where} {typeList(d, params)} {if anyMutable => bools(mutables) else "[]"} {dumpType(d, parts[length(parts) - 1])})"
+        }
+        UnitType => "(unit{where})"
+        TupleType => "(tuple{where} {typeList(d, parts)})"
+        ErrorUnionType => "(errors{where} {dumpType(d, parts[0])} {typeList(d, parts[1..])})"
+        JoinedType => "(joined{where} {typeList(d, parts)})"
+        _ => "unexpected type"
+    }
+}
+
+// ---- Statements ----
+
+private def isExpressionStatement(d: Dump, node: Int): Bool => match kind(d.t, node) {
+    Val | PatternVal | Discard | Assignment | Function | NativeFunction | IntrinsicFunction => false
+    _ => true
+}
+
+// `prefix` are statements the D parser puts first, which take something apart.
+private def dumpBlock(d: Dump, block: Int, prefix: [String]): String {
+    val statements = children(d.t, block)
+    val count = length(statements)
+    val hasValue = count > 0 && isExpressionStatement(d, statements[count - 1])
+    mutable val parts = prefix
+    for statement in if hasValue => statements[..count - 1] else statements {
+        parts ~= [dumpStatement(d, statement)]
+    }
+    val value = if hasValue => dumpExpr(d, statements[count - 1]) else "_"
+    "(block{span(extent(d, block))} {list(parts)} {value})"
+}
+
+private def dumpStatement(d: Dump, node: Int): String {
+    val where = extent(d, node)
+    val parts = children(d.t, node)
+    val what = match kind(d.t, node) {
+        Val => {
+            val token = mainToken(d.t, node)
+            val value = if parts[1] == 0 => "(none{span(where)})" else dumpExpr(d, parts[1])
+            val annotation = if parts[0] == 0 => "_" else dumpType(d, parts[0])
+            val isMutable = tokenKind(d.t, firstToken(d.t, node)) == KwMutable
+            "(var {quoted(text(d, token))} {span(tokenSpan(d, token))} {value} {annotation} mutable={isMutable})"
+        }
+        PatternVal => {
+            val isMutable = tokenKind(d.t, firstToken(d.t, node)) == KwMutable
+            "(patterndecl {dumpPattern(d, parts[0], isMutable)} {dumpExpr(d, parts[1])})"
+        }
+        Discard => {
+            val (start, _) = where
+            "(var \"_\" {at(start, start + 1)} {dumpExpr(d, parts[0])} _ mutable=false)"
+        }
+        Assignment => {
+            val operator = mainToken(d.t, node)
+            val target = dumpExpr(d, parts[0])
+            val compound = tokenKind(d.t, operator) != Assign
+            val value = if compound {
+                val (start, _) = exprSpan(d, parts[0])
+                val (_, end) = exprSpan(d, parts[1])
+                "(binary{at(start, end)} {compoundOperator(tokenKind(d.t, operator))} {target} {dumpExpr(d, parts[1])})"
+            } else {
+                dumpExpr(d, parts[1])
+            }
+            "(assign {target} {value} compound={compound})"
+        }
+        Function => {
+            val token = mainToken(d.t, node)
+            val lambda = "(lambda{span(where)} {paramList(d, parts[1])} {dumpType(d, parts[2])} {dumpBody(d, parts[1], parts[3])} {quoted(text(d, token))})"
+            "(var {quoted(text(d, token))} {span(tokenSpan(d, token))} {lambda} _ mutable=false)"
+        }
+        NativeFunction => {
+            val symbol = if parts[2] == 0 => quoted(text(d, mainToken(d.t, node))) else quoted(stringValue(d, parts[2]))
+            dumpFunction(d, node, "native", symbol, false)
+        }
+        IntrinsicFunction => dumpFunction(d, node, "intrinsic", "_", false)
+        _ => "(exprstmt {dumpExpr(d, node)})"
+    }
+    "(stmt {span(where)} {what})"
+}
+
+private def compoundOperator(k: TokenKind): String => match k {
+    PlusAssign => "Add"
+    MinusAssign => "Subtract"
+    StarAssign => "Multiply"
+    SlashAssign => "Divide"
+    CaretAssign => "BitXor"
+    TildeAssign => "Append"
+    PlusPercentAssign => "WrappingAdd"
+    MinusPercentAssign => "WrappingSubtract"
+    StarPercentAssign => "WrappingMultiply"
+    AmpAssign => "BitAnd"
+    PipeAssign => "BitOr"
+    LessLessAssign => "ShiftLeft"
+    _ => "ShiftRight"
+}
+
+// ---- Expressions ----
+
+private def binaryOperator(d: Dump, operator: Int): String => match tokenKind(d.t, operator) {
+    PipePipe => "Or"
+    AmpAmp => "And"
+    EqualEqual => "Equal"
+    BangEqual => "NotEqual"
+    LessOrEqual => "LessEqual"
+    LessThan => "Less"
+    GreaterThan => {
+        val next = operator + 1
+        val touching = tokenEnd(d.t, operator) == tokenStart(d.t, next)
+        if touching && tokenKind(d.t, next) == Assign => "GreaterEqual"
+            else if touching && tokenKind(d.t, next) == GreaterThan => "ShiftRight" else "Greater"
+    }
+    QuestionQuestion => "Coalesce"
+    Pipe => "BitOr"
+    Caret => "BitXor"
+    Amp => "BitAnd"
+    LessLess => "ShiftLeft"
+    PlusPercent => "WrappingAdd"
+    MinusPercent => "WrappingSubtract"
+    PlusSign => "Add"
+    MinusSign => "Subtract"
+    Tilde => "Concat"
+    StarPercent => "WrappingMultiply"
+    Star => "Multiply"
+    Slash => "Divide"
+    _ => "Modulo"
+}
+
+private def exprList(d: Dump, nodes: [Int]): String {
+    mutable val parts: [String] = []
+    for node in nodes {
+        parts ~= [dumpExpr(d, node)]
+    }
+    list(parts)
+}
+
+private def dumpVar(d: Dump, name: String, nameSpan: (Int, Int), value: String): String =>
+    "(var {quoted(name)} {span(nameSpan)} {value} _ mutable=false)"
+
+private def dumpExpr(d: Dump, node: Int): String {
+    val where = span(exprSpan(d, node))
+    val parts = children(d.t, node)
+    val main = mainToken(d.t, node)
+    match kind(d.t, node) {
+        Paren => dumpExpr(d, parts[0])
+        BoolLiteral => "(bool{where} {tokenKind(d.t, main) == KwTrue})"
+        IntLiteral => {
+            val literal = "(int{where} {intValue(d, main)})"
+            if tokenKind(d.t, firstToken(d.t, node)) == MinusSign => "(unary{where} Minus {literal})" else literal
+        }
+        FloatLiteral => {
+            val (start, end) = extent(d, node)
+            "(float{where} {quoted(slice(source(d.t), start, end))})"
+        }
+        CharLiteral => "(char{where} {charValue(d, main)})"
+        StringLiteral => {
+            if length(parts) == 0 {
+                return "(string{where} {quoted(stringValue(d, node))})"
+            }
+            mutable val pieces: [String] = []
+            mutable val i = main + 1
+            mutable val hole = 0
+            while tokenKind(d.t, i) != StringEnd {
+                val (value, runSpan, stop) = textRun(d, i)
+                if stop > i {
+                    pieces ~= ["(string{span(runSpan)} {quoted(value)})"]
+                }
+                i = stop
+                if tokenKind(d.t, i) == HoleStart {
+                    pieces ~= [dumpExpr(d, child(d.t, parts[hole], 0))]
+                    i = lastToken(d.t, parts[hole]) + 1
+                    hole += 1
+                }
+            }
+            "(interp{where} {list(pieces)})"
+        }
+        Identifier => if text(d, main) == "None" => "(none{where})" else "(id{where} {quoted(text(d, main))} [])"
+        Instantiate => {
+            val named = withoutParen(d, parts[0])
+            val args = typeList(d, children(d.t, parts[1]))
+            if kind(d.t, named) == Identifier {
+                return "(id{where} {quoted(text(d, mainToken(d.t, named)))} {args})"
+            }
+            "(member{where} {dumpExpr(d, child(d.t, named, 0))} {quoted(text(d, nextToken(d.t, mainToken(d.t, named))))} {args})"
+        }
+        Unary => {
+            val operator = match tokenKind(d.t, main) {
+                MinusSign => "Minus"
+                Bang => "Not"
+                _ => "BitNot"
+            }
+            "(unary{where} {operator} {dumpExpr(d, parts[0])})"
+        }
+        Binary => "(binary{where} {binaryOperator(d, main)} {dumpExpr(d, parts[0])} {dumpExpr(d, parts[1])})"
+        RangeLiteral => {
+            val from = if parts[0] == 0 => "_" else dumpExpr(d, parts[0])
+            val to = if parts[1] == 0 => "_" else dumpExpr(d, parts[1])
+            "(range{where} {from} {to})"
+        }
+        Is => "(is{where} {dumpExpr(d, parts[0])} {dumpPattern(d, parts[1], false)})"
+        Call => {
+            val callee = withoutParen(d, parts[0])
+            val args = parts[1..]
+            mutable val mutables: [Bool] = []
+            mutable val anyMutable = false
+            for arg in args {
+                val marked = markedMutable(d, arg)
+                mutables ~= [marked]
+                anyMutable = anyMutable || marked
+            }
+            if length(args) == 1 && !anyMutable && kind(d.t, callee) == Identifier {
+                match text(d, mainToken(d.t, callee)) {
+                    "Some" => return "(some{where} {dumpExpr(d, args[0])})"
+                    "Ok" => return "(ok{where} {dumpExpr(d, args[0])})"
+                    "Error" => return "(error{where} {dumpExpr(d, args[0])})"
+                    _ => {}
+                }
+            }
+            "(call{where} {dumpExpr(d, parts[0])} {exprList(d, args)} {if anyMutable => bools(mutables) else "[]"})"
+        }
+        Index => "(index{where} {dumpExpr(d, parts[0])} {dumpExpr(d, parts[1])})"
+        Member => "(member{where} {dumpExpr(d, parts[0])} {quoted(text(d, nextToken(d.t, main)))} [])"
+        SafeMember => "(safemember{where} {dumpExpr(d, parts[0])} {quoted(text(d, nextToken(d.t, main)))})"
+        Assert => "(assert{where} {dumpExpr(d, parts[0])})"
+        Propagate => "(propagate{where} {dumpExpr(d, parts[0])})"
+        With => {
+            mutable val updates: [String] = []
+            for update in parts[1..] {
+                mutable val path: [String] = []
+                mutable val i = mainToken(d.t, update)
+                mutable val last = i
+                while tokenKind(d.t, i) != Assign {
+                    if tokenKind(d.t, i) != Dot {
+                        path ~= [text(d, i)]
+                        last = i
+                    }
+                    i = nextToken(d.t, i)
+                }
+                val pathSpan = at(tokenStart(d.t, mainToken(d.t, update)), tokenEnd(d.t, last))
+                updates ~= ["(update {strings(path)} {pathSpan} {dumpExpr(d, child(d.t, update, 0))})"]
+            }
+            "(with{where} {dumpExpr(d, parts[0])} {list(updates)})"
+        }
+        Return => if parts[0] == 0 => "(return{where} (unitlit{where}))" else "(return{where} {dumpExpr(d, parts[0])})"
+        Fail => "(return{where} (error{where} {dumpExpr(d, parts[0])}))"
+        Break => "(break{where})"
+        Continue => "(continue{where})"
+        Block => dumpBlock(d, node, [])
+        UnitLiteral => "(unitlit{where})"
+        TupleLiteral | TargetTuple => "(tuplelit{where} {exprList(d, parts)})"
+        ArrayLiteral => "(arraylit{where} {exprList(d, parts)})"
+        MapLiteral => {
+            mutable val keys: [Int] = []
+            mutable val values: [Int] = []
+            mutable val i = 0
+            while i < length(parts) {
+                keys ~= [parts[i]]
+                values ~= [parts[i + 1]]
+                i += 2
+            }
+            "(map{where} {exprList(d, keys)} {exprList(d, values)})"
+        }
+        Lambda => {
+            val returnType = if parts[1] == 0 => "_" else dumpType(d, parts[1])
+            "(lambda{where} {paramList(d, parts[0])} {returnType} {dumpBody(d, parts[0], parts[2])} _)"
+        }
+        Match => {
+            mutable val arms: [String] = []
+            for arm in parts[1..] {
+                arms ~= ["(arm {span(extent(d, arm))} {dumpPattern(d, child(d.t, arm, 0), false)} {dumpExpr(d, child(d.t, arm, 1))})"]
+            }
+            "(match{where} {dumpExpr(d, parts[0])} {list(arms)})"
+        }
+        For => {
+            val binding = parts[0]
+            if kind(d.t, binding) == TuplePattern {
+                val name = "for.{d.numbers[node]}"
+                val nameSpan = extent(d, binding)
+                val unpack = "(stmt {span(nameSpan)} (patterndecl {dumpPattern(d, binding, false)} (id{span(nameSpan)} {quoted(name)} [])))"
+                return "(for{where} {dumpVar(d, name, nameSpan, dumpExpr(d, parts[1]))} {dumpBlock(d, parts[2], [unpack])})"
+            }
+            val token = mainToken(d.t, binding)
+            "(for{where} {dumpVar(d, text(d, token), tokenSpan(d, token), dumpExpr(d, parts[1]))} {dumpBlock(d, parts[2], [])})"
+        }
+        While => {
+            val (condition, binding) = conditionAndBinding(d, parts[0])
+            "(while{where} {condition} {dumpExpr(d, parts[1])} {binding})"
+        }
+        If => {
+            val head = parts[0]
+            val otherwise = if parts[2] == 0 => "_" else dumpExpr(d, parts[2])
+            if kind(d.t, head) == TypeTest {
+                val token = mainToken(d.t, head)
+                val test = "(test {quoted(text(d, token))} {span(tokenSpan(d, token))} {typeList(d, children(d.t, head))})"
+                return "(if{where} _ {dumpExpr(d, parts[1])} {otherwise} _ {test})"
+            }
+            val (condition, binding) = conditionAndBinding(d, head)
+            "(if{where} {condition} {dumpExpr(d, parts[1])} {otherwise} {binding} _)"
+        }
+        _ => "unexpected expression"
+    }
+}
+
+// An `if` or `while` head as a condition and a binding, one of which is `_`.
+private def conditionAndBinding(d: Dump, head: Int): (String, String) {
+    if kind(d.t, head) == OptionBinding {
+        val token = mainToken(d.t, head)
+        return ("_", dumpVar(d, text(d, token), tokenSpan(d, token), dumpExpr(d, child(d.t, head, 0))))
+    }
+    (dumpExpr(d, head), "_")
+}
+
+// ---- Patterns ----
+
+private def dumpPattern(d: Dump, node: Int, isMutable: Bool): String {
+    val where = span(extent(d, node))
+    val parts = children(d.t, node)
+    val what = match kind(d.t, node) {
+        BindingPattern => {
+            val token = mainToken(d.t, node)
+            val annotation = if parts[0] == 0 => "_" else dumpType(d, parts[0])
+            "(var {quoted(text(d, token))} {span(tokenSpan(d, token))} _ {annotation} mutable={isMutable})"
+        }
+        TuplePattern => {
+            mutable val elements: [String] = []
+            for element in parts {
+                elements ~= [dumpPattern(d, element, isMutable)]
+            }
+            "(tuplepat {list(elements)})"
+        }
+        Alternatives => {
+            mutable val alternatives: [String] = []
+            for alternative in parts {
+                alternatives ~= [dumpPattern(d, alternative, false)]
+            }
+            "(alts {list(alternatives)})"
+        }
+        ConstructorPattern => dumpConstructor(d, node)
+        _ => "(lit {dumpExpr(d, node)})"
+    }
+    "(pat{where} {what})"
+}
+
+private def dumpConstructor(d: Dump, node: Int): String {
+    val parts = children(d.t, node)
+    val named = parts[0]
+    val path = words(d, firstToken(d.t, named), mainToken(d.t, named))
+    val pathSpan = span((nodeStart(d.t, named), tokenEnd(d.t, mainToken(d.t, named))))
+    mutable val arguments: [String] = []
+    for argument in parts[1..] {
+        arguments ~= [dumpPattern(d, argument, false)]
+    }
+    if child(d.t, named, 0) != 0 {
+        return "(ctor {dumpType(d, named)} {list(arguments)})"
+    }
+    val single = if length(path) == 1 => path[0] else ""
+    if single == "None" && length(arguments) == 0 {
+        return "(nonepat)"
+    }
+    val wraps = single == "Some" || single == "Ok" || single == "Error"
+    if wraps && length(arguments) == 0 {
+        arguments = ["(pat{pathSpan} (var \"_\" {pathSpan} _ _ mutable=false))"]
+    }
+    if wraps && length(arguments) == 1 {
+        return match single {
+            "Some" => "(somepat {arguments[0]})"
+            "Ok" => "(okpat {arguments[0]})"
+            _ => "(errorpat {arguments[0]})"
+        }
+    }
+    "(ctor (named{pathSpan} {strings(path)} []) {list(arguments)})"
+}

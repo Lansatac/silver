@@ -1,4 +1,5 @@
-# Runs the whole suite (runTests) on Linux and Windows, then the standard library's tests as a step of their own.
+# Runs the whole suite (runTests) on Linux and Windows, then the standard library's tests and the compiler
+# written in Silver's, each as a step of its own.
 # Linux runs it in the `build` stage of the dev container's Dockerfile, which the dev container is
 # built on, so both use the same pinned dmd, clang and redub. Windows takes dmd's version and
 # redub's version from the same Dockerfile.
@@ -58,6 +59,7 @@ jobs:
             -e HOME=/ci-home \
             -e SILVER_REDUB_PARALLEL=no \
             -e SILVER_STDLIB_STAGE=no \
+            -e SILVER_COMPILER_STAGE=no \
             -v "$RUNNER_TEMP/home:/ci-home" \
             -v "$GITHUB_WORKSPACE:/code" \
             -w /code \
@@ -76,6 +78,19 @@ jobs:
             -w /code \
             --tmpfs /tmp:rw,exec,mode=1777,size=8g \
             silver-build:ci ./stdlib/tests/run.sh
+
+      # A step of its own, so a failure here is the compiler in Silver's and not the D compiler's.
+      - name: Test the compiler written in Silver
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/ci-home \
+            -v "$RUNNER_TEMP/home:/ci-home" \
+            -v "$GITHUB_WORKSPACE:/code" \
+            -w /code \
+            --tmpfs /tmp:rw,exec,mode=1777,size=8g \
+            silver-build:ci ./compiler/tests/run.sh
 
   windows:
     runs-on: windows-latest
@@ -156,6 +171,7 @@ jobs:
         env:
           SILVER_REDUB_PARALLEL: "no"
           SILVER_STDLIB_STAGE: "no"
+          SILVER_COMPILER_STAGE: "no"
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'clang.exe')) }) -join ';'
           if (Get-Command clang -ErrorAction SilentlyContinue) { throw 'clang is still on the PATH' }
@@ -167,3 +183,10 @@ jobs:
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'clang.exe')) }) -join ';'
           ./stdlib/tests/run.ps1
+
+      # A step of its own, so a failure here is the compiler in Silver's and not the D compiler's.
+      - name: Test the compiler written in Silver
+        if: ${{ !cancelled() }}
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'clang.exe')) }) -join ';'
+          ./compiler/tests/run.ps1

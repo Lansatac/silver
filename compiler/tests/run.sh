@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Tests the compiler written in Silver: the tests of every package compiler/silver.toml names,
+# interpreted and compiled (which have to agree), then silver.syntax held to the D parser. For every
+# .ag file git has and each of the D parser's own test cases, both parsers' trees are dumped in one
+# form, every position included, and have to be the same, as does a rejected file's first error;
+# the text written back from silver.syntax's tree has to be the file's. $SILVER is the front end,
+# else the one a build of this repository ships in out/, and $DMD the D compiler, else dmd.
+cd "$(dirname "$0")/../.." || exit 1
+root="$(pwd)"
+silver="${SILVER:-$root/out/silver}"
+dmd="${DMD:-dmd}"
+work=build/syntax
+status=0
+
+(cd compiler && "$silver" test -b both) || status=1
+
+mkdir -p "$work"
+"$dmd" -unittest -i -Iast/source -Isyntax/source -of="$work/syntaxdump-d" compiler/tests/syntaxdump.d || exit 1
+"$work/syntaxdump-d" files "$work/cases" "$work/files.txt" || exit 1
+"$work/syntaxdump-d" dump "$work/files.txt" "$work/d.txt" || exit 1
+"$silver" build -O -o "$work/syntaxdump" compiler/tests/syntaxdump || exit 1
+"$work/syntaxdump" "$work/files.txt" "$work/silver.txt" || exit 1
+"$work/syntaxdump-d" compare "$work/d.txt" "$work/silver.txt" || status=1
+exit $status
