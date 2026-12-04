@@ -28,4 +28,7 @@ rm -f "$work/d.txt" "$work/silver.txt"
 # Parsing ends for every prefix of each file and it with any one token taken out.
 "$silver" build -O -o "$work/recovery" compiler/tests/recovery || exit 1
 "$work/recovery" "$work/files.txt" || status=1
+# Every file's items named, and the time a first build and an edit take, for a regression to show.
+"$silver" build -O -o "$work/itembench" compiler/tests/itembench || exit 1
+"$work/itembench" "$work/files.txt" || status=1
 exit $status

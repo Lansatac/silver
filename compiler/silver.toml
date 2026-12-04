@@ -10,6 +10,11 @@ path = "db"
 name = "silver.syntax"
 path = "syntax"
 
+[[package]]
+name = "silver.queries"
+path = "queries"
+uses = ["silver.db", "silver.syntax"]
+
 # A program printing the tree silver.syntax makes of each file, for the comparison.
 [[package]]
 name = "silver.syntaxdump"
@@ -21,3 +26,9 @@ uses = ["silver.syntax"]
 name = "silver.recovery"
 path = "tests/recovery"
 uses = ["silver.syntax"]
+
+# A program loading every file into one database, checking items' names and timing an edit.
+[[package]]
+name = "silver.itembench"
+path = "tests/itembench"
+uses = ["silver.db", "silver.syntax", "silver.queries"]

@@ -1,0 +1,329 @@
+import lang.string : slice
+import silver.db
+import silver.syntax
+import silver.queries.naming
+
+// Two queries standing for what a later layer works out, one from an item's syntax and one from a
+// file's list of items. They keep no answer, so all that's seen of them is how often they run.
+val itemUserT: Int = tableCount
+val listUserT: Int = tableCount + 1
+
+def itemUser(mutable db: Database, item: Int): Bool {
+    _ = itemSyntax(mutable db, item)
+    false
+}
+
+def listUser(mutable db: Database, file: Int): Bool {
+    _ = items(mutable db, file)
+    false
+}
+
+def testDatabase(): Database => newDb(newTables(), computes() ~ [itemUser, listUser])
+
+val path: String = "a.ag"
+
+def set(mutable db: Database, text: String): Int => setFile(mutable db, path, "a", text)
+
+def itemNamed(mutable db: Database, name: String): Int => findItem(mutable db, path, name) ?? panic("no item {name}")
+
+// Asks for everything there is about the file, as a later layer would.
+def askAll(mutable db: Database, file: Int): Unit {
+    _ = refresh(mutable db, listUserT, file)
+    for item in items(mutable db, file).items {
+        _ = refresh(mutable db, itemUserT, item)
+    }
+}
+
+def runs(db: Database): [Int] {
+    mutable val counts: [Int] = []
+    for table in 0..tableCount + 2 {
+        counts ~= [executedIn(db, table)]
+    }
+    counts
+}
+
+// How many times each query ran since `before`, as (tree, split, items, itemSyntax, itemUser, listUser).
+def since(db: Database, before: [Int]): (Int, Int, Int, Int, Int, Int) {
+    val now = runs(db)
+    (now[treeT] - before[treeT], now[splitT] - before[splitT], now[itemsT] - before[itemsT],
+        now[syntaxT] - before[syntaxT], now[itemUserT] - before[itemUserT], now[listUserT] - before[listUserT])
+}
+
+// Whether what depends on one item ran when asked again.
+def userRan(mutable db: Database, item: Int): Bool {
+    val before = executedIn(db, itemUserT)
+    _ = refresh(mutable db, itemUserT, item)
+    executedIn(db, itemUserT) > before
+}
+
+def names(mutable db: Database, file: Int): [String] {
+    mutable val found: [String] = []
+    for item in items(mutable db, file).items {
+        found ~= [itemName(db, item)]
+    }
+    found
+}
+
+val twoFunctions: String = "def f(): Int => 1\n\n// g adds one\ndef g(x: Int): Int => x + 1\n"
+
+test "a blank line at the top parses again, and nothing that depends on an item runs" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val before = runs(db)
+    _ = set(mutable db, "\n" ~ twoFunctions)
+    askAll(mutable db, file)
+    // Each item's syntax is worked out again from the new tree and comes out equal.
+    expect(since(db, before) == (1, 1, 1, 2, 0, 0))
+}
+
+test "a comment at the top parses again, and nothing that depends on an item runs" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val before = runs(db)
+    _ = set(mutable db, "// a comment\n// on two lines\n" ~ twoFunctions)
+    askAll(mutable db, file)
+    expect(since(db, before) == (1, 1, 1, 2, 0, 0))
+}
+
+test "an edit to a comment between items changes no item" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val before = runs(db)
+    _ = set(mutable db, "def f(): Int => 1\n\n// g adds 1\ndef g(x: Int): Int => x + 1\n")
+    askAll(mutable db, file)
+    expect(since(db, before) == (1, 1, 1, 2, 0, 0))
+}
+
+test "changing one function's body changes its syntax and no other's" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val f = itemNamed(mutable db, "f")
+    val g = itemNamed(mutable db, "g")
+    _ = set(mutable db, "def f(): Int => 1 + 1\n\n// g adds one\ndef g(x: Int): Int => x + 1\n")
+    expect(!userRan(mutable db, g))
+    expect(userRan(mutable db, f))
+    val before = runs(db)
+    askAll(mutable db, file)
+    // The list is worked out again from the new tree, and comes out equal.
+    expect(since(db, before) == (0, 0, 1, 0, 0, 0))
+}
+
+test "a body edit that moves the items below changes only the item edited" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val f = itemNamed(mutable db, "f")
+    val g = itemNamed(mutable db, "g")
+    val before = runs(db)
+    _ = set(mutable db, "def f(): Int \{\n    val one = 1\n    one\n}\n\n// g adds one\ndef g(x: Int): Int => x + 1\n")
+    askAll(mutable db, file)
+    expect(since(db, before) == (1, 1, 1, 2, 1, 0))
+    expect(itemNamed(mutable db, "f") == f)
+    expect(itemNamed(mutable db, "g") == g)
+}
+
+test "adding an item changes the list of items and runs nothing for the others" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val f = itemNamed(mutable db, "f")
+    val g = itemNamed(mutable db, "g")
+    _ = set(mutable db, twoFunctions ~ "\ntype Shape(sides: Int)\n")
+    expect(names(mutable db, file) == ["a.Shape", "a.f", "a.g"])
+    expect(!userRan(mutable db, f))
+    expect(!userRan(mutable db, g))
+    val before = runs(db)
+    askAll(mutable db, file)
+    // Only what's new runs: what depends on the list, and the new item's syntax and its user.
+    expect(since(db, before) == (0, 0, 0, 1, 1, 1))
+}
+
+test "removing an item changes the list and the removed item, and nothing else" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val f = itemNamed(mutable db, "f")
+    val g = itemNamed(mutable db, "g")
+    _ = set(mutable db, "def f(): Int => 1\n")
+    expect(names(mutable db, file) == ["a.f"])
+    expect(!userRan(mutable db, f))
+    expect(userRan(mutable db, g))
+    expect(itemSyntax(mutable db, g) == None)
+    expect(findItem(mutable db, path, "g") == None)
+}
+
+test "renaming an item is removing one and adding another" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val f = itemNamed(mutable db, "f")
+    val g = itemNamed(mutable db, "g")
+    _ = set(mutable db, "def h(): Int => 1\n\n// g adds one\ndef g(x: Int): Int => x + 1\n")
+    expect(names(mutable db, file) == ["a.g", "a.h"])
+    expect(!userRan(mutable db, g))
+    expect(userRan(mutable db, f))
+    expect(itemSyntax(mutable db, f) == None)
+    val h = itemNamed(mutable db, "h")
+    expect(h != f)
+    expect(itemSyntax(mutable db, h) != None)
+}
+
+test "reordering two overloads changes nothing" {
+    val one = "def size(x: Int): Int => x\n"
+    val other = "def size(x: String): Int => 0\n"
+    mutable val db = testDatabase()
+    val file = set(mutable db, one ~ other)
+    askAll(mutable db, file)
+    expect(names(mutable db, file) == ["a.size(Int)", "a.size(String)"])
+    val before = runs(db)
+    _ = set(mutable db, other ~ one)
+    askAll(mutable db, file)
+    expect(since(db, before) == (1, 1, 1, 2, 0, 0))
+}
+
+test "reordering items of different names changes nothing" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "val a: Int = 1\ntype B(x: Int)\n")
+    askAll(mutable db, file)
+    val before = runs(db)
+    _ = set(mutable db, "type B(x: Int)\nval a: Int = 1\n")
+    askAll(mutable db, file)
+    expect(since(db, before) == (1, 1, 1, 2, 0, 0))
+}
+
+test "editing one file runs nothing for another" {
+    mutable val db = testDatabase()
+    val a = set(mutable db, twoFunctions)
+    val b = setFile(mutable db, "b.ag", "b", "def k(): Int => 0\n")
+    askAll(mutable db, a)
+    askAll(mutable db, b)
+    val before = runs(db)
+    _ = set(mutable db, "def f(): Int => 7\n")
+    askAll(mutable db, b)
+    expect(since(db, before) == (0, 0, 0, 0, 0, 0))
+}
+
+test "setting a file to the text it has runs nothing" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    val before = runs(db)
+    _ = set(mutable db, twoFunctions)
+    askAll(mutable db, file)
+    expect(since(db, before) == (0, 0, 0, 0, 0, 0))
+}
+
+test "changing a file's module renames every item in it" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    val f = itemNamed(mutable db, "f")
+    _ = setFile(mutable db, path, "b", twoFunctions)
+    expect(names(mutable db, file) == ["b.f", "b.g"])
+    expect(itemNamed(mutable db, "f") != f)
+    expect(itemSyntax(mutable db, f) == None)
+}
+
+// ---- Positions ----
+
+test "an item's syntax counts its positions from its own start" {
+    mutable val db = testDatabase()
+    _ = set(mutable db, twoFunctions)
+    val g = itemNamed(mutable db, "g")
+    val t = itemSyntax(mutable db, g) ?? panic("no syntax")
+    expect(source(t) == "def g(x: Int): Int => x + 1")
+    expect(kind(t, root(t)) == Function)
+    expect(nodeStart(t, root(t)) == 0)
+    expect(tokenText(t, mainToken(t, root(t))) == "g")
+    expect(tokenStart(t, mainToken(t, root(t))) == 4)
+    expect(writeBack(t) == source(t))
+    // The same text at the top of a file of its own is an equal tree.
+    mutable val other = testDatabase()
+    _ = setFile(mutable other, "b.ag", "b", "def g(x: Int): Int => x + 1")
+    expect(itemSyntax(mutable other, findItem(mutable other, "b.ag", "g") ?? panic("no g")) == Some(t))
+}
+
+test "an item's syntax keeps the comments inside it and leaves out those before it" {
+    mutable val db = testDatabase()
+    _ = set(mutable db, "// before\nprivate def f(): Int \{\n    // inside\n    1\n}\n")
+    val t = itemSyntax(mutable db, itemNamed(mutable db, "f")) ?? panic("no syntax")
+    expect(source(t) == "private def f(): Int \{\n    // inside\n    1\n}")
+    expect(isPrivate(t, root(t)))
+    expect(writeBack(t) == source(t))
+}
+
+test "a place in the file is worked out from the item's start, so it stays right when lines are added above" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "def f(): Int => 1\ndef f(): Int => 1\n")
+    askAll(mutable db, file)
+    val found = items(mutable db, file).diagnostics
+    expect(length(found) == 1)
+    expect(found[0].message == "`f()` is already declared in this module")
+    expect(place(mutable db, found[0]) == Some(Place(path, 2, 5)))
+    val before = runs(db)
+    _ = set(mutable db, "\n\n// three lines\ndef f(): Int => 1\ndef f(): Int => 1\n")
+    askAll(mutable db, file)
+    // The diagnostic is the same value, and what depends on the list didn't run.
+    expect(items(mutable db, file).diagnostics == found)
+    expect(since(db, before) == (1, 1, 1, 2, 0, 0))
+    expect(place(mutable db, found[0]) == Some(Place(path, 5, 5)))
+}
+
+test "an offset in an item is its start in the file plus the offset" {
+    mutable val db = testDatabase()
+    _ = set(mutable db, twoFunctions)
+    val g = itemNamed(mutable db, "g")
+    expect(fileOffset(mutable db, g, 4) == Some(37))
+    expect(slice(twoFunctions, 37, 38) == "g")
+}
+
+// ---- Answers for what isn't there ----
+
+test "an item that doesn't exist is None" {
+    mutable val db = testDatabase()
+    _ = set(mutable db, twoFunctions)
+    expect(findItem(mutable db, path, "nothing") == None)
+    expect(findItem(mutable db, path, "f(Int)") == None)
+}
+
+test "a file that isn't set has no items" {
+    mutable val db = testDatabase()
+    expect(fileOf(db, "missing.ag") == None)
+    expect(findItem(mutable db, "missing.ag", "f") == None)
+}
+
+// When the parser recovers from an error, the items it could read will be there; until then a file
+// with a syntax error has none.
+test "a file with a syntax error has no items until the parser recovers" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "def f(): Int => 1\ndef g(: Int => 2\n")
+    expect(items(mutable db, file).items.length() == 0)
+    expect(findItem(mutable db, path, "f") == None)
+    expect(length(errors(tree(mutable db, file) ?? panic("no tree"))) > 0)
+}
+
+test "an item of a file that's fixed and broken again is there and then None" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    val f = itemNamed(mutable db, "f")
+    _ = set(mutable db, "def f(): Int => \n")
+    expect(itemSyntax(mutable db, f) == None)
+    _ = set(mutable db, twoFunctions)
+    expect(itemNamed(mutable db, "f") == f)
+    expect(itemSyntax(mutable db, f) != None)
+    expect(length(items(mutable db, file).items) == 2)
+}
+
+test "a removed file has no tree and no items, and its items' syntax is None" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, twoFunctions)
+    val f = itemNamed(mutable db, "f")
+    removeFile(mutable db, path)
+    expect(tree(mutable db, file) == None)
+    expect(items(mutable db, file).items.length() == 0)
+    expect(itemSyntax(mutable db, f) == None)
+    removeFile(mutable db, "never-set.ag")
+}

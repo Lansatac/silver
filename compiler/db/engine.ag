@@ -5,7 +5,8 @@ module silver.db.engine
 
 // One table's stamps, in arrays indexed by the key's number. `verifiedAt` is -1 until the key has
 // an answer. `state` is idle, computing, or 2 plus the depth of the check that is verifying the key.
-type Stamps(changedAt: [Int], verifiedAt: [Int], asked: [[Int]], state: [Int])
+// `runs` is how many of the table's answers have been worked out.
+type Stamps(changedAt: [Int], verifiedAt: [Int], asked: [[Int]], state: [Int], runs: Int)
 
 // `pending` holds keys whose check passed only by assuming a key still being checked further up is
 // unchanged, `pendingCount` of them, until that key's own check says whether they hold.
@@ -31,7 +32,7 @@ def indexOf(key: Int): Int => key / tableBits
 def newEngine(tables: Int): Engine {
     mutable val stamps: [Stamps] = []
     for _ in 0..tables {
-        stamps ~= [Stamps([], [], [], [])]
+        stamps ~= [Stamps([], [], [], [], 0)]
     }
     Engine(0, stamps, [], 0, 0, 0, nothingAssumed, [], 0)
 }
@@ -41,6 +42,9 @@ def newDb<T>(tables: T, computes: [(mutable Db<T>, Int) -> Bool]): Db<T> =>
 
 // How many queries have been worked out, for tests that count what ran.
 def executed<T>(db: Db<T>): Int => db.engine.executed
+
+// How many of one table's answers have been worked out.
+def executedIn<T>(db: Db<T>, table: Int): Int => db.engine.tables[table].runs
 
 // The compute of an input's table: an input is set, never worked out.
 def input<T>(mutable db: Db<T>, index: Int): Bool => panic("an input that was never set")
@@ -79,6 +83,7 @@ def begin(mutable e: Engine, table: Int, index: Int): Unit {
 def finish(mutable e: Engine, table: Int, index: Int, changed: Bool): Unit {
     e.depth -= 1
     e.executed += 1
+    e.tables[table].runs += 1
     if changed {
         e.tables[table].changedAt[index] = e.revision
     }

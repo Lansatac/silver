@@ -347,6 +347,78 @@ def typeExtent(t: Tree, node: Int): (Int, Int) {
     }
 }
 
+// A node and what's under it as a tree of its own, rooted at that node: its source is the node's
+// text, its tokens the ones from its first to its last with comments among them, then an `End`, and
+// its nodes those under it in the order they were built, after `NoNode`. Every position in it counts
+// from the node's start, so the same text gives an equal tree wherever it is in a file.
+def subtree(t: Tree, node: Int): Tree {
+    val first = firstToken(t, node)
+    val last = lastToken(t, node)
+    val start = nodeStart(t, node)
+    val end = nodeEnd(t, node)
+    // The nodes under it are numbered from `low` up to it; others built in that range (where the
+    // parser looked ahead) aren't under it and are left out.
+    mutable val low = node
+    mutable val under = [node]
+    mutable val next = 0
+    while next < length(under) {
+        val n = under[next]
+        next += 1
+        if n < low {
+            low = n
+        }
+        for c in children(t, n) {
+            if c != 0 {
+                under ~= [c]
+            }
+        }
+    }
+    mutable val numbers: [Int] = []
+    for _ in low..node + 1 {
+        numbers ~= [0]
+    }
+    for n in under {
+        numbers[n - low] = 1
+    }
+    mutable val count = 1
+    for i in 0..length(numbers) {
+        if numbers[i] != 0 {
+            numbers[i] = count
+            count += 1
+        }
+    }
+    mutable val kinds: [NodeKind] = [NoNode]
+    mutable val mains: [Int] = [0]
+    mutable val firsts: [Int] = [0]
+    mutable val lasts: [Int] = [-1]
+    mutable val childStarts: [Int] = [0, 0]
+    mutable val nodeChildren: [Int] = []
+    for i in 0..length(numbers) {
+        if numbers[i] == 0 {
+            continue
+        }
+        val n = low + i
+        kinds ~= [kind(t, n)]
+        mains ~= [mainToken(t, n) - first]
+        firsts ~= [firstToken(t, n) - first]
+        lasts ~= [lastToken(t, n) - first]
+        for c in children(t, n) {
+            nodeChildren ~= [if c == 0 => 0 else numbers[c - low]]
+        }
+        childStarts ~= [length(nodeChildren)]
+    }
+    mutable val tokenKinds: [TokenKind] = []
+    mutable val starts: [Int] = []
+    for token in first..last + 1 {
+        tokenKinds ~= [tokenKind(t, token)]
+        starts ~= [tokenStart(t, token) - start]
+    }
+    tokenKinds ~= [End]
+    starts ~= [end - start]
+    Tree(slice(t.source, start, end), t.data[start..end], Lexed(tokenKinds, starts, []), kinds, mains, firsts, lasts,
+        childStarts, nodeChildren, count - 1, [])
+}
+
 // The source again, from the tokens and the whitespace between them. Anything between two tokens
 // that isn't whitespace is left out, and a token starting inside the one before is written again, so
 // this equals the source only if the tokens cover it and don't overlap.

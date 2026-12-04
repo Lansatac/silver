@@ -1,0 +1,74 @@
+import silver.syntax
+
+def namesOf(source: String): [String] {
+    val t = parse(source)
+    mutable val found: [String] = []
+    for name in itemNames(t, declarations(t)) {
+        found ~= [text(name)]
+    }
+    found
+}
+
+test "each kind of item is named" {
+    val source = "module m\nimport lang.string : slice\n" ~
+        "def f(x: Int): Int => x\n" ~
+        "private val limit: Int = 3\n" ~
+        "type Shape = Circle(r: Float) | Square(side: Float)\n" ~
+        "alias Count = Int\n" ~
+        "interface Sized \{\n    def size(s: Self): Int\n}\n" ~
+        "conform Shape: Sized\n" ~
+        "test \"adds\" \{\n    expect(f(1) == 1)\n}\n" ~
+        "native def puts(s: String): Int\n"
+    expect(namesOf(source) == ["f", "limit", "Shape", "Count", "Sized", "conform Shape: Sized", "test \"adds\"", "puts"])
+}
+
+test "a function is told apart by its parameter types only when another item shares its name" {
+    val source = "def size(s: String): Int => 0\ndef size(xs: [Int], f: (Int) -> Bool): Int => 0\ndef other(): Int => 0\n"
+    expect(namesOf(source) == ["size(String)", "size([Int], (Int)->Bool)", "other"])
+}
+
+test "a constant and a function of one name are both named, the function by its parameter types" {
+    expect(namesOf("val f: Int = 1\ndef f(s: String): Int => 0\n") == ["f", "f(String)"])
+}
+
+test "the types as written leave out spacing, line breaks, comments and parentheses around them" {
+    val source = "def f(x: [ Int ], y: (Int)  ->  Bool): Int => 0\n" ~
+        "def f(x: [Int], // the predicate\n    y: (Int) -> Bool): Int => 1\n" ~
+        "def f(x: ([Int]), y: (mutable Int) -> Int?): Int => 2\n"
+    expect(namesOf(source) == ["f([Int], (Int)->Bool)", "f([Int], (Int)->Bool)#2", "f([Int], (mutable Int)->Int?)"])
+}
+
+test "a parameter's mutability is part of its type as written, since overloads can differ by it" {
+    expect(namesOf("def f(mutable x: Int): Int => 0\ndef f(x: Int): Int => 0\n") == ["f(mutable Int)", "f(Int)"])
+    expect(namesOf("def f(x: Int?, mutable y: Int): Int => 1\ndef f(mutable x: Int?, y: Int): Int => 2\n") ==
+        ["f(Int?, mutable Int)", "f(mutable Int?, Int)"])
+}
+
+test "type parameters are part of the types as written" {
+    expect(namesOf("def f<T>(x: T): Int => 0\ndef f<U>(x: U): Int => 0\ndef f(x: Box<Int>): Int => 0\n") ==
+        ["f(T)", "f(U)", "f(Box<Int>)"])
+}
+
+test "exact duplicates are numbered in the order they're written" {
+    expect(namesOf("type A(x: Int)\ntype A(y: Int)\ntype A(z: Int)\n") == ["A", "A#2", "A#3"])
+    expect(namesOf("test \"t\" \{\n}\ntest \"t\" \{\n}\n") == ["test \"t\"", "test \"t\"#2"])
+}
+
+test "a conformance is named by its type and interfaces as written" {
+    expect(namesOf("conform Box<T>: Eq & Show when T: Eq\nconform [ Int ]: Show\n") ==
+        ["conform Box<T>: Eq & Show", "conform [Int]: Show"])
+}
+
+test "a sum's members and an interface's functions are part of their item" {
+    val source = "type Tree = Leaf | Node(left: Tree, right: Tree)\ninterface Show \{\n    def show(s: Self): String\n}\n"
+    expect(namesOf(source) == ["Tree", "Show"])
+}
+
+test "an item is named by its module" {
+    expect(qualified("silver.db.engine", ItemName("settle", "", 0)) == "silver.db.engine.settle")
+    expect(qualified("m", ItemName("f", "(Int)", 2)) == "m.f(Int)#2")
+}
+
+test "a file that didn't parse declares nothing until the parser recovers" {
+    expect(namesOf("def f(): Int => 1\ndef (\n") == [])
+}

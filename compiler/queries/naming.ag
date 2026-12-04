@@ -1,0 +1,138 @@
+// What an item is and what it's called. An item is a declaration at the top of a file: a function,
+// a type with its fields and members, an interface with the functions it requires, a conformance,
+// a constant, an alias or a test. Imports, the `module` line and `native library` aren't items.
+//
+// An item is named by its module and its name, and never by its place: a function's name, a test's
+// string, `conform` and the type and interfaces as written for a conformance. When several items
+// of a module share a name, a function is told apart by its parameter types as written, so
+// reordering overloads renames nothing, and items that still share one take `#2`, `#3` and on in
+// the order they're written.
+module silver.queries.naming
+
+import lang.string : slice
+import silver.syntax
+
+// `params` is a function's parameter types as written, `(Int, [String])`, when another item shares
+// its name, and empty otherwise; `copy` is 0, or which duplicate it is from 2 up.
+type ItemName(name: String, params: String, copy: Int)
+
+// How the name is written: `size`, `size(Shape)`, `test "adds"`, `conform Box<T>: Eq & Show`, `f(Int)#2`.
+def text(n: ItemName): String => if n.copy == 0 => "{n.name}{n.params}" else "{n.name}{n.params}#{n.copy}"
+
+def qualified(modulePath: String, n: ItemName): String => "{modulePath}.{text(n)}"
+
+def isItem(k: NodeKind): Bool => match k {
+    Function | NativeFunction | IntrinsicFunction | Test | TypeDecl | NativeType | IntrinsicType | IntrinsicAlias
+        | Alias | Interface | Conform | Constant => true
+    _ => false
+}
+
+private def isFunction(k: NodeKind): Bool => k == Function || k == NativeFunction || k == IntrinsicFunction
+
+// A file's items, in the order they're written. A file that didn't parse has none.
+def declarations(t: Tree): [Int] {
+    if root(t) == 0 {
+        return []
+    }
+    mutable val found: [Int] = []
+    for n in children(t, root(t)) {
+        if isItem(kind(t, n)) {
+            found ~= [n]
+        }
+    }
+    found
+}
+
+// The names of `declarations(t)`, in the same order, no two the same.
+def itemNames(t: Tree, items: [Int]): [ItemName] {
+    mutable val bare: [String] = []
+    for n in items {
+        bare ~= [bareName(t, n)]
+    }
+    mutable val shared: [String: Int] = [:]
+    for name in bare {
+        shared[name] = (shared[name] ?? 0) + 1
+    }
+    mutable val names: [ItemName] = []
+    mutable val seen: [String: Int] = [:]
+    for i in 0..length(items) {
+        val n = items[i]
+        val params = if (shared[bare[i]] ?? 0) > 1 && isFunction(kind(t, n)) => writtenParams(t, child(t, n, 1)) else ""
+        val whole = "{bare[i]}{params}"
+        val before = seen[whole] ?? 0
+        seen[whole] = before + 1
+        names ~= [ItemName(bare[i], params, if before == 0 => 0 else before + 1)]
+    }
+    names
+}
+
+// What an item is called before anything tells it apart from another of the same name.
+def bareName(t: Tree, n: Int): String => match kind(t, n) {
+    Test => {
+        val name = child(t, n, 0)
+        "test {slice(source(t), nodeStart(t, name), nodeEnd(t, name))}"
+    }
+    Conform => {
+        mutable val interfaces: [String] = []
+        for i in children(t, child(t, n, 1)) {
+            interfaces ~= [written(t, i)]
+        }
+        "conform {written(t, child(t, n, 0))}: {joined(interfaces, " & ")}"
+    }
+    _ => tokenText(t, mainToken(t, n))
+}
+
+// A Params node's types as written, `(mutable Int, [String])`, with `_` for one that has none. A
+// parameter's `mutable` is part of it, since overloads can differ by that alone.
+def writtenParams(t: Tree, params: Int): String {
+    mutable val types: [String] = []
+    for p in children(t, params) {
+        val typeNode = if kind(t, p) == Param => child(t, p, 0) else child(t, p, 1)
+        val typeText = if typeNode == 0 => "_" else written(t, typeNode)
+        types ~= [if isMutable(t, p) => "mutable {typeText}" else typeText]
+    }
+    "({joined(types, ", ")})"
+}
+
+// A type as written, outside any parentheses around it, its tokens with a space only between two
+// words, so spacing, line breaks and comments inside it don't change it.
+def written(t: Tree, node: Int): String {
+    val n = withoutParens(t, node)
+    mutable val out = ""
+    mutable val i = firstToken(t, n)
+    while i <= lastToken(t, n) {
+        val k = tokenKind(t, i)
+        if !isComment(k) && k != Newline {
+            val word = tokenText(t, i)
+            if out != "" && endsWord(out) && startsWord(word) {
+                out ~= " "
+            }
+            out ~= word
+        }
+        i += 1
+    }
+    out
+}
+
+private def joined(parts: [String], between: String): String {
+    mutable val out = ""
+    for i in 0..length(parts) {
+        if i > 0 {
+            out ~= between
+        }
+        out ~= parts[i]
+    }
+    out
+}
+
+private def isWordByte(b: UInt8): Bool => (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95
+
+private def endsWord(text: String): Bool {
+    val data = bytes(text)
+    isWordByte(data[length(data) - 1])
+}
+
+private def startsWord(text: String): Bool {
+    val data = bytes(text)
+    length(data) > 0 && isWordByte(data[0])
+}

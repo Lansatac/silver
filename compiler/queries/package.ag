@@ -1,0 +1,6 @@
+// The compiler's queries, joining the database and the syntax: a file's text, its tree, the items
+// it declares and each item's own syntax.
+module silver.queries
+
+forward import silver.queries.naming
+forward import silver.queries.database

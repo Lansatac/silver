@@ -1,0 +1,256 @@
+// The compiler's queries over a database, so far from a file's text to the syntax of each item it
+// declares:
+//
+//   source(file)       an input: the file's text, or None once it's removed
+//   moduleName(file)   an input: the module the file is
+//   tree(file)         the file parsed
+//   split(file)        its items in order, with where each is in the tree
+//   items(file)        the items it declares, by name, and what's wrong with them as a whole
+//   itemSyntax(item)   the item's own tree, positions counted from its start
+//
+// A file is parsed again whole on any edit. An item's syntax holds nothing that depends on what's
+// outside it, so after an edit elsewhere it comes out equal and what asked for it doesn't run;
+// `split` is the one answer that knows where items are, and changes when any moves.
+module silver.queries.database
+
+import lang.string : slice
+import std.range
+import silver.db
+import silver.syntax
+import silver.queries.naming
+
+val sourceT: Int = 0
+val moduleT: Int = 1
+val treeT: Int = 2
+val splitT: Int = 3
+val itemsT: Int = 4
+val syntaxT: Int = 5
+// Queries a client adds after these are numbered from here.
+val tableCount: Int = 6
+
+// Something wrong with an item, from `start` to `end` counted from the item's start, so it stays
+// equal when lines are added above the item. `place` works out where it is in the file.
+type Diagnostic(item: Int, start: Int, end: Int, message: String)
+
+// A file's items in the order they're written, each with its node in the file's tree and its start.
+type FileSplit(items: [Int], nodes: [Int], starts: [Int])
+
+// The items a file declares, ordered by name so that moving one changes nothing.
+type ItemList(items: [Int], diagnostics: [Diagnostic])
+
+// A place in a file, its line and column counted from 1, the column in bytes.
+type Place(path: String, line: Int, column: Int)
+
+// The answers of each query, then the numbers given to files and items. An item's number is given
+// the first time its file's split names it, and stands for that name in that file from then on;
+// `itemFiles`, `itemModules` and `itemNames` are indexed by it.
+type Tables(
+    sources: Memo<String?>,
+    modules: Memo<String>,
+    trees: Memo<Tree?>,
+    splits: Memo<FileSplit>,
+    items: Memo<ItemList>,
+    syntax: Memo<Tree?>,
+    files: Interner,
+    itemKeys: Interner,
+    itemFiles: [Int],
+    itemModules: [String],
+    itemNames: [ItemName]
+)
+
+alias Database = Db<Tables>
+
+def newTables(): Tables => Tables(memo(None), memo(""), memo(None), memo(FileSplit([], [], [])), memo(ItemList([], [])),
+    memo(None), newInterner(), newInterner(), [], [], [])
+
+// Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
+// appended and numbered from `tableCount`; one that keeps an answer needs a table here.
+def computes(): [(mutable Database, Int) -> Bool] => [input, input, computeTree, computeSplit, computeItems, computeSyntax]
+
+def newDatabase(): Database => newDb(newTables(), computes())
+
+// ---- Inputs ----
+
+// Sets a file's text and module, giving the file a number the first time, which it returns.
+// Setting what's already there changes nothing.
+def setFile(mutable db: Database, path: String, modulePath: String, text: String): Int {
+    val file = intern(mutable db.tables.files, path)
+    setSource(mutable db, file, Some(text))
+    val changed = store(mutable db.tables.modules, file, modulePath)
+    inputSet(mutable db.engine, moduleT, file, changed)
+    file
+}
+
+// A removed file has no tree and no items.
+def removeFile(mutable db: Database, path: String): Unit {
+    if val file = lookup(db.tables.files, path) {
+        setSource(mutable db, file, None)
+    }
+}
+
+private def setSource(mutable db: Database, file: Int, text: String?): Unit {
+    val changed = store(mutable db.tables.sources, file, text)
+    inputSet(mutable db.engine, sourceT, file, changed)
+}
+
+// The number of a file that has been set.
+def fileOf(db: Database, path: String): Int? => lookup(db.tables.files, path)
+
+def pathOf(db: Database, file: Int): String => nameOf(db.tables.files, file)
+
+// ---- Asking ----
+
+def source(mutable db: Database, file: Int): String? {
+    val ok = refresh(mutable db, sourceT, file)
+    answer(db.tables.sources, file, ok)
+}
+
+def moduleName(mutable db: Database, file: Int): String {
+    val ok = refresh(mutable db, moduleT, file)
+    answer(db.tables.modules, file, ok)
+}
+
+// None for a removed file.
+def tree(mutable db: Database, file: Int): Tree? {
+    val ok = refresh(mutable db, treeT, file)
+    answer(db.tables.trees, file, ok)
+}
+
+def split(mutable db: Database, file: Int): FileSplit {
+    val ok = refresh(mutable db, splitT, file)
+    answer(db.tables.splits, file, ok)
+}
+
+def items(mutable db: Database, file: Int): ItemList {
+    val ok = refresh(mutable db, itemsT, file)
+    answer(db.tables.items, file, ok)
+}
+
+// None for an item its file no longer declares.
+def itemSyntax(mutable db: Database, item: Int): Tree? {
+    val ok = refresh(mutable db, syntaxT, item)
+    answer(db.tables.syntax, item, ok)
+}
+
+// ---- Working them out ----
+
+private def computeTree(mutable db: Database, file: Int): Bool {
+    val parsed: Tree? = match source(mutable db, file) {
+        Some(text) => Some(parse(text))
+        None => None
+    }
+    store(mutable db.tables.trees, file, parsed)
+}
+
+private def computeSplit(mutable db: Database, file: Int): Bool {
+    val t = tree(mutable db, file) ?? return store(mutable db.tables.splits, file, FileSplit([], [], []))
+    val modulePath = moduleName(mutable db, file)
+    val nodes = declarations(t)
+    val names = itemNames(t, nodes)
+    mutable val keys: [Int] = []
+    mutable val starts: [Int] = []
+    for i in 0..length(nodes) {
+        keys ~= [itemKey(mutable db.tables, file, modulePath, names[i])]
+        starts ~= [nodeStart(t, nodes[i])]
+    }
+    store(mutable db.tables.splits, file, FileSplit(keys, nodes, starts))
+}
+
+private def itemKey(mutable tables: Tables, file: Int, modulePath: String, name: ItemName): Int {
+    val key = intern(mutable tables.itemKeys, "{file} {qualified(modulePath, name)}")
+    if key == length(tables.itemFiles) {
+        tables.itemFiles ~= [file]
+        tables.itemModules ~= [modulePath]
+        tables.itemNames ~= [name]
+    }
+    key
+}
+
+// A second item of a name already taken is reported at its own name, which only an exact duplicate
+// can be, since overloads are told apart by their parameter types.
+private def computeItems(mutable db: Database, file: Int): Bool {
+    val parts = split(mutable db, file)
+    mutable val texts: [String] = []
+    for item in parts.items {
+        texts ~= [text(db.tables.itemNames[item])]
+    }
+    val names = texts
+    val order = sortedBy(0..length(names), (i: Int) => names[i])
+    mutable val byName: [Int] = []
+    mutable val diagnostics: [Diagnostic] = []
+    for i in order {
+        val item = parts.items[i]
+        byName ~= [item]
+        val name = db.tables.itemNames[item]
+        if name.copy > 0 {
+            val t = tree(mutable db, file) ?? continue
+            val node = parts.nodes[i]
+            val main = mainToken(t, node)
+            diagnostics ~= [Diagnostic(item, tokenStart(t, main) - parts.starts[i], tokenEnd(t, main) - parts.starts[i],
+                "`{name.name}{name.params}` is already declared in this module")]
+        }
+    }
+    store(mutable db.tables.items, file, ItemList(byName, diagnostics))
+}
+
+private def computeSyntax(mutable db: Database, item: Int): Bool {
+    val file = db.tables.itemFiles[item]
+    val parts = split(mutable db, file)
+    for i in 0..length(parts.items) {
+        if parts.items[i] == item {
+            val t = tree(mutable db, file) ?? break
+            return store(mutable db.tables.syntax, item, Some(subtree(t, parts.nodes[i])))
+        }
+    }
+    store(mutable db.tables.syntax, item, None)
+}
+
+// ---- Items by name, and places in a file ----
+
+// `module.name`, with what tells it apart when it shares a name.
+def itemName(db: Database, item: Int): String => qualified(db.tables.itemModules[item], db.tables.itemNames[item])
+
+def itemFile(db: Database, item: Int): Int => db.tables.itemFiles[item]
+
+def itemNameOf(db: Database, item: Int): ItemName => db.tables.itemNames[item]
+
+// The item a file declares by a name as `text` writes it (`size`, `size(Shape)`, `test "adds"`).
+def findItem(mutable db: Database, path: String, name: String): Int? {
+    val file = fileOf(db, path) ?? return None
+    for item in items(mutable db, file).items {
+        if text(db.tables.itemNames[item]) == name {
+            return item
+        }
+    }
+    None
+}
+
+// Where an offset in an item's syntax is in its file, worked out from where the item starts now.
+def fileOffset(mutable db: Database, item: Int, offset: Int): Int? {
+    val parts = split(mutable db, db.tables.itemFiles[item])
+    for i in 0..length(parts.items) {
+        if parts.items[i] == item {
+            return parts.starts[i] + offset
+        }
+    }
+    None
+}
+
+// Where a diagnostic starts, or None if its item is gone.
+def place(mutable db: Database, d: Diagnostic): Place? {
+    val file = db.tables.itemFiles[d.item]
+    val offset = fileOffset(mutable db, d.item, d.start) ?? return None
+    val text = source(mutable db, file) ?? return None
+    val data = bytes(text)
+    mutable val line = 1
+    mutable val column = 1
+    for i in 0..offset {
+        if data[i] == 10 {
+            line += 1
+            column = 1
+        } else {
+            column += 1
+        }
+    }
+    Some(Place(pathOf(db, file), line, column))
+}
