@@ -26,6 +26,32 @@ def next(text: String): (Char, String)? {
     (uncheckedChar(value), uncheckedString(data[size..]))
 }
 
+// The last character of `text` and the text before it, or `None` when it's empty.
+def nextBack(text: String): (Char, String)? {
+    val data = bytes(text)
+    val size = length(data)
+    if size == 0 {
+        return None
+    }
+    mutable val start = size - 1
+    while (data[start] & 0xC0) == 0x80 {
+        start -= 1
+    }
+    val first = Int(data[start])
+    val before = uncheckedString(data[0..start])
+    if first < 0x80 {
+        return (uncheckedChar(first), before)
+    }
+    val count = size - start
+    mutable val value = if count == 2 => first & 0x1F else if count == 3 => first & 0x0F else first & 0x07
+    mutable val i = start + 1
+    while i < size {
+        value = (value << 6) | (Int(data[i]) & 0x3F)
+        i += 1
+    }
+    (uncheckedChar(value), before)
+}
+
 // `data` as a String, or `None` if it isn't UTF-8.
 def decode(data: [UInt8]): String? {
     if !isUtf8(data) {
@@ -87,6 +113,16 @@ private def isUtf8(data: [UInt8]): Bool {
     true
 }
 
+
+test "nextBack gives the last character and the text before it" {
+    expect(nextBack("") == None)
+    expect(nextBack("a") == Some(('a', "")))
+    expect(nextBack("silver") == Some(('r', "silve")))
+    expect(nextBack("caf\u{e9}") == Some(('\u{e9}', "caf")))
+    expect(nextBack("x\u{20ac}") == Some(('\u{20ac}', "x")))
+    expect(nextBack("\u{e9}\u{1f600}") == Some(('\u{1f600}', "\u{e9}")))
+    expect(nextBack("\u{1f600}") == Some(('\u{1f600}', "")))
+}
 
 test "slice cuts between characters" {
     expect(slice("silver", 1, 4) == "ilv")

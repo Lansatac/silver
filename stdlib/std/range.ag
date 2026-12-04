@@ -20,6 +20,22 @@ conform Interval<UInt8>: Sized & Indexed<UInt8>
 conform Interval<UInt16>: Sized & Indexed<UInt16>
 conform Interval<UInt32>: Sized & Indexed<UInt32>
 
+// A range that can give its last item and the range without it, as `next` gives its first.
+interface Backward<T> {
+    def nextBack(range: Self): (T, Self)?
+}
+
+conform [T]: Backward<T>
+conform String: Backward<Char>
+conform Interval<Int>: Backward<Int>
+conform Interval<Int8>: Backward<Int8>
+conform Interval<Int16>: Backward<Int16>
+conform Interval<Int32>: Backward<Int32>
+conform Interval<UInt>: Backward<UInt>
+conform Interval<UInt8>: Backward<UInt8>
+conform Interval<UInt16>: Backward<UInt16>
+conform Interval<UInt32>: Backward<UInt32>
+
 private def smaller(a: Int, b: Int): Int => if a < b => a else b
 
 private def checked(index: Int, size: Int): Int {
@@ -48,6 +64,13 @@ conform Mapped<R, T, U>: Range<U> when R: Range<T>
 conform Mapped<R, T, U>: Sized when R: Sized
 conform Mapped<R, T, U>: Indexed<U> when R: Indexed<T>
 
+def nextBack<R: Backward<T>, T, U>(m: Mapped<R, T, U>): (U, Mapped<R, T, U>)? {
+    val (item, before) = nextBack(m.source)?
+    (m.transform(item), Mapped(before, m.transform))
+}
+
+conform Mapped<R, T, U>: Backward<U> when R: Backward<T>
+
 // The first `left` items of its source, or all of them when it has fewer.
 type Taken<R>(source: R, left: Int)
 
@@ -65,6 +88,21 @@ def opIndex<R: Indexed<T>, T>(t: Taken<R>, index: Int): T => t.source[checked(in
 conform Taken<R>: Range<T> when R: Range<T>
 conform Taken<R>: Sized when R: Sized
 conform Taken<R>: Indexed<T> when R: Indexed<T>
+
+// The source's items past the ones taken are stepped back over first.
+def nextBack<R: Backward<T> & Sized, T>(t: Taken<R>): (T, Taken<R>)? {
+    mutable val remaining = t.source
+    mutable val extra = length(remaining) - t.left
+    while extra > 0 {
+        val (_, before) = nextBack(remaining)?
+        remaining = before
+        extra -= 1
+    }
+    val (item, before) = nextBack(remaining)?
+    (item, Taken(before, t.left - 1))
+}
+
+conform Taken<R>: Backward<T> when R: Backward<T> & Sized
 
 // Its source without the first `skip` items. They're stepped past when it's first stepped.
 type Dropped<R>(source: R, skip: Int)
@@ -93,6 +131,14 @@ conform Dropped<R>: Range<T> when R: Range<T>
 conform Dropped<R>: Sized when R: Sized
 conform Dropped<R>: Indexed<T> when R: Indexed<T>
 
+def nextBack<R: Backward<T> & Sized, T>(d: Dropped<R>): (T, Dropped<R>)? {
+    if length(d.source) <= d.skip { return None }
+    val (item, before) = nextBack(d.source)?
+    (item, Dropped(before, d.skip))
+}
+
+conform Dropped<R>: Backward<T> when R: Backward<T> & Sized
+
 // Pairs of an item from each source, until either ends.
 type Zipped<A, B>(left: A, right: B)
 
@@ -115,6 +161,28 @@ conform Zipped<A, B>: Range<(T, U)> when A: Range<T>, B: Range<U>
 conform Zipped<A, B>: Sized when A: Sized, B: Sized
 conform Zipped<A, B>: Indexed<(T, U)> when A: Indexed<T>, B: Indexed<U>
 
+// The longer side's items past the shorter side's end are stepped back over first.
+def nextBack<A: Backward<T> & Sized, T, B: Backward<U> & Sized, U>(z: Zipped<A, B>): ((T, U), Zipped<A, B>)? {
+    mutable val left = z.left
+    mutable val right = z.right
+    mutable val extra = length(left) - length(right)
+    while extra > 0 {
+        val (_, before) = nextBack(left)?
+        left = before
+        extra -= 1
+    }
+    while extra < 0 {
+        val (_, before) = nextBack(right)?
+        right = before
+        extra += 1
+    }
+    val (x, beforeLeft) = nextBack(left)?
+    val (y, beforeRight) = nextBack(right)?
+    ((x, y), Zipped(beforeLeft, beforeRight))
+}
+
+conform Zipped<A, B>: Backward<(T, U)> when A: Backward<T> & Sized, B: Backward<U> & Sized
+
 // Each item of its source with its position, counting from 0.
 type Enumerated<R>(source: R, position: Int)
 
@@ -131,6 +199,13 @@ def opIndex<R: Indexed<T>, T>(e: Enumerated<R>, index: Int): (Int, T) => (e.posi
 conform Enumerated<R>: Range<(Int, T)> when R: Range<T>
 conform Enumerated<R>: Sized when R: Sized
 conform Enumerated<R>: Indexed<(Int, T)> when R: Indexed<T>
+
+def nextBack<R: Backward<T> & Sized, T>(e: Enumerated<R>): ((Int, T), Enumerated<R>)? {
+    val (item, before) = nextBack(e.source)?
+    ((e.position + length(before), item), Enumerated(before, e.position))
+}
+
+conform Enumerated<R>: Backward<(Int, T)> when R: Backward<T> & Sized
 
 // Every `by`th item of its source, starting with the first.
 type Stepped<R>(source: R, by: Int)
@@ -169,6 +244,32 @@ conform Stepped<R>: Range<T> when R: Range<T>
 conform Stepped<R>: Sized when R: Sized
 conform Stepped<R>: Indexed<T> when R: Indexed<T>
 
+// Its source from the last item to the first: its `next` is its source's `nextBack`.
+type Reversed<R>(source: R)
+
+def reversed<C: Iterable<R>, R: Backward<T>, T>(source: C): Reversed<R> => Reversed(iterate(source))
+
+def next<R: Backward<T>, T>(r: Reversed<R>): (T, Reversed<R>)? {
+    val (item, before) = nextBack(r.source)?
+    (item, Reversed(before))
+}
+
+def nextBack<R: Range<T>, T>(r: Reversed<R>): (T, Reversed<R>)? {
+    val (item, after) = next(r.source)?
+    (item, Reversed(after))
+}
+
+def length<R: Sized>(r: Reversed<R>): Int => length(r.source)
+def opIndex<R: Indexed<T>, T>(r: Reversed<R>, index: Int): T {
+    val size = length(r)
+    r.source[size - 1 - checked(index, size)]
+}
+
+conform Reversed<R>: Range<T> when R: Backward<T>
+conform Reversed<R>: Backward<T> when R: Range<T>
+conform Reversed<R>: Sized when R: Sized
+conform Reversed<R>: Indexed<T> when R: Indexed<T>
+
 // Adapters that only step.
 
 // A range of its source's items for which `keep` is true.
@@ -187,6 +288,18 @@ def next<R: Range<T>, T>(f: Filtered<R, T>): (T, Filtered<R, T>)? {
 }
 
 conform Filtered<R, T>: Range<T> when R: Range<T>
+
+def nextBack<R: Backward<T>, T>(f: Filtered<R, T>): (T, Filtered<R, T>)? {
+    mutable val remaining = f.source
+    while val pair = nextBack(remaining) {
+        val (item, before) = pair
+        if f.keep(item) { return (item, Filtered(before, f.keep)) }
+        remaining = before
+    }
+    None
+}
+
+conform Filtered<R, T>: Backward<T> when R: Backward<T>
 
 // Its source's items up to the first for which `keep` is false.
 type TakenWhile<R, T>(source: R, keep: (T) -> Bool)
@@ -346,6 +459,10 @@ def last<C: Iterable<R>, R: Range<T>, T>(items: C): T? {
     if type R: Indexed<T> {
         val n = length(range)
         return if n == 0 => None else range[n - 1]
+    }
+    if type R: Backward<T> {
+        val (item, _) = nextBack(range)?
+        return item
     }
     mutable val result: T? = None
     for item in range { result = item }

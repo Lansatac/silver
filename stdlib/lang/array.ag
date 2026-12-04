@@ -16,3 +16,8 @@ intrinsic def length<T>(values: [T]): Int
 // The first element of `values` and the rest of it, or `None` when it's empty. This is what makes
 // an array a `Range`, though `for` loops over an array without calling it.
 def next<T>(values: [T]): (T, [T])? => if length(values) == 0 => None else (values[0], values[1..])
+// The last element of `values` and the ones before it, or `None` when it's empty.
+def nextBack<T>(values: [T]): (T, [T])? {
+    val size = length(values)
+    if size == 0 => None else (values[size - 1], values[0..size - 1])
+}
