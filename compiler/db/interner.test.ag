@@ -1,0 +1,38 @@
+test "a path gets the next number the first time it is seen, and the same one after" {
+    mutable val paths = newInterner()
+    expect(intern(mutable paths, "a/b.ag") == 0)
+    expect(intern(mutable paths, "a/c.ag") == 1)
+    expect(intern(mutable paths, "a/b.ag") == 0)
+    expect(count(paths) == 2)
+}
+
+test "a number names its path" {
+    mutable val paths = newInterner()
+    val b = intern(mutable paths, "a/b.ag")
+    val c = intern(mutable paths, "a/c.ag")
+    expect(nameOf(paths, c) == "a/c.ag")
+    expect(nameOf(paths, b) == "a/b.ag")
+}
+
+test "looking a path up doesn't give it a number" {
+    mutable val paths = newInterner()
+    expect(lookup(paths, "a.ag") == None)
+    expect(count(paths) == 0)
+    val a = intern(mutable paths, "a.ag")
+    expect(lookup(paths, "a.ag") == Some(a))
+}
+
+test "numbers hold while paths are added in between" {
+    mutable val paths = newInterner()
+    val first = intern(mutable paths, "first")
+    mutable val numbers: [Int] = []
+    for i in 0..1000 {
+        numbers ~= [intern(mutable paths, "file{i}")]
+    }
+    expect(intern(mutable paths, "first") == first)
+    for i in 0..1000 {
+        expect(intern(mutable paths, "file{i}") == numbers[i])
+        expect(nameOf(paths, numbers[i]) == "file{i}")
+    }
+    expect(count(paths) == 1001)
+}

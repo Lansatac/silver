@@ -1,0 +1,348 @@
+import lang.time : monotonicNanos
+import silver.db.memo
+
+// The queries these tests are written against, which show what a query's author writes.
+//
+//   Num(i)      an input
+//   Double(i)   twice Num(i)
+//   Parity(i)   Double(i) modulo 2, which is 0 whatever Num(i) is
+//   Count       an input: how many numbers Total adds
+//   Total       the sum of Double(i) for i below Count
+//   Ping, Pong  two queries that ask for each other, and Loop one that asks for itself
+//   Even(i)     whether Num(i) is even, so what asks for it changes less often than Num(i) does
+
+val numT: Int = 0
+val doubleT: Int = 1
+val parityT: Int = 2
+val countT: Int = 3
+val totalT: Int = 4
+val pingT: Int = 5
+val pongT: Int = 6
+val loopT: Int = 7
+val evenT: Int = 8
+val sumEvenT: Int = 9
+
+type Tables(
+    nums: Memo<Int>,
+    doubles: Memo<Int>,
+    parities: Memo<Int>,
+    counts: Memo<Int>,
+    totals: Memo<Int>,
+    pings: Memo<Int>,
+    pongs: Memo<Int>,
+    loops: Memo<Int>,
+    evens: Memo<Bool>,
+    sumEvens: Memo<Int>
+)
+
+alias World = Db<Tables>
+
+def newWorld(): World => newDb(
+    Tables(memo(0), memo(0), memo(0), memo(0), memo(0), memo(100), memo(200), memo(5), memo(false), memo(0)),
+    [input, computeDouble, computeParity, input, computeTotal, computePing, computePong, computeLoop,
+        computeEven, computeSumEven]
+)
+
+def num(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, numT, i)
+    answer(db.tables.nums, i, ok)
+}
+
+def double(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, doubleT, i)
+    answer(db.tables.doubles, i, ok)
+}
+
+def parity(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, parityT, i)
+    answer(db.tables.parities, i, ok)
+}
+
+def count(mutable db: World): Int {
+    val ok = refresh(mutable db, countT, 0)
+    answer(db.tables.counts, 0, ok)
+}
+
+def total(mutable db: World): Int {
+    val ok = refresh(mutable db, totalT, 0)
+    answer(db.tables.totals, 0, ok)
+}
+
+def ping(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, pingT, i)
+    answer(db.tables.pings, i, ok)
+}
+
+def pong(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, pongT, i)
+    answer(db.tables.pongs, i, ok)
+}
+
+def loop(mutable db: World, i: Int): Int {
+    val ok = refresh(mutable db, loopT, i)
+    answer(db.tables.loops, i, ok)
+}
+
+def even(mutable db: World, i: Int): Bool {
+    val ok = refresh(mutable db, evenT, i)
+    answer(db.tables.evens, i, ok)
+}
+
+def sumEven(mutable db: World): Int {
+    val ok = refresh(mutable db, sumEvenT, 0)
+    answer(db.tables.sumEvens, 0, ok)
+}
+
+def setNum(mutable db: World, i: Int, value: Int): Unit {
+    val changed = store(mutable db.tables.nums, i, value)
+    inputSet(mutable db.engine, numT, i, changed)
+}
+
+def setCount(mutable db: World, value: Int): Unit {
+    val changed = store(mutable db.tables.counts, 0, value)
+    inputSet(mutable db.engine, countT, 0, changed)
+}
+
+def computeDouble(mutable db: World, i: Int): Unit {
+    begin(mutable db.engine, doubleT, i)
+    val value = num(mutable db, i) * 2
+    val changed = store(mutable db.tables.doubles, i, value)
+    finish(mutable db.engine, doubleT, i, changed)
+}
+
+def computeParity(mutable db: World, i: Int): Unit {
+    begin(mutable db.engine, parityT, i)
+    val value = double(mutable db, i) % 2
+    val changed = store(mutable db.tables.parities, i, value)
+    finish(mutable db.engine, parityT, i, changed)
+}
+
+def computeTotal(mutable db: World, _: Int): Unit {
+    begin(mutable db.engine, totalT, 0)
+    mutable val sum = 0
+    for i in 0..count(mutable db) {
+        sum += double(mutable db, i)
+    }
+    val changed = store(mutable db.tables.totals, 0, sum)
+    finish(mutable db.engine, totalT, 0, changed)
+}
+
+def computePing(mutable db: World, i: Int): Unit {
+    begin(mutable db.engine, pingT, i)
+    val value = 1 + pong(mutable db, i)
+    val changed = store(mutable db.tables.pings, i, value)
+    finish(mutable db.engine, pingT, i, changed)
+}
+
+def computePong(mutable db: World, i: Int): Unit {
+    begin(mutable db.engine, pongT, i)
+    val value = 10 + ping(mutable db, i)
+    val changed = store(mutable db.tables.pongs, i, value)
+    finish(mutable db.engine, pongT, i, changed)
+}
+
+def computeLoop(mutable db: World, i: Int): Unit {
+    begin(mutable db.engine, loopT, i)
+    val value = 1 + loop(mutable db, i)
+    val changed = store(mutable db.tables.loops, i, value)
+    finish(mutable db.engine, loopT, i, changed)
+}
+
+def computeEven(mutable db: World, i: Int): Unit {
+    begin(mutable db.engine, evenT, i)
+    val value = num(mutable db, i) % 2 == 0
+    val changed = store(mutable db.tables.evens, i, value)
+    finish(mutable db.engine, evenT, i, changed)
+}
+
+def computeSumEven(mutable db: World, _: Int): Unit {
+    begin(mutable db.engine, sumEvenT, 0)
+    mutable val n = 0
+    for i in 0..count(mutable db) {
+        if even(mutable db, i) {
+            n += 1
+        }
+    }
+    val changed = store(mutable db.tables.sumEvens, 0, n)
+    finish(mutable db.engine, sumEvenT, 0, changed)
+}
+
+def worldOf(n: Int): World {
+    mutable val db = newWorld()
+    for i in 0..n {
+        setNum(mutable db, i, i)
+    }
+    setCount(mutable db, n)
+    db
+}
+
+// Runs `work` and says how many queries were worked out while it ran.
+def ran(mutable db: World, work: (mutable World) -> Unit): Int {
+    val before = executed(db)
+    work(mutable db)
+    executed(db) - before
+}
+
+def askTotal(mutable db: World): Unit {
+    _ = total(mutable db)
+}
+
+test "the first ask works out everything it needs, and the answer is right" {
+    mutable val db = worldOf(3)
+    expect(total(mutable db) == 6)
+    expect(executed(db) == 4)
+}
+
+test "nothing runs when nothing changed" {
+    mutable val db = worldOf(4)
+    _ = total(mutable db)
+    expect(ran(mutable db, askTotal) == 0)
+    expect(total(mutable db) == 12)
+}
+
+test "nothing runs when an input is set to a value equal to the old one" {
+    mutable val db = worldOf(4)
+    _ = total(mutable db)
+    setNum(mutable db, 2, 2)
+    setCount(mutable db, 4)
+    expect(ran(mutable db, askTotal) == 0)
+    expect(total(mutable db) == 12)
+}
+
+test "an input changed and changed back before asking reruns only what asked for it directly" {
+    mutable val db = worldOf(4)
+    _ = total(mutable db)
+    setNum(mutable db, 1, 50)
+    setNum(mutable db, 1, 1)
+    // Double(1) is worked out again and is the same as before, so Total isn't.
+    expect(ran(mutable db, askTotal) == 1)
+    expect(total(mutable db) == 12)
+}
+
+test "a changed input reruns what asked for it, directly or through others, and no more" {
+    mutable val db = worldOf(4)
+    _ = total(mutable db)
+    setNum(mutable db, 2, 10)
+    // Double(2), then Total, which asked for it.
+    expect(ran(mutable db, askTotal) == 2)
+    expect(total(mutable db) == 0 + 2 + 20 + 6)
+}
+
+test "an answer that comes out equal stops the change there" {
+    mutable val db = worldOf(3)
+    expect(sumEven(mutable db) == 2)
+    // 0 becomes 2: Even(0) is worked out again, comes out true as before, and SumEven isn't.
+    setNum(mutable db, 0, 2)
+    expect(ran(mutable db, sumEvenAsk) == 1)
+    expect(sumEven(mutable db) == 2)
+    // 2 becomes 3: Even(2) changes, so SumEven is worked out again.
+    setNum(mutable db, 2, 3)
+    expect(ran(mutable db, sumEvenAsk) == 2)
+    expect(sumEven(mutable db) == 1)
+}
+
+def sumEvenAsk(mutable db: World): Unit {
+    _ = sumEven(mutable db)
+}
+
+test "a change through a chain stops at the first answer that is equal" {
+    mutable val db = worldOf(2)
+    expect(parity(mutable db, 1) == 0)
+    setNum(mutable db, 1, 7)
+    // Double(1) is worked out and differs, so Parity(1) is, and its answer is the same.
+    expect(ran(mutable db, parityAsk) == 2)
+    expect(parity(mutable db, 1) == 0)
+    expect(ran(mutable db, parityAsk) == 0)
+}
+
+def parityAsk(mutable db: World): Unit {
+    _ = parity(mutable db, 1)
+}
+
+test "an answer nothing asks for any more isn't worked out again" {
+    mutable val db = worldOf(4)
+    expect(total(mutable db) == 12)
+    setCount(mutable db, 2)
+    expect(total(mutable db) == 2)
+    // Num(3) feeds only Double(3), which Total no longer asks for.
+    setNum(mutable db, 3, 99)
+    expect(ran(mutable db, askTotal) == 0)
+    // Asking for it directly does work it out.
+    expect(double(mutable db, 3) == 198)
+    // And it is asked for again when the count grows.
+    setCount(mutable db, 4)
+    expect(total(mutable db) == 0 + 2 + 4 + 198)
+}
+
+test "a query asked for while it is worked out answers what its table declares: a cycle of two" {
+    mutable val db = worldOf(0)
+    // Ping asks Pong, which asks Ping: Pong gets Ping's 100 and is 110, so Ping is 111.
+    expect(ping(mutable db, 0) == 111)
+    expect(pong(mutable db, 0) == 110)
+    expect(executed(db) == 2)
+    // Asking again, from the other end, works nothing out.
+    expect(ran(mutable db, pingAsk) == 0)
+}
+
+def pingAsk(mutable db: World): Unit {
+    _ = ping(mutable db, 0)
+    _ = pong(mutable db, 0)
+}
+
+test "a cycle of two asked from the other end answers with the other table's declaration" {
+    mutable val db = worldOf(0)
+    // Pong first: Ping gets Pong's 200 and is 201, so Pong is 211.
+    expect(pong(mutable db, 3) == 211)
+    expect(ping(mutable db, 3) == 201)
+}
+
+test "a query that asks for itself answers what its table declares: a cycle of one" {
+    mutable val db = worldOf(0)
+    expect(loop(mutable db, 0) == 6)
+    expect(loop(mutable db, 1) == 6)
+    expect(executed(db) == 2)
+}
+
+test "a cycle is the same answer after an unrelated input changes" {
+    mutable val db = worldOf(1)
+    expect(ping(mutable db, 0) == 111)
+    setNum(mutable db, 0, 9)
+    expect(ping(mutable db, 0) == 111)
+    expect(pong(mutable db, 0) == 110)
+}
+
+
+// Nanoseconds for a plain loop of array reads and writes, to say how fast this build runs code at
+// all: the interpreter is a hundred times slower than optimized code, and the limit below is a
+// multiple of this so the same test serves every backend.
+def loopNanos(): Int {
+    mutable val xs = [0, 1, 2, 3, 4, 5, 6, 7]
+    val started = monotonicNanos()
+    for i in 0..200000 {
+        xs[i % 8] = xs[(i + 1) % 8] + i
+    }
+    val spent = monotonicNanos() - started
+    if xs[0] < 0 { return 0 }
+    spent
+}
+
+// 100,000 answers, each asking for one input, and a Total asking for all of them. After one
+// unrelated input changes, asking again checks every answer and works none out.
+test "verifying 100,000 unchanged answers is fast" {
+    mutable val db = worldOf(100000)
+    setNum(mutable db, 100000, 0)
+    setCount(mutable db, 100000)
+    _ = total(mutable db)
+    setNum(mutable db, 100000, 1)
+    val before = executed(db)
+    val baseline = loopNanos()
+    val started = monotonicNanos()
+    _ = total(mutable db)
+    val spent = monotonicNanos() - started
+    expect(executed(db) == before)
+    // Optimized it takes under 10 ms; it fails above 50 ms, or above 300 loops where a build runs
+    // code more slowly than that allows for. The time is in the failure's message and not printed,
+    // since the backends' output has to agree.
+    val limit = if baseline * 300 > 50000000 => baseline * 300 else 50000000
+    expect(spent < limit, "verifying 100000 answers took {Float(spent) / 1000000.0} ms, {Float(spent) / Float(baseline)} times a loop of 200000 array writes")
+}

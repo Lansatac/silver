@@ -1,0 +1,25 @@
+// Small integers for paths, so a query's key is a number and asking by number never hashes a string.
+module silver.db.interner
+
+// Numbers are given in the order paths are first seen and never taken back, so a number means the
+// same path for the rest of the session whatever is edited.
+type Interner(numbers: [String: Int], names: [String])
+
+def newInterner(): Interner => Interner([:], [])
+
+def intern(mutable table: Interner, name: String): Int {
+    if val found = table.numbers[name] {
+        return found
+    }
+    val number = length(table.names)
+    table.numbers[name] = number
+    table.names ~= [name]
+    number
+}
+
+// The number of a path that has one, without giving it one.
+def lookup(table: Interner, name: String): Int? => table.numbers[name]
+
+def nameOf(table: Interner, number: Int): String => table.names[number]
+
+def count(table: Interner): Int => length(table.names)

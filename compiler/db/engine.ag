@@ -1,0 +1,118 @@
+// The engine sees stamps and never an answer: for each key, what its answer asked for, the revision
+// it last changed and the revision it was last checked. A key is a table (a query) and an index
+// packed into one Int, so an answer's dependencies are an array of numbers.
+module silver.db.engine
+
+// One table's stamps, in arrays indexed by the key's number. `verifiedAt` is -1 until the key has
+// an answer, and `busy` is true while it is being worked out or checked.
+type Stamps(changedAt: [Int], verifiedAt: [Int], asked: [[Int]], busy: [Bool])
+
+type Engine(revision: Int, tables: [Stamps], frames: [[Int]], depth: Int, executed: Int)
+
+// The engine and the tables of the answers it keeps. `computes` is indexed by table and works out
+// one key's answer, as `begin` and `finish` bracket.
+type Db<T>(engine: Engine, tables: T, computes: [(mutable Db<T>, Int) -> Unit])
+
+val tableBits: Int = 65536
+
+def key(table: Int, index: Int): Int => index * tableBits + table
+def tableOf(key: Int): Int => key % tableBits
+def indexOf(key: Int): Int => key / tableBits
+
+def newEngine(tables: Int): Engine {
+    mutable val stamps: [Stamps] = []
+    for _ in 0..tables {
+        stamps ~= [Stamps([], [], [], [])]
+    }
+    Engine(0, stamps, [], 0, 0)
+}
+
+def newDb<T>(tables: T, computes: [(mutable Db<T>, Int) -> Unit]): Db<T> =>
+    Db(newEngine(length(computes)), tables, computes)
+
+// How many queries have been worked out, for tests that count what ran.
+def executed<T>(db: Db<T>): Int => db.engine.executed
+
+// The compute of an input's table: an input is set, never worked out.
+def input<T>(mutable db: Db<T>, index: Int): Unit => panic("an input that was never set")
+
+def grow(mutable e: Engine, table: Int, index: Int): Unit {
+    while length(e.tables[table].verifiedAt) <= index {
+        e.tables[table].changedAt ~= [-1]
+        e.tables[table].verifiedAt ~= [-1]
+        e.tables[table].asked ~= [[]]
+        e.tables[table].busy ~= [false]
+    }
+}
+
+// An input was given a value: a revision of its own if the value differs from the last.
+def inputSet(mutable e: Engine, table: Int, index: Int, changed: Bool): Unit {
+    grow(mutable e, table, index)
+    if changed {
+        e.revision += 1
+        e.tables[table].changedAt[index] = e.revision
+    }
+    e.tables[table].verifiedAt[index] = e.revision
+}
+
+def begin(mutable e: Engine, table: Int, index: Int): Unit {
+    if e.depth < length(e.frames) {
+        e.frames[e.depth] = []
+    } else {
+        e.frames ~= [[]]
+    }
+    e.depth += 1
+    e.tables[table].busy[index] = true
+}
+
+// Closes what `begin` opened: the keys asked for in between are the answer's dependencies, and the
+// answer changed now unless it is equal to the one before.
+def finish(mutable e: Engine, table: Int, index: Int, changed: Bool): Unit {
+    e.depth -= 1
+    e.executed += 1
+    if changed {
+        e.tables[table].changedAt[index] = e.revision
+    }
+    e.tables[table].asked[index] = e.frames[e.depth]
+    e.tables[table].verifiedAt[index] = e.revision
+    e.tables[table].busy[index] = false
+}
+
+// Asks for a query's answer, from inside another query or from a client. False means it's in a
+// cycle, and the author answers what the table declares for one.
+def refresh<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
+    if db.engine.depth > 0 {
+        db.engine.frames[db.engine.depth - 1] ~= [key(table, index)]
+    }
+    settle(mutable db, table, index)
+}
+
+def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
+    grow(mutable db.engine, table, index)
+    if db.engine.tables[table].busy[index] {
+        return false
+    }
+    val verified = db.engine.tables[table].verifiedAt[index]
+    if verified == db.engine.revision {
+        return true
+    }
+    if verified >= 0 {
+        db.engine.tables[table].busy[index] = true
+        mutable val stale = false
+        for asked in db.engine.tables[table].asked[index] {
+            val t = tableOf(asked)
+            val i = indexOf(asked)
+            if !settle(mutable db, t, i) || db.engine.tables[t].changedAt[i] > verified {
+                stale = true
+                break
+            }
+        }
+        db.engine.tables[table].busy[index] = false
+        if !stale {
+            db.engine.tables[table].verifiedAt[index] = db.engine.revision
+            return true
+        }
+    }
+    db.computes[table](mutable db, index)
+    true
+}

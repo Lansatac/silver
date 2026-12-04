@@ -1,0 +1,35 @@
+// The answers of one query, in an array indexed by the key's number. Each query has a table of its
+// own answer type, so asking gives that type with nothing to take apart.
+module silver.db.memo
+
+// `onCycle` is what the query answers when it is asked for while it is being worked out.
+type Memo<V>(answers: [V?], onCycle: V)
+
+def memo<V>(onCycle: V): Memo<V> => Memo([], onCycle)
+
+// Records an answer and says whether it differs from the one before, which is what decides whether
+// anything that asked for it is worked out again.
+def store<V>(mutable table: Memo<V>, index: Int, answer: V): Bool {
+    while length(table.answers) <= index {
+        table.answers ~= [None]
+    }
+    if val before = table.answers[index] {
+        if before == answer {
+            return false
+        }
+    }
+    table.answers[index] = Some(answer)
+    true
+}
+
+// What a query's author returns after asking the engine: the answer, or the cycle's answer when the
+// engine said the query is in a cycle.
+def answer<V>(table: Memo<V>, index: Int, available: Bool): V {
+    if !available {
+        return table.onCycle
+    }
+    if val found = table.answers[index] {
+        return found
+    }
+    panic("no answer for a query that was asked")
+}
