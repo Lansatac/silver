@@ -103,68 +103,52 @@ def setCount(mutable db: World, value: Int): Unit {
     inputSet(mutable db.engine, countT, 0, changed)
 }
 
-def computeDouble(mutable db: World, i: Int): Unit {
-    begin(mutable db.engine, doubleT, i)
+def computeDouble(mutable db: World, i: Int): Bool {
     val value = num(mutable db, i) * 2
-    val changed = store(mutable db.tables.doubles, i, value)
-    finish(mutable db.engine, doubleT, i, changed)
+    store(mutable db.tables.doubles, i, value)
 }
 
-def computeParity(mutable db: World, i: Int): Unit {
-    begin(mutable db.engine, parityT, i)
+def computeParity(mutable db: World, i: Int): Bool {
     val value = double(mutable db, i) % 2
-    val changed = store(mutable db.tables.parities, i, value)
-    finish(mutable db.engine, parityT, i, changed)
+    store(mutable db.tables.parities, i, value)
 }
 
-def computeTotal(mutable db: World, _: Int): Unit {
-    begin(mutable db.engine, totalT, 0)
+def computeTotal(mutable db: World, _: Int): Bool {
     mutable val sum = 0
     for i in 0..count(mutable db) {
         sum += double(mutable db, i)
     }
-    val changed = store(mutable db.tables.totals, 0, sum)
-    finish(mutable db.engine, totalT, 0, changed)
+    store(mutable db.tables.totals, 0, sum)
 }
 
-def computePing(mutable db: World, i: Int): Unit {
-    begin(mutable db.engine, pingT, i)
+def computePing(mutable db: World, i: Int): Bool {
     val value = 1 + pong(mutable db, i)
-    val changed = store(mutable db.tables.pings, i, value)
-    finish(mutable db.engine, pingT, i, changed)
+    store(mutable db.tables.pings, i, value)
 }
 
-def computePong(mutable db: World, i: Int): Unit {
-    begin(mutable db.engine, pongT, i)
+def computePong(mutable db: World, i: Int): Bool {
     val value = 10 + ping(mutable db, i)
-    val changed = store(mutable db.tables.pongs, i, value)
-    finish(mutable db.engine, pongT, i, changed)
+    store(mutable db.tables.pongs, i, value)
 }
 
-def computeLoop(mutable db: World, i: Int): Unit {
-    begin(mutable db.engine, loopT, i)
+def computeLoop(mutable db: World, i: Int): Bool {
     val value = 1 + loop(mutable db, i)
-    val changed = store(mutable db.tables.loops, i, value)
-    finish(mutable db.engine, loopT, i, changed)
+    store(mutable db.tables.loops, i, value)
 }
 
-def computeEven(mutable db: World, i: Int): Unit {
-    begin(mutable db.engine, evenT, i)
+def computeEven(mutable db: World, i: Int): Bool {
     val value = num(mutable db, i) % 2 == 0
-    val changed = store(mutable db.tables.evens, i, value)
-    finish(mutable db.engine, evenT, i, changed)
+    store(mutable db.tables.evens, i, value)
 }
 
-def computeSumEven(mutable db: World, _: Int): Unit {
-    begin(mutable db.engine, sumEvenT, 0)
+def computeSumEven(mutable db: World, _: Int): Bool {
     mutable val n = 0
     for i in 0..count(mutable db) {
         if even(mutable db, i) {
             n += 1
         }
     }
-    val changed = store(mutable db.tables.sumEvens, 0, n)
-    finish(mutable db.engine, sumEvenT, 0, changed)
+    store(mutable db.tables.sumEvens, 0, n)
 }
 
 def worldOf(n: Int): World {
@@ -371,14 +355,18 @@ test "verifying 100,000 unchanged answers is fast" {
     _ = total(mutable db)
     setNum(mutable db, 100000, 1)
     val before = executed(db)
-    val baseline = loopNanos()
+    mutable val baseline = loopNanos()
+    for _ in 0..4 {
+        val again = loopNanos()
+        if again < baseline { baseline = again }
+    }
     val started = monotonicNanos()
     _ = total(mutable db)
     val spent = monotonicNanos() - started
     expect(executed(db) == before)
-    // Optimized it takes under 10 ms; it fails above 50 ms, or above 300 loops where a build runs
-    // code more slowly than that allows for. The time is in the failure's message and not printed,
+    // Optimized it takes under 10 ms and fails above 30 ms (or, where a build runs code more slowly
+    // than that, above 200 times the fastest of five calibration loops). The time is in the failure's message and not printed,
     // since the backends' output has to agree.
-    val limit = if baseline * 300 > 50000000 => baseline * 300 else 50000000
+    val limit = if baseline * 200 > 30000000 => baseline * 200 else 30000000
     expect(spent < limit, "verifying 100000 answers took {Float(spent) / 1000000.0} ms, {Float(spent) / Float(baseline)} times a loop of 200000 array writes")
 }
