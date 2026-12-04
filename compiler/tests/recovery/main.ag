@@ -1,0 +1,185 @@
+// Holds silver.syntax's error recovery to what has to be true for any input: that parsing ends,
+// without a panic, with the text written back from the tree being the input's and a tree whose
+// nodes are well formed. Each file a list names is parsed whole, then each prefix of it that ends
+// at a token, and it with each token taken out. A loop or a panic stops the program, and anything
+// else wrong is printed and makes it fail.
+//
+// Parsing every prefix of a large file whole costs the square of its size, so a mutation is parsed
+// with only the declarations it can reach: a declaration's prefixes from its start, and with a token
+// taken out, it and the declaration after it, since recovery takes up again at a declaration's line
+// and what follows parses as it did before. In a large function or test the same is done a level
+// down, with its body's statements: the header, the statements reached, and the closing brace.
+//
+//     recovery <list>
+module silver.recovery.main
+
+import lang.process : exit
+import lang.string : slice
+import std.file
+import std.string
+import silver.syntax
+
+def main(args: [String]): Unit ! IoError {
+    if length(args) != 1 {
+        eprintl("usage: recovery <file listing the files to parse>")
+        exit(2)
+    }
+    mutable val failures = 0
+    mutable val parses = 0
+    for path in lines(readFile(args[0])?) {
+        if isEmpty(path) {
+            continue
+        }
+        match readFile(path) {
+            Ok(source) => {
+                val (found, count) = checkFile(path, source)
+                failures += found
+                parses += count
+            }
+            Error(_) => {
+                printl("{path}: unreadable")
+                failures += 1
+            }
+        }
+    }
+    printl("{parses} parses, {failures} wrong")
+    if failures > 0 {
+        exit(1)
+    }
+}
+
+// The number of parses found wrong and the number made, for one file.
+private def checkFile(path: String, source: String): (Int, Int) {
+    val t = parse(source)
+    mutable val failures = check(path, "whole", source, t)
+    mutable val parses = 1
+    val units = unitStarts(t)
+    mutable val u = 0
+    while u + 1 < length(units) {
+        val from = units[u]
+        val to = units[u + 1]
+        val reach = tokenStart(t, if u + 2 < length(units) => units[u + 2] else to)
+        val body = bigBody(t, from, to)
+        if body == 0 {
+            val (f, n) = mutate(path, source, t, from, to, "", reach, "")
+            failures += f
+            parses += n
+        } else {
+            // The statements of a large declaration's body, each with the declaration's header, the
+            // statement after it and the closing brace; the header and the brace with the whole of it.
+            val statements = children(t, body)
+            val close = lastToken(t, body)
+            val firstStatement = firstToken(t, statements[0])
+            val header = slice(source, tokenStart(t, from), tokenStart(t, firstStatement))
+            val tail = slice(source, tokenStart(t, close), tokenStart(t, to))
+            mutable val (f, n) = mutate(path, source, t, from, firstStatement, "", reach, "")
+            mutable val s = 0
+            while s < length(statements) {
+                val end = if s + 1 < length(statements) => firstToken(t, statements[s + 1]) else close
+                val after = if s + 2 < length(statements) => firstToken(t, statements[s + 2]) else close
+                val (f2, n2) = mutate(path, source, t, firstToken(t, statements[s]), end, header, tokenStart(t, after), tail)
+                f += f2
+                n += n2
+                s += 1
+            }
+            val (f3, n3) = mutate(path, source, t, close, to, "", reach, "")
+            failures += f + f3
+            parses += n + n3
+        }
+        u += 1
+    }
+    (failures, parses)
+}
+
+// Parses, for each token from `from` up to `to`, `before` and the text from `from` to the token's
+// end; and `before`, the text from `from` up to the offset `reach` without the token, and `after`.
+// Gives the number of parses found wrong and the number made.
+private def mutate(path: String, source: String, t: Tree, from: Int, to: Int, before: String, reach: Int,
+    after: String): (Int, Int) {
+    mutable val failures = 0
+    mutable val parses = 0
+    val unitStart = tokenStart(t, from)
+    mutable val token = from
+    while token < to {
+        val start = tokenStart(t, token)
+        val end = tokenEnd(t, token)
+        val prefix = before ~ slice(source, unitStart, end)
+        failures += check(path, "the prefix from {unitStart} to {end}", prefix, parse(prefix))
+        val removed = before ~ slice(source, unitStart, start) ~ slice(source, end, reach) ~ after
+        failures += check(path, "from {unitStart} to {reach} without {start} to {end}", removed, parse(removed))
+        parses += 2
+        token += 1
+    }
+    (failures, parses)
+}
+
+// The body of the declaration that runs from token `from` to `to`, when it's a function or test of
+// more than a few hundred tokens whose body is a closed block of statements, else NoNode.
+private def bigBody(t: Tree, from: Int, to: Int): Int {
+    if to - from < 300 {
+        return 0
+    }
+    for item in children(t, root(t)) {
+        if firstToken(t, item) == from && (kind(t, item) == Function || kind(t, item) == Test) {
+            val body = child(t, item, childCount(t, item) - 1)
+            val closed = kind(t, body) == Block && tokenKind(t, lastToken(t, body)) == RightBrace
+            return if closed && childCount(t, body) > 0 => body else 0
+        }
+    }
+    0
+}
+
+// The tokens where each of the file's declarations starts, the first being 0 and each running to
+// the next, with the End token last.
+private def unitStarts(t: Tree): [Int] {
+    mutable val starts = [0]
+    val file = root(t)
+    for item in children(t, file) {
+        val first = firstToken(t, item)
+        if first > starts[length(starts) - 1] {
+            starts ~= [first]
+        }
+    }
+    starts ~ [tokenCount(t) - 1]
+}
+
+// 1 if the tree of `text` is wrong, saying how, else 0.
+private def check(path: String, what: String, text: String, t: Tree): Int {
+    val problem = problemIn(text, t)
+    if isEmpty(problem) {
+        return 0
+    }
+    printl("{path}, {what}: {problem}")
+    1
+}
+
+private def problemIn(text: String, t: Tree): String {
+    if writeBack(t) != text {
+        return "the text written back from the tree isn't the input's"
+    }
+    if kind(t, root(t)) != File {
+        return "the root isn't a File"
+    }
+    val size = length(bytes(text))
+    for e in errors(t) {
+        if e.start < 0 || e.end < e.start || e.end > size {
+            return "an error from {e.start} to {e.end} isn't in the input"
+        }
+    }
+    mutable val n = 1
+    while n < nodeCount(t) {
+        for c in children(t, n) {
+            if c >= n {
+                return "node {n}'s child {c} doesn't come before it"
+            }
+        }
+        if kind(t, n) != File && (firstToken(t, n) > lastToken(t, n) || lastToken(t, n) >= tokenCount(t)) {
+            return "node {n}, a {kind(t, n)}, covers tokens {firstToken(t, n)} to {lastToken(t, n)}"
+        }
+        if kind(t, n) == Malformed && childCount(t, n) > 0 {
+            return "a Malformed node has children"
+        }
+        n += 1
+    }
+    ""
+}

@@ -2,7 +2,8 @@
 # interpreted and compiled (which have to agree), then silver.syntax held to the D parser. For every
 # .ag file git has and each of the D parser's own test cases, both parsers' trees are dumped in one
 # form, every position included, and have to be the same, as does a rejected file's first error;
-# the text written back from silver.syntax's tree has to be the file's. $env:SILVER is the front end,
+# the text written back from silver.syntax's tree has to be the file's; and its error recovery held
+# to ending well on each file's prefixes and on it with a token taken out. $env:SILVER is the front end,
 # else the one a build of this repository ships in out\, and $env:DMD the D compiler, else dmd.
 # A command that can't be started stops the script, which then fails.
 $ErrorActionPreference = 'Stop'
@@ -35,6 +36,11 @@ try
     & "$work\syntaxdump.exe" "$work\files.txt" "$work\silver.txt"
     if ($LASTEXITCODE -ne 0) { exit 1 }
     & "$work\syntaxdump-d.exe" compare "$work\d.txt" "$work\silver.txt"
+    if ($LASTEXITCODE -ne 0) { $status = 1 }
+    # Parsing ends for every prefix of each file and it with any one token taken out.
+    & $silver build -O -o "$work\recovery.exe" compiler/tests/recovery
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    & "$work\recovery.exe" "$work\files.txt"
     if ($LASTEXITCODE -ne 0) { $status = 1 }
 }
 finally

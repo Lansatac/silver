@@ -1,6 +1,6 @@
 // Splits Silver source into tokens, each a kind and the byte offset it starts at. Every byte of a
-// file that lexes is in a token or is whitespace between two: comments and a first line starting
-// with `#!` are tokens too, which the parser passes over. The newline rule is applied here, as
+// file, whether it lexes or not, is in a token or is whitespace between two: comments and a first
+// line starting with `#!` are tokens too, which the parser passes over. The newline rule is applied here, as
 // `notes/syntax.md` has it.
 module silver.syntax.lexer
 
@@ -14,6 +14,9 @@ type TokenKind = End
     // Lexing failed here; the lexer's `errors` say why.
     | Bad
     | LineComment | BlockComment | Shebang
+    // The rest of the line after a bad escape, which the lexer passes over as the D lexer does, so
+    // its text is still in a token. The parser passes over it as it does a comment.
+    | Skipped
     | Ident | TypeName | Integer | HexInteger | BinaryInteger | FloatNumber | CharToken
     | StringStart | StringText | StringEscape | HoleStart | HoleEnd | StringEnd
     | KwAlias | KwBreak | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn
@@ -35,6 +38,9 @@ type LexError(start: Int, end: Int, message: String)
 type Lexed(kinds: [TokenKind], starts: [Int], errors: [LexError])
 
 def isComment(kind: TokenKind): Bool => kind == LineComment || kind == BlockComment || kind == Shebang
+
+// Whether the parser passes over a token of this kind: a comment, or text skipped after an error.
+def passedOver(kind: TokenKind): Bool => isComment(kind) || kind == Skipped
 
 def isKeyword(kind: TokenKind): Bool => match kind {
     KwAlias | KwBreak | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn => true
@@ -148,7 +154,7 @@ def tokenEnd(data: [UInt8], lexed: Lexed, index: Int): Int {
             }
             start
         }
-        LineComment | Shebang => lineEnd(data, start)
+        LineComment | Shebang | Skipped => lineEnd(data, start)
         BlockComment => blockCommentEnd(data, start) ?? length(data)
         Ident | TypeName => identEnd(data, start)
         Integer | FloatNumber => {
@@ -352,6 +358,15 @@ private def comment(mutable lx: Lexer, kind: TokenKind, start: Int): Unit {
 private def report(mutable lx: Lexer, start: Int, end: Int, message: String): Unit {
     emit(mutable lx, Bad, start)
     lx.errors ~= [LexError(start, end, message)]
+}
+
+// Passes over the rest of the line, keeping it as a Skipped token.
+private def skipLine(mutable lx: Lexer): Unit {
+    val end = lineEnd(lx.data, lx.i)
+    if end > lx.i {
+        comment(mutable lx, Skipped, lx.i)
+    }
+    lx.i = end
 }
 
 // Spaces, tabs, comments and line breaks. A line break inside a block comment doesn't count.
@@ -600,7 +615,7 @@ private def lexStringPart(mutable lx: Lexer): Unit {
                 lx.holes = []
                 report(mutable lx, start, lx.i,
                     "`{slice(lx.source, start, lx.i)}` isn't an escape; write `\\\\` for a backslash")
-                lx.i = lineEnd(lx.data, lx.i)
+                skipLine(mutable lx)
             }
         }
         _ => {
@@ -627,7 +642,7 @@ private def lexChar(mutable lx: Lexer): Unit {
                 lx.i = nextCharacter(lx.data, if escapeStart + 1 < length(lx.data) => escapeStart + 1 else escapeStart)
                 report(mutable lx, start, lx.i,
                     "`{slice(lx.source, escapeStart, lx.i)}` isn't an escape; write `\\\\` for a backslash")
-                lx.i = lineEnd(lx.data, lx.i)
+                skipLine(mutable lx)
                 return
             }
         }

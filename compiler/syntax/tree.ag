@@ -10,13 +10,19 @@ module silver.syntax.tree
 import lang.string : decode, slice
 import silver.syntax.lexer
 
-// Where the parser stopped, as byte offsets into the source.
+// A syntax error, from `start` to `end` as byte offsets into the source.
 type SyntaxError(start: Int, end: Int, message: String)
 
 // What each kind's main token is, and its children in order; `?` marks a slot that may be empty.
 type NodeKind = NoNode
-    // The first token; every declaration, `native library` and `module` line, in order.
+    // The first token; every declaration, `native library` and `module` line, in order, with a
+    // Malformed in place of each that didn't parse.
     | File
+    // What the parser passed over after a syntax error, from the first token of the declaration,
+    // statement, match arm or interface function that failed, or the token found where a separator
+    // should be, to where it took up again; that token is its main token, and it has no children.
+    // A File, Block, Match or Interface holds it in place of what failed.
+    | Malformed
     // `module`; QualifiedName.
     | ModuleHeader
     // Its first word, which with each word after a `.` is the name.
@@ -202,9 +208,12 @@ type Tree(source: String, data: [UInt8], tokens: Lexed, kinds: [NodeKind], mains
 
 def source(t: Tree): String => t.source
 
-// The File node, or NoNode when the file didn't parse.
+// The File node.
 def root(t: Tree): Int => t.root
 
+// Every syntax error in the file, in the order the parser found them, which is the order they're
+// written in except that a check made once a construct is parsed (a nested `def`'s type parameters)
+// comes after the errors inside it. The first is the one the D parser stops at.
 def errors(t: Tree): [SyntaxError] => t.errors
 
 def tokenCount(t: Tree): Int => length(t.tokens.kinds)
@@ -217,19 +226,19 @@ def tokenEnd(t: Tree, token: Int): Int => tokenEnd(t.data, t.tokens, token)
 
 def tokenText(t: Tree, token: Int): String => slice(t.source, tokenStart(t, token), tokenEnd(t, token))
 
-// The token after `token` that isn't a comment.
+// The token after `token` that the parser doesn't pass over.
 def nextToken(t: Tree, token: Int): Int {
     mutable val i = token + 1
-    while i < tokenCount(t) && isComment(tokenKind(t, i)) {
+    while i < tokenCount(t) && passedOver(tokenKind(t, i)) {
         i += 1
     }
     i
 }
 
-// The token before `token` that isn't a comment, or -1.
+// The token before `token` that the parser doesn't pass over, or -1.
 def previousToken(t: Tree, token: Int): Int {
     mutable val i = token - 1
-    while i >= 0 && isComment(tokenKind(t, i)) {
+    while i >= 0 && passedOver(tokenKind(t, i)) {
         i -= 1
     }
     i

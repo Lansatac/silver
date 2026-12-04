@@ -118,6 +118,15 @@ test "lexing reports unterminated strings and comments, unknown escapes and stra
     expect(length(lex("'ab'").errors) == 0)
 }
 
+test "what follows a bad escape on its line is a token the parser passes over" {
+    val lexed = lex("\"a\\qb\" + c // d\ne")
+    expect(lexed.kinds == [StringStart, StringText, Bad, Skipped, Newline, Ident, End])
+    expect(lexed.starts[3] == 4)
+    expect(tokenEnd(bytes("\"a\\qb\" + c // d\ne"), lexed, 3) == 15)
+    expect(lex("'\\q' x").kinds == [Bad, Skipped, End])
+    expect(passedOver(Skipped) && !isComment(Skipped))
+}
+
 test "each token's end is found again from its start and kind" {
     val source = "#!x\nval s = \"a\{b}\\n\\u\{41}\" // c\n/* d /* e */ */ 0x1F 0b1_0 1.5e-3 '\\'' '\\u\{1F600}' >>= ~= x?.y"
     val lexed = lex(source)

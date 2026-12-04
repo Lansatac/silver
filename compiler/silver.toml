@@ -15,3 +15,9 @@ path = "syntax"
 name = "silver.syntaxdump"
 path = "tests/syntaxdump"
 uses = ["silver.syntax"]
+
+# A program parsing each file, its prefixes and it with each token taken out, for error recovery.
+[[package]]
+name = "silver.recovery"
+path = "tests/recovery"
+uses = ["silver.syntax"]

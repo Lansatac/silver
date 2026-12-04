@@ -80,7 +80,7 @@ test "an empty string hole is a syntax error that points at the hole and says ho
     }
 }
 
-test "the parser stops at the first error, which names what it expected" {
+test "the first error names what was expected" {
     expect(firstError("val = 1") == Some((4, "expected a name, but got `=`")))
     expect(firstError("def f(a") == Some((7, "expected `:`, but got the end of the file")))
     expect(firstError("def f(): Unit \{\n    mutable val x: Int\n}") == Some((32,
@@ -142,6 +142,163 @@ test "a node's children are in the order they're written" {
             n += 1
         }
     }
+}
+
+def shapeOf(t: Tree, node: Int): String {
+    if node == 0 {
+        return "-"
+    }
+    mutable val s = "({kind(t, node)} {tokenText(t, mainToken(t, node))}"
+    for c in children(t, node) {
+        s ~= " " ~ shapeOf(t, c)
+    }
+    s ~ ")"
+}
+
+// Where `needle` first starts in `source`, as a byte offset, or -1.
+def offsetOf(source: String, needle: String): Int {
+    val data = bytes(source)
+    val wanted = bytes(needle)
+    mutable val at = 0
+    while at + length(wanted) <= length(data) {
+        if data[at..at + length(wanted)] == wanted {
+            return at
+        }
+        at += 1
+    }
+    -1
+}
+
+// Each error's start and message.
+def errorList(t: Tree): [(Int, String)] {
+    mutable val found: [(Int, String)] = []
+    for e in errors(t) {
+        found ~= [(e.start, e.message)]
+    }
+    found
+}
+
+// The kinds of a node's children.
+def childKinds(t: Tree, node: Int): [NodeKind] {
+    mutable val found: [NodeKind] = []
+    for c in children(t, node) {
+        found ~= [kind(t, c)]
+    }
+    found
+}
+
+test "a file with several independent errors reports each once, in order, the first as the D parser does" {
+    val source = "def a(): Int => 1 +* 2\ndef b(): Int => 2\ntype C = D |\ndef e(x: Int): Unit \{\n    val y = (x\n    " ~
+        "f(y)\n}\nval z: Char = 'zz'\n"
+    val t = parse(source)
+    expect(errorList(t) == [(offsetOf(source, "* 2"), "expected an expression, but got `*`"),
+        (offsetOf(source, "def e"), "expected a type, but got `def`"),
+        (offsetOf(source, "\n    f(y)"), "expected `)` or `,`, but got a new line"),
+        (offsetOf(source, "'zz'"), "A character literal holds exactly one character; a String is written with `\"`")])
+    expect(firstError(source) == Some((offsetOf(source, "* 2"), "expected an expression, but got `*`")))
+    expect(childKinds(t, root(t)) == [Malformed, Function, Malformed, Function, Constant])
+    expect(writeBack(t) == source)
+}
+
+test "a declaration with no error in it has the tree it has in a correct file" {
+    val good = ["import a.b: c", "def f(x: Int): Int => x + 1", "type C = D | E(n: Int)",
+        "def g(): Unit \{\n    h(1)\n    k()\n}", "test \"t\" \{\n    expect(true)\n}"]
+    val bad = ["import a.b: c", "def f(x: Int: Int => x + 1", "type C = D | E(n: Int)",
+        "def g(): Unit \{\n    h(1 +* 2)\n    k()\n}", "test \"t\" \{\n    expect(true)\n}"]
+    mutable val goodSource = ""
+    mutable val badSource = ""
+    for i in 0..length(good) {
+        goodSource ~= good[i] ~ "\n"
+        badSource ~= bad[i] ~ "\n"
+    }
+    val g = parse(goodSource)
+    val b = parse(badSource)
+    expect(length(errors(g)) == 0)
+    expect(length(errors(b)) == 2)
+    expect(childCount(b, root(b)) == length(good))
+    for i in [0, 2, 4] {
+        expect(shapeOf(b, child(b, root(b), i)) == shapeOf(g, child(g, root(g), i)), good[i])
+    }
+    expect(kind(b, child(b, root(b), 1)) == Malformed)
+    // The statement after the bad one in the block keeps its tree.
+    val goodBody = child(g, child(g, root(g), 3), 3)
+    val badBody = child(b, child(b, root(b), 3), 3)
+    expect(childKinds(b, badBody) == [Malformed, Call])
+    expect(shapeOf(b, child(b, badBody, 1)) == shapeOf(g, child(g, goodBody, 1)))
+}
+
+test "one mistake gives one error, where it's made" {
+    // A missing closing bracket: the line ends the call, and the next statement parses.
+    val bracket = "def f(): Unit \{\n    g(1, 2\n    h()\n}\n"
+    val b = parse(bracket)
+    expect(errorList(b) == [(offsetOf(bracket, "\n    h()"), "expected `)` or `,`, but got a new line")])
+    expect(childKinds(b, child(b, child(b, root(b), 0), 3)) == [Malformed, Call])
+
+    // A missing `=>` in a match arm: the other arms parse.
+    val arrow = "def f(x: Int): String => match x \{\n    1 \"one\"\n    _ => \"other\"\n}\n"
+    val a = parse(arrow)
+    expect(errorList(a) == [(offsetOf(arrow, "\"one"), "expected `=>`, but got `\"`")])
+    expect(childKinds(a, child(a, child(a, root(a), 0), 3)) == [Identifier, Malformed, Arm])
+
+    // An expression left unfinished at the end of a line, in a block and at the top.
+    val inBlock = "def f(): Unit \{\n    val x = 1 +\n}\ndef g(): Int => 2\n"
+    val i = parse(inBlock)
+    expect(errorList(i) == [(offsetOf(inBlock, "}"), "expected an expression, but got `}`")])
+    expect(childKinds(i, root(i)) == [Function, Function])
+    val atTop = "def f(): Int => 1 *\ndef g(): Int => 2\n"
+    val o = parse(atTop)
+    expect(errorList(o) == [(offsetOf(atTop, "def g"), "expected an expression, but got `def`")])
+    expect(childKinds(o, root(o)) == [Malformed, Function])
+
+    // A stray token between declarations.
+    for stray in [")", "@", "}", "1 2"] {
+        val source = "def f(): Int => 1\n{stray}\ndef g(): Int => 2\n"
+        val s = parse(source)
+        expect(length(errors(s)) == 1, source)
+        expect(errors(s)[0].start == offsetOf(source, "\n{stray}") + 1, source)
+        expect(childKinds(s, root(s)) == [Function, Malformed, Function], source)
+    }
+
+    // An unterminated string: the line ends it, and the next statement parses.
+    val text = "def f(): Unit \{\n    print(\"abc)\n    g()\n}\n"
+    val u = parse(text)
+    expect(errorList(u) == [(offsetOf(text, "\n    g()"), "A string ends on the line it starts; this one has no closing `\"`")])
+    expect(childKinds(u, child(u, child(u, root(u), 0), 3)) == [Malformed, Call])
+}
+
+test "a declaration's line closes what an error left open, and what follows parses at the top" {
+    val source = "def f(): Unit \{\n    if x \{\n        g()\n}\n\ntype T = A | B\ndef h(): Int => 1\n"
+    val t = parse(source)
+    expect(errorList(t) == [(offsetOf(source, "type"), "expected an expression, but got `type`")])
+    expect(childKinds(t, root(t)) == [Function, TypeDecl, Function])
+    expect(writeBack(t) == source)
+
+    // A `def` that fails in a block that wasn't closed is parsed again as a declaration.
+    val nested = "def f(): Unit \{\n    g()\n\ndef h(): Int => 1 +* 2\ndef k(): Int => 3\n"
+    val n = parse(nested)
+    expect(errorList(n) == [(offsetOf(nested, "* 2"), "expected an expression, but got `*`")])
+    expect(childKinds(n, root(n)) == [Function, Malformed, Function])
+}
+
+test "a check made once a construct is parsed doesn't stop the parse" {
+    val source = "native library \"a\"\nnative library \"b\"\nval c: Char = 'cc'\nprivate conform Int: Eq\n" ~
+        "def f(): Unit \{\n    mutable val x: Int\n    (a, b) += (1, 2)\n    a + 1 = 2\n}\n"
+    val t = parse(source)
+    expect(length(errors(t)) == 6)
+    expect(childKinds(t, root(t)) == [NativeLibrary, NativeLibrary, Constant, Conform, Function])
+    expect(childKinds(t, child(t, child(t, root(t), 4), 3)) == [Val, Assignment, Assignment])
+}
+
+test "the text written back from the tree is the source whatever the errors" {
+    for source in ["val s: String = \"a\\qb\" + c\nval t: Int = 1\n", "val c: Char = '\\q' + d\n", "def f(\n",
+        "def f(): Unit \{\n    g(\"\{x\n}\n", "/* unclosed\ndef f(): Int => 1", "type T = \u{1F600} | A\n", "}}}\n)))"] {
+        val t = parse(source)
+        expect(length(errors(t)) > 0, source)
+        expect(writeBack(t) == source, source)
+    }
+    // What follows a bad escape on its line is passed over, and the next line parses.
+    val escape = parse("val s: String = \"a\\qb\" + c\nval t: Int = 1\n")
+    expect(childKinds(escape, root(escape)) == [Malformed, Constant])
 }
 
 test "the text written back isn't the source's when two tokens overlap" {

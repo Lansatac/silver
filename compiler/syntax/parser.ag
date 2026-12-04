@@ -1,11 +1,13 @@
 // A recursive-descent parser over the lexer's tokens, building a file's flat tree. Its functions
 // are `syntax/source/silver/syntax/parser.d`'s, in the same order, and it accepts what that parser
-// accepts and stops at the same first error. It keeps what's written, so where the D parser
-// rewrites (`a += 1` into `a = a + 1`, a `test` into a function), the tree has what the source has.
+// accepts and finds the same first error. It keeps what's written, so where the D parser rewrites
+// (`a += 1` into `a = a + 1`, a `test` into a function), the tree has what the source has.
 //
 // The lexer has already applied the newline rule, so a `Newline` token is a statement separator
-// unless a rule below skips it. The parser walks the tokens that aren't comments, by their place
+// unless a rule below skips it. The parser walks the tokens it doesn't pass over, by their place
 // in `significant`; speculation saves and restores that place, or scans ahead without building.
+//
+// After a syntax error the parser goes on, so a file gives every error in it: see Recovery.
 module silver.syntax.parser
 
 import lang.string : slice
@@ -14,32 +16,31 @@ import silver.syntax.tree
 
 // `kinds` to `children` are the tree's nodes as they're built. `lastPostfixStart` and
 // `lastPostfixEnd` are the tokens the last postfix expression to finish spanned, so an assignment
-// can tell whether its target was one.
+// can tell whether its target was one. `closing` is set while an error has left constructs open
+// that the end of the file or a declaration's line closes (see Recovery).
 private type Parser(source: String, data: [UInt8], tokens: Lexed, significant: [Int], sigKinds: [TokenKind],
     pos: Int, kinds: [NodeKind], mains: [Int], firsts: [Int], lasts: [Int], childStarts: [Int], children: [Int],
-    lastPostfixStart: Int, lastPostfixEnd: Int, hasLibrary: Bool)
+    lastPostfixStart: Int, lastPostfixEnd: Int, hasLibrary: Bool, errors: [SyntaxError], closing: Bool)
 
 private type FunctionKind = OrdinaryDef | NativeDef | IntrinsicDef | RequiredDef
 
-// Parses a whole file, stopping at the first syntax error, which the tree's `errors` then hold.
+// Parses a whole file, going on after each syntax error, which the tree's `errors` then hold.
 def parse(source: String): Tree {
     val lexed = lex(source)
     mutable val significant: [Int] = []
     mutable val sigKinds: [TokenKind] = []
     mutable val i = 0
     while i < length(lexed.kinds) {
-        if !isComment(lexed.kinds[i]) {
+        if !passedOver(lexed.kinds[i]) {
             significant ~= [i]
             sigKinds ~= [lexed.kinds[i]]
         }
         i += 1
     }
     mutable val p = Parser(source, bytes(source), lexed, significant, sigKinds, 0, [NoNode], [0], [0], [-1], [0, 0],
-        [], -1, 0, false)
-    match parseFile(mutable p) {
-        Ok(root) => Tree(source, p.data, lexed, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, root, [])
-        Error(e) => Tree(source, p.data, lexed, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, 0, [e])
-    }
+        [], -1, 0, false, [], false)
+    val root = parseFile(mutable p)
+    Tree(source, p.data, lexed, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, root, p.errors)
 }
 
 // ---- Binary levels, loosest first ----
@@ -195,32 +196,226 @@ private def failure(p: Parser, expected: String): SyntaxError {
     SyntaxError(start, end, "expected {expected}, but got {described}")
 }
 
-// ---- Module and declarations ----
+// ---- Recovery ----
+//
+// The loops over declarations, statements, match arms and an interface's functions (parseFile,
+// parseBlock, parseMatch, parseInterface) catch an error in one of them: `recover` records it,
+// drops the nodes built for what failed, passes over tokens to where parsing can take up again, and
+// leaves a Malformed node for them in the list. A separator missing after one that parsed is caught
+// the same way, from the token found in its place. A check the D parser makes once a construct is
+// parsed, such as a character literal's length, is recorded with `report` and the parse goes on.
+//
+// The end of the file, and a line that starts in its first column with a declaration, close what
+// an error left open: each loop around ends there, a block without its `}`, and `closing` keeps out
+// the errors of the constructs around, which find what they wanted missing, until the next
+// declaration.
 
-private def parseFile(mutable p: Parser): Int ! SyntaxError {
-    mutable val items: [Int] = []
-    skipSeparators(mutable p)
-    if at(p, KwModule) {
-        val start = p.pos
-        p.pos += 1
-        val path = qualifiedName(mutable p)?
-        items ~= [make(mutable p, ModuleHeader, token(p, start), token(p, start), [path])]
-        if !at(p, End) {
-            requireSeparator(mutable p)?
+// Records an error, unless it's a consequence of one already recorded: found while closing, at the
+// same place as the last, or found again when a declaration is parsed again at the top.
+private def report(mutable p: Parser, e: SyntaxError): Unit {
+    if p.closing {
+        return
+    }
+    mutable val i = length(p.errors) - 1
+    if i >= 0 && p.errors[i].start == e.start {
+        return
+    }
+    while i >= 0 && p.errors[i].start >= e.start {
+        if p.errors[i].start == e.start && p.errors[i].message == e.message {
+            return
+        }
+        i -= 1
+    }
+    p.errors ~= [e]
+}
+
+// The lexer's error for the Bad token at place `i`.
+private def reportBad(mutable p: Parser, i: Int): Unit {
+    val start = startOf(p, i)
+    for e in p.tokens.errors {
+        if e.start == start {
+            report(mutable p, SyntaxError(e.start, e.end, e.message))
+            return
         }
     }
-    while !at(p, End) {
-        if at(p, KwNative) && atWord(p, "library", 1) {
-            items ~= [parseNativeLibrary(mutable p)?]
-        } else {
-            items ~= [parseDeclaration(mutable p)?]
+}
+
+// Records `e`, found in what began at place `start` when there were `mark` nodes, passes over what
+// failed, and gives the Malformed node for it, or NoNode when nothing was passed over.
+private def recover(mutable p: Parser, e: SyntaxError, start: Int, mark: Int, inStatement: Bool): Int {
+    report(mutable p, e)
+    val closed = skipAfterError(mutable p, start, p.pos, inStatement)
+    truncate(mutable p, mark)
+    if closed && inStatement {
+        p.closing = true
+    }
+    if p.pos == start && !closed && !at(p, RightBrace) && !at(p, End) {
+        p.pos += 1
+    }
+    if p.pos == start => 0 else make(mutable p, Malformed, token(p, start), token(p, start), [])
+}
+
+// `recover` in a loop of statements, arms or functions, giving what goes in the list.
+private def recoverStatement(mutable p: Parser, e: SyntaxError, start: Int, mark: Int): [Int] {
+    val node = recover(mutable p, e, start, mark, true)
+    if node == 0 => [] else [node]
+}
+
+// Drops the nodes built after the first `count`.
+private def truncate(mutable p: Parser, count: Int): Unit {
+    if length(p.kinds) == count {
+        return
+    }
+    p.kinds = p.kinds[..count]
+    p.mains = p.mains[..count]
+    p.firsts = p.firsts[..count]
+    p.lasts = p.lasts[..count]
+    p.childStarts = p.childStarts[..count + 1]
+    p.children = p.children[..p.childStarts[count]]
+}
+
+// Moves from the place `start`, where what failed began, to where parsing takes up again, which is
+// at or after the place `failed`, where the error was found:
+// - the end of the file, or a line that starts with a declaration, which close what's open (true),
+//   and in a statement that line may be the one it started on, so a `def` is parsed again at the top;
+// - in a statement, a separator outside the brackets opened since `start`, or inside a parenthesis
+//   or square bracket, which can't hold one, unless a brace follows it as an `if`'s body can; or a
+//   closing brace that opened nothing since `start`, which is the block's;
+// - at the top, a separator outside the brackets opened since `start` with a declaration after it.
+// A closing bracket closes the one it matches and those opened inside it, and one that matches
+// nothing is passed over. Each Bad token passed over has its lexer's error recorded.
+private def skipAfterError(mutable p: Parser, start: Int, failed: Int, inStatement: Bool): Bool {
+    if inStatement && startsDeclarationLine(p, start) {
+        p.pos = start
+        return true
+    }
+    mutable val opens: [TokenKind] = []
+    mutable val i = start
+    while true {
+        val k = kindOf(p, i)
+        if k == End {
+            p.pos = i
+            return true
         }
+        if i >= failed {
+            if i > start && startsDeclarationLine(p, i) {
+                p.pos = i
+                return true
+            }
+            if k == Newline || k == Semicolon {
+                val depth = length(opens)
+                val inner = if depth == 0 => End else opens[depth - 1]
+                val outside = depth == 0 && (inStatement || startsDeclaration(p, i + 1))
+                val unclosed = inStatement && (inner == LeftParen || inner == LeftBracket) && kindOf(p, i + 1) != LeftBrace
+                if outside || unclosed {
+                    p.pos = i
+                    return false
+                }
+            }
+            if k == Bad {
+                reportBad(mutable p, i)
+            }
+        }
+        if opensBracket(k) {
+            opens ~= [k]
+        } else if closesBracket(k) {
+            mutable val j = length(opens) - 1
+            while j >= 0 && opens[j] != opening(k) {
+                j -= 1
+            }
+            if j >= 0 {
+                opens = opens[..j]
+            } else if inStatement && k == RightBrace && i >= failed {
+                p.pos = i
+                return false
+            }
+        }
+        i += 1
+    }
+    false
+}
+
+private def opening(k: TokenKind): TokenKind => match k {
+    RightParen => LeftParen
+    RightBracket => LeftBracket
+    RightBrace => LeftBrace
+    _ => HoleStart
+}
+
+// Whether the token at place `i` starts a declaration in the first column of its line.
+private def startsDeclarationLine(p: Parser, i: Int): Bool {
+    val start = startOf(p, i)
+    (start == 0 || p.data[start - 1] == 10 || p.data[start - 1] == 13) && startsDeclaration(p, i)
+}
+
+// Whether a declaration, or `module`, can start with the token at place `i`.
+private def startsDeclaration(p: Parser, i: Int): Bool => match kindOf(p, i) {
+    KwDef | KwType | KwInterface | KwAlias | KwImport | KwNative | KwIntrinsic | KwPrivate | KwModule | KwVal => true
+    Ident => {
+        val word = textAt(p, i)
+        (word == "test" && kindOf(p, i + 1) == StringStart) || (word == "forward" && kindOf(p, i + 1) == KwImport)
+            || (word == "conform" && (kindOf(p, i + 1) == TypeName || kindOf(p, i + 1) == LeftBracket))
+    }
+    _ => false
+}
+
+// ---- Module and declarations ----
+
+private def parseFile(mutable p: Parser): Int {
+    mutable val items: [Int] = []
+    skipSeparators(mutable p)
+    mutable val first = true
+    while !at(p, End) {
+        p.closing = false
+        val start = p.pos
+        val mark = length(p.kinds)
+        mutable val recovered = false
+        match parseItem(mutable p, first) {
+            Ok(item) => {
+                items ~= [item]
+            }
+            Error(e) => {
+                val node = recover(mutable p, e, start, mark, false)
+                if node != 0 {
+                    items ~= [node]
+                }
+                recovered = true
+            }
+        }
+        first = false
         if at(p, End) {
             break
         }
-        requireSeparator(mutable p)?
+        if (recovered || p.closing) && startsDeclarationLine(p, p.pos) {
+            continue
+        }
+        val after = p.pos
+        match requireSeparator(mutable p) {
+            Ok(_) => {}
+            Error(e) => {
+                val node = recover(mutable p, e, after, length(p.kinds), false)
+                if node != 0 {
+                    items ~= [node]
+                }
+                skipSeparators(mutable p)
+            }
+        }
     }
     make(mutable p, File, 0, 0, items)
+}
+
+// A declaration, a `native library` line, or when it's `first`, a `module` line.
+private def parseItem(mutable p: Parser, first: Bool): Int ! SyntaxError {
+    if first && at(p, KwModule) {
+        val start = p.pos
+        p.pos += 1
+        val path = qualifiedName(mutable p)?
+        return make(mutable p, ModuleHeader, token(p, start), token(p, start), [path])
+    }
+    if at(p, KwNative) && atWord(p, "library", 1) {
+        return parseNativeLibrary(mutable p)
+    }
+    parseDeclaration(mutable p)
 }
 
 // `a.b.c`, written with no spaces.
@@ -242,9 +437,9 @@ private def parseNativeLibrary(mutable p: Parser): Int ! SyntaxError {
     p.pos += 2
     skipNewline(mutable p)
     val name = parseStringLiteral(mutable p)?
-    plainString(p, name, "A library name")?
+    plainString(mutable p, name, "A library name")
     if p.hasLibrary {
-        fail errorFrom(p, start, "A module can name only one `native library`")
+        report(mutable p, errorFrom(p, start, "A module can name only one `native library`"))
     }
     p.hasLibrary = true
     make(mutable p, NativeLibrary, token(p, start), token(p, start), [name])
@@ -259,8 +454,8 @@ private def parseDeclaration(mutable p: Parser): Int ! SyntaxError {
     val start = p.pos
     val declaration = parseDeclarationBody(mutable p, true)?
     if p.kinds[declaration] == Conform {
-        fail errorFrom(p, start,
-            "A conformance is never private: every module sees it, and a private type can conform")
+        report(mutable p, errorFrom(p, start,
+            "A conformance is never private: every module sees it, and a private type can conform"))
     }
     p.firsts[declaration] = privateToken
     declaration
@@ -381,8 +576,8 @@ private def parseNativeType(mutable p: Parser): Int ! SyntaxError {
         val parensStart = p.pos
         fields = parseFields(mutable p)?
         if p.childStarts[fields + 1] == p.childStarts[fields] {
-            fail errorFrom(p, parensStart,
-                "A native type with no fields is written `native type {textOfToken(p, name)}`, with no `()`")
+            report(mutable p, errorFrom(p, parensStart,
+                "A native type with no fields is written `native type {textOfToken(p, name)}`, with no `()`"))
         }
     }
     make(mutable p, NativeType, name, token(p, start), [fields])
@@ -396,7 +591,7 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): Int ! 
         p.pos += 1
         if accept(mutable p, LeftParen) {
             symbol = parseStringLiteral(mutable p)?
-            plainString(p, symbol, "A native's symbol")?
+            plainString(mutable p, symbol, "A native's symbol")
             require(mutable p, RightParen, "`)`")?
             if at(p, KwType) {
                 fail SyntaxError(startOf(p, p.pos), endOf(p, p.pos),
@@ -433,7 +628,7 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): Int ! 
         val message = if functionKind == RequiredDef
             => "A function of an interface says what a type has to have, so its parameters are names, not patterns"
             else "A `native def` or an `intrinsic def` has no body to take a parameter apart in, so its parameters are names"
-        fail errorAt(p, childOf(p, firstPattern, 0), message)
+        report(mutable p, errorAt(p, childOf(p, firstPattern, 0), message))
     }
 
     match functionKind {
@@ -499,8 +694,8 @@ private def parseParams(mutable p: Parser): ([Int], Int) ! SyntaxError {
 private def parsePatternParam(mutable p: Parser, start: Int, isMutable: Bool, typed: Bool): Int ! SyntaxError {
     val patternStart = p.pos
     if isMutable {
-        fail errorFrom(p, start, "A parameter that's taken apart can't be `mutable`: there'd be nothing to write back " ~
-            "to. Take it as a name, and take it apart in the body")
+        report(mutable p, errorFrom(p, start, "A parameter that's taken apart can't be `mutable`: there'd be nothing to " ~
+            "write back to. Take it as a name, and take it apart in the body"))
     }
     val pattern = parseTuplePattern(mutable p)?
     val annotation = if typed || at(p, Colon) => parseTypeAnnotation(mutable p)? else 0
@@ -564,18 +759,47 @@ private def parseInterface(mutable p: Parser): Int ! SyntaxError {
     require(mutable p, LeftBrace, "`\{`")?
     skipSeparators(mutable p)
     mutable val parts = [typeParams, requires]
-    while !at(p, RightBrace) {
-        if !at(p, KwDef) {
-            fail failure(p, "`def` or `}`")
+    while !at(p, RightBrace) && !p.closing {
+        val functionStart = p.pos
+        val mark = length(p.kinds)
+        match parseRequiredFunction(mutable p) {
+            Ok(function) => {
+                parts ~= [function]
+            }
+            Error(e) => {
+                parts ~= recoverStatement(mutable p, e, functionStart, mark)
+            }
         }
-        parts ~= [parseFunction(mutable p, RequiredDef)?]
-        if at(p, RightBrace) {
+        if at(p, RightBrace) || p.closing {
             break
         }
-        requireSeparator(mutable p)?
+        parts ~= separatorOrRecover(mutable p)
     }
-    p.pos += 1
+    if !p.closing {
+        p.pos += 1
+    }
     make(mutable p, Interface, name, token(p, start), parts)
+}
+
+private def parseRequiredFunction(mutable p: Parser): Int ! SyntaxError {
+    if !at(p, KwDef) {
+        fail failure(p, "`def` or `}`")
+    }
+    parseFunction(mutable p, RequiredDef)
+}
+
+// The separators after a statement, arm or function, or what's passed over in recovering when
+// there isn't one.
+private def separatorOrRecover(mutable p: Parser): [Int] {
+    val start = p.pos
+    match requireSeparator(mutable p) {
+        Ok(_) => []
+        Error(e) => {
+            val malformed = recoverStatement(mutable p, e, start, length(p.kinds))
+            skipSeparators(mutable p)
+            malformed
+        }
+    }
 }
 
 // `conform Type: I & J when T: K, U: L`.
@@ -612,13 +836,13 @@ private def parseTest(mutable p: Parser): Int ! SyntaxError {
     p.pos += 1
     skipNewline(mutable p)
     val name = parseStringLiteral(mutable p)?
-    plainString(p, name, "A test's name")?
+    plainString(mutable p, name, "A test's name")
     val body = parseBody(mutable p)?
     make(mutable p, Test, token(p, start), token(p, start), [name, body])
 }
 
 // A string literal that has to be known as written, with no holes, and that can't be empty.
-private def plainString(p: Parser, literal: Int, what: String): Unit ! SyntaxError {
+private def plainString(mutable p: Parser, literal: Int, what: String): Unit {
     mutable val written = false
     mutable val t = p.mains[literal] + 1
     while p.tokens.kinds[t] != StringEnd && p.tokens.kinds[t] != HoleStart {
@@ -626,7 +850,7 @@ private def plainString(p: Parser, literal: Int, what: String): Unit ! SyntaxErr
         t += 1
     }
     if !written || p.tokens.kinds[t] == HoleStart {
-        fail errorAt(p, literal, what ~ " has to be a string with no holes, and can't be empty")
+        report(mutable p, errorAt(p, literal, what ~ " has to be a string with no holes, and can't be empty"))
     }
 }
 
@@ -665,7 +889,7 @@ private def parseSum(mutable p: Parser, typeParams: Int, shares: Bool): Int ! Sy
             members ~= [make(mutable p, ExistingMember, colon, colon, [member])]
         } else if !at(p, TypeName) || kindAt(p, 1) != LeftParen {
             val member = parseSumMemberType(mutable p)?
-            markerMember(p, member, typeParams)?
+            markerMember(mutable p, member, typeParams)
             members ~= [member]
         } else if holdsValues(p, shares) {
             members ~= [parseMarkerWithValues(mutable p, typeParams)?]
@@ -698,7 +922,8 @@ private def parseMarkerWithValues(mutable p: Parser, typeParams: Int): Int ! Syn
     val text = textOfToken(p, name)
     val problem = markerProblem(p, text, typeParams)
     if !isEmpty(problem) {
-        fail SyntaxError(p.tokens.starts[name], tokenEnd(p.data, p.tokens, name), "`{text}` {problem}; write `:{text}` to make it a member")
+        report(mutable p, SyntaxError(p.tokens.starts[name], tokenEnd(p.data, p.tokens, name),
+            "`{text}` {problem}; write `:{text}` to make it a member"))
     }
     require(mutable p, LeftParen, "`(`")?
     mutable val values: [Int] = []
@@ -736,18 +961,19 @@ private def isBuiltin(name: String): Bool => match name {
 }
 
 // An unmarked sum member, which declares a marker, so it must be a plain new name.
-private def markerMember(p: Parser, member: Int, typeParams: Int): Unit ! SyntaxError {
+private def markerMember(mutable p: Parser, member: Int, typeParams: Int): Unit {
     val t = view(p)
     val inner = withoutParens(t, member)
     val plain = kind(t, inner) == NamedType && child(t, inner, 0) == 0 && firstToken(t, inner) == mainToken(t, inner)
     val (start, end) = typeExtent(t, member)
     val written = printType(t, member)
     if !plain {
-        fail SyntaxError(start, end, "only a new name declares a member; write `:{written}` to use an existing type")
+        report(mutable p, SyntaxError(start, end, "only a new name declares a member; write `:{written}` to use an existing type"))
+        return
     }
     val problem = markerProblem(p, written, typeParams)
     if !isEmpty(problem) {
-        fail SyntaxError(start, end, "`{written}` {problem}; write `:{written}` to make it a member")
+        report(mutable p, SyntaxError(start, end, "`{written}` {problem}; write `:{written}` to make it a member"))
     }
 }
 
@@ -851,14 +1077,25 @@ private def parseBlock(mutable p: Parser): Int ! SyntaxError {
     val open = expect(mutable p, LeftBrace, "`\{`")?
     skipSeparators(mutable p)
     mutable val statements: [Int] = []
-    while !at(p, RightBrace) {
-        statements ~= [parseStatement(mutable p)?]
-        if at(p, RightBrace) {
+    while !at(p, RightBrace) && !p.closing {
+        val start = p.pos
+        val mark = length(p.kinds)
+        match parseStatement(mutable p) {
+            Ok(statement) => {
+                statements ~= [statement]
+            }
+            Error(e) => {
+                statements ~= recoverStatement(mutable p, e, start, mark)
+            }
+        }
+        if at(p, RightBrace) || p.closing {
             break
         }
-        requireSeparator(mutable p)?
+        statements ~= separatorOrRecover(mutable p)
     }
-    p.pos += 1
+    if !p.closing {
+        p.pos += 1
+    }
     make(mutable p, Block, open, open, statements)
 }
 
@@ -918,8 +1155,8 @@ private def parseValueDeclaration(mutable p: Parser, isMutable: Bool): Int ! Syn
         value = parseExpression(mutable p)?
     } else if isMutable && annotation != 0 {
         if kind(view(p), withoutParens(view(p), annotation)) != OptionType {
-            fail SyntaxError(p.tokens.starts[name], tokenEnd(p.data, p.tokens, name),
-                "`{textOfToken(p, name)}` needs an initializer; only an option type defaults to `None`")
+            report(mutable p, SyntaxError(p.tokens.starts[name], tokenEnd(p.data, p.tokens, name),
+                "`{textOfToken(p, name)}` needs an initializer; only an option type defaults to `None`"))
         }
     } else {
         fail failure(p, "`=`")
@@ -965,8 +1202,8 @@ private def parseNestedFunction(mutable p: Parser, functionKind: FunctionKind): 
     val declaration = parseFunction(mutable p, functionKind)?
     if functionKind == OrdinaryDef && childOf(p, declaration, 0) != 0 {
         val first = childOf(p, childOf(p, declaration, 0), 0)
-        fail SyntaxError(p.tokens.starts[p.mains[first]], tokenEnd(p.data, p.tokens, p.mains[first]),
-            "A nested `def` can't take type parameters, but it can use those of the function around it")
+        report(mutable p, SyntaxError(p.tokens.starts[p.mains[first]], tokenEnd(p.data, p.tokens, p.mains[first]),
+            "A nested `def` can't take type parameters, but it can use those of the function around it"))
     }
     declaration
 }
@@ -981,7 +1218,7 @@ private def parseExpressionOrAssignment(mutable p: Parser): Int ! SyntaxError {
         return expression
     }
     if p.lastPostfixStart != start || p.lastPostfixEnd != p.pos {
-        fail errorFrom(p, start, "Only a name, a field, an element or a tuple of them can be assigned to")
+        report(mutable p, errorFrom(p, start, "Only a name, a field, an element or a tuple of them can be assigned to"))
     }
     val operator = token(p, p.pos)
     p.pos += size
@@ -1045,8 +1282,8 @@ private def parseTupleAssignment(mutable p: Parser): Int ! SyntaxError {
     val operator = token(p, p.pos)
     p.pos += size
     if p.tokens.kinds[operator] != Assign {
-        fail SyntaxError(startOf(p, operatorStart), lastEnd(p),
-            "`{slice(p.source, startOf(p, operatorStart), lastEnd(p))}` needs one target; only `=` assigns to several at once")
+        report(mutable p, SyntaxError(startOf(p, operatorStart), lastEnd(p),
+            "`{slice(p.source, startOf(p, operatorStart), lastEnd(p))}` needs one target; only `=` assigns to several at once"))
     }
     val value = parseExpression(mutable p)?
     make(mutable p, Assignment, operator, token(p, start), [target, value])
@@ -1456,7 +1693,8 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                     val k2 = p.kinds[named]
                     val isName = (k2 == Identifier && textOfToken(p, p.mains[named]) != "None") || k2 == Member
                     if !isName {
-                        fail errorFrom(p, operatorStart, "Type arguments can only follow the name of a function or a type")
+                        report(mutable p, errorFrom(p, operatorStart,
+                            "Type arguments can only follow the name of a function or a type"))
                     }
                     lhs = make(mutable p, Instantiate, operator, p.firsts[lhs], [lhs, arguments])
                 }
@@ -1628,7 +1866,7 @@ private def parseLiteral(mutable p: Parser): Int ! SyntaxError {
         StringStart => parseString(mutable p)
         CharToken => {
             p.pos += 1
-            checkChar(p, first)?
+            checkChar(mutable p, first)
             make(mutable p, CharLiteral, first, first, [])
         }
         _ => {
@@ -1652,7 +1890,7 @@ private def parseString(mutable p: Parser): Int ! SyntaxError {
                 p.pos += 1
             }
             StringEscape => {
-                checkEscape(p, startOf(p, p.pos), endOf(p, p.pos))?
+                _ = checkEscape(mutable p, startOf(p, p.pos), endOf(p, p.pos))
                 p.pos += 1
             }
             HoleStart => {
@@ -1674,7 +1912,7 @@ private def parseString(mutable p: Parser): Int ! SyntaxError {
 }
 
 // That a character literal holds exactly one character, each escape in it a valid one.
-private def checkChar(p: Parser, t: Int): Unit ! SyntaxError {
+private def checkChar(mutable p: Parser, t: Int): Unit {
     val start = p.tokens.starts[t]
     val end = tokenEnd(p.data, p.tokens, t) - 1
     mutable val count = 0
@@ -1693,19 +1931,22 @@ private def checkChar(p: Parser, t: Int): Unit ! SyntaxError {
                 size += 1
             }
         }
-        checkEscape(p, i, i + size)?
+        if !checkEscape(mutable p, i, i + size) {
+            return
+        }
         count += 1
         i += size
     }
     if count != 1 {
-        fail SyntaxError(start, end + 1, "A character literal holds exactly one character; a String is written with `\"`")
+        report(mutable p, SyntaxError(start, end + 1, "A character literal holds exactly one character; a String is written with `\"`"))
     }
 }
 
-// That the escape from `start` to `end` stands for a character: only `\u{...}` can fail to.
-private def checkEscape(p: Parser, start: Int, end: Int): Unit ! SyntaxError {
+// Whether the escape from `start` to `end` stands for a character, which only `\u{...}` can fail
+// to, recording the error when it doesn't.
+private def checkEscape(mutable p: Parser, start: Int, end: Int): Bool {
     if p.data[start + 1] != 117 {
-        return
+        return true
     }
     mutable val scalar = 0
     mutable val i = start + 3
@@ -1714,8 +1955,11 @@ private def checkEscape(p: Parser, start: Int, end: Int): Unit ! SyntaxError {
         i += 1
     }
     if scalar > 0x10FFFF || (scalar >= 0xD800 && scalar <= 0xDFFF) {
-        fail SyntaxError(start, end, "`{slice(p.source, start, end)}` isn't a Unicode scalar value, which is at most 10FFFF and not in D800 to DFFF")
+        report(mutable p, SyntaxError(start, end,
+            "`{slice(p.source, start, end)}` isn't a Unicode scalar value, which is at most 10FFFF and not in D800 to DFFF"))
+        return false
     }
+    true
 }
 
 // `[a, b]`, `[k: v]`, or the empty map `[:]`. Either can end with a comma.
@@ -1866,19 +2110,34 @@ private def parseMatch(mutable p: Parser): Int ! SyntaxError {
     require(mutable p, LeftBrace, "`\{`")?
     skipSeparators(mutable p)
     mutable val parts = [subject]
-    while !at(p, RightBrace) {
+    while !at(p, RightBrace) && !p.closing {
         val armStart = p.pos
-        val pattern = parseMatchPattern(mutable p)?
-        val arrow = expect(mutable p, FatArrow, "`=>`")?
-        val body = parseExpression(mutable p)?
-        parts ~= [make(mutable p, Arm, arrow, token(p, armStart), [pattern, body])]
-        if at(p, RightBrace) {
+        val mark = length(p.kinds)
+        match parseArm(mutable p) {
+            Ok(arm) => {
+                parts ~= [arm]
+            }
+            Error(e) => {
+                parts ~= recoverStatement(mutable p, e, armStart, mark)
+            }
+        }
+        if at(p, RightBrace) || p.closing {
             break
         }
-        requireSeparator(mutable p)?
+        parts ~= separatorOrRecover(mutable p)
     }
-    p.pos += 1
+    if !p.closing {
+        p.pos += 1
+    }
     make(mutable p, Match, keyword, keyword, parts)
+}
+
+private def parseArm(mutable p: Parser): Int ! SyntaxError {
+    val start = p.pos
+    val pattern = parseMatchPattern(mutable p)?
+    val arrow = expect(mutable p, FatArrow, "`=>`")?
+    val body = parseExpression(mutable p)?
+    make(mutable p, Arm, arrow, token(p, start), [pattern, body])
 }
 
 // One or more patterns joined by `|`, which binds loosest. A line break either side of the `|` is
@@ -1983,8 +2242,9 @@ private def parseOptionBinding(mutable p: Parser, keyword: String): Int ! Syntax
     val value = parseCondition(mutable p)?
     val inner = withoutParens(view(p), value)
     if p.kinds[inner] == Binary && operator(view(p), inner) == "&&" {
-        fail errorAt(p, inner, "`{keyword} val` can't be joined to a condition with `&&`, so its value here is the " ~
-            "whole `&&`; test the option with `is` instead, as in `{keyword} option is Some({textOfToken(p, name)}) && condition`")
+        report(mutable p, errorAt(p, inner, "`{keyword} val` can't be joined to a condition with `&&`, so its value " ~
+            "here is the whole `&&`; test the option with `is` instead, as in " ~
+            "`{keyword} option is Some({textOfToken(p, name)}) && condition`"))
     }
     make(mutable p, OptionBinding, name, token(p, start), [value])
 }
