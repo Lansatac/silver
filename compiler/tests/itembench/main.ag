@@ -1,7 +1,9 @@
 // Loads every file a list names into one database, each its own module, and asks for every item's
 // syntax: checks that every declaration is an item with a name no other item of its file has, and
 // prints how long the first build took, then the time and the queries run after a line is added at
-// the top of a file and after a line is added inside one of its functions.
+// the top of a file and after a line is added inside one of its functions. Each edit has to run the
+// parse, the split, the list and each of that file's items' syntax, and nothing more. It exits with
+// 1 when a check fails or a file can't be read.
 //
 //     itembench <list>
 module silver.itembench.main
@@ -18,7 +20,7 @@ import silver.queries
 def main(args: [String]): Unit ! IoError {
     if length(args) != 1 {
         eprintl("usage: itembench <file listing the files to load>")
-        return
+        exit(1)
     }
     mutable val paths: [String] = []
     mutable val texts: [String] = []
@@ -31,8 +33,15 @@ def main(args: [String]): Unit ! IoError {
                 paths ~= [path]
                 texts ~= [text]
             }
-            Error(_) => {}
+            Error(_) => {
+                eprintl("{path} can't be read")
+                exit(1)
+            }
         }
+    }
+    if length(paths) == 0 {
+        eprintl("{args[0]} lists no files")
+        exit(1)
     }
     mutable val db = newDatabase()
     val started = monotonicNanos()
@@ -43,9 +52,7 @@ def main(args: [String]): Unit ! IoError {
     val count = askAll(mutable db, files)
     report("first build: {length(files)} files, {count} items", mutable db, started, 0)
 
-    if !namesHold(mutable db, files) {
-        exit(1)
-    }
+    mutable val holds = namesHold(mutable db, files)
 
     // The edits go to the file with the most items.
     mutable val target = 0
@@ -56,21 +63,35 @@ def main(args: [String]): Unit ! IoError {
     }
     val path = paths[target]
     val text = texts[target]
+    val expected = 3 + length(items(mutable db, files[target]).items)
     val before = executed(db)
     val atTop = monotonicNanos()
     _ = setFile(mutable db, path, path, "// a line added\n" ~ text)
     _ = askAll(mutable db, files)
-    report("a line added at the top of {path}", mutable db, atTop, before)
+    if !ran("a line added at the top of {path}", mutable db, atTop, before, expected) {
+        holds = false
+    }
 
     _ = setFile(mutable db, path, path, text)
     _ = askAll(mutable db, files)
-    if val offset = insideAFunction(mutable db, files[target]) {
-        val edited = slice(text, 0, offset) ~ "\n" ~ slice(text, offset, length(bytes(text)))
-        val again = executed(db)
-        val inBody = monotonicNanos()
-        _ = setFile(mutable db, path, path, edited)
-        _ = askAll(mutable db, files)
-        report("a line added inside a function of {path}", mutable db, inBody, again)
+    match insideAFunction(mutable db, files[target]) {
+        Some(offset) => {
+            val edited = slice(text, 0, offset) ~ "\n" ~ slice(text, offset, length(bytes(text)))
+            val again = executed(db)
+            val inBody = monotonicNanos()
+            _ = setFile(mutable db, path, path, edited)
+            _ = askAll(mutable db, files)
+            if !ran("a line added inside a function of {path}", mutable db, inBody, again, expected) {
+                holds = false
+            }
+        }
+        None => {
+            eprintl("{path} has no function whose body is a block")
+            holds = false
+        }
+    }
+    if !holds {
+        exit(1)
     }
 }
 
@@ -91,15 +112,40 @@ private def report(what: String, mutable db: Database, started: Int, before: Int
     printl("{what}: {spent} ms, {executed(db) - before} queries run")
 }
 
-// Every declaration of a file that parsed is an item, and no two items of a file have one name.
+// Reports an edit, and says whether it ran as many queries as it should have.
+private def ran(what: String, mutable db: Database, started: Int, before: Int, expected: Int): Bool {
+    report(what, mutable db, started, before)
+    val count = executed(db) - before
+    if count != expected {
+        eprintl("{what}: {count} queries run, where {expected} should have")
+    }
+    count == expected
+}
+
+// Every declaration of a file that parsed is an item: each child of its File node is a `module`
+// line, an import, a `native library` or one of its items. No two items of a file have one name.
 private def namesHold(mutable db: Database, files: [Int]): Bool {
     mutable val holds = true
     mutable val numbered = 0
     for file in files {
         val t = tree(mutable db, file) ?? continue
         val listed = items(mutable db, file).items
-        if length(listed) != length(declarations(t)) {
-            eprintl("{pathOf(db, file)}: {length(declarations(t))} declarations but {length(listed)} items")
+        mutable val declared = 0
+        if root(t) != 0 {
+            for n in children(t, root(t)) {
+                val k = kind(t, n)
+                if k == ModuleHeader || k == Import || k == NativeLibrary {
+                    continue
+                }
+                declared += 1
+                if !isItem(k) {
+                    eprintl("{pathOf(db, file)}: a {k} at the top isn't an item")
+                    holds = false
+                }
+            }
+        }
+        if length(listed) != declared {
+            eprintl("{pathOf(db, file)}: {declared} declarations but {length(listed)} items")
             holds = false
         }
         mutable val seen: [String: Bool] = [:]

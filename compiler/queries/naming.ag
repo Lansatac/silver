@@ -2,21 +2,22 @@
 // a type with its fields and members, an interface with the functions it requires, a conformance,
 // a constant, an alias or a test. Imports, the `module` line and `native library` aren't items.
 //
-// An item is named by its module and its name, and never by its place: a function's name, a test's
-// string, `conform` and the type and interfaces as written for a conformance. When several items
-// of a module share a name, a function is told apart by its parameter types as written, so
-// reordering overloads renames nothing, and items that still share one take `#2`, `#3` and on in
-// the order they're written.
+// An item is named by its module and its name, and never by its place or by the other items: a
+// function's name and its parameter types as written, `size(Int)` and `now()`, a test's string,
+// `conform` and the type and interfaces as written for a conformance, and any other item's name.
+// So adding or removing an overload, or a constant of the same name, renames nothing else; a
+// function's parentheses keep it apart from a constant of its name. Exact duplicates, which are an
+// error, take `#2`, `#3` and on in the order they're written, so no two items share a name.
 module silver.queries.naming
 
 import lang.string : slice
 import silver.syntax
 
-// `params` is a function's parameter types as written, `(Int, [String])`, when another item shares
-// its name, and empty otherwise; `copy` is 0, or which duplicate it is from 2 up.
+// `params` is a function's parameter types as written, `(Int, [String])` or `()`, and empty for any
+// other item; `copy` is 0, or which duplicate it is from 2 up.
 type ItemName(name: String, params: String, copy: Int)
 
-// How the name is written: `size`, `size(Shape)`, `test "adds"`, `conform Box<T>: Eq & Show`, `f(Int)#2`.
+// How the name is written: `limit`, `size(Shape)`, `test "adds"`, `conform Box<T>: Eq & Show`, `f(Int)#2`.
 def text(n: ItemName): String => if n.copy == 0 => "{n.name}{n.params}" else "{n.name}{n.params}#{n.copy}"
 
 def qualified(modulePath: String, n: ItemName): String => "{modulePath}.{text(n)}"
@@ -45,28 +46,20 @@ def declarations(t: Tree): [Int] {
 
 // The names of `declarations(t)`, in the same order, no two the same.
 def itemNames(t: Tree, items: [Int]): [ItemName] {
-    mutable val bare: [String] = []
-    for n in items {
-        bare ~= [bareName(t, n)]
-    }
-    mutable val shared: [String: Int] = [:]
-    for name in bare {
-        shared[name] = (shared[name] ?? 0) + 1
-    }
     mutable val names: [ItemName] = []
     mutable val seen: [String: Int] = [:]
-    for i in 0..length(items) {
-        val n = items[i]
-        val params = if (shared[bare[i]] ?? 0) > 1 && isFunction(kind(t, n)) => writtenParams(t, child(t, n, 1)) else ""
-        val whole = "{bare[i]}{params}"
+    for n in items {
+        val bare = bareName(t, n)
+        val params = if isFunction(kind(t, n)) => writtenParams(t, child(t, n, 1)) else ""
+        val whole = "{bare}{params}"
         val before = seen[whole] ?? 0
         seen[whole] = before + 1
-        names ~= [ItemName(bare[i], params, if before == 0 => 0 else before + 1)]
+        names ~= [ItemName(bare, params, if before == 0 => 0 else before + 1)]
     }
     names
 }
 
-// What an item is called before anything tells it apart from another of the same name.
+// What an item is called, before a function's parameter types.
 def bareName(t: Tree, n: Int): String => match kind(t, n) {
     Test => {
         val name = child(t, n, 0)

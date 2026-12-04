@@ -19,16 +19,23 @@ test "each kind of item is named" {
         "conform Shape: Sized\n" ~
         "test \"adds\" \{\n    expect(f(1) == 1)\n}\n" ~
         "native def puts(s: String): Int\n"
-    expect(namesOf(source) == ["f", "limit", "Shape", "Count", "Sized", "conform Shape: Sized", "test \"adds\"", "puts"])
+    expect(namesOf(source) == ["f(Int)", "limit", "Shape", "Count", "Sized", "conform Shape: Sized", "test \"adds\"",
+        "puts(String)"])
 }
 
-test "a function is told apart by its parameter types only when another item shares its name" {
+test "a function is always named with its parameter types as written" {
     val source = "def size(s: String): Int => 0\ndef size(xs: [Int], f: (Int) -> Bool): Int => 0\ndef other(): Int => 0\n"
-    expect(namesOf(source) == ["size(String)", "size([Int], (Int)->Bool)", "other"])
+    expect(namesOf(source) == ["size(String)", "size([Int], (Int)->Bool)", "other()"])
 }
 
-test "a constant and a function of one name are both named, the function by its parameter types" {
-    expect(namesOf("val f: Int = 1\ndef f(s: String): Int => 0\n") == ["f", "f(String)"])
+test "a function's name is the same with or without an overload or a constant of its name beside it" {
+    expect(namesOf("def size(x: Int): Int => x\n") == ["size(Int)"])
+    expect(namesOf("def size(x: Int): Int => x\ndef size(x: String): Int => 0\n") == ["size(Int)", "size(String)"])
+    expect(namesOf("val size: Int = 3\ndef size(x: Int): Int => x\n") == ["size", "size(Int)"])
+}
+
+test "a function with no parameters and a constant of its name are told apart by the parentheses" {
+    expect(namesOf("val f: Int = 1\ndef f(): Int => 0\ndef f(s: String): Int => 0\n") == ["f", "f()", "f(String)"])
 }
 
 test "the types as written leave out spacing, line breaks, comments and parentheses around them" {
@@ -50,6 +57,7 @@ test "type parameters are part of the types as written" {
 }
 
 test "exact duplicates are numbered in the order they're written" {
+    expect(namesOf("def f(): Int => 1\ndef f(): Int => 2\ndef f(x: Int): Int => 3\n") == ["f()", "f()#2", "f(Int)"])
     expect(namesOf("type A(x: Int)\ntype A(y: Int)\ntype A(z: Int)\n") == ["A", "A#2", "A#3"])
     expect(namesOf("test \"t\" \{\n}\ntest \"t\" \{\n}\n") == ["test \"t\"", "test \"t\"#2"])
 }
@@ -65,8 +73,10 @@ test "a sum's members and an interface's functions are part of their item" {
 }
 
 test "an item is named by its module" {
-    expect(qualified("silver.db.engine", ItemName("settle", "", 0)) == "silver.db.engine.settle")
+    expect(qualified("silver.db.engine", ItemName("settle", "(mutable Db<T>, Int, Int)", 0)) ==
+        "silver.db.engine.settle(mutable Db<T>, Int, Int)")
     expect(qualified("m", ItemName("f", "(Int)", 2)) == "m.f(Int)#2")
+    expect(qualified("m", ItemName("limit", "", 0)) == "m.limit")
 }
 
 test "a file that didn't parse declares nothing until the parser recovers" {

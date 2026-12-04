@@ -207,14 +207,14 @@ private def computeSyntax(mutable db: Database, item: Int): Bool {
 
 // ---- Items by name, and places in a file ----
 
-// `module.name`, with what tells it apart when it shares a name.
+// `module.name`, with a function's parameter types and a duplicate's number.
 def itemName(db: Database, item: Int): String => qualified(db.tables.itemModules[item], db.tables.itemNames[item])
 
 def itemFile(db: Database, item: Int): Int => db.tables.itemFiles[item]
 
 def itemNameOf(db: Database, item: Int): ItemName => db.tables.itemNames[item]
 
-// The item a file declares by a name as `text` writes it (`size`, `size(Shape)`, `test "adds"`).
+// The item a file declares by a name as `text` writes it (`limit`, `size(Shape)`, `test "adds"`).
 def findItem(mutable db: Database, path: String, name: String): Int? {
     val file = fileOf(db, path) ?? return None
     for item in items(mutable db, file).items {
