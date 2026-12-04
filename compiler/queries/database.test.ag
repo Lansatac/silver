@@ -480,3 +480,39 @@ test "a removed file has no tree and no items, and its items' syntax is None" {
     expect(itemSyntax(mutable db, f) == None)
     removeFile(mutable db, "never-set.ag")
 }
+
+def syntaxErrors(mutable db: Database, name: String): Int => length(syntaxDiagnostics(mutable db, itemNamed(mutable db, name)))
+
+test "a block left open is its function's error even when the parser first notices at a declaration further down" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "def a(x: Int): Int \{\n    if x > 1 \{\n    x\n}\n\ndef b(): Int => 2\n\ndef c(): Int => 3\nprivate def d(): Int => 4\n")
+    expect(syntaxErrors(mutable db, "b()") == 0)
+    expect(syntaxErrors(mutable db, "c()") == 0)
+    expect(syntaxErrors(mutable db, "d()") == 0)
+    expect(syntaxErrors(mutable db, "a(Int)") == 2)
+    expect(length(fileErrors(mutable db, file)) == 0)
+}
+
+test "a block left open at the end of the file is its function's error, with a line break after it or not" {
+    mutable val db = testDatabase()
+    _ = set(mutable db, "def a(): Int \{\n    1")
+    expect(syntaxErrors(mutable db, "a()") == 1)
+    val file = set(mutable db, "def a(): Int \{\n    1\n")
+    expect(syntaxErrors(mutable db, "a()") == 1)
+    expect(length(fileErrors(mutable db, file)) == 0)
+}
+
+test "a second `native library` line is the file's error, not the item's before it" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "native library \"x\"\ndef a(): Int => 1\nnative library \"y\"\n")
+    expect(syntaxErrors(mutable db, "a()") == 0)
+    expect(length(fileErrors(mutable db, file)) == 1)
+}
+
+test "a bad token straight after an item isn't in the item's syntax" {
+    mutable val db = testDatabase()
+    _ = set(mutable db, "def a(): Int => 1 $\n")
+    val apart = itemSyntax(mutable db, itemNamed(mutable db, "a()"))
+    _ = set(mutable db, "def a(): Int => 1$\n")
+    expect(itemSyntax(mutable db, itemNamed(mutable db, "a()")) == apart)
+}
