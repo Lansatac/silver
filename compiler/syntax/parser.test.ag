@@ -123,3 +123,30 @@ test "only `=` assigns to a tuple of targets" {
     expect(rejected("def f(): Unit \{\n    (a, b) += (1, 2)\n}"))
     expect(rejected("def f(): Unit \{\n    (a, _) ~= ([1], [2])\n}"))
 }
+
+test "a node's children are in the order they're written" {
+    for source in ["native library \"a\"\nnative(\"b\") def f(a: Int): Int",
+        "private type Shape(id: Int) = Circle(1) | Square(2)\ndef f(mutable a: [Int], b: (Int) -> Int): Int => g(mutable a)[1]",
+        "interface Show<T>: Eq & Ord \{\n    def show(a: T): String\n}\nconform Int: Show when T: Eq"] {
+        val t = parse(source)
+        expect(length(errors(t)) == 0, source)
+        mutable val n = 1
+        while n < nodeCount(t) {
+            mutable val previous = -1
+            for c in children(t, n) {
+                if c != 0 {
+                    expect(firstToken(t, c) > previous, "{kind(t, c)} in {kind(t, n)}: {source}")
+                    previous = lastToken(t, c)
+                }
+            }
+            n += 1
+        }
+    }
+}
+
+test "the text written back isn't the source's when two tokens overlap" {
+    val source = "abc"
+    val t = Tree(source, bytes(source), Lexed([Ident, Ident, End], [0, 1, 3], []), [NoNode], [0], [0], [-1], [0, 0], [], 0, [])
+    expect(tokenEnd(t, 0) > tokenStart(t, 1))
+    expect(writeBack(t) != source)
+}
