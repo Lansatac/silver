@@ -213,7 +213,8 @@ def root(t: Tree): Int => t.root
 
 // Every syntax error in the file, in the order the parser found them, which is the order they're
 // written in except that a check made once a construct is parsed (a nested `def`'s type parameters)
-// comes after the errors inside it. The first is the one the D parser stops at.
+// comes after the errors inside it. The first is the one the D parser stops at, and is kept first
+// even when it's later in the file than errors after it, so the list isn't in order of position.
 def errors(t: Tree): [SyntaxError] => t.errors
 
 def tokenCount(t: Tree): Int => length(t.tokens.kinds)
