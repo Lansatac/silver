@@ -79,6 +79,6 @@ test "an item is named by its module" {
     expect(qualified("m", ItemName("limit", "", 0)) == "m.limit")
 }
 
-test "a file that didn't parse declares nothing until the parser recovers" {
-    expect(namesOf("def f(): Int => 1\ndef (\n") == [])
+test "a file with a syntax error names the items the parser could read" {
+    expect(namesOf("def f(): Int => 1\ndef (\ndef g(x: Int): Int => x\n") == ["f()", "g(Int)"])
 }

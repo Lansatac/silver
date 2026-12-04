@@ -1,6 +1,8 @@
 // What an item is and what it's called. An item is a declaration at the top of a file: a function,
 // a type with its fields and members, an interface with the functions it requires, a conformance,
-// a constant, an alias or a test. Imports, the `module` line and `native library` aren't items.
+// a constant, an alias or a test. Imports, the `module` line and `native library` aren't items, nor
+// is a Malformed node at the top, text that didn't parse as a declaration: it has nothing to be
+// named by, and its errors are the file's.
 //
 // An item is named by its module and its name, and never by its place or by the other items: a
 // function's name and its parameter types as written, `size(Int)` and `now()`, a test's string,
@@ -30,11 +32,8 @@ def isItem(k: NodeKind): Bool => match k {
 
 private def isFunction(k: NodeKind): Bool => k == Function || k == NativeFunction || k == IntrinsicFunction
 
-// A file's items, in the order they're written. A file that didn't parse has none.
+// A file's items, in the order they're written.
 def declarations(t: Tree): [Int] {
-    if root(t) == 0 {
-        return []
-    }
     mutable val found: [Int] = []
     for n in children(t, root(t)) {
         if isItem(kind(t, n)) {
@@ -42,6 +41,30 @@ def declarations(t: Tree): [Int] {
         }
     }
     found
+}
+
+// For each of the tree's errors, the child of the File node it belongs to, or 0 for one outside them
+// all. An error belongs to the child it starts in, except one at the first token of a child that
+// parsed: that child didn't fail there, so it's the one before that found it, as a missing `}` or an
+// expression left unfinished at the end of a declaration is found at the next one's first token.
+def errorOwners(t: Tree): [Int] {
+    val top = children(t, root(t))
+    mutable val owners: [Int] = []
+    for e in errors(t) {
+        mutable val owner = 0
+        for i in 0..length(top) {
+            val c = top[i]
+            if e.start < nodeStart(t, c) || e.start > nodeEnd(t, c) {
+                continue
+            }
+            owner = if e.start == nodeStart(t, c) && kind(t, c) != Malformed && i > 0 => top[i - 1] else c
+            if e.start < nodeEnd(t, c) {
+                break
+            }
+        }
+        owners ~= [owner]
+    }
+    owners
 }
 
 // The names of `declarations(t)`, in the same order, no two the same.

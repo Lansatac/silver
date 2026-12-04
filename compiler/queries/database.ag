@@ -4,9 +4,14 @@
 //   source(file)       an input: the file's text, or None once it's removed
 //   moduleName(file)   an input: the module the file is
 //   tree(file)         the file parsed
-//   split(file)        its items in order, with where each is in the tree
+//   split(file)        its items in order, where each is in the tree, and whose syntax errors
+//                      are whose
 //   items(file)        the items it declares, by name, and what's wrong with them as a whole
-//   itemSyntax(item)   the item's own tree, positions counted from its start
+//   itemSyntax(item)   the item's own tree, with its syntax errors, positions counted from its start
+//
+// A file with syntax errors has the items the parser could read. A syntax error belongs to the item
+// whose text it's in (`errorOwners`), and is carried in that item's tree; one in text that parsed as
+// no declaration, or after the last, is the file's.
 //
 // A file is parsed again whole on any edit. An item's syntax holds nothing that depends on what's
 // outside it, so after an edit elsewhere it comes out equal and what asked for it doesn't run;
@@ -32,14 +37,18 @@ val tableCount: Int = 6
 // equal when lines are added above the item. `place` works out where it is in the file.
 type Diagnostic(item: Int, start: Int, end: Int, message: String)
 
-// A file's items in the order they're written, each with its node in the file's tree and its start.
-type FileSplit(items: [Int], nodes: [Int], starts: [Int])
+// A file's items in the order they're written, each with its node in the file's tree, its start and
+// its syntax errors, then the file's own syntax errors; every offset is the file's.
+type FileSplit(items: [Int], nodes: [Int], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
 
 // The items a file declares, ordered by name so that moving one changes nothing.
 type ItemList(items: [Int], diagnostics: [Diagnostic])
 
 // A place in a file, its line and column counted from 1, the column in bytes.
 type Place(path: String, line: Int, column: Int)
+
+// What a client shows: a message and where.
+type Located(place: Place, message: String)
 
 // The answers of each query, then the numbers given to files and items. An item's number is given
 // the first time its file's split names it, and stands for that name in that file from then on;
@@ -60,7 +69,7 @@ type Tables(
 
 alias Database = Db<Tables>
 
-def newTables(): Tables => Tables(memo(None), memo(""), memo(None), memo(FileSplit([], [], [])), memo(ItemList([], [])),
+def newTables(): Tables => Tables(memo(None), memo(""), memo(None), memo(FileSplit([], [], [], [], [])), memo(ItemList([], [])),
     memo(None), newInterner(), newInterner(), [], [], [])
 
 // Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
@@ -143,17 +152,37 @@ private def computeTree(mutable db: Database, file: Int): Bool {
 }
 
 private def computeSplit(mutable db: Database, file: Int): Bool {
-    val t = tree(mutable db, file) ?? return store(mutable db.tables.splits, file, FileSplit([], [], []))
+    val t = tree(mutable db, file) ?? return store(mutable db.tables.splits, file, FileSplit([], [], [], [], []))
     val modulePath = moduleName(mutable db, file)
     val nodes = declarations(t)
     val names = itemNames(t, nodes)
+    val owners = errorOwners(t)
     mutable val keys: [Int] = []
     mutable val starts: [Int] = []
+    mutable val itemErrors: [[SyntaxError]] = []
+    mutable val owned: [Bool] = []
+    for _ in owners {
+        owned ~= [false]
+    }
     for i in 0..length(nodes) {
         keys ~= [itemKey(mutable db.tables, file, modulePath, names[i])]
         starts ~= [nodeStart(t, nodes[i])]
+        mutable val own: [SyntaxError] = []
+        for e in 0..length(owners) {
+            if owners[e] == nodes[i] {
+                own ~= [errors(t)[e]]
+                owned[e] = true
+            }
+        }
+        itemErrors ~= [own]
     }
-    store(mutable db.tables.splits, file, FileSplit(keys, nodes, starts))
+    mutable val fileErrors: [SyntaxError] = []
+    for e in 0..length(owners) {
+        if !owned[e] {
+            fileErrors ~= [errors(t)[e]]
+        }
+    }
+    store(mutable db.tables.splits, file, FileSplit(keys, nodes, starts, itemErrors, fileErrors))
 }
 
 private def itemKey(mutable tables: Tables, file: Int, modulePath: String, name: ItemName): Int {
@@ -199,7 +228,7 @@ private def computeSyntax(mutable db: Database, item: Int): Bool {
     for i in 0..length(parts.items) {
         if parts.items[i] == item {
             val t = tree(mutable db, file) ?? break
-            return store(mutable db.tables.syntax, item, Some(subtree(t, parts.nodes[i])))
+            return store(mutable db.tables.syntax, item, Some(subtree(t, parts.nodes[i], parts.errors[i])))
         }
     }
     store(mutable db.tables.syntax, item, None)
@@ -238,10 +267,61 @@ def fileOffset(mutable db: Database, item: Int, offset: Int): Int? {
 
 // Where a diagnostic starts, or None if its item is gone.
 def place(mutable db: Database, d: Diagnostic): Place? {
-    val file = db.tables.itemFiles[d.item]
     val offset = fileOffset(mutable db, d.item, d.start) ?? return None
+    placeInFile(mutable db, db.tables.itemFiles[d.item], offset)
+}
+
+// An item's syntax errors, as diagnostics of the item.
+def syntaxDiagnostics(mutable db: Database, item: Int): [Diagnostic] {
+    val t = itemSyntax(mutable db, item) ?? return []
+    mutable val found: [Diagnostic] = []
+    for e in errors(t) {
+        found ~= [Diagnostic(item, e.start, e.end, e.message)]
+    }
+    found
+}
+
+// The syntax errors that are the file's, in no item, with the file's offsets.
+def fileErrors(mutable db: Database, file: Int): [SyntaxError] => split(mutable db, file).fileErrors
+
+// Every message about a file, where it is now, in the order of their places: the file's own syntax
+// errors, then each item's (by `items`' order) and what `items` says about them.
+def fileDiagnostics(mutable db: Database, file: Int): [Located] {
+    mutable val offsets: [Int] = []
+    mutable val found: [Located] = []
+    for e in fileErrors(mutable db, file) {
+        if val at = placeInFile(mutable db, file, e.start) {
+            offsets ~= [e.start]
+            found ~= [Located(at, e.message)]
+        }
+    }
+    val listed = items(mutable db, file)
+    mutable val diagnostics = listed.diagnostics
+    for item in listed.items {
+        diagnostics ~= syntaxDiagnostics(mutable db, item)
+    }
+    for d in diagnostics {
+        val offset = fileOffset(mutable db, d.item, d.start) ?? continue
+        if val at = placeInFile(mutable db, file, offset) {
+            offsets ~= [offset]
+            found ~= [Located(at, d.message)]
+        }
+    }
+    val at = offsets
+    mutable val ordered: [Located] = []
+    for i in sortedBy(0..length(at), (i: Int) => at[i]) {
+        ordered ~= [found[i]]
+    }
+    ordered
+}
+
+// The line and column of an offset in a file as it is now.
+def placeInFile(mutable db: Database, file: Int, offset: Int): Place? {
     val text = source(mutable db, file) ?? return None
     val data = bytes(text)
+    if offset > length(data) {
+        return None
+    }
     mutable val line = 1
     mutable val column = 1
     for i in 0..offset {

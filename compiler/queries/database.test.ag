@@ -321,14 +321,141 @@ test "a file that isn't set has no items" {
     expect(findItem(mutable db, "missing.ag", "f()") == None)
 }
 
-// When the parser recovers from an error, the items it could read will be there; until then a file
-// with a syntax error has none.
-test "a file with a syntax error has no items until the parser recovers" {
+// ---- Syntax errors ----
+
+val threeFunctions: String = "def f(): Int => 1\n\ndef g(x: Int): Int \{\n    val y = x\n    y\n}\n\ndef h(): Int => 3\n"
+val gBroken: String = "def f(): Int => 1\n\ndef g(x: Int): Int \{\n    val y = (x\n    y\n}\n\ndef h(): Int => 3\n"
+
+test "an error inside one item leaves every other item there, named and with equal syntax" {
     mutable val db = testDatabase()
-    val file = set(mutable db, "def f(): Int => 1\ndef g(: Int => 2\n")
-    expect(items(mutable db, file).items.length() == 0)
-    expect(findItem(mutable db, path, "f()") == None)
-    expect(length(errors(tree(mutable db, file) ?? panic("no tree"))) > 0)
+    val file = set(mutable db, threeFunctions)
+    askAll(mutable db, file)
+    val f = itemNamed(mutable db, "f()")
+    val g = itemNamed(mutable db, "g(Int)")
+    val h = itemNamed(mutable db, "h()")
+    val before = runs(db)
+    _ = set(mutable db, gBroken)
+    askAll(mutable db, file)
+    // g is still an item, with its error; nothing else that depends on an item or the list ran.
+    expect(names(mutable db, file) == ["a.f()", "a.g(Int)", "a.h()"])
+    expect(since(db, before) == (1, 1, 1, 3, 1, 0))
+    expect(itemNamed(mutable db, "g(Int)") == g)
+    expect(fileErrors(mutable db, file).length() == 0)
+    val found = syntaxDiagnostics(mutable db, g)
+    expect(length(found) == 1)
+    expect(place(mutable db, found[0]) == Some(Place(path, 4, 15)))
+    expect(syntaxDiagnostics(mutable db, f).length() == 0)
+    expect(syntaxDiagnostics(mutable db, h).length() == 0)
+    val t = itemSyntax(mutable db, g) ?? panic("no syntax")
+    expect(writeBack(t) == source(t))
+}
+
+test "fixing an error inside one item runs only what depends on that item" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, gBroken)
+    askAll(mutable db, file)
+    val g = itemNamed(mutable db, "g(Int)")
+    val f = itemNamed(mutable db, "f()")
+    _ = set(mutable db, threeFunctions)
+    expect(!userRan(mutable db, f))
+    expect(userRan(mutable db, g))
+    expect(syntaxDiagnostics(mutable db, g).length() == 0)
+    val before = runs(db)
+    askAll(mutable db, file)
+    expect(since(db, before) == (0, 0, 1, 1, 0, 0))
+}
+
+test "an item's syntax error is placed from the item's start, so it stays right when lines are added above" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, gBroken)
+    askAll(mutable db, file)
+    val g = itemNamed(mutable db, "g(Int)")
+    val found = syntaxDiagnostics(mutable db, g)
+    val before = runs(db)
+    _ = set(mutable db, "// one\n// two\n" ~ gBroken)
+    askAll(mutable db, file)
+    expect(since(db, before) == (1, 1, 1, 3, 0, 0))
+    expect(syntaxDiagnostics(mutable db, g) == found)
+    expect(place(mutable db, found[0]) == Some(Place(path, 6, 15)))
+}
+
+test "a declaration that doesn't parse isn't an item; its error is the file's, and the others are untouched" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, threeFunctions)
+    askAll(mutable db, file)
+    val f = itemNamed(mutable db, "f()")
+    val g = itemNamed(mutable db, "g(Int)")
+    val h = itemNamed(mutable db, "h()")
+    val broken = "def f(): Int => 1\n\ndef g(: Int \{\n    val y = x\n    y\n}\n\ndef h(): Int => 3\n"
+    _ = set(mutable db, broken)
+    expect(names(mutable db, file) == ["a.f()", "a.h()"])
+    expect(findItem(mutable db, path, "g(Int)") == None)
+    expect(itemSyntax(mutable db, g) == None)
+    expect(!userRan(mutable db, f))
+    expect(!userRan(mutable db, h))
+    expect(userRan(mutable db, g))
+    val errors = fileErrors(mutable db, file)
+    expect(length(errors) == 1)
+    expect(fileDiagnostics(mutable db, file) == [Located(Place(path, 3, 7), errors[0].message)])
+    // Fixed, it's the item it was.
+    _ = set(mutable db, threeFunctions)
+    expect(itemNamed(mutable db, "g(Int)") == g)
+    expect(fileErrors(mutable db, file).length() == 0)
+}
+
+test "an expression left unfinished at the end of a declaration is the error of that one, not of the next" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "def f(): Int => 1\ndef g(): Int => 2\n")
+    askAll(mutable db, file)
+    val g = itemNamed(mutable db, "g()")
+    _ = set(mutable db, "def f(): Int => 1 *\ndef g(): Int => 2\n")
+    expect(names(mutable db, file) == ["a.g()"])
+    // The error is found at g's first token, but it's the declaration before's, which didn't parse.
+    expect(!userRan(mutable db, g))
+    expect(syntaxDiagnostics(mutable db, g).length() == 0)
+    expect(fileErrors(mutable db, file).length() == 1)
+}
+
+test "a block left open is its function's error, at the function's end, and the next function is untouched" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "def f(): Int \{\n    1\ndef g(): Int => 2\n")
+    askAll(mutable db, file)
+    expect(names(mutable db, file) == ["a.f()", "a.g()"])
+    val f = itemNamed(mutable db, "f()")
+    val g = itemNamed(mutable db, "g()")
+    val found = syntaxDiagnostics(mutable db, f)
+    expect(length(found) == 1)
+    expect(found[0].message == "expected `}`, but got `def`")
+    // It's found at g's first token, outside f, so it's kept at f's end.
+    expect(place(mutable db, found[0]) == Some(Place(path, 2, 6)))
+    expect(syntaxDiagnostics(mutable db, g).length() == 0)
+    // The file ending inside f is the file's error.
+    expect(fileErrors(mutable db, file).length() == 1)
+    // Closing the block changes f and nothing that depends on g.
+    _ = set(mutable db, "def f(): Int \{\n    1\n}\ndef g(): Int => 2\n")
+    expect(!userRan(mutable db, g))
+    expect(userRan(mutable db, f))
+    expect(fileDiagnostics(mutable db, file).length() == 0)
+}
+
+test "text at the top that isn't a declaration is the file's error, and the items around it are there" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "def f(): Int => 1\n@@ junk\ndef g(): Int => 2\n")
+    expect(names(mutable db, file) == ["a.f()", "a.g()"])
+    expect(fileErrors(mutable db, file).length() == 2)
+    expect(syntaxDiagnostics(mutable db, itemNamed(mutable db, "f()")).length() == 0)
+    expect(syntaxDiagnostics(mutable db, itemNamed(mutable db, "g()")).length() == 0)
+    expect(fileDiagnostics(mutable db, file)[0].place == Place(path, 2, 1))
+}
+
+test "a bad token inside an item keeps its text and its error in the item's syntax" {
+    mutable val db = testDatabase()
+    val file = set(mutable db, "def f(): Int \{\n    val c = 1 @ 2\n    c\n}\n")
+    val f = itemNamed(mutable db, "f()")
+    val t = itemSyntax(mutable db, f) ?? panic("no syntax")
+    expect(writeBack(t) == source(t))
+    expect(length(errors(t)) > 0)
+    expect(fileErrors(mutable db, file).length() == 0)
 }
 
 test "an item of a file that's fixed and broken again is there and then None" {
