@@ -311,6 +311,42 @@ test "a cycle is the same answer after an unrelated input changes" {
     expect(pong(mutable db, 0) == 110)
 }
 
+test "checking an old answer while a query is worked out doesn't count as that query asking" {
+    mutable val db = worldOf(3)
+    expect(sumEven(mutable db) == 2)
+    // Even(0) changes, so SumEven is worked out again and checks Even(1) and Even(2) on the way,
+    // which ask Num(1) and Num(2). SumEven itself asked only Count and the Evens.
+    setNum(mutable db, 0, 3)
+    expect(sumEven(mutable db) == 1)
+    // Num(1) stays odd: Even(1) is worked out again and is equal, so SumEven isn't.
+    setNum(mutable db, 1, 5)
+    expect(ran(mutable db, sumEvenAsk) == 1)
+    expect(sumEven(mutable db) == 1)
+}
+
+test "a cycle of one isn't worked out again after an unrelated input changes" {
+    mutable val db = worldOf(1)
+    expect(loop(mutable db, 0) == 6)
+    setNum(mutable db, 0, 9)
+    expect(ran(mutable db, loopAsk) == 0)
+    expect(loop(mutable db, 0) == 6)
+}
+
+def loopAsk(mutable db: World): Unit {
+    _ = loop(mutable db, 0)
+}
+
+test "a cycle of two keeps its answers after an unrelated input changes, whichever end is asked" {
+    mutable val db = worldOf(1)
+    // Pong first: Ping gets Pong's 200 and is 201, so Pong is 211.
+    expect(pong(mutable db, 0) == 211)
+    setNum(mutable db, 0, 9)
+    // Nothing either asked for changed, so neither is worked out and both answer as before.
+    expect(ran(mutable db, pingAsk) == 0)
+    expect(ping(mutable db, 0) == 201)
+    expect(pong(mutable db, 0) == 211)
+}
+
 
 // Nanoseconds for a plain loop of array reads and writes, to say how fast this build runs code at
 // all: the interpreter is a hundred times slower than optimized code, and the limit below is a
