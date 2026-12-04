@@ -17,10 +17,12 @@ import silver.syntax.tree
 // `kinds` to `children` are the tree's nodes as they're built. `lastPostfixStart` and
 // `lastPostfixEnd` are the tokens the last postfix expression to finish spanned, so an assignment
 // can tell whether its target was one. `closing` is set while an error has left constructs open
-// that the end of the file or a declaration's line closes (see Recovery).
+// that the end of the file or a declaration's line closes (see Recovery). `reading` is the first
+// token of what's being read at the top, or -1, and `declarations` holds it for each error.
 private type Parser(source: String, data: [UInt8], tokens: Lexed, significant: [Int], sigKinds: [TokenKind],
     pos: Int, kinds: [NodeKind], mains: [Int], firsts: [Int], lasts: [Int], childStarts: [Int], children: [Int],
-    lastPostfixStart: Int, lastPostfixEnd: Int, hasLibrary: Bool, errors: [SyntaxError], closing: Bool)
+    lastPostfixStart: Int, lastPostfixEnd: Int, hasLibrary: Bool, errors: [SyntaxError], closing: Bool,
+    reading: Int, declarations: [Int])
 
 private type FunctionKind = OrdinaryDef | NativeDef | IntrinsicDef | RequiredDef
 
@@ -38,9 +40,10 @@ def parse(source: String): Tree {
         i += 1
     }
     mutable val p = Parser(source, bytes(source), lexed, significant, sigKinds, 0, [NoNode], [0], [0], [-1], [0, 0],
-        [], -1, 0, false, [], false)
+        [], -1, 0, false, [], false, -1, [])
     val root = parseFile(mutable p)
-    Tree(source, p.data, lexed, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, root, p.errors)
+    Tree(source, p.data, lexed, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, root, p.errors,
+        p.declarations)
 }
 
 // ---- Binary levels, loosest first ----
@@ -215,27 +218,34 @@ private def failure(p: Parser, expected: String): SyntaxError {
 // and ends before it (`closeAtDeclaration`).
 
 // Records an error, unless it's a consequence of one already recorded: found while closing, at the
-// same place as the last, or found again when a declaration is parsed again at the top.
+// same place as the last, or found again when a declaration is parsed again at the top, which then
+// makes it that declaration's.
 private def report(mutable p: Parser, e: SyntaxError): Unit {
     if p.closing {
         return
     }
     mutable val i = length(p.errors) - 1
     if i >= 0 && p.errors[i].start == e.start {
+        if p.errors[i].message == e.message {
+            p.declarations[i] = p.reading
+        }
         return
     }
     // The errors are in order of start but for the first, which an unclosed block's going back
     // (`closeAtDeclaration`) can leave after the ones it's followed by.
     if i >= 0 && p.errors[0].start == e.start && p.errors[0].message == e.message {
+        p.declarations[0] = p.reading
         return
     }
     while i >= 0 && p.errors[i].start >= e.start {
         if p.errors[i].start == e.start && p.errors[i].message == e.message {
+            p.declarations[i] = p.reading
             return
         }
         i -= 1
     }
     p.errors ~= [e]
+    p.declarations ~= [p.reading]
 }
 
 // The lexer's error for the Bad token at place `i`.
@@ -422,6 +432,7 @@ private def parseFile(mutable p: Parser): Int {
         val start = p.pos
         val mark = length(p.kinds)
         mutable val recovered = false
+        p.reading = token(p, start)
         match parseItem(mutable p, first) {
             Ok(item) => {
                 items ~= [item]
@@ -435,6 +446,7 @@ private def parseFile(mutable p: Parser): Int {
             }
         }
         first = false
+        p.reading = -1
         if at(p, End) {
             break
         }
@@ -1027,7 +1039,7 @@ private def markerMember(mutable p: Parser, member: Int, typeParams: Int): Unit 
 
 // The nodes built so far, as a tree, for the functions that read one.
 private def view(p: Parser): Tree =>
-    Tree(p.source, p.data, p.tokens, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, 0, [])
+    Tree(p.source, p.data, p.tokens, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, 0, [], [])
 
 // A type as `printTypeExpr` in the D compiler prints it, for messages.
 private def printType(t: Tree, node: Int): String {
@@ -1176,6 +1188,7 @@ private def closeAtDeclaration(mutable p: Parser, start: Int, mark: Int, errorCo
     val kept = if errorCount == 0 && length(p.errors) > 0 => 1 else errorCount
     if kept < length(p.errors) {
         p.errors = p.errors[..kept]
+        p.declarations = p.declarations[..kept]
     }
     p.pos = start
     p.closing = false

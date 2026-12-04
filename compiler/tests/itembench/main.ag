@@ -125,13 +125,12 @@ private def ran(what: String, mutable db: Database, started: Int, before: Int, e
 // Every declaration of a file is an item: each child of its File node is a `module` line, an
 // import, a `native library`, text that didn't parse or one of its items. No two items of a file
 // have one name, each item's syntax gives its text back, and each syntax error is in one item's
-// syntax or the file's. Counts the errors found at the first token of a declaration that parsed,
-// which belong to the one before.
+// syntax or the file's.
 private def namesHold(mutable db: Database, files: [Int]): Bool {
     mutable val holds = true
     mutable val numbered = 0
     mutable val errorCount = 0
-    mutable val foundAfter = 0
+    mutable val fileOwned = 0
     for file in files {
         val t = tree(mutable db, file) ?? continue
         val listed = items(mutable db, file).items
@@ -162,13 +161,7 @@ private def namesHold(mutable db: Database, files: [Int]): Bool {
             eprintl("{pathOf(db, file)}: {length(errors(t))} syntax errors, but {carried} are in the file or its items")
             holds = false
         }
-        for e in errors(t) {
-            for i in 1..length(top) {
-                if e.start == nodeStart(t, top[i]) && kind(t, top[i]) != Malformed {
-                    foundAfter += 1
-                }
-            }
-        }
+        fileOwned += length(fileErrors(mutable db, file))
         if length(listed) != declared {
             eprintl("{pathOf(db, file)}: {declared} declarations but {length(listed)} items")
             holds = false
@@ -188,7 +181,7 @@ private def namesHold(mutable db: Database, files: [Int]): Bool {
         }
     }
     printl("every declaration is an item with a name of its own; {numbered} are numbered as exact duplicates")
-    printl("{errorCount} syntax errors, {foundAfter} of them found at the next declaration's first token")
+    printl("{errorCount} syntax errors, {fileOwned} of them the file's and the rest in items")
     holds
 }
 

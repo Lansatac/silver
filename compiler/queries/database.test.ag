@@ -423,14 +423,15 @@ test "a block left open is its function's error, at the function's end, and the 
     expect(names(mutable db, file) == ["a.f()", "a.g()"])
     val f = itemNamed(mutable db, "f()")
     val g = itemNamed(mutable db, "g()")
+    // Both errors were found while f was being read: the D parser's at the end of the file, and the
+    // missing `}` at g's first token. Both are outside f, so they're kept at f's end.
     val found = syntaxDiagnostics(mutable db, f)
-    expect(length(found) == 1)
-    expect(found[0].message == "expected `}`, but got `def`")
-    // It's found at g's first token, outside f, so it's kept at f's end.
-    expect(place(mutable db, found[0]) == Some(Place(path, 2, 6)))
+    expect(length(found) == 2)
+    expect(found[0].message == "expected a new line or `;`, but got the end of the file")
+    expect(found[1].message == "expected `}`, but got `def`")
+    expect(place(mutable db, found[1]) == Some(Place(path, 2, 6)))
     expect(syntaxDiagnostics(mutable db, g).length() == 0)
-    // The file ending inside f is the file's error.
-    expect(fileErrors(mutable db, file).length() == 1)
+    expect(fileErrors(mutable db, file).length() == 0)
     // Closing the block changes f and nothing that depends on g.
     _ = set(mutable db, "def f(): Int \{\n    1\n}\ndef g(): Int => 2\n")
     expect(!userRan(mutable db, g))

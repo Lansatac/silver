@@ -10,8 +10,8 @@
 //   itemSyntax(item)   the item's own tree, with its syntax errors, positions counted from its start
 //
 // A file with syntax errors has the items the parser could read. A syntax error belongs to the item
-// whose text it's in (`errorOwners`), and is carried in that item's tree; one in text that parsed as
-// no declaration, or after the last, is the file's.
+// the parser was reading when it found it (`errorOwners`), and is carried in that item's tree; one
+// found in text that parsed as no declaration, or in no declaration, is the file's.
 //
 // A file is parsed again whole on any edit. An item's syntax holds nothing that depends on what's
 // outside it, so after an edit elsewhere it comes out equal and what asked for it doesn't run;

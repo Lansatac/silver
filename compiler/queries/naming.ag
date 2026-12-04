@@ -43,26 +43,17 @@ def declarations(t: Tree): [Int] {
     found
 }
 
-// For each of the tree's errors, the child of the File node it belongs to, or 0 for one outside them
-// all. An error belongs to the child it starts in, except one at the first token of a child that
-// parsed: that child didn't fail there, so it's the one before that found it, as a missing `}` or an
-// expression left unfinished at the end of a declaration is found at the next one's first token.
+// For each of the tree's errors, the child of the File node it belongs to, or 0 for one found while
+// the parser was reading none of them: the one starting at the token `errorDeclaration` gives, the
+// declaration (or line) the parser was reading when it found the error.
 def errorOwners(t: Tree): [Int] {
-    val top = children(t, root(t))
+    mutable val byToken: [Int: Int] = [:]
+    for c in children(t, root(t)) {
+        byToken[firstToken(t, c)] = c
+    }
     mutable val owners: [Int] = []
-    for e in errors(t) {
-        mutable val owner = 0
-        for i in 0..length(top) {
-            val c = top[i]
-            if e.start < nodeStart(t, c) || e.start > nodeEnd(t, c) {
-                continue
-            }
-            owner = if e.start == nodeStart(t, c) && kind(t, c) != Malformed && i > 0 => top[i - 1] else c
-            if e.start < nodeEnd(t, c) {
-                break
-            }
-        }
-        owners ~= [owner]
+    for i in 0..length(errors(t)) {
+        owners ~= [byToken[errorDeclaration(t, i)] ?? 0]
     }
     owners
 }

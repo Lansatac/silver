@@ -357,7 +357,38 @@ test "each bad token passed over gives its lexer's error once" {
 
 test "the text written back isn't the source's when two tokens overlap" {
     val source = "abc"
-    val t = Tree(source, bytes(source), Lexed([Ident, Ident, End], [0, 1, 3], []), [NoNode], [0], [0], [-1], [0, 0], [], 0, [])
+    val t = Tree(source, bytes(source), Lexed([Ident, Ident, End], [0, 1, 3], []), [NoNode], [0], [0], [-1], [0, 0], [], 0, [], [])
     expect(tokenEnd(t, 0) > tokenStart(t, 1))
     expect(writeBack(t) != source)
+}
+
+// The main token's text of the File child each error's declaration starts, or "" for an error found
+// outside them all.
+def declarationsOfErrors(t: Tree): [String] {
+    mutable val found: [String] = []
+    for i in 0..length(errors(t)) {
+        val first = errorDeclaration(t, i)
+        mutable val text = ""
+        for c in children(t, root(t)) {
+            if firstToken(t, c) == first {
+                text = tokenText(t, mainToken(t, c))
+            }
+        }
+        found ~= [text]
+    }
+    found
+}
+
+test "each error records what the parser was reading at the top when it found it" {
+    expect(declarationsOfErrors(parse("def f(): Int => 1\ndef g(: Int => 2\n")) == ["def"])
+    val library = parse("def f(): Int => 1\nnative library \"a\"\nnative library \"b\"\n")
+    expect(errorDeclaration(library, 0) == firstToken(library, children(library, root(library))[2]))
+    // The stray `2` is read after f is finished, as part of no declaration.
+    expect(errorDeclaration(parse("def f(): Int => 1 2\n"), 0) == -1)
+    // A block left open: what's found while the declarations below are read as nested in it is its
+    // function's, the end of the file and the missing `}` included.
+    expect(declarationsOfErrors(parse("def a(): Int \{\n    1\ndef b(): Int => 2\n")) == ["a", "a"])
+    // An error found again when its declaration is read at the top is that declaration's.
+    expect(declarationsOfErrors(parse("def a(): Int \{\n    1\ndef b(): Int => 2\ndef c(: Int => 3\n")) ==
+        ["def", "a"])
 }
