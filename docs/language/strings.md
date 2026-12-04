@@ -44,18 +44,19 @@ A `Char` isn't always what a reader sees as one character. `"é"` can be one `Ch
 
 ## Stepping through a string
 
-A string is a forward range of `Char`.
+A string is a range of `Char`, from either end.
 
 ```silver
 next("café")          // Some(('c', "afé"))
 next("")              // None
+nextBack("café")      // Some(('é', "caf"))
 
 for c in "café" {
     printl(c)
 }
 ```
 
-`next` returns the first character and the rest of the string, which shares the original's bytes.
+`next` returns the first character and the rest of the string, which shares the original's bytes. `nextBack` returns the last character and the string before it, which is how [`reversed` and `last`](../stdlib/range.md#stepping-from-the-back) step a string from its end.
 
 A string has no `length` and no indexing. No single unit is privileged for measuring, and no linear-time operation hides behind constant-time syntax. `bytes(s): [UInt8]` is the other view, in constant time, and it has both.
 

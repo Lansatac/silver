@@ -15,8 +15,30 @@ conform Row: Sized & Indexed<Int>
 
 type Game(deck: Seq<Int>)
 
+// A range that steps from either end and has no length or indexing.
+type Deck(cards: [Int])
+def next(d: Deck): (Int, Deck)? {
+    val (card, after) = next(d.cards)?
+    (card, Deck(after))
+}
+def nextBack(d: Deck): (Int, Deck)? {
+    val (card, before) = nextBack(d.cards)?
+    (card, Deck(before))
+}
+conform Deck: Range<Int> & Backward<Int>
+
 def lengthOf<R: Sized>(r: R): Int => length(r)
 def at<R: Indexed<T>, T>(r: R, i: Int): T => r[i]
+def fromBack<R: Backward<T>, T>(r: R): [T] {
+    mutable val result: [T] = []
+    mutable val remaining = r
+    while val pair = nextBack(remaining) {
+        val (item, before) = pair
+        result ~= [item]
+        remaining = before
+    }
+    result
+}
 
 def numbers(): [Int] => [1, 2, 3, 4, 5]
 
@@ -102,6 +124,82 @@ test "length and indexing hold through a chain, and indexing runs the function o
     expect(lengthOf(chain) == 2)
     expect(at(chain, 1) == ((2, 40), 102))
     expect(calls.get() == "<4>")
+}
+
+test "reversed steps arrays, strings, intervals and a range of one's own from the back" {
+    val xs = numbers()
+    val none: [Int] = []
+    expect(xs.reversed().array() == [5, 4, 3, 2, 1])
+    expect(none.reversed().array() == [])
+    expect(String("abc".reversed().array()) == "[c, b, a]")
+    expect(String("h\u{e9}\u{20ac}\u{1f600}".reversed().array()) == "[\u{1f600}, \u{20ac}, \u{e9}, h]")
+    expect((0..4).reversed().array() == [3, 2, 1, 0])
+    expect((3..3).reversed().array() == [])
+    expect(Deck([7, 8, 9]).reversed().array() == [9, 8, 7])
+    mutable val walked = ""
+    for c in "abc".reversed() { walked = walked ~ "{c}" }
+    expect(walked == "cba")
+}
+
+test "reversed keeps length and indexing, and reversing it again gives the source's order" {
+    val xs = numbers()
+    expect(lengthOf(xs.reversed()) == 5)
+    expect(at(xs.reversed(), 0) == 5)
+    expect(at(xs.reversed(), 4) == 1)
+    expect(at((10..20).reversed(), 2) == 17)
+    expect(xs.reversed().reversed().array() == [1, 2, 3, 4, 5])
+    expect(fromBack(xs.reversed()) == [1, 2, 3, 4, 5])
+    expect(xs.reversed().drop(1).take(2).array() == [4, 3])
+    expect(panics(() => xs.reversed()[5]) == "Index is out of range")
+    expect(panics(() => xs.reversed()[-1]) == "Index is out of range")
+}
+
+test "map and filter step from the back, and run their functions from the last item" {
+    val xs = numbers()
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    expect(xs.map(noisy).reversed().take(2).array() == [50, 40])
+    expect(calls.get() == "<5><4>")
+    expect(same(xs.filter(x => x % 2 == 1).reversed().array(), [5, 3, 1]))
+    expect(same(xs.filter(x => x > 9).reversed().array(), []))
+    expect(same(String("a-b-c".filter(c => c != '-').reversed().array()), "[c, b, a]"))
+    expect(same(Deck([1, 2, 3, 4]).map(x => x * 2).filter(x => x != 4).reversed().array(), [8, 6, 2]))
+    expect(same(fromBack(xs.map(x => x + 1).filter(x => x > 3)), [6, 5, 4]))
+}
+
+test "take, drop, enumerate and zip step from the back over a source with a length" {
+    val xs = numbers()
+    expect(fromBack(xs.take(3)) == [3, 2, 1])
+    expect(fromBack(xs.take(9)) == [5, 4, 3, 2, 1])
+    expect(fromBack(xs.take(0)) == [])
+    expect(fromBack(xs.drop(2)) == [5, 4, 3])
+    expect(fromBack(xs.drop(9)) == [])
+    expect(fromBack(xs.drop(1).take(3)) == [4, 3, 2])
+    expect(fromBack(xs.enumerate()) == [(4, 5), (3, 4), (2, 3), (1, 2), (0, 1)])
+    expect(fromBack(xs.enumerate().drop(3)) == [(4, 5), (3, 4)])
+    expect(fromBack(xs.zip(10..13)) == [(3, 12), (2, 11), (1, 10)])
+    expect(fromBack((10..13).zip(xs)) == [(12, 3), (11, 2), (10, 1)])
+    expect(fromBack(xs.zip(xs.drop(5))) == [])
+    expect((0..10).take(4).reversed().array() == [3, 2, 1, 0])
+    expect(same(xs.map(x => x * 2).enumerate().reversed().first(), Some((4, 10))))
+}
+
+test "stepping from both ends meets in the middle" {
+    val xs = numbers()
+    val (first, afterFirst) = next(xs.map(x => x * 10)) ?? panic("empty")
+    val (last, beforeLast) = nextBack(afterFirst) ?? panic("empty")
+    expect(same(first, 10))
+    expect(same(last, 50))
+    expect(same(beforeLast.array(), [20, 30, 40]))
+    val turned = xs.reversed()
+    val (head, rest) = next(turned) ?? panic("empty")
+    val (tail, middle) = nextBack(rest) ?? panic("empty")
+    expect(head == 5)
+    expect(tail == 1)
+    expect(middle.array() == [4, 3, 2])
 }
 
 test "adapters that only step" {

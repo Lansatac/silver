@@ -107,6 +107,21 @@ test "count, last and isEmpty don't step a sized or indexed range" {
     expect("".isEmpty())
 }
 
+test "last steps a range from the back when it can't be indexed, and stops at the first item" {
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x < 4
+    }
+    val xs = numbers()
+    expect(xs.filter(noisy).last() == Some(3))
+    expect(calls.get() == "<5><4><3>")
+    expect(same(xs.filter(x => x > 9).last(), None))
+    expect(String("h\u{e9}llo\u{1f600}".last()) == "Some(\u{1f600})")
+    expect("".last() == None)
+    expect(same(xs.reversed().filter(x => x != 1).last(), Some(2)))
+}
+
 test "any, all, find and contains stop at the first item that decides" {
     val calls = Ref("")
     val noisy = (x: Int) => {

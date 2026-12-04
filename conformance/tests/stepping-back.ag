@@ -1,0 +1,50 @@
+def backwards(text: String): String {
+    mutable val result = ""
+    mutable val remaining = text
+    while val pair = nextBack(remaining) {
+        val (c, before) = pair
+        result = result ~ "{c}"
+        remaining = before
+    }
+    result
+}
+
+def total(values: [Int]): Int {
+    mutable val sum = 0
+    mutable val remaining = values
+    while val pair = nextBack(remaining) {
+        val (item, before) = pair
+        sum = sum * 10 + item
+        remaining = before
+    }
+    sum
+}
+
+def main(): Unit {
+    printl(nextBack([10, 20, 30]))
+    printl(nextBack([7]))
+    val none: [Int] = []
+    printl(nextBack(none))
+    printl(nextBack(["a", "b"]))
+    printl(nextBack([[1], [2, 3]]))
+    printl(nextBack([1, 2, 3, 4, 5][1..4]))
+    printl(total([1, 2, 3]))
+    printl(total(none))
+
+    val kept = [1, 2, 3]
+    val (last, before) = nextBack(kept) ?? (0, none)
+    printl(last)
+    printl(before)
+    printl(kept)
+
+    printl(nextBack("café"))
+    printl(nextBack("é"))
+    printl(nextBack(""))
+    printl(nextBack("!😀"))
+    printl(nextBack("a€"))
+    printl(backwards("a€😀é!"))
+    printl(backwards(""))
+    printl(backwards("silver") == "revlis")
+
+    printl(nextBack(2..5))
+}
