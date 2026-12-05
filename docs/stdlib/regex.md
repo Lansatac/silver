@@ -1,0 +1,129 @@
+# std.regex
+
+Searching text for a pattern, cutting it at matches and replacing them. A pattern is compiled once into a `Regex`, and every search with it takes time in proportion to the text it reads, whatever the pattern.
+
+```silver
+import std.regex
+
+def main(): Unit ! RegexError {
+    val date = regex("(?<y>[0-9]+)-(?<m>[0-9]+)-(?<d>[0-9]+)")?
+
+    printl("due 2026-12-05".contains(date))          // true
+    printl("2026-12-05".matches(date))               // true: the whole text
+    if val m = "due 2026-12-05 noon".find(date) {
+        printl(m.text)                               // 2026-12-05
+        printl(m.before)                             // due
+        printl(m["y"])                               // Some(2026)
+    }
+    val words = regex("[a-z]+")?
+    printl("one two  three".findAll(words).map(m => m.text).array())   // [one, two, three]
+    printl("a1b22c".split(regex("[0-9]+")?))         // [a, b, c]
+    printl("x=1, y=2".replace(regex("(.)=(.)")?, m => "{m[2]!}={m[1]!}"))   // 1=x, 2=y
+}
+```
+
+A pattern is a `String`, so Silver's own escapes and holes apply first: a backslash for the pattern is written `\\`, and a brace `\{`. `regex("[0-9]{3}")` is the pattern `[0-9]3`, since `{3}` is a hole; write `regex("[0-9]\{3\}")`, and `\\d` for `\d`.
+
+## Compiling a pattern
+
+`regex(pattern): Regex ! RegexError` compiles a pattern. `RegexError(message, column)` says what's wrong and where, with the column counted in characters from 1, and prints as `5: unclosed group`.
+
+- A `Regex` is a value like any other: it can be copied, compared and kept, and prints as its pattern. Two are equal when their patterns are.
+- A pattern too large once compiled is an error, as are a counted repetition above 1000 and groups nested more than 512 deep.
+- `escape(text)` is a pattern that matches `text` and nothing else: `escape("1+1")` is `1\+1`.
+
+## Patterns
+
+The syntax is the common Perl-style one, as Go, RE2 and Rust's regex write it.
+
+| | |
+| --- | --- |
+| `a`, `é` | That character. A character that means something below is matched as itself after a `\`: `\.`, `\*`, `\\` |
+| `.` | Any character but `\n`; any character at all under `s` |
+| `[abc]`, `[a-z]`, `[^a-z]` | One character in the class, or not in it. `]`, `\`, `^` and `-` are written with a `\` where they'd mean something |
+| `\d`, `\w`, `\s` | A digit `0`–`9`; a word character `0`–`9`, `A`–`Z`, `a`–`z`, `_`; white space, as [`isWhitespace`](char.md) means it. They can be used inside a class |
+| `\D`, `\W`, `\S` | Any character the lower-case form doesn't match |
+| `\n`, `\r`, `\t`, `\0`, `\u{e9}` | A character by its escape, as in a Silver string |
+| `xy`, `x\|y` | `x` then `y`; `x` or else `y` |
+| `x*`, `x+`, `x?` | Zero or more, one or more, zero or one |
+| `x{n}`, `x{n,}`, `x{n,m}` | Exactly `n`, at least `n`, from `n` to `m` |
+| `x*?`, `x+?`, `x??`, `x{n,m}?` | The same, preferring fewer |
+| `(x)` | A group, numbered from 1 by its opening parenthesis |
+| `(?<name>x)` | A group with a name, numbered too |
+| `(?:x)` | A group that captures nothing |
+| `^`, `$` | The start and end of the text; of a line too under `m` |
+| `\A`, `\z` | The start and end of the text, under any flags |
+| `\b`, `\B` | A word boundary, by `\w`, and anywhere that isn't one |
+| `(?ims)`, `(?i-s:x)` | Flags, from here to the end of the group, or for `x` alone |
+
+The flags are `i` (case doesn't matter), `m` (`^` and `$` match at lines), `s` (`.` matches `\n`) and `x` (white space in the pattern is ignored and `#` starts a comment, except in a class or after a `\`). They're only written in the pattern: `regex` takes no options.
+
+A `\` before a letter or digit with no meaning above is an error, and so is a `{` that doesn't start a repetition. Backreferences (`\1`, `\k<name>`), lookaround (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), atomic groups (`(?>x)`) and possessive repetition (`x*+`) are errors.
+
+## Characters
+
+A pattern matches characters, never part of one. `.` and a class each take one whole `Char`, so every match begins and ends between characters and every piece the library returns is a whole `String`.
+
+```silver
+"é".matches(regex(".")!)              // true: one Char, two bytes
+"e\u{301}".matches(regex("é")!)       // false: two Chars, a letter and a combining accent
+"e\u{301}".matches(regex("..")!)      // true
+```
+
+Characters compare by value, as `==` on strings does, with no normalization: `é` written as one character and as two are different text, here as everywhere. `.` is one character, which isn't always what a reader sees as one.
+
+Under `i`, a letter matches its other case. That's Unicode's simple case folding, so `(?i)é` matches `É` and `(?i)k` matches `K` and the Kelvin sign.
+
+## Which match
+
+A search finds the match that starts first in the text. Of the matches starting there, it takes the one the pattern prefers: the left side of `|` before the right, and as many repetitions as fit before fewer, or as few before more for the `?` forms.
+
+```silver
+"abc".find(regex("a|ab")!)!.text     // a
+"abc".find(regex("ab|a")!)!.text     // ab
+"aaa".find(regex("a+?")!)!.text      // a
+```
+
+This is the rule Perl and every backtracking engine follow, so a pattern means the same here as there.
+
+## Asking and finding
+
+- `contains(text, re)` is whether `re` matches anywhere in `text`, and `matches(text, re)` whether it matches the whole of it.
+- `find(text, re): Match?` is the first match.
+- `findAll(text, re)` is a [range](../language/ranges.md) of every match, left to right, none overlapping. After a match the next search starts where it ended, and an empty match there isn't one: it starts one character later. So `"axb".findAll(regex("x*")!)` gives `""` before the `a`, `"x"`, and `""` at the end, and `"axb".replace(regex("x*")!, "-")` is `"-a-b-"`.
+
+## A match
+
+A `Match` is text, never a position, as everywhere a string is [cut](../language/strings.md#cutting-a-string):
+
+- `m.text` is what matched; `m.before` is the text before it, and `m.after` the text after it, so `m.before ~ m.text ~ m.after` is the text searched. Each shares the searched text's bytes.
+- `m[n]` is group `n`'s text and `m[name]` the named group's, each a `String?`: `None` when the group took no part in the match. `m[0]` is `Some(m.text)`. In a repetition, a group holds the text of the last repetition it took part in.
+- A group number or name the pattern doesn't have panics, as an index out of range does: it's a property of the pattern, not of the text.
+
+Searching `m.after` again searches new text: `^` and `\b` see its start as the start of a text, and nothing of what came before. `findAll` doesn't, since it goes on through the one text.
+
+Where a match is in its text is found from `before`: its line is one more than the `\n`s in `m.before`.
+
+## Cutting and replacing
+
+- `splitOnce(text, re): (String, String)?` is the text before the first match and the text after it, or `None` when there is none.
+- `split(text, re): [String]` is the pieces between matches. It agrees with [`std.string`'s `split`](string.md) wherever the pattern matches only a fixed string: `split(text, regex(escape(s))!)` is `split(text, s)` for every `s`. So an empty match at the start or the end of the text makes no piece, and `"aé".split(regex("")!)` is `["a", "é"]`.
+- `replace(text, re, with)` replaces every match and `replaceFirst(text, re, with)` the first. `with` is a `String`, put in as it is, or a function `(Match) -> String`. There's no template language: `$1` is a dollar sign and a one, and a group goes in through a function and a hole, `m => "{m[1]!}"`.
+
+`std.string` has `replace` and `replaceFirst` for a fixed string too.
+
+## Open questions
+
+- An engine that also takes backreferences and lookaround, chosen for each pattern so that one without them still runs in linear time, and a way for a program that takes patterns from outside to refuse them. Until then they're errors.
+- Raw strings, so that a pattern needs no `\\` or `\{`: [Strings](../language/strings.md#planned-forms) plans them.
+- A `Regex` as a [constant](../language/compile-time.md), so it's compiled while the program is and a bad pattern is a compile error. Nothing in `std.regex` needs to change for it.
+- A pattern given as a value parameter, compiled into code of its own rather than tables.
+- Unicode classes (`\p{Letter}`), grapheme clusters (`\X`), and Unicode `\d` and `\w`, which need Unicode's tables.
+- A group as a `Match`, with its own `before` and `after`, for cutting around a group.
+- A search that goes on from a match, with what came before it in view.
+- Matching an array of bytes, for data that isn't text.
+- Group names and the number of groups, asked of a `Regex`.
+
+## Current implementation
+
+Nothing above is built yet. The tests are to be generated from the test data of Rust's regex, as the JSON and TOML suites are from theirs.
