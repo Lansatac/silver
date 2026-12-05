@@ -1,0 +1,8 @@
+module receiver_support.gauges
+
+// A pure function written for its type, for a module that has a generic one that changes its
+// first argument.
+
+type Gauge(n: Int)
+
+def log(g: Gauge, by: Int): Unit { printl("imported pure log {g.n + by}") }
