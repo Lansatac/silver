@@ -55,7 +55,7 @@ The modules of `std` are described in `stdlib/`, one file to a module, in the sa
 | Document | Covers | Status |
 | --- | --- | --- |
 | [std.string](stdlib/string.md) | Asking about, cutting and parsing strings | Implemented |
-| [std.regex](stdlib/regex.md) | Patterns: finding, cutting at and replacing matches, in time linear in the text | Not built |
+| [std.regex](stdlib/regex.md) | Patterns: finding, cutting at and replacing matches, in time linear in the text | Partial: `(?i)` folds only ASCII letters |
 | [std.char](stdlib/char.md) | Questions about characters, ASCII case | Implemented |
 | [std.range](stdlib/range.md) | Adapters, sources, `Sized` and `Indexed`, `Seq`, consumers, ordering | Partial: `sum` isn't built |
 | [std.math](stdlib/math.md) | Signs, integer division, powers, roots, logarithms, angles, rounding, on every number type | Implemented |

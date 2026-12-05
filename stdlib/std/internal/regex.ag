@@ -1,0 +1,20 @@
+// What a compiled `Regex` and a `Match` hold, which `std.regex` keeps out of sight. They're public
+// only because a public type's fields have to be.
+module std.internal.regex
+
+// A program over the bytes of UTF-8 text, each instruction naming the ones it goes on to. `Bytes`
+// takes a byte and goes on from each range it's in, `Split` goes on from both and prefers `first`,
+// `Save` notes in a slot where in the text it is, and `Look` goes on only where an assertion holds.
+type Inst = Bytes(ranges: [ByteRange]) | Split(first: Int, second: Int) | Jump(to: Int)
+    | Save(slot: Int, next: Int) | Look(kind: LookKind, next: Int) | Done
+
+type ByteRange(low: UInt8, high: UInt8, next: Int)
+
+type LookKind = StartText | EndText | StartLine | EndLine | WordBoundary | NotWordBoundary
+
+// `slots` is two for each group, the whole match being group 0, and `names` has one for each
+// group, empty for one without a name.
+type Program(insts: [Inst], start: Int, slots: Int, names: [String])
+
+// A match's groups, group 0 being the whole match.
+type Groups(texts: [String?], names: [String])

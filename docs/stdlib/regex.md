@@ -60,6 +60,10 @@ The flags are `i` (case doesn't matter), `m` (`^` and `$` match at lines), `s` (
 
 A `\` before a letter or digit with no meaning above is an error, and so is a `{` that doesn't start a repetition. Backreferences (`\1`, `\k<name>`), lookaround (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), atomic groups (`(?>x)`) and possessive repetition (`x*+`) are errors.
 
+- A `\` before a character with no meaning that isn't a letter or digit is that character when it's ASCII punctuation or a space, and an error otherwise.
+- A `]` first in a class, after any `^`, is the character, so `[]a]` is `]` or `a`. A `-` first or last in a class, or after a range, is the character too. A `[:` in a class is an error, kept for classes such as `[:alpha:]`; a `[` on its own is the character.
+- A repetition straight after another is an error, as `a**` or `a{2}{3}`: write a group around the first, as `(?:a*)*`. Only `?` can follow one, to prefer fewer.
+
 ## Characters
 
 A pattern matches characters, never part of one. `.` and a class each take one whole `Char`, so every match begins and ends between characters and every piece the library returns is a whole `String`.
@@ -126,4 +130,7 @@ Where a match is in its text is found from `before`: its line is one more than t
 
 ## Current implementation
 
-Nothing above is built yet. The tests are to be generated from the test data of Rust's regex, as the JSON and TOML suites are from theirs.
+- Everything above is built, in plain Silver in `stdlib/std/regex.ag`, with its tests in `regex.test.ag`, except that `(?i)` folds only the ASCII letters: `(?i)é` doesn't match `É` yet, nor `(?i)k` the Kelvin sign. What a `Regex` and a `Match` hold is declared in `std.internal.regex`, since a public type's fields have to be public types.
+- `regex` parses the pattern into a tree and compiles the tree to a program over the text's UTF-8 bytes, each set of characters becoming the byte ranges that encode it. A pattern too large is one that compiles to more than 100,000 instructions.
+- A Pike VM runs the program: every way the pattern could be matching is a thread at one of its instructions, and the threads step through the text together, so a search reads each byte once, with at most one thread for each instruction. There's no faster engine yet, such as a scan for a literal or a DFA: compiled with `-O`, finding every `[0-9]+-[0-9]+` in a megabyte of text takes about 140 ms.
+- The tests are written by hand. A suite generated from the test data of Rust's regex, as the JSON and TOML suites are from theirs, is still to come.
