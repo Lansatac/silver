@@ -1,1 +1,1 @@
-T0001: Type `Mapped<[Int], Int, Int>` is not assignable to type `[Int]`; `.array()` collects it into one
+AG0053: Type `Mapped<[Int], Int, Int>` is not assignable to type `[Int]`; `.array()` collects it into one

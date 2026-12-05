@@ -1,1 +1,1 @@
-T0005: `a..b` needs integer bounds, got `Char`
+AG0056: `a..b` needs integer bounds, got `Char`

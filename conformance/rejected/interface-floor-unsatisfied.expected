@@ -1,1 +1,1 @@
-T0043: `bad` returns `Int`, which isn't a `Range<Int>`: no conformance says so
+AG0088: `bad` returns `Int`, which isn't a `Range<Int>`: no conformance says so

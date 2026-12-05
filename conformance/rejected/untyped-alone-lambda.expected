@@ -1,1 +1,1 @@
-T0031: Nothing in this call says what `T` is; write the type arguments, as in `id<Int>(...)`
+AG0078: Nothing in this call says what `T` is; write the type arguments, as in `id<Int>(...)`

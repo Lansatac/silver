@@ -1,1 +1,1 @@
-S0003: 'Seq' is defined in more than one imported module (range_support.prelude, levels_support.collections); qualify it, e.g. 'range_support.prelude.Seq'
+AG0021: 'Seq' is defined in more than one imported module (range_support.prelude, levels_support.collections); qualify it, e.g. 'range_support.prelude.Seq'

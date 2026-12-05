@@ -1,1 +1,1 @@
-T0001: Type `Float` is not assignable to type `Float32`; its arguments choose `sq(Float)`, whatever is expected
+AG0053: Type `Float` is not assignable to type `Float32`; its arguments choose `sq(Float)`, whatever is expected

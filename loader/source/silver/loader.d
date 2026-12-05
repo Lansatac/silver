@@ -2195,7 +2195,7 @@ unittest
     program.packageOf[langPackage].should.equal(langPackage);
 }
 
-@("an import from a package that the importing module's package doesn't list is L0010, and isn't followed")
+@("an import from a package that the importing module's package doesn't list is AG0011, and isn't followed")
 unittest
 {
     auto directory = makeModuleDirectory("packages-outside", [
@@ -2316,12 +2316,12 @@ unittest
         return context.collector.errors.map!(e => cast(string) e.code ~ ": " ~ e.message).array;
     }
     auto root = buildPath(directory, "cards", "package.ag");
-    problems("import cards").should.equal([format("L0003: This file is the module 'cards', by its package and its path, "
+    problems("import cards").should.equal([format("AG0004: This file is the module 'cards', by its package and its path, "
         ~ "but its `module` line names 'cards.package'\nA package.ag in a package's directory is the package's root "
         ~ "module, named as the package: write `module cards`")]);
-    problems("import cards.package").should.equal([format("L0001: Module 'cards.package' not found: %s is the root "
+    problems("import cards.package").should.equal([format("AG0002: Module 'cards.package' not found: %s is the root "
         ~ "module of the package 'cards', so it's `module cards`, and no module is named 'cards.package'", root)]);
-    problems(readText(root), root).should.equal([format("L0003: Module 'cards.package' can't be in the package 'cards': "
+    problems(readText(root), root).should.equal([format("AG0004: Module 'cards.package' can't be in the package 'cards': "
         ~ "%s is the root module of the package 'cards', so it's `module cards`, and no module is named 'cards.package'",
         root)]);
 
@@ -2329,15 +2329,15 @@ unittest
     auto why = format("a package.ag is a root module only in a package's directory, so no module is named "
         ~ "'geometry.shapes.package': the module 'geometry.shapes' is %s.ag, beside the folder %s",
         buildPath(directory, "geometry", "shapes"), buildPath(directory, "geometry", "shapes"));
-    problems("import geometry.shapes.package").should.equal(["L0001: Module 'geometry.shapes.package' not found: " ~ why]);
-    problems(readText(deeper), deeper).should.equal(["L0003: Module 'geometry.shapes.package' can't be in the package "
+    problems("import geometry.shapes.package").should.equal(["AG0002: Module 'geometry.shapes.package' not found: " ~ why]);
+    problems(readText(deeper), deeper).should.equal(["AG0004: Module 'geometry.shapes.package' can't be in the package "
         ~ "'geometry': " ~ why]);
     problems("import geometry.shapes").length.should.equal(0);
 
-    problems("import lang.package")[0].should.contain("L0001: Module 'lang.package' not found: "
+    problems("import lang.package")[0].should.contain("AG0002: Module 'lang.package' not found: "
         ~ buildPath(standardLibraryPath(), "lang", "package.ag") ~ " is the root module of the package 'lang'");
     auto langRoot = buildPath(standardLibraryPath(), "lang", "package.ag");
-    problems("module lang.package", langRoot)[0].should.contain("L0003: Module 'lang.package' can't be in `lang`");
+    problems("module lang.package", langRoot)[0].should.contain("AG0004: Module 'lang.package' can't be in `lang`");
 
     // A package that only describes others has no directory, and so no root module either.
     auto kit = Packages([Package("kit", null, [], ["kit.words"]), Package("kit.words", buildPath(directory, "geometry"))],
@@ -2388,13 +2388,13 @@ unittest
     problems("module geometry.shapes.circle").length.should.equal(0);
     auto wrong = problems("module geometry.circle");
     wrong.length.should.equal(1);
-    wrong[0].should.contain("L0003: Module 'geometry.circle' is in the package 'geometry'");
+    wrong[0].should.contain("AG0004: Module 'geometry.circle' is in the package 'geometry'");
     auto nowhere = problems("module shapes.circle");
     nowhere.length.should.equal(1);
-    nowhere[0].should.contain("L0003: Module 'shapes.circle' is in no package");
+    nowhere[0].should.contain("AG0004: Module 'shapes.circle' is in no package");
 }
 
-@("a package that uses a program is L0011, at the program's main, even when nothing imports its module")
+@("a package that uses a program is AG0012, at the program's main, even when nothing imports its module")
 unittest
 {
     auto directory = makeModuleDirectory("packages-program", [
@@ -2422,7 +2422,7 @@ unittest
         ~ "file started from, can't use it");
 }
 
-@("packages whose lists of what they use form a cycle are L0012, reported once")
+@("packages whose lists of what they use form a cycle are AG0013, reported once")
 unittest
 {
     auto directory = makeModuleDirectory("packages-cycle", ["a/x.ag": "", "b/x.ag": "", "c/x.ag": ""]);
@@ -2476,7 +2476,7 @@ unittest
         load(source, "main.ag", Packages(packages, ["kit"]), null, context);
         return context.collector.errors.map!(e => cast(string) e.code ~ ": " ~ e.message).array;
     }
-    problems("import kit", declared)[0].should.contain("L0001: Module 'kit' not found: 'kit' is a package that only describes others");
+    problems("import kit", declared)[0].should.contain("AG0002: Module 'kit' not found: 'kit' is a package that only describes others");
     problems("import kit.missing.x", declared)[0].should.contain("no package it describes is named by a start of 'kit.missing.x'");
     problems("", [Package("kit", null)])[0].should.contain("isn't a directory");
 
@@ -2503,15 +2503,15 @@ unittest
     auto a = Package("a", buildPath(directory, "a"));
     auto b = Package("b", buildPath(directory, "b"));
     problems(Packages([a, b], ["a", "nope"]))
-        .should.equal(["L0013: 'main', the file with no `module` line, lists 'nope' among what it uses, and there's no package of that name"]);
+        .should.equal(["AG0014: 'main', the file with no `module` line, lists 'nope' among what it uses, and there's no package of that name"]);
     problems(Packages([a], ["a", "lang"]))[0].should.contain("every package uses `lang` without listing it");
     problems(Packages([a, Package("a", buildPath(directory, "b"))], ["a"]))[0].should.contain("two packages named 'a'");
     problems(Packages([a, Package("b", buildPath(directory, "gone"))], ["a"]))[0].should.contain("isn't a directory");
     problems(Packages([a, Package("b.", buildPath(directory, "b"))], ["a"]))[0].should.contain("isn't a package name");
-    problems(Packages([a, Package("lang.extra", buildPath(directory, "b"))], ["a"]))[0].should.contain("L0004:");
+    problems(Packages([a, Package("lang.extra", buildPath(directory, "b"))], ["a"]))[0].should.contain("AG0005:");
     problems(Packages([a, Package("main", buildPath(directory, "b"))], ["a"])).length.should.equal(0);
     problems(Packages([a, Package("inner", buildPath(directory, "a", "deeper"))], ["a"]))[0]
-        .should.contain("L0013: The package 'a' is at");
+        .should.contain("AG0014: The package 'a' is at");
     problems(Packages([Package("inner", buildPath(directory, "a", "deeper")), a], ["a"]))[0]
         .should.contain("can't be inside another's");
     problems(Packages([a, Package("again", a.directory)], ["a"]))[0].should.contain("or be another's");
@@ -2549,12 +2549,12 @@ unittest
     {
         // Declared, it's refused once, and a list naming it isn't told there's no such package.
         problems(Packages([a, Package(name, buildPath(directory, "b"))], ["a", name]))
-            .should.equal([format("L0013: '%s' isn't a package name: %s", name, rule)]);
-        problems(Packages([a, Package("p", null, [], [name])], ["a"])).should.equal([format("L0013: The package 'p' "
+            .should.equal([format("AG0014: '%s' isn't a package name: %s", name, rule)]);
+        problems(Packages([a, Package("p", null, [], [name])], ["a"])).should.equal([format("AG0014: The package 'p' "
             ~ "lists '%s' among what it describes, and '%s' isn't a package name: %s", name, name, rule)]);
-        problems(Packages([Package("a", a.directory, [name])], ["a"])).should.equal([format("L0013: The package 'a' "
+        problems(Packages([Package("a", a.directory, [name])], ["a"])).should.equal([format("AG0014: The package 'a' "
             ~ "lists '%s' among what it uses, and '%s' isn't a package name: %s", name, name, rule)]);
-        problems(Packages([a], ["a", name])).should.equal([format("L0013: 'main', the file with no `module` line, "
+        problems(Packages([a], ["a", name])).should.equal([format("AG0014: 'main', the file with no `module` line, "
             ~ "lists '%s' among what it uses, and '%s' isn't a package name: %s", name, name, rule)]);
     }
     problems(Packages([a], ["a", "geo"]))[0].should.endWith("lists 'geo' among what it uses, and there's no package of that name");
@@ -2716,7 +2716,7 @@ unittest
     context = new SourceContext;
     load("import geo\ndef main(): Unit { }", script, packages, null, context);
     context.collector.errors.array.map!(e => cast(string) e.code ~ ": " ~ e.message).array.should.equal([format(
-        "L0002: 'geo' is the root module of the package 'geo', %s, and the file started from, %s, has no `module` line, "
+        "AG0003: 'geo' is the root module of the package 'geo', %s, and the file started from, %s, has no `module` line, "
         ~ "so it's named 'geo' after its file too\nRename %s", buildPath(directory, "geo", "package.ag"), script, script)]);
 }
 
@@ -2855,21 +2855,21 @@ unittest
     problems("import geo.shapes\nimport units.length\ndef main(): Unit {}", [], script).length
         .should.equal(0);
     problems("import other.x", [], script).should.equal([
-        "L0010: 'demo' is a file with no `module` line under the directory of the library 'geo', so a program of its "
+        "AG0011: 'demo' is a file with no `module` line under the directory of the library 'geo', so a program of its "
             ~ "own that uses what 'geo' uses and 'geo' itself, and uses no package but `lang`, 'units' and 'geo', "
             ~ "and it can't import 'other.x', from the package 'other'\nList 'other' among what 'geo' uses\n"
             ~ "Give `--uses geo=other` to list it"]);
     // What the command line adds for a file with no module line still counts.
     problems("import other.x\nimport geo.shapes", ["other"], script).length.should.equal(0);
     // A file outside every directory given keeps only what it's given.
-    problems("import geo.shapes")[0].should.startWith("L0010: 'demo' is a file with no `module` line, so a program of its own");
+    problems("import geo.shapes")[0].should.startWith("AG0011: 'demo' is a file with no `module` line, so a program of its own");
     // The deepest directory holding the file wins.
     problems("import units.length\nimport geo.shapes", [], buildPath("units", "demo.ag"), ["geo=.", "units=units"])[0]
         .should.contain("can't import 'geo.shapes'");
     problems("import geo.shapes", [], "demo.ag", ["geo=.", "units=units"]).length.should.equal(0);
     // A file with a module line is its package's, wherever it is.
     problems("module units.length\nimport geo.shapes", [], buildPath("units", "length.ag"), ["geo=."])[0]
-        .should.startWith("L0010: The package 'units' uses no package but");
+        .should.startWith("AG0011: The package 'units' uses no package but");
 }
 
 @("a file with no module line beside a program uses what the program uses, and can't use the program")
@@ -2894,13 +2894,13 @@ unittest
     }
     problems("import units.length\ndef main(): Unit {}").length.should.equal(0);
     problems("import shop.main").should.equal([
-        "L0010: 'tryout' is a file with no `module` line under the directory of the package 'shop', and it can't import "
+        "AG0011: 'tryout' is a file with no `module` line under the directory of the package 'shop', and it can't import "
             ~ "'shop.main': 'shop.main' declares `main`, so 'shop' is a program, and nothing can use a program, not even "
             ~ "a file beside it\nA file beside a program uses only what the program uses: move what both need to a "
             ~ "library they use"]);
     auto listed = problems("import units.length", ["shop"]);
     listed.length.should.equal(1);
-    listed[0].should.startWith("L0011: 'shop.main' declares `main`, so the package 'shop' is a program, and 'tryout', "
+    listed[0].should.startWith("AG0012: 'shop.main' declares `main`, so the package 'shop' is a program, and 'tryout', "
         ~ "the file started from, can't use it: nothing can depend on a program, not even a file beside it");
     problems("import geo.x")[0].should.endWith("\nGive `--package geo=<directory>` to declare one");
     auto files = ["shop=shop/silver.toml", "units=units/silver.toml"];
@@ -2998,24 +2998,24 @@ unittest
         return cast(string) errors[0].code ~ ": " ~ errors[0].message;
     }
     // A file with no module line is a program of its own, not the package's.
-    problem("geo", ["geo=geo"], []).should.equal("L0014: The package 'geo' is a library: none of its modules declares "
+    problem("geo", ["geo=geo"], []).should.equal("AG0015: The package 'geo' is a library: none of its modules declares "
         ~ "`main`, so it has no program to run\nIts tests are run with `silverc test`, given a directory or a file\n"
         ~ "A file with no `module` line is a program of its own, and is run by naming it, as `silverc run demo.ag`");
-    problem("geo", ["geo=geo"], [], [], ["geo=silver.toml"], "build").should.equal("L0014: The package 'geo' is a "
+    problem("geo", ["geo=geo"], [], [], ["geo=silver.toml"], "build").should.equal("AG0015: The package 'geo' is a "
         ~ "library: none of its modules declares `main`, so it has no program to build\nIts tests are run with "
         ~ "`silver test`\nA file with no `module` line is a program of its own, and is run by naming it, as `silver build demo.ag`");
-    problem("kit", ["kit.a=kit/a"], ["kit=kit.a"]).should.equal("L0014: The package 'kit' only describes others, and "
+    problem("kit", ["kit.a=kit/a"], ["kit=kit.a"]).should.equal("AG0015: The package 'kit' only describes others, and "
         ~ "none of the packages it describes is a program: no module of theirs declares `main`, so there's no program "
         ~ "to run\nIts tests "
         ~ "are run with `silverc test`, given a directory or a file\nA file with no `module` line is a program of its own, and is run "
         ~ "by naming it, as `silverc run demo.ag`");
-    problem("geo", ["geo=geo", "kit.a=kit/a"], ["geo=kit.a"]).should.startWith("L0014: The package 'geo' is a library, "
+    problem("geo", ["geo=geo", "kit.a=kit/a"], ["geo=kit.a"]).should.startWith("AG0015: The package 'geo' is a library, "
         ~ "and none of the packages it describes is a program: no module of it or of them declares `main`");
 
     auto kit = ["kit.a=kit/a", "kit.b=kit/b", "kit.c=kit/c/src"];
     auto b = buildPath(directory, "kit/b");
     auto c = buildPath(directory, "kit/c");
-    problem("kit", kit, ["kit=kit.a,kit.b,kit.c"], ["kit.c=kit/c"]).should.equal("L0015: The package 'kit' holds more "
+    problem("kit", kit, ["kit=kit.a,kit.b,kit.c"], ["kit.c=kit/c"]).should.equal("AG0016: The package 'kit' holds more "
         ~ "than one program, so which to run has to be said:\n"
         ~ "  'kit.b', at " ~ b ~ ", whose `main` is in " ~ buildPath(b, "main.ag") ~ "\n"
         ~ "  'kit.c', at " ~ c ~ ", whose `main` is in " ~ buildPath(directory, "kit/c/src", "main.ag") ~ "\n"
@@ -3046,7 +3046,7 @@ unittest
     assert(!context.collector.errors.empty, "the module 'cards.package' was accepted, as the package 'cards.package''s root");
     assert("cards.package" !in program.modules);
     context.collector.errors.map!(e => cast(string) e.code ~ ": " ~ e.message).array.should.equal([
-        "L0013: 'cards.package' can't be a package's name: its last segment is `package`, and a package.ag is a "
+        "AG0014: 'cards.package' can't be a package's name: its last segment is `package`, and a package.ag is a "
             ~ "package's root module, so the name would be taken for one"]);
 
     context = new SourceContext;
@@ -3073,7 +3073,7 @@ unittest
         null, context);
     auto errors = context.collector.errors.array;
     errors.length.should.equal(1);
-    // Adding `module geo` to geo.ag makes it claim to be geo/package.ag, which is L0003.
+    // Adding `module geo` to geo.ag makes it claim to be geo/package.ag, which is AG0004.
     errors[0].message.should.not.contain("Add `module geo`");
     errors[0].message.should.contain(buildPath(directory, "geo", "package.ag"));
     errors[0].message.should.equal(format("Module 'geo' not found: the package 'geo' has no root module, %s, and the "

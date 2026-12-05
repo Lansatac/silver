@@ -1,1 +1,1 @@
-T0005: `<` can't compare `Int?` and `Int`; `None` is before every `Some`, so write the `Some(...)` out, or take the value out of the option first
+AG0056: `<` can't compare `Int?` and `Int`; `None` is before every `Some`, so write the `Some(...)` out, or take the value out of the option first

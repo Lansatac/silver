@@ -25,7 +25,7 @@ private string paramName(string name, size_t index)
 }
 
 /// `program` as Core, starting from its `main`. `analysis` must have no errors.
-/// Throws: DiagnosticException (`NotImplemented`) at the first construct that isn't lowered yet.
+/// Throws: DiagnosticException (`NotHandledYet`) at the first construct that isn't lowered yet.
 Program lowerProgram(const ref ast.Program program, const Analysis analysis)
 {
     auto mains = ast.mainFunctions(program);
@@ -3633,8 +3633,8 @@ private final class Lowering
     {
         import silver.ast : Diagnostic, DiagnosticCode, DiagnosticException;
 
-        throw new DiagnosticException(Diagnostic(DiagnosticCode.NotImplemented, _span,
-            "Not lowered to Core yet: " ~ what));
+        throw new DiagnosticException(Diagnostic(DiagnosticCode.NotHandledYet, _span,
+            what ~ ", in lowering to Core"));
     }
 }
 

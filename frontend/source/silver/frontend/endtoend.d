@@ -137,7 +137,7 @@ unittest
     assert(!p.arguments.canFind!(a => a.startsWith("app=")), p.arguments.join(" "));
     // The only program here has a file of its own, so it isn't the program of the project here.
     auto ran = silver(["run"], listing);
-    assert(ran.status == 1 && ran.output.startsWith("Error L0014: The package 'listing' only describes others, and none "
+    assert(ran.status == 1 && ran.output.startsWith("Error AG0015: The package 'listing' only describes others, and none "
         ~ "of the packages it describes is a program"), ran.output);
     expectRan(silver(["test", "-b", "both"], buildPath(listing, "words")), "1 passed, 0 failed\n");
 }
@@ -224,7 +224,7 @@ unittest
 unittest
 {
     auto broken = buildPath(fixtures, "broken");
-    immutable message = "Error F0016: `version` isn't a field of a package file. A package file has `name`, `source`, "
+    immutable message = "Error AG0124: `version` isn't a field of a package file. A package file has `name`, `source`, "
         ~ "`uses`, `[[package]]` and `[native.<library>.<platform>]`\n";
     expectRan(silver(["main.ag"], broken), "silver.toml(2,1): " ~ message, 1);
     expectRan(silver(["build", "broken/main.ag"], fixtures), buildPath("broken", "silver.toml") ~ "(2,1): " ~ message, 1);
@@ -238,7 +238,7 @@ unittest
     auto directory = makeTree("frontend-capital-name", ["silver.toml": "name = \"Geo\"\n",
         "main.ag": "module Geo.main\n\ndef main(): Unit {\n    printl(1)\n}\n"]);
     scope (exit) rmdirRecurse(directory);
-    expectRan(silver(["main.ag"], directory), "silver.toml(1,8): Error F0019: \"Geo\" isn't a package name: it's one or "
+    expectRan(silver(["main.ag"], directory), "silver.toml(1,8): Error AG0127: \"Geo\" isn't a package name: it's one or "
         ~ "more segments joined by `.`, as \"silver.core\", each a lowercase letter or `_` followed by letters, digits "
         ~ "and `_`, as in a module's name\n", 1);
 }
@@ -311,7 +311,7 @@ unittest
         "tryout.ag": "import app.main\n\ndef main(): Unit {}\n",
     ]);
     scope (exit) rmdirRecurse(directory);
-    expectRan(silver(["tryout.ag"], directory), "tryout.ag(1,1): Error L0010: 'tryout' is a file with no `module` line "
+    expectRan(silver(["tryout.ag"], directory), "tryout.ag(1,1): Error AG0011: 'tryout' is a file with no `module` line "
         ~ "under the directory of the package 'app', and it can't import 'app.main': 'app.main' declares `main`, so 'app' "
         ~ "is a program, and nothing can use a program, not even a file beside it\nA file beside a program uses only what "
         ~ "the program uses: move what both need to a library they use\n", 1);
@@ -400,7 +400,7 @@ unittest
     ]);
     scope (exit) rmdirRecurse(directory);
     auto ran = silver(["run", "solo"], directory);
-    assert(ran.status == 1 && ran.output.count("Error P0001") == 1 && !ran.output.canFind("L0014")
+    assert(ran.status == 1 && ran.output.count("Error AG0001") == 1 && !ran.output.canFind("AG0015")
         && ran.output.canFind("It was read to find which module of 'games.solo' declares `main`"), ran.output);
 }
 
@@ -408,7 +408,7 @@ unittest
 unittest
 {
     auto tool = buildPath(fixtures, "compiler-shape");
-    expectRan(silver(["run"], tool), "Error L0015: The package 'tool' holds more than one program, so which to run has to "
+    expectRan(silver(["run"], tool), "Error AG0016: The package 'tool' holds more than one program, so which to run has to "
         ~ "be said:\n  'tool.compiler', at compiler, whose `main` is in " ~ buildPath("compiler", "source", "main.ag")
         ~ "\n  'tool.frontend', at frontend, whose `main` is in " ~ buildPath("frontend", "main.ag") ~ "\nChoose one by "
         ~ "its directory, as `silver run compiler`\n", 1);
@@ -418,7 +418,7 @@ unittest
         expectRan(silver(["run"] ~ backend ~ "compiler", tool), "parsed node 9\n");
         expectRan(silver(["run"] ~ backend ~ buildPath(tool, "frontend"), tempDir), "the front end\n");
     }
-    expectRan(silver(["run", "compiler/source"], tool), "Error F0034: " ~ buildPath("compiler", "source")
+    expectRan(silver(["run", "compiler/source"], tool), "Error AG0141: " ~ buildPath("compiler", "source")
         ~ " is a directory, and no package that silver.toml describes is there, so it has no program to run. Its packages "
         ~ "are 'tool' at ., 'tool.ast' at ast, 'tool.syntax' at syntax, 'tool.compiler' at compiler, 'tool.frontend' at "
         ~ "frontend, 'tool.docs' at docs; name one of those directories, or a file\n", 1);
@@ -446,7 +446,7 @@ unittest
         expectRan(silver(["run"] ~ backend ~ ["arguments", "--", "--"], fixtures), "echo [--]\n");
         expectRan(runIn([built("silverc")] ~ backend ~ ["show.ag", "--", "--", "x"], echo), "show [--, x]\n");
     }
-    expectRan(silver(["run", "--", "a"], fixtures), "Error F0033: There's no silver.toml in " ~ fixtures ~ " or any "
+    expectRan(silver(["run", "--", "a"], fixtures), "Error AG0140: There's no silver.toml in " ~ fixtures ~ " or any "
         ~ "directory above it, so there's no project here to run: name a file, as `silver run hello.ag`\n", 1);
     expectRan(silver(["test", "--", "a"], echo), "`silver test` runs tests, which aren't given arguments, so nothing "
         ~ "follows `--`.\n", 1);
@@ -570,7 +570,7 @@ unittest
         "tool/main.ag": "module par.tool.main\n\ndef main(): Unit {\n    printl(\"tool\")\n}\n",
     ]);
     scope (exit) rmdirRecurse(directory);
-    expectRan(silver(["run"], directory), "Error L0015: The package 'par' holds more than one program, so which to run "
+    expectRan(silver(["run"], directory), "Error AG0016: The package 'par' holds more than one program, so which to run "
         ~ "has to be said:\n  'par' itself, whose `main` is in " ~ buildPath("src", "main.ag") ~ ", chosen by naming that "
         ~ "file\n  'par.tool', at tool, whose `main` is in " ~ buildPath("tool", "main.ag") ~ "\nChoose one by its "
         ~ "directory, as `silver run tool`, or the program of 'par' itself by its file, as `silver run "
@@ -582,7 +582,7 @@ unittest
 @("a library given to run says it's a library, and that its tests are run with silver test")
 unittest
 {
-    immutable message = "Error L0014: The package 'tool.ast' is a library: none of its modules declares `main`, so it "
+    immutable message = "Error AG0015: The package 'tool.ast' is a library: none of its modules declares `main`, so it "
         ~ "has no program to run\nIts tests are run with `silver test`\nA file with no `module` line is a program of its own, "
         ~ "and is run by naming it, as `silver run demo.ag`\n";
     expectRan(silver(["run"], buildPath(fixtures, "compiler-shape", "ast")), message, 1);
@@ -721,9 +721,9 @@ unittest
 {
     auto directory = makeTree("frontend-no-file-no-project", null);
     scope (exit) rmdirRecurse(directory);
-    expectRan(silver(["run"], directory), "Error F0033: There's no silver.toml in " ~ directory ~ " or any directory "
+    expectRan(silver(["run"], directory), "Error AG0140: There's no silver.toml in " ~ directory ~ " or any directory "
         ~ "above it, so there's no project here to run: name a file, as `silver run hello.ag`\n", 1);
-    assert(silver(["test", "-b", "llvm"], directory).output.startsWith("Error F0033: "));
+    assert(silver(["test", "-b", "llvm"], directory).output.startsWith("Error AG0140: "));
     auto help = silver(["build", "--help"], directory);
     assert(help.status == 0 && help.output.startsWith("Usage: silver build"), help.output);
 }
@@ -800,7 +800,7 @@ unittest
     ]);
     scope (exit) rmdirRecurse(directory);
     auto geometry = buildPath(directory, "geometry");
-    immutable w = "w.ag(1,1): Error L0003: Module 'w' is in no package: no package is named 'w', or by any longer start "
+    immutable w = "w.ag(1,1): Error AG0004: Module 'w' is in no package: no package is named 'w', or by any longer start "
         ~ "of 'w'\nw.ag is in the package 'geometry', at ., so its `module` line is `module geometry.w`\n";
     expectRan(silver(["w.ag"], geometry), w, 1);
     auto c = silver([buildPath("shapes", "c.ag")], geometry);
@@ -817,7 +817,7 @@ unittest
         "other.ag": "import geometry.area\n\ndef main(): Unit {}\n",
     ]);
     scope (exit) rmdirRecurse(directory);
-    expectRan(silver(["app.ag"], directory), "app.ag(1,1): Error L0001: Module 'geometry.area' not found: no package is "
+    expectRan(silver(["app.ag"], directory), "app.ag(1,1): Error AG0002: Module 'geometry.area' not found: no package is "
         ~ "named 'geometry', or by any longer start of 'geometry.area'\nA file in no project uses only the standard "
         ~ "library. To use 'geometry', put a `silver.toml` at or above it that names a package of its own, with "
         ~ "'geometry' in its `uses` and a `[[package]]` entry whose `path` is the directory of 'geometry', whose own "
@@ -837,7 +837,7 @@ unittest
     ]);
     scope (exit) rmdirRecurse(directory);
     auto outer = buildPath(directory, "outer");
-    expectRan(silver(["main.ag"], outer), "silver.toml(5,8): Error F0035: 'inner' is at " ~ buildPath(outer, "inner")
+    expectRan(silver(["main.ag"], outer), "silver.toml(5,8): Error AG0142: 'inner' is at " ~ buildPath(outer, "inner")
         ~ ", inside the directory of 'outer', at " ~ outer ~ ", whose modules are that whole directory, so a file of "
         ~ "'inner' would be a module of both; giving 'outer' a `source` directory below it avoids it\n", 1);
 }
@@ -857,9 +857,9 @@ unittest
     foreach (script; ["s.ag", "t.ag"])
     {
         auto ran = silver([script], kit);
-        assert(ran.status == 1 && ran.output.canFind("Error P0001") && ran.output.count("Error") == 1, ran.output);
+        assert(ran.status == 1 && ran.output.canFind("Error AG0001") && ran.output.count("Error") == 1, ran.output);
     }
-    expectRan(silver(["--uses", "kit", "s.ag"], kit), "Error F0036: --uses is given by hand, and inside a project "
+    expectRan(silver(["--uses", "kit", "s.ag"], kit), "Error AG0143: --uses is given by hand, and inside a project "
         ~ "packages are described in its package file, silver.toml: what a package uses is its `uses`, and each "
         ~ "package it uses or describes is a `[[package]]` entry\n", 1);
 }
@@ -1050,7 +1050,7 @@ unittest
     expectRan(byHand, "42\n");
     // Without them the library is looked for by name, as before.
     auto unfound = runIn([built("silverc"), "--package", "app=src", buildPath("src", "main.ag")], project);
-    assert(unfound.status == 1 && unfound.output.canFind("R0002"), unfound.output);
+    assert(unfound.status == 1 && unfound.output.canFind("AG0108"), unfound.output);
 }
 
 @("a mistake in a [native] table stops the run, at its line in silver.toml")
@@ -1062,11 +1062,11 @@ unittest
     ]);
     scope (exit) removeTree(project);
     auto ran = silver(["main.ag"], project);
-    assert(ran.status == 1 && ran.output.startsWith("silver.toml(4,8): Error F0051: `load` for the library 'num' is "),
+    assert(ran.status == 1 && ran.output.startsWith("silver.toml(4,8): Error AG0158: `load` for the library 'num' is "),
         ran.output);
     // Inside a project the files come from silver.toml, not the command line.
     ran = silver(["--native-load", "app:num=x", "main.ag"], project);
-    assert(ran.status == 1 && ran.output.canFind("Error F0036: --native-load is given by hand"), ran.output);
+    assert(ran.status == 1 && ran.output.canFind("Error AG0143: --native-load is given by hand"), ran.output);
 }
 
 @("each package's table is for its own modules: a test run over two packages gets each one's library, and a program with both is refused")
@@ -1103,7 +1103,7 @@ unittest
     assert(ran.status == 1, ran.output);
     // Outside the working directory, paths are shown whole.
     auto at = (string[] path...) => buildPath(ws ~ path);
-    assert(ran.output.startsWith(at("b", "src", "num.ag") ~ "(3,1): Error L0017: The library 'num' is given two files to "
+    assert(ran.output.startsWith(at("b", "src", "num.ag") ~ "(3,1): Error AG0018: The library 'num' is given two files to "
         ~ "link against in this program: " ~ at("a", "vendor", linkName) ~ " by " ~ at("a", "silver.toml") ~ ", for 'a', "
         ~ "where a.num names it, and " ~ at("b", "vendor", linkName) ~ " by " ~ at("b", "silver.toml") ~ ", for 'b', here. "
         ~ "A program has one file for each library, so give it in one of the two, or the same file in both\n"), ran.output);
@@ -1112,7 +1112,7 @@ unittest
     ran = runIn([built("silverc"), "--package", "a=" ~ buildPath(ws, "a", "src"), "--package", "b=" ~ buildPath(ws, "b", "src"),
         "--package", "both=.", "--uses", "both=a,b", "--native-load", "a:num=" ~ a, "--native-load", "b:num=" ~ b,
         "main.ag"], both);
-    assert(ran.status == 1 && ran.output.canFind("Error L0017: The library 'num' is given two files to load in this "
+    assert(ran.status == 1 && ran.output.canFind("Error AG0018: The library 'num' is given two files to load in this "
         ~ "program: " ~ a ~ " by `--native-load a:num=" ~ a ~ "`, where a.num names it, and " ~ b ~ " by `--native-load "
         ~ "b:num=" ~ b ~ "`, here."), ran.output);
 }

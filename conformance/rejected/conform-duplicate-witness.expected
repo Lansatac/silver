@@ -1,1 +1,1 @@
-T0035: `toJson` already takes `(Int)`; overloads need different parameter types
+AG0082: `toJson` already takes `(Int)`; overloads need different parameter types

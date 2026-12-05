@@ -3646,7 +3646,7 @@ private final class TypeChecker
     {
         _typing.emptyDictionary = dictionaryFunction("empty");
         if (_typing.emptyDictionary.isValid) return _types.emptyDictionary;
-        _collector.reportError(DiagnosticCode.InternalError, expr.span, "`lang.dictionary` has no `empty` to make a `[:]` with");
+        _collector.reportError(DiagnosticCode.CompilerBug, expr.span, "`lang.dictionary` has no `empty` to make a `[:]` with");
         return _types.error;
     }
 
@@ -3687,7 +3687,7 @@ private final class TypeChecker
         auto write = dictionaryFunction("opIndexAssign");
         if (!empty.isValid || !write.isValid)
         {
-            _collector.reportError(DiagnosticCode.InternalError, expr.span,
+            _collector.reportError(DiagnosticCode.CompilerBug, expr.span,
                 "`lang.dictionary` has no `empty` or no `opIndexAssign` to build a dictionary with");
             return _types.error;
         }
@@ -9163,7 +9163,7 @@ private final class TypeChecker
         // A module used as a value; name resolution has already reported it.
         if (symbol.match!((const Id!Module _) => true, _ => false)) return _types.error;
         // This should never happen: every symbol that can be resolved should have a type.
-        _collector.reportError(DiagnosticCode.InternalError, Span.init,
+        _collector.reportError(DiagnosticCode.CompilerBug, Span.init,
             "No type found for symbol %s".format(symbol.to!string));
         return _types.error;
     }

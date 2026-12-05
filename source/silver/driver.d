@@ -644,7 +644,7 @@ unittest
     }
     stderr.close();
     auto written = readText(buildPath(directory, "stderr.txt"));
-    assert(written.canFind("Error L0014: The package 'geo' is a library"), written);
+    assert(written.canFind("Error AG0015: The package 'geo' is a library"), written);
     assert(written.canFind("--program names 'nope', which no --package or --project declares"), written);
     assert(written.canFind("--program says which package's program to run, so no file is given with it, and `"), written);
     assert(written.canFind("--program applies to `run` and `build`: `silverc test` is given"), written);
@@ -1156,7 +1156,7 @@ unittest
     assert(report.canFind(`"file": "broken.ag",
       "problem": "it has errors",
       "diagnostics": [
-        "broken.ag(1,20): Error S0002: Unknown name 'missing'`), report);
+        "broken.ag(1,20): Error AG0020: Unknown name 'missing'`), report);
     assert(report.canFind(`"filesNotRun": 1`) && status == 1);
 }
 
@@ -1425,6 +1425,6 @@ unittest
     stderr.close();
     auto written = readText(buildPath(directory, "stderr.txt"));
     assert(!written.canFind("is a library"), written);
-    assert(written.canFind("Error L0013: The package 'app' is at ") && written.canFind(", which isn't a directory"),
+    assert(written.canFind("Error AG0014: The package 'app' is at ") && written.canFind(", which isn't a directory"),
         written);
 }

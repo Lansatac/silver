@@ -1,1 +1,1 @@
-T0043: `total` needs a `Range<Int>`, and `[String]` isn't one: it's a `Range<String>` instead
+AG0088: `total` needs a `Range<Int>`, and `[String]` isn't one: it's a `Range<String>` instead

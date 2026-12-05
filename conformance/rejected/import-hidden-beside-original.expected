@@ -1,1 +1,1 @@
-S0003: This call fits a `onlyFar` of more than one module (levels_support.far, levels_support.hider) equally well: `levels_support.hider.onlyFar()` and `levels_support.far.onlyFar()`; import the one you mean and qualify it, as in `levels_support.far.onlyFar(...)`
+AG0021: This call fits a `onlyFar` of more than one module (levels_support.far, levels_support.hider) equally well: `levels_support.hider.onlyFar()` and `levels_support.far.onlyFar()`; import the one you mean and qualify it, as in `levels_support.far.onlyFar(...)`

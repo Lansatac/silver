@@ -1,1 +1,1 @@
-S0031: `U` isn't in the conforming type or a `when` bound's arguments, so it isn't a type parameter this conformance introduces
+AG0049: `U` isn't in the conforming type or a `when` bound's arguments, so it isn't a type parameter this conformance introduces

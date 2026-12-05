@@ -1,1 +1,1 @@
-T0062: Every `Int` matches this pattern, so the `is` is always true and tests nothing
+AG0106: Every `Int` matches this pattern, so the `is` is always true and tests nothing

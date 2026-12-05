@@ -1,1 +1,1 @@
-T0024: This `match` doesn't cover `Dot`; add it, or a `_` arm
+AG0072: This `match` doesn't cover `Dot`; add it, or a `_` arm

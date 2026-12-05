@@ -1,1 +1,1 @@
-T0001: Type `lang.Interval<Int>` is not assignable to type `Interval`
+AG0053: Type `lang.Interval<Int>` is not assignable to type `Interval`

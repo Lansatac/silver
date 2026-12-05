@@ -150,7 +150,7 @@ unittest
 @("natives that bind one symbol and cross alike are both called, as when compiling")
 unittest
 {
-    // Sema refuses the ones that cross differently (`T0057`).
+    // Sema refuses the ones that cross differently (`AG0101`).
     // A 32- or 64-bit integer crosses alike whether it's signed or not.
     run("native(\"llabs\") def a(x: Int64): Int64\nnative(\"llabs\") def b(x: UInt64): UInt64\n"
         ~ "native(\"abs\") def c(x: Int32): Int32\nnative(\"abs\") def d(x: UInt32): UInt32\ndef main(): Unit {\n"

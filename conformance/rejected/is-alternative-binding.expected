@@ -1,1 +1,1 @@
-T0061: An alternative can't bind a name, and `r` here would be a new binding, not a use of one that exists; write `_` for a part you don't need
+AG0105: An alternative can't bind a name, and `r` here would be a new binding, not a use of one that exists; write `_` for a part you don't need

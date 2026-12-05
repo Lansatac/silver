@@ -1,1 +1,1 @@
-T0006: `mass` is a shared field of `Planet`, whose values belong to its members, so `with` can't change it
+AG0057: `mass` is a shared field of `Planet`, whose values belong to its members, so `with` can't change it

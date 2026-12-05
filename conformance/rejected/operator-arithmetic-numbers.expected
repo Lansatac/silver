@@ -1,1 +1,1 @@
-T0056: `opAdd` takes only built-in numbers, which no operator calls a function for; an operator function is for a type of your own
+AG0100: `opAdd` takes only built-in numbers, which no operator calls a function for; an operator function is for a type of your own

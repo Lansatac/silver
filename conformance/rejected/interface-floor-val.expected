@@ -1,1 +1,1 @@
-S0026: `Range<String>` is an interface, which a `val`'s annotation can't name, since an interface name is a type only in a function's signature; leave the annotation off, or write the type
+AG0044: `Range<String>` is an interface, which a `val`'s annotation can't name, since an interface name is a type only in a function's signature; leave the annotation off, or write the type

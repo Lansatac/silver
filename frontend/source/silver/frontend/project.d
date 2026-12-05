@@ -20,78 +20,78 @@ enum standardPackage = "std";
 enum ProjectCode : string
 {
     /// The file couldn't be read.
-    Unreadable = "F0015",
-    UnknownField = "F0016",
-    WrongType = "F0017",
-    MissingField = "F0018",
-    BadName = "F0019",
+    Unreadable = "AG0123",
+    UnknownField = "AG0124",
+    WrongType = "AG0125",
+    MissingField = "AG0126",
+    BadName = "AG0127",
     /// A `source` or a described package's `path` that isn't under the directory it's taken from.
-    OutsideDirectory = "F0020",
-    NotADirectory = "F0021",
+    OutsideDirectory = "AG0128",
+    NotADirectory = "AG0129",
     /// Two packages of one file with one name, or a name listed twice.
-    DuplicateName = "F0022",
+    DuplicateName = "AG0130",
     /// Two `[[package]]` entries at one path.
-    SamePath = "F0023",
+    SamePath = "AG0131",
     /// A described package's directory, or a `source`, under a directory with a package file of its own
     /// below the file that names it, so that the other file's package would hold its files.
-    UnderPackageFile = "F0024",
+    UnderPackageFile = "AG0132",
     /// A name in `uses` that no `[[package]]` entry gives, and isn't the file's own package or the
     /// standard library.
-    UnknownPackage = "F0025",
+    UnknownPackage = "AG0133",
     /// An entry with only a `path`, whose directory has no package file and is described by none above it.
-    NoPackageThere = "F0026",
+    NoPackageThere = "AG0134",
     /// One package name reached at two directories.
-    TwoDirectories = "F0028",
+    TwoDirectories = "AG0135",
     /// The standard library in `uses`.
-    StandardLibraryListed = "F0029",
+    StandardLibraryListed = "AG0136",
     /// An entry with only a `path` that leads to a package this file describes itself.
-    ListsOwnPackage = "F0030",
+    ListsOwnPackage = "AG0137",
     /// `uses` on a package that describes others and has no `source`, so no modules to use anything.
-    UsesWithoutModules = "F0031",
+    UsesWithoutModules = "AG0138",
     /// An empty string where a directory goes.
-    EmptyDirectory = "F0032",
+    EmptyDirectory = "AG0139",
     /// No file named, and no package file at or above the working directory.
-    NoProject = "F0033",
+    NoProject = "AG0140",
     /// A directory given to `run` or `build` that's no described package's directory.
-    NotAPackageDirectory = "F0034",
+    NotAPackageDirectory = "AG0141",
     /// A package with a file of its own whose directory is inside, or holds, the directory of a package
     /// whose modules are its whole directory.
-    InsidePackage = "F0035",
+    InsidePackage = "AG0142",
     /// `--package`, `--uses` or `--project` given by hand inside a project.
-    PackageOptionGiven = "F0036",
+    PackageOptionGiven = "AG0143",
     /// An entry with a `name`, `source` or `uses` whose directory has a package file of its own.
-    DescribesItself = "F0037",
+    DescribesItself = "AG0144",
     /// What isn't built of remote packages: `version`, and `test = true` on one.
-    RemotePackage = "F0038",
+    RemotePackage = "AG0145",
     /// `source` or `uses` on a remote entry.
-    RemoteField = "F0039",
+    RemoteField = "AG0146",
     /// Two of `tag`, `branch` and `rev`, or an empty one.
-    RemoteWant = "F0040",
+    RemoteWant = "AG0147",
     /// A `rev` that isn't a full hash.
-    ShortRev = "F0041",
+    ShortRev = "AG0148",
     /// A `git` of a kind silver doesn't fetch from.
-    RemoteSource = "F0042",
+    RemoteSource = "AG0149",
     /// A repository holding a symbolic link, or a path that can't be written the same everywhere.
-    Unfetchable = "F0043",
+    Unfetchable = "AG0150",
     /// A remote entry whose `name` isn't the name the package's own file gives it.
-    NameMismatch = "F0044",
+    NameMismatch = "AG0151",
     /// Two entries for one name that reach different commits or directories.
-    RemoteConflict = "F0045",
+    RemoteConflict = "AG0152",
     /// git couldn't fetch, isn't there, or the cache can't be written.
-    FetchFailed = "F0046",
+    FetchFailed = "AG0153",
     /// A tree in the cache whose hash isn't the lock's.
-    HashMismatch = "F0047",
+    HashMismatch = "AG0154",
     /// A `path` entry of a remote package outside its repository.
-    OutsideRepository = "F0048",
+    OutsideRepository = "AG0155",
     /// A mistake in what `silver.lock` says.
     BadLock = lockCode,
     /// An absolute path in a `[native.<library>.<platform>]` table.
-    AbsoluteNativePath = "F0050",
+    AbsoluteNativePath = "AG0157",
     /// A file a `[native.<library>.<platform>]` table names for this platform that isn't there.
-    NoNativeFile = "F0051",
+    NoNativeFile = "AG0158",
     /// A `[native]` table's library that `native library` can't name or an option can't carry: empty, or
     /// holding `=` or a NUL.
-    BadNativeLibrary = "F0052",
+    BadNativeLibrary = "AG0159",
 }
 
 /// The platforms a `[native.<library>.<platform>]` table can be for.
@@ -2272,14 +2272,14 @@ unittest
     PackageFile read;
     Mistake mistake;
     assert(!readPackageFile(file, read, mistake));
-    assert(formatMistake(mistake, (string path) => shownFrom(directory, path)) == "silver.toml(2,1): Error F0016: "
+    assert(formatMistake(mistake, (string path) => shownFrom(directory, path)) == "silver.toml(2,1): Error AG0124: "
         ~ "`other` isn't a field of a package file. A package file has `name`, `source`, `uses`, `[[package]]` and "
         ~ "`[native.<library>.<platform>]`", formatMistake(mistake));
     assert(!readPackageFile(buildPath(directory, "missing", "silver.toml"), read, mistake));
     assert(mistake.code == ProjectCode.Unreadable && mistake.span.line == 0);
     auto shown = formatMistake(mistake, (string path) => shownFrom(directory, path));
     assert(shown.length > 0 && shown[0 .. "missing".length] == "missing", shown);
-    assert(shown == buildPath("missing", "silver.toml") ~ ": Error F0015: The package file can't be read: "
+    assert(shown == buildPath("missing", "silver.toml") ~ ": Error AG0123: The package file can't be read: "
         ~ mistake.message["The package file can't be read: ".length .. $], shown);
 }
 
@@ -2693,18 +2693,18 @@ unittest
     // what's written. The message has to say which name the entries give.
     auto renamed = of("app", ProjectCode.UnknownPackage);
     if (!renamed.message.canFind("'geometry'"))
-        failures ~= "F0025 doesn't name what the entry gives: " ~ renamed.message;
+        failures ~= "AG0133 doesn't name what the entry gives: " ~ renamed.message;
 
-    // ../bare is outside plain/, so describing it here, as F0026 suggests, is refused (F0020).
+    // ../bare is outside plain/, so describing it here, as AG0134 suggests, is refused (AG0128).
     auto bare = of("plain", ProjectCode.NoPackageThere);
     if (bare.message.canFind("is described here, with its `name`"))
-        failures ~= "F0026 suggests describing a package outside the file's directory: " ~ bare.message;
+        failures ~= "AG0134 suggests describing a package outside the file's directory: " ~ bare.message;
 
     // A described package outside the file's directory: what to write is a silver.toml there, listed by path.
     auto outside = mistakeIn(buildPath(directory, "outside"), "name = \"o\"\n[[package]]\nname = \"o.x\"\npath = "
         ~ "\"../bare\"", ProjectCode.OutsideDirectory, 4, 8);
     if (!outside.message.canFind("`path` alone"))
-        failures ~= "F0020 doesn't say a package elsewhere has its own silver.toml and is listed by `path` alone: "
+        failures ~= "AG0128 doesn't say a package elsewhere has its own silver.toml and is listed by `path` alone: "
             ~ outside.message;
 
     assert(failures.length == 0, failures.join("\n"));

@@ -1,2 +1,2 @@
-T0006: Type `Float` has no member named `math`
+AG0057: Type `Float` has no member named `math`
     `lang` here is a local, which hides the module `lang`; rename the local to use `lang.math`

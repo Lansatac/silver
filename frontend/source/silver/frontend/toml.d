@@ -90,26 +90,26 @@ final class Table
 /// A stable ID for each kind of mistake in a package file. The value is what users see.
 enum TomlCode : string
 {
-    NotUtf8 = "F0001",
+    NotUtf8 = "AG0109",
     /// A character that can't be where it is: a control character, a carriage return with no line
     /// feed, or one that starts no token.
-    BadCharacter = "F0002",
-    UnterminatedString = "F0003",
-    BadEscape = "F0004",
-    Unexpected = "F0005",
-    BadKey = "F0006",
+    BadCharacter = "AG0110",
+    UnterminatedString = "AG0111",
+    BadEscape = "AG0112",
+    Unexpected = "AG0113",
+    BadKey = "AG0114",
     /// A bare word where a value should be that isn't one, as `name = geometry`.
-    BadValue = "F0007",
-    BadInteger = "F0008",
+    BadValue = "AG0115",
+    BadInteger = "AG0116",
     /// Valid TOML that a package file doesn't need: floats, dates, times and multi-line strings.
-    Unsupported = "F0009",
-    DuplicateKey = "F0010",
-    DuplicateTable = "F0011",
+    Unsupported = "AG0117",
+    DuplicateKey = "AG0118",
+    DuplicateTable = "AG0119",
     /// `[[name]]` where `name` is already something other than an array of tables.
-    NotAnArrayOfTables = "F0012",
+    NotAnArrayOfTables = "AG0120",
     /// A dotted key or a header that goes through something it can't add keys to.
-    NotATable = "F0013",
-    NestedTooDeeply = "F0014",
+    NotATable = "AG0121",
+    NestedTooDeeply = "AG0122",
 }
 
 struct TomlError
@@ -1431,10 +1431,10 @@ version (unittest) private string repeat(char c, size_t n)
 unittest
 {
     auto e = mistake("name = \"cards\"\nuses = [geometry]", TomlCode.BadValue, 2, 9);
-    assert(formatTomlError("cards/silver.toml", e) == "cards/silver.toml(2,9): Error F0007: "
+    assert(formatTomlError("cards/silver.toml", e) == "cards/silver.toml(2,9): Error AG0115: "
         ~ "`geometry` isn't a value; a string is written in quotes, as \"geometry\"");
     e = mistake("a = 1\na = 2", TomlCode.DuplicateKey, 2, 1);
-    assert(formatTomlError("silver.toml", e) == "silver.toml(2,1): Error F0010: `a` is already defined, at line 1");
+    assert(formatTomlError("silver.toml", e) == "silver.toml(2,1): Error AG0118: `a` is already defined, at line 1");
     e = mistake("[x]\n\"a.b\".c = 1\n\"a.b\".c = 2", TomlCode.DuplicateKey, 3, 7);
     assert(e.message == "`\"a.b\".c` is already defined, at line 2");
 }

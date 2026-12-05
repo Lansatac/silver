@@ -1,1 +1,1 @@
-T0019: This pattern takes apart 2 values, but `(Int, Int, Int)` has 3
+AG0067: This pattern takes apart 2 values, but `(Int, Int, Int)` has 3

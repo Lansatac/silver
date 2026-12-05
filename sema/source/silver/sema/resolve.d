@@ -2473,7 +2473,7 @@ private final class NameResolver
                 declarePattern(patternDecl.pattern, scopeTable);
             },
             (const FunctionDecl funcDecl) {
-                _collector.reportError(DiagnosticCode.InternalError, funcDecl.nameSpan, "%s function has to be declared at the top level"
+                _collector.reportError(DiagnosticCode.NativeNotTopLevel, funcDecl.nameSpan, "%s function has to be declared at the top level"
                     .format(funcDecl.kind == FunctionKind.native ? "A native" : "An intrinsic"));
             },
         );

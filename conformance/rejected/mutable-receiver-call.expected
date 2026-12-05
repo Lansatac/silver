@@ -1,1 +1,1 @@
-S0011: `bump` changes its first argument, so the receiver has to be a place: a `mutable val`, a `mutable` parameter or a field of one; name this value with a `mutable val` first
+AG0029: `bump` changes its first argument, so the receiver has to be a place: a `mutable val`, a `mutable` parameter or a field of one; name this value with a `mutable val` first

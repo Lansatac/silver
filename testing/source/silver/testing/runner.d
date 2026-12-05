@@ -421,7 +421,7 @@ version (unittest)
 
         auto run = runFile(file, fixtures(dirName(file)), null, TestBackend.interpreter, tempDir);
         assert(run.problem == "it has errors", run.problem);
-        return run.diagnostics.map!(d => d.matchFirst(`Error ([A-Z]\d{4})`)[1]).array;
+        return run.diagnostics.map!(d => d.matchFirst(`Error (AG\d{4})`)[1]).array;
     }
 }
 
@@ -438,7 +438,7 @@ unittest
     assert(run.problem == "a native it calls can't be found", run.problem);
     assert(run.results.length == 0);
     auto shown = run.diagnostics.join("\n");
-    assert(shown.canFind("calls.ag(2,20): Error R0002: `silver_no_such_function` can't be called when interpreting"), shown);
+    assert(shown.canFind("calls.ag(2,20): Error AG0108: `silver_no_such_function` can't be called when interpreting"), shown);
 }
 
 @("a companion test file's helpers and imports reach neither its module's own code nor its module's importers")
@@ -457,10 +457,10 @@ unittest
     auto run = runFile(buildPath(directory, "app", "shape.ag"), fixtures(directory), null, TestBackend.interpreter, tempDir);
     assert(run.problem == "it has errors");
     auto shown = run.diagnostics.join("\n");
-    assert(shown.canFind("shape.ag(3,20): Error S0002: Unknown name 'helper'"), shown);
-    assert(shown.canFind("shape.ag(3,31): Error S0002: Unknown name 'e'"), shown);
-    assert(shown.canFind("user.ag(3,19): Error S0002: Unknown name 'helper'"), shown);
-    assert(shown.canFind("user.ag(3,30): Error S0004: Module 'app.shape' has no 'answer'"), shown);
+    assert(shown.canFind("shape.ag(3,20): Error AG0020: Unknown name 'helper'"), shown);
+    assert(shown.canFind("shape.ag(3,31): Error AG0020: Unknown name 'e'"), shown);
+    assert(shown.canFind("user.ag(3,19): Error AG0020: Unknown name 'helper'"), shown);
+    assert(shown.canFind("user.ag(3,30): Error AG0022: Module 'app.shape' has no 'answer'"), shown);
     assert(run.diagnostics.length == 4, shown);
 }
 
@@ -474,7 +474,7 @@ unittest
     ]);
     scope (exit) rmdirRecurse(directory);
 
-    assert(reportedCodes(buildPath(directory, "shape.ag")) == ["S0033", "S0033", "S0001", "S0001", "S0001"]);
+    assert(reportedCodes(buildPath(directory, "shape.ag")) == ["AG0051", "AG0051", "AG0019", "AG0019", "AG0019"]);
 }
 
 @("a companion test file runs with its module, whether its module or it is named, and only by silver test")
@@ -495,7 +495,7 @@ unittest
         assert(run.results.map!(r => r.name).array == ["inline", "companion"]);
         assert(run.results.map!(r => r.passed).array == [true, false]);
     }
-    assert(reportedCodes(buildPath(directory, "orphan.test.ag")) == ["L0006"]);
+    assert(reportedCodes(buildPath(directory, "orphan.test.ag")) == ["AG0007"]);
 }
 
 @("a conformance in a module only the companion test file imports doesn't change what its module's code means")
@@ -551,5 +551,5 @@ unittest
     auto directory = testDirectory("companion-unreadable", ["shape.ag": "test \"t\" => expect(true)", "shape.test.ag": "\xFF\xFE"]);
     scope (exit) rmdirRecurse(directory);
 
-    assert(reportedCodes(buildPath(directory, "shape.ag")) == ["L0009"]);
+    assert(reportedCodes(buildPath(directory, "shape.ag")) == ["AG0010"]);
 }

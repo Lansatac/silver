@@ -1,1 +1,1 @@
-T0001: `T` has to be one type, and the arguments for it are `Box<Int>` and `Box<Bool>`, which share none
+AG0053: `T` has to be one type, and the arguments for it are `Box<Int>` and `Box<Bool>`, which share none

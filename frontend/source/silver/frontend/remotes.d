@@ -236,7 +236,7 @@ unittest
     // Everything is fetched, so git isn't needed; with a cache that's empty, it is, and the message says so.
     expectRan(scene.silver(["main.ag"], app, ["PATH": ""]), "v1\n");
     auto ran = scene.silver(["main.ag"], app, ["PATH": "", "SILVER_CACHE": buildPath(scene.directory, "empty")]);
-    assert(ran.status == 1 && ran.output.canFind("\nsilver.toml(6,7): Error F0046: 'deck' can't be fetched, since git "
+    assert(ran.status == 1 && ran.output.canFind("\nsilver.toml(6,7): Error AG0153: 'deck' can't be fetched, since git "
         ~ "isn't on the PATH, and silver fetches a remote package with it"), ran.output);
 }
 
@@ -426,7 +426,7 @@ unittest
         "play() ~ deckName()", "import table.play\n" ~ importDeck);
     ran = scene.silver(["main.ag"], conflict);
     auto cached = buildPath(scene.cache, "git", table.head(), "files", "silver.toml");
-    assert(ran.status == 1 && ran.output.canFind("Error F0045: 'deck' is reached by the entry at line 4 of " ~ cached
+    assert(ran.status == 1 && ran.output.canFind("Error AG0152: 'deck' is reached by the entry at line 4 of " ~ cached
         ~ ", git = \"" ~ deckUrl ~ "\", tag = \"v1\", which is commit " ~ v1 ~ ", and already by the entry "
         ~ "at line 4 of " ~ buildPath(conflict, "silver.toml") ~ ", git = " ~ quotedString(deck.bare) ~ ", tag = \"v2\", "
         ~ "which is commit " ~ deck.head() ~ "; a program holds one package of a name, from one source at one commit"),
@@ -443,14 +443,14 @@ unittest
 
     auto app = scene.app("app", entry("dek", deck), ["dek"], "deckName()", importDeck);
     auto ran = scene.silver(["main.ag"], app);
-    assert(ran.status == 1 && ran.output.canFind("silver.toml(5,8): Error F0044: This entry names the package 'dek', and "
+    assert(ran.status == 1 && ran.output.canFind("silver.toml(5,8): Error AG0151: This entry names the package 'dek', and "
         ~ buildPath(scene.cache, "git", commit, "files", "silver.toml") ~ ", which describes the package at the root of "
         ~ deck.bare ~ " at commit " ~ commit ~ ", names it 'deck'"), ran.output);
     assert(!exists(buildPath(app, "silver.lock")), "a run that failed wrote the lock");
 
     app = scene.app("app", entry("deck", deck, "path = \"nowhere\"\n"), ["deck"], "deckName()", importDeck);
     ran = scene.silver(["main.ag"], app);
-    assert(ran.status == 1 && ran.output.canFind("silver.toml(7,8): Error F0021: The repository " ~ deck.bare
+    assert(ran.status == 1 && ran.output.canFind("silver.toml(7,8): Error AG0129: The repository " ~ deck.bare
         ~ " at commit " ~ commit ~ " has no directory nowhere, the entry's `path`"), ran.output);
 
     // A symbolic link, made in the index so that it's one on every platform.
@@ -465,7 +465,7 @@ unittest
     linked.push();
     app = scene.app("app", entry("deck", linked), ["deck"], "deckName()", importDeck);
     ran = scene.silver(["main.ag"], app);
-    assert(ran.status == 1 && ran.output.canFind("silver.toml(6,7): Error F0043: 'deck' can't be fetched: The repository "
+    assert(ran.status == 1 && ran.output.canFind("silver.toml(6,7): Error AG0150: 'deck' can't be fetched: The repository "
         ~ "holds a symbolic link, link, at commit " ~ linked.head()), ran.output);
 
     auto leaky = scene.repository("leaky", [
@@ -474,7 +474,7 @@ unittest
     ]);
     app = scene.app("app", entry("leaky", leaky), ["leaky"], "leak()", "import leaky.leak\n");
     ran = scene.silver(["main.ag"], app);
-    assert(ran.status == 1 && ran.output.canFind("silver.toml(5,8): Error F0048: This package was fetched, and its "
+    assert(ran.status == 1 && ran.output.canFind("silver.toml(5,8): Error AG0155: This package was fetched, and its "
         ~ "entries stay in its repository") && ran.output.canFind("\nIt was fetched for the entry at line 4 of "
         ~ buildPath(app, "silver.toml")), ran.output);
 
@@ -485,7 +485,7 @@ unittest
     ]);
     app = scene.app("app", entry("local", local), ["local"], "near()", "import local.near\n");
     ran = scene.silver(["main.ag"], app);
-    assert(ran.status == 1 && ran.output.canFind("silver.toml(6,7): Error F0048: This package was fetched, and its "
+    assert(ran.status == 1 && ran.output.canFind("silver.toml(6,7): Error AG0155: This package was fetched, and its "
         ~ "remote entries name repositories by URL") && ran.output.canFind("\nIt was fetched for the entry at line 4 of "
         ~ buildPath(app, "silver.toml")), ran.output);
 
@@ -495,7 +495,7 @@ unittest
     auto lock = buildPath(app, "silver.lock");
     write(lock, readText(lock).replace(deckHash, "sha256-0000"));
     ran = scene.silver(["main.ag"], app);
-    assert(ran.status == 1 && ran.output.canFind("silver.toml(6,7): Error F0047: The files of 'deck' at commit " ~ commit
+    assert(ran.status == 1 && ran.output.canFind("silver.toml(6,7): Error AG0154: The files of 'deck' at commit " ~ commit
         ~ ", in " ~ buildPath(scene.cache, "git", commit) ~ ", have the hash " ~ deckHash ~ ", and "), ran.output);
 }
 
@@ -522,7 +522,7 @@ unittest
     auto leaky = scene.repository("leaky", files);
     app = scene.app("app", entry("deck", leaky), ["deck"], "deckName()", importDeck);
     ran = scene.silver(["main.ag"], app);
-    assert(ran.status == 1 && ran.output.canFind("silver.toml(3,15): Error F0048: This package was fetched, and the "
+    assert(ran.status == 1 && ran.output.canFind("silver.toml(3,15): Error AG0155: This package was fetched, and the "
         ~ "files its [native.deckc." ~ hostPlatform ~ "] table gives stay in its repository")
         && ran.output.canFind("\nIt was fetched for the entry at line 4 of " ~ buildPath(app, "silver.toml")), ran.output);
 }

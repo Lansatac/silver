@@ -96,7 +96,7 @@ A failure to write to standard error is ignored.
 
 [main](#main), [Arguments](#arguments), `eprint` and `eprintl` and [a failed write to standard output](#standard-output-and-error) are built, on both backends:
 
-- `main` takes no parameters or one of type `[String]`, written directly or through an alias. Two parameters, a `mutable` one, or one of another type is `S0009`.
+- `main` takes no parameters or one of type `[String]`, written directly or through an alias. Two parameters, a `mutable` one, or one of another type is `AG0027`.
 - `silver` and `silverc` give the program what follows the file, options included, with the first `--` dropped by the rule above.
 - An argument that isn't UTF-8 ends the program whether `main` takes the arguments or not. On Windows the arguments are read as UTF-16, so only an unpaired surrogate does, and the message shows it as `\u{D800}`. `silverc` and a compiled program check once the program is compiled. On Windows, where such an argument can't be passed on, `silver run` checks before it calls the compiler, so there that message comes before any about the program's source.
 - A word starting `--DRT-`, which a D program's runtime would take as its own option, is the program's like any other, for `silver`, `silverc` and a compiled program.

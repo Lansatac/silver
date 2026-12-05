@@ -1,1 +1,1 @@
-T0060: This `!=` is always true: the other side is `Int`, which is never `None`
+AG0104: This `!=` is always true: the other side is `Int`, which is never `None`

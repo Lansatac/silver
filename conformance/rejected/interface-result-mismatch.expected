@@ -1,1 +1,1 @@
-T0051: `Plain` can't be a `Json`: `toJson(Plain)` returns `Int`, where `String` is needed
+AG0095: `Plain` can't be a `Json`: `toJson(Plain)` returns `Int`, where `String` is needed

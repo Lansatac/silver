@@ -1,1 +1,1 @@
-T0062: Every `Shape` matches this pattern, so the `is` is always true and tests nothing
+AG0106: Every `Shape` matches this pattern, so the `is` is always true and tests nothing

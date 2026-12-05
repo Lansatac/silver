@@ -74,7 +74,7 @@ val fourth: Int = pick([1, 2, 3], 3)
 ```
 
 ```
-example.ag(3,19): Error T0010: Index is out of range
+example.ag(3,19): Error AG0061: Index is out of range
     in `pick` at example.ag(1,40)
 ```
 

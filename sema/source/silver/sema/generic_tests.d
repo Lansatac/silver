@@ -583,7 +583,7 @@ unittest
     // `Box` alone has no type, so `Box(Box)` is a `Box<Error>`.
     auto a = analyzedGeneric("    val c = true\n    val y = if c => Box(Box) else 5");
     auto codes = a.collector.diagnostics.map!(d => d.code);
-    assert(codes.canFind(DiagnosticCode.CannotInferTypeArgument), "expected T0031");
+    assert(codes.canFind(DiagnosticCode.CannotInferTypeArgument), "expected AG0078");
     assert(codes.canFind(DiagnosticCode.TypeMismatch), "`Box<...>` against `Int` is a mismatch whatever Box's type argument is");
     analyzedGeneric("    val c = true\n    val y = if c => Box(Box) else Box(1)")
         .shouldReport(DiagnosticCode.CannotInferTypeArgument, At("Box", 3));
@@ -620,13 +620,13 @@ unittest
     enum none = "type Oops\ndef none<T>(): T => panic(\"none\")\n";
     auto a = analyzed(none ~ "def f(): Int ! Oops {\n    val y: Int = none()?\n    y\n}\n"
         ~ "def g(): Int? {\n    val y: Int = none()?\n    Some(y)\n}\ndef main(): Unit {}");
-    // Today `T` is bound to `Int`, the expected type with its error union stripped, and `?` reports T0005.
+    // Today `T` is bound to `Int`, the expected type with its error union stripped, and `?` reports AG0056.
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("none()", 1, "Int ! Oops");
     a.shouldHaveType("none()", 2, "Int?");
 }
 
-@("the T0031 for a bare type parameter under `!` doesn't suggest type arguments that `!` would reject")
+@("the AG0078 for a bare type parameter under `!` doesn't suggest type arguments that `!` would reject")
 unittest
 {
     import std.algorithm : canFind;
@@ -634,5 +634,5 @@ unittest
     auto a = analyzed("def none<T>(): T => panic(\"none\")\ndef main(): Unit {\n    val y: Int = none()!\n}");
     a.shouldReport(DiagnosticCode.CannotInferTypeArgument, At("none()", 1));
     auto message = a.collector.diagnostics[0].message;
-    assert(!message.canFind("none<Int>()"), "`none<Int>()!` is T0005: " ~ message);
+    assert(!message.canFind("none<Int>()"), "`none<Int>()!` is AG0056: " ~ message);
 }

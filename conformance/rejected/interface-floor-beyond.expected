@@ -1,1 +1,1 @@
-T0005: `x[i]` calls `opIndex`, and no `opIndex` here takes a `Filtered<[Int], Int>`
+AG0056: `x[i]` calls `opIndex`, and no `opIndex` here takes a `Filtered<[Int], Int>`

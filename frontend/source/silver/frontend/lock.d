@@ -8,7 +8,7 @@ import silver.frontend.toml;
 enum lockFileName = "silver.lock";
 
 /// The code of a mistake in what a lock says.
-enum lockCode = "F0049";
+enum lockCode = "AG0156";
 
 /// One remote entry as it was written, and what it was taken to be.
 struct Locked

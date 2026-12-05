@@ -7,6 +7,7 @@ import std.file : exists, isFile, thisExePath;
 import std.path : buildPath, dirName;
 import std.process : environment, ProcessException, spawnProcess, wait;
 import std.stdio : stderr, stdout;
+import std.meta : AliasSeq;
 import silver.frontend.project : TestRun;
 
 immutable usage = "Usage: silver <file>                           run <file>\n"
@@ -226,6 +227,33 @@ unittest
     foreach (m; matchAll(text[start .. end], regex(`"([^"]*)"`))) theirs ~= m[1];
     auto ours = compilerOptionsWithValues.dup;
     assert(theirs.sort.release == ours.sort.release, "the front end's copy differs from " ~ driver);
+}
+
+@("the front end's codes are one list with the compiler's, and no number is in both")
+unittest
+{
+    import std.file : readText;
+    import std.path : buildNormalizedPath, dirName;
+    import std.regex : matchAll, regex;
+    import std.traits : EnumMembers;
+    import silver.frontend.project : ProjectCode;
+    import silver.frontend.toml : TomlCode;
+
+    auto errors = buildNormalizedPath(dirName(__FILE_FULL_PATH__), "..", "..", "..", "..", "ast", "source", "silver", "ast", "errors.d");
+    bool[string] compilers;
+    foreach (m; matchAll(readText(errors), regex(`"(AG[0-9]{4})"`))) compilers[m[1]] = true;
+    assert(compilers.length > 100, "no codes found in " ~ errors);
+
+    bool[string] ours;
+    static foreach (Codes; AliasSeq!(TomlCode, ProjectCode))
+        foreach (code; EnumMembers!Codes)
+        {
+            immutable text = cast(string) code;
+            assert(text.length == 6 && text[0 .. 2] == "AG", text ~ " isn't AG and four digits");
+            assert(text !in ours, text ~ " is two of the front end's codes");
+            assert(text !in compilers, text ~ " is a code of the compiler's too, in " ~ errors);
+            ours[text] = true;
+        }
 }
 
 /// What ends a program given `arguments` before its `main` starts, as `silverc` and a compiled program
@@ -642,7 +670,7 @@ unittest
     {
         auto p = plan("silverc", request(option ~ "main.ag"), project);
         immutable given = names[i];
-        assert(p.arguments is null && p.mistake == "Error F0036: " ~ given ~ " is given by hand, and inside a project "
+        assert(p.arguments is null && p.mistake == "Error AG0143: " ~ given ~ " is given by hand, and inside a project "
             ~ "packages are described in its package file, silver.toml: what a package uses is its `uses`, and each "
             ~ "package it uses or describes is a `[[package]]` entry", p.mistake);
         assert(plan("silverc", request(["test"] ~ option), project).mistake !is null);
@@ -657,7 +685,7 @@ unittest
     {
         auto p = plan("silverc", request(["test"] ~ option), project);
         immutable given = option[0][0 .. 6];
-        assert(p.arguments is null && p.mistake == "Error F0036: " ~ given ~ " is given by hand, and inside a project "
+        assert(p.arguments is null && p.mistake == "Error AG0143: " ~ given ~ " is given by hand, and inside a project "
             ~ "what's tested is decided by its package file, silver.toml, and the path given: the `test` field of a "
             ~ "`[[package]]` entry says whether a wider run tests that package, and naming a directory tests it", p.mistake);
         auto alone = plan("silverc", request(["test"] ~ option ~ "."), buildPath(directory, "alone"));
@@ -675,7 +703,7 @@ unittest
     foreach (command; ["run", "build", "test"])
     {
         auto p = plan("silverc", request([command, "-b", "llvm"]), sub);
-        assert(p.arguments is null && p.mistake == "Error F0033: There's no silver.toml in " ~ sub ~ " or any directory "
+        assert(p.arguments is null && p.mistake == "Error AG0140: There's no silver.toml in " ~ sub ~ " or any directory "
             ~ "above it, so there's no project here to " ~ command ~ ": name a file" ~ (command == "test"
                 ? " or a directory, as `silver test hello.ag`" : ", as `silver " ~ command ~ " hello.ag`"), p.mistake);
     }

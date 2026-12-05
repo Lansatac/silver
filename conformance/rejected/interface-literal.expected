@@ -1,1 +1,1 @@
-T0043: `encode` needs `T` to be a `Json`, and `Int` isn't one: no conformance says so
+AG0088: `encode` needs `T` to be a `Json`, and `Int` isn't one: no conformance says so

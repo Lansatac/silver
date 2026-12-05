@@ -1918,7 +1918,7 @@ unittest
     def f(): Int => 2`).shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
     analyzedMain(`val f = 1
     def f(): Int => 2`).shouldReport(DiagnosticCode.DuplicateDeclaration, At("f", 2));
-    analyzedMain(`native def f(): Int`).shouldReport(DiagnosticCode.InternalError, At("f", 1));
+    analyzedMain(`native def f(): Int`).shouldReport(DiagnosticCode.NativeNotTopLevel, At("f", 1));
 }
 
 @("a shift amount can be any integer type, and the result has the type of the value shifted")
