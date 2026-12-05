@@ -5255,7 +5255,6 @@ private final class TypeChecker
         auto reached = fitting.filter!(t => changing(t) == place
             && (!place || !fitting.any!(p => !changing(p) && receiverNarrower(p.candidate, t.candidate))))
             .map!(t => t.candidate).array;
-        if (reached.length == 0) return;
         foreach (group; tried)
         {
             foreach (ref trial; group)
@@ -5265,7 +5264,7 @@ private final class TypeChecker
                 {
                     if (!reached.canFind(trial.candidate)) trial.problem = "changes the receiver, and one that doesn't is more specific in it";
                 }
-                else if (!place || reached.any!(c => !receiverNarrower(trial.candidate, c)))
+                else if (reached.length > 0 && (!place || reached.any!(c => !receiverNarrower(trial.candidate, c))))
                 {
                     trial.problem = place ? "doesn't change the receiver, and one that does fits"
                         : "changes the receiver, and one that doesn't fits";

@@ -84,6 +84,10 @@ unittest
     auto both = analyzedWith("def up<T>(x: T): Int => 1\ndef up<T>(mutable x: T): String => \"\"", "mutable val s = 1\nval b = s.up()");
     both.shouldHaveNoDiagnostics();
     both.shouldHaveType("s.up()", "String");
+    // The receiver's specificity comes before steps, which the generic one would take fewer of.
+    auto steps = analyzedWith("def up(x: Int?): Int => 1\ndef up<T>(mutable x: T): String => \"\"", "mutable val i = 1\nval b = i.up()");
+    steps.shouldHaveNoDiagnostics();
+    steps.shouldHaveType("i.up()", "Int");
 }
 
 @("a call without mutable doesn't reach the only mutable function")
