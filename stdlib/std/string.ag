@@ -114,6 +114,35 @@ def split(text: String, separator: String): [String] {
     pieces ~ [rest]
 }
 
+// `text` with every `what` in it replaced by `replacement`, left to right and none overlapping. An
+// empty `what` is found between every two characters and at both ends.
+def replace(text: String, what: String, replacement: String): String {
+    if isEmpty(what) {
+        mutable val result = replacement
+        for c in text {
+            result ~= String(c)
+            result ~= replacement
+        }
+        return result
+    }
+    mutable val result = ""
+    mutable val rest = text
+    while val cut = splitOnce(rest, what) {
+        val (before, after) = cut
+        result ~= before
+        result ~= replacement
+        rest = after
+    }
+    result ~ rest
+}
+
+// `text` with the first `what` in it replaced by `replacement`, or `text` if it has none.
+def replaceFirst(text: String, what: String, replacement: String): String =>
+    match splitOnce(text, what) {
+        Some((before, after)) => before ~ replacement ~ after
+        None => text
+    }
+
 // The lines of `text`, without the `\n` or `\r\n` that ends each. A final line needs no ending,
 // and one after the last ending isn't a line: `"a\n"` is one line.
 def lines(text: String): [String] {

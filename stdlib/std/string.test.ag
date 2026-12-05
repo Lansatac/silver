@@ -169,6 +169,53 @@ test "split on an empty separator gives each character" {
     expect(length(split("", "")) == 0)
 }
 
+test "replace replaces every occurrence" {
+    expect(replace("a-b-c", "-", "+") == "a+b+c")
+    expect(replace("a, b, c", ", ", ";") == "a;b;c")
+    expect(replace("one two", "two", "three") == "one three")
+    expect(replace("abc", "b", "") == "ac")
+    expect("x.y".replace(".", "..") == "x..y")
+}
+
+test "replace leaves text without an occurrence as it is" {
+    expect(replace("silver", "gold", "x") == "silver")
+    expect(replace("sil", "silver", "x") == "sil")
+    expect(replaceFirst("silver", "gold", "x") == "silver")
+}
+
+test "replace goes left to right, none overlapping" {
+    expect(replace("aaa", "aa", "b") == "ba")
+    expect(replace("aaaa", "aa", "b") == "bb")
+    expect(replace("aaa", "a", "aa") == "aaaaaa")
+    expect(replace("abab", "aba", "x") == "xb")
+}
+
+test "replaceFirst replaces only the first occurrence" {
+    expect(replaceFirst("a-b-c", "-", "+") == "a+b-c")
+    expect(replaceFirst("aaa", "aa", "b") == "ba")
+    expect(replaceFirst("--", "-", "") == "-")
+}
+
+test "an empty what is found between every two characters and at both ends" {
+    expect(replace("ab", "", "-") == "-a-b-")
+    expect(replace("", "", "-") == "-")
+    expect(replace("a\u{e9}", "", "|") == "|a|\u{e9}|")
+    expect(replaceFirst("ab", "", "-") == "-ab")
+    expect(replaceFirst("", "", "-") == "-")
+}
+
+test "replace in an empty text" {
+    expect(replace("", "a", "b") == "")
+    expect(replaceFirst("", "a", "b") == "")
+}
+
+test "replace keeps multi-byte characters whole" {
+    expect(replace("na\u{ef}ve caf\u{e9}", "\u{ef}", "i") == "naive caf\u{e9}")
+    expect(replace("\u{e9}t\u{e9}", "t", "\u{1f600}") == "\u{e9}\u{1f600}\u{e9}")
+    expect(replace("x\u{1f600}\u{e9}y\u{1f600}\u{e9}", "\u{1f600}\u{e9}", "-") == "x-y-")
+    expect(replaceFirst("\u{e9}\u{e9}", "\u{e9}", "e") == "e\u{e9}")
+}
+
 test "lines ends each line at a newline" {
     expect(lines("one\ntwo\nthree") == ["one", "two", "three"])
     expect(lines("one\ntwo\n") == ["one", "two"])
