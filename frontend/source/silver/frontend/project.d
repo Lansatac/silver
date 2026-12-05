@@ -5,8 +5,8 @@
 /// the compiler, which is given the facts.
 module silver.frontend.project;
 
+import silver.errorcodes : ProjectCode, TomlCode;
 import silver.frontend.git : Want, Wanted;
-import silver.frontend.lock : lockCode;
 import silver.frontend.toml;
 
 /// The name of a package file.
@@ -15,84 +15,6 @@ enum packageFileName = "silver.toml";
 /// The standard library's package, which every package uses without listing it and the compiler
 /// adds itself.
 enum standardPackage = "std";
-
-/// A stable ID for each kind of mistake in what a package file says, after the TOML codes.
-enum ProjectCode : string
-{
-    /// The file couldn't be read.
-    Unreadable = "AG0123",
-    UnknownField = "AG0124",
-    WrongType = "AG0125",
-    MissingField = "AG0126",
-    BadName = "AG0127",
-    /// A `source` or a described package's `path` that isn't under the directory it's taken from.
-    OutsideDirectory = "AG0128",
-    NotADirectory = "AG0129",
-    /// Two packages of one file with one name, or a name listed twice.
-    DuplicateName = "AG0130",
-    /// Two `[[package]]` entries at one path.
-    SamePath = "AG0131",
-    /// A described package's directory, or a `source`, under a directory with a package file of its own
-    /// below the file that names it, so that the other file's package would hold its files.
-    UnderPackageFile = "AG0132",
-    /// A name in `uses` that no `[[package]]` entry gives, and isn't the file's own package or the
-    /// standard library.
-    UnknownPackage = "AG0133",
-    /// An entry with only a `path`, whose directory has no package file and is described by none above it.
-    NoPackageThere = "AG0134",
-    /// One package name reached at two directories.
-    TwoDirectories = "AG0135",
-    /// The standard library in `uses`.
-    StandardLibraryListed = "AG0136",
-    /// An entry with only a `path` that leads to a package this file describes itself.
-    ListsOwnPackage = "AG0137",
-    /// `uses` on a package that describes others and has no `source`, so no modules to use anything.
-    UsesWithoutModules = "AG0138",
-    /// An empty string where a directory goes.
-    EmptyDirectory = "AG0139",
-    /// No file named, and no package file at or above the working directory.
-    NoProject = "AG0140",
-    /// A directory given to `run` or `build` that's no described package's directory.
-    NotAPackageDirectory = "AG0141",
-    /// A package with a file of its own whose directory is inside, or holds, the directory of a package
-    /// whose modules are its whole directory.
-    InsidePackage = "AG0142",
-    /// `--package`, `--uses` or `--project` given by hand inside a project.
-    PackageOptionGiven = "AG0143",
-    /// An entry with a `name`, `source` or `uses` whose directory has a package file of its own.
-    DescribesItself = "AG0144",
-    /// What isn't built of remote packages: `version`, and `test = true` on one.
-    RemotePackage = "AG0145",
-    /// `source` or `uses` on a remote entry.
-    RemoteField = "AG0146",
-    /// Two of `tag`, `branch` and `rev`, or an empty one.
-    RemoteWant = "AG0147",
-    /// A `rev` that isn't a full hash.
-    ShortRev = "AG0148",
-    /// A `git` of a kind silver doesn't fetch from.
-    RemoteSource = "AG0149",
-    /// A repository holding a symbolic link, or a path that can't be written the same everywhere.
-    Unfetchable = "AG0150",
-    /// A remote entry whose `name` isn't the name the package's own file gives it.
-    NameMismatch = "AG0151",
-    /// Two entries for one name that reach different commits or directories.
-    RemoteConflict = "AG0152",
-    /// git couldn't fetch, isn't there, or the cache can't be written.
-    FetchFailed = "AG0153",
-    /// A tree in the cache whose hash isn't the lock's.
-    HashMismatch = "AG0154",
-    /// A `path` entry of a remote package outside its repository.
-    OutsideRepository = "AG0155",
-    /// A mistake in what `silver.lock` says.
-    BadLock = lockCode,
-    /// An absolute path in a `[native.<library>.<platform>]` table.
-    AbsoluteNativePath = "AG0157",
-    /// A file a `[native.<library>.<platform>]` table names for this platform that isn't there.
-    NoNativeFile = "AG0158",
-    /// A `[native]` table's library that `native library` can't name or an option can't carry: empty, or
-    /// holding `=` or a NUL.
-    BadNativeLibrary = "AG0159",
-}
 
 /// The platforms a `[native.<library>.<platform>]` table can be for.
 immutable nativePlatforms = ["windows", "linux"];

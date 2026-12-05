@@ -12,7 +12,7 @@
 # the version its Dockerfile pins into its image). Without one, dub does the same work more slowly.
 # $env:SILVER_REDUB_PARALLEL is passed to redub as --parallel (auto, full, leaves or no): each dmd that
 # compiles against sema takes gigabytes, and several at once can need more memory than a machine has.
-$packages = ':ast', ':syntax', ':loader', ':sema', ':core', ':interpreter', ':codegen', ':testing', ':conformance', ':frontend', 'root'
+$packages = ':errorcodes', ':ast', ':syntax', ':loader', ':sema', ':core', ':interpreter', ':codegen', ':testing', ':conformance', ':frontend', 'root'
 $failed = @()
 
 $own = Join-Path $HOME 'redub\build\redub.exe'

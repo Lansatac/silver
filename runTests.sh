@@ -15,7 +15,7 @@
 # compiles against sema takes gigabytes, and several at once can need more memory than a machine has.
 cd "$(dirname "$0")" || exit 1
 
-packages=(:ast :syntax :loader :sema :core :interpreter :codegen :testing :conformance :frontend)
+packages=(:errorcodes :ast :syntax :loader :sema :core :interpreter :codegen :testing :conformance :frontend)
 failed=()
 
 if [ -n "$SILVER_REDUB" ]; then

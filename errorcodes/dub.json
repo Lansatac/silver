@@ -1,0 +1,12 @@
+{
+	"name": "errorcodes",
+	"description": "Every code a diagnostic can have, in one module that imports nothing of Silver's, shared by the compiler and the front end.",
+	"targetType": "library",
+	"configurations": [
+		{ "name": "library" },
+		{
+			"name": "unittest",
+			"targetPath": "../build"
+		}
+	]
+}

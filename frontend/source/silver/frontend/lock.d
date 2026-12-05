@@ -1,14 +1,12 @@
 /// `silver.lock`: the commit and hash taken for each remote package, read and written.
 module silver.frontend.lock;
 
+import silver.errorcodes : ProjectCode;
 import silver.frontend.git : fullHash, Want, Wanted;
 import silver.frontend.toml;
 
 /// The name of the lock, beside the package file a run starts from.
 enum lockFileName = "silver.lock";
-
-/// The code of a mistake in what a lock says.
-enum lockCode = "AG0156";
 
 /// One remote entry as it was written, and what it was taken to be.
 struct Locked
@@ -98,7 +96,7 @@ bool readLock(string text, out Locked[] entries, out string code, out Span span,
     }
     bool fail(Span at, string what)
     {
-        code = lockCode;
+        code = ProjectCode.BadLock;
         span = at;
         message = what ~ "; silver writes this file, and deleting it has every remote package fetched again";
         return false;
@@ -160,7 +158,7 @@ unittest
     assert(readLock(text, read, code, span, message), message);
     assert(read == [b, a]);
     assert(readLock("", read, code, span, message) && read.length == 0);
-    assert(!readLock("[[package]]\nname = \"a\"\n", read, code, span, message) && code == lockCode && span.line == 1);
-    assert(!readLock("name = 1\n", read, code, span, message) && code == lockCode);
-    assert(!readLock("[[package]\n", read, code, span, message) && code != lockCode);
+    assert(!readLock("[[package]]\nname = \"a\"\n", read, code, span, message) && code == ProjectCode.BadLock && span.line == 1);
+    assert(!readLock("name = 1\n", read, code, span, message) && code == ProjectCode.BadLock);
+    assert(!readLock("[[package]\n", read, code, span, message) && code != ProjectCode.BadLock);
 }

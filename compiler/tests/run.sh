@@ -19,7 +19,7 @@ status=0
 
 mkdir -p "$work"
 rm -f "$work/d.txt" "$work/silver.txt"
-"$dmd" -unittest -i -Iast/source -Isyntax/source -of="$work/syntaxdump-d" compiler/tests/syntaxdump.d || exit 1
+"$dmd" -unittest -i -Ierrorcodes/source -Iast/source -Isyntax/source -of="$work/syntaxdump-d" compiler/tests/syntaxdump.d || exit 1
 "$work/syntaxdump-d" files "$work/cases" "$work/files.txt" || exit 1
 "$work/syntaxdump-d" dump "$work/files.txt" "$work/d.txt" || exit 1
 "$silver" build -O -o "$work/syntaxdump" compiler/tests/syntaxdump || exit 1

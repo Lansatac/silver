@@ -8,6 +8,8 @@
 /// array and an index, and nothing throws. It stops at the first mistake.
 module silver.frontend.toml;
 
+import silver.errorcodes : TomlCode;
+
 /// Where something is: byte offsets into the text, and the line and column of its start, both
 /// counted from 1, the column in bytes as the compiler counts it.
 struct Span
@@ -85,31 +87,6 @@ final class Table
         auto e = entry(key);
         return e is null ? null : &e.value;
     }
-}
-
-/// A stable ID for each kind of mistake in a package file. The value is what users see.
-enum TomlCode : string
-{
-    NotUtf8 = "AG0109",
-    /// A character that can't be where it is: a control character, a carriage return with no line
-    /// feed, or one that starts no token.
-    BadCharacter = "AG0110",
-    UnterminatedString = "AG0111",
-    BadEscape = "AG0112",
-    Unexpected = "AG0113",
-    BadKey = "AG0114",
-    /// A bare word where a value should be that isn't one, as `name = geometry`.
-    BadValue = "AG0115",
-    BadInteger = "AG0116",
-    /// Valid TOML that a package file doesn't need: floats, dates, times and multi-line strings.
-    Unsupported = "AG0117",
-    DuplicateKey = "AG0118",
-    DuplicateTable = "AG0119",
-    /// `[[name]]` where `name` is already something other than an array of tables.
-    NotAnArrayOfTables = "AG0120",
-    /// A dotted key or a header that goes through something it can't add keys to.
-    NotATable = "AG0121",
-    NestedTooDeeply = "AG0122",
 }
 
 struct TomlError

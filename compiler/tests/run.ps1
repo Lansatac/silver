@@ -25,7 +25,7 @@ try
 
     New-Item -ItemType Directory -Force $work | Out-Null
     Remove-Item -Force "$work\d.txt", "$work\silver.txt" -ErrorAction SilentlyContinue
-    & $dmd -unittest -i -Iast/source -Isyntax/source "-of=$work\syntaxdump-d.exe" compiler/tests/syntaxdump.d
+    & $dmd -unittest -i -Ierrorcodes/source -Iast/source -Isyntax/source "-of=$work\syntaxdump-d.exe" compiler/tests/syntaxdump.d
     if ($LASTEXITCODE -ne 0) { exit 1 }
     & "$work\syntaxdump-d.exe" files "$work\cases" "$work\files.txt"
     if ($LASTEXITCODE -ne 0) { exit 1 }

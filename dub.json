@@ -3,6 +3,7 @@
 		"Jason Yegge"
 	],
 	"subPackages": [
+		"./errorcodes/",
 		"./ast/",
 		"./syntax/",
 		"./loader/",

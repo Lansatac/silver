@@ -7,7 +7,6 @@ import std.file : exists, isFile, thisExePath;
 import std.path : buildPath, dirName;
 import std.process : environment, ProcessException, spawnProcess, wait;
 import std.stdio : stderr, stdout;
-import std.meta : AliasSeq;
 import silver.frontend.project : TestRun;
 
 immutable usage = "Usage: silver <file>                           run <file>\n"
@@ -229,33 +228,6 @@ unittest
     assert(theirs.sort.release == ours.sort.release, "the front end's copy differs from " ~ driver);
 }
 
-@("the front end's codes are one list with the compiler's, and no number is in both")
-unittest
-{
-    import std.file : readText;
-    import std.path : buildNormalizedPath, dirName;
-    import std.regex : matchAll, regex;
-    import std.traits : EnumMembers;
-    import silver.frontend.project : ProjectCode;
-    import silver.frontend.toml : TomlCode;
-
-    auto errors = buildNormalizedPath(dirName(__FILE_FULL_PATH__), "..", "..", "..", "..", "ast", "source", "silver", "ast", "errors.d");
-    bool[string] compilers;
-    foreach (m; matchAll(readText(errors), regex(`"(AG[0-9]{4})"`))) compilers[m[1]] = true;
-    assert(compilers.length > 100, "no codes found in " ~ errors);
-
-    bool[string] ours;
-    static foreach (Codes; AliasSeq!(TomlCode, ProjectCode))
-        foreach (code; EnumMembers!Codes)
-        {
-            immutable text = cast(string) code;
-            assert(text.length == 6 && text[0 .. 2] == "AG", text ~ " isn't AG and four digits");
-            assert(text !in ours, text ~ " is two of the front end's codes");
-            assert(text !in compilers, text ~ " is a code of the compiler's too, in " ~ errors);
-            ours[text] = true;
-        }
-}
-
 /// What ends a program given `arguments` before its `main` starts, as `silverc` and a compiled program
 /// say it, or null when every one is UTF-8. A copy of `argumentsMistake` in interpreter/errors.d.
 string notUtf8(const string[] arguments)
@@ -444,8 +416,9 @@ string searchStart(string file, string workingDirectory)
 /// directory; given a directory, `run` and `build` take the program of the package whose directory it is.
 Plan plan(string compiler, Request request, string workingDirectory)
 {
+    import silver.errorcodes : ProjectCode;
     import silver.frontend.project : compilerOptions, Facts, findPackageFile, formatMistake, homedAt, homesOf, Mistake,
-        programHomes, Project, ProjectCode, projectsUnder, readProject, readTestRun, Remotes, scriptHomes, shownFrom,
+        programHomes, Project, projectsUnder, readProject, readTestRun, Remotes, scriptHomes, shownFrom,
         startedIn, TestRun;
     import silver.frontend.toml : Span;
     import std.algorithm : canFind, map;
