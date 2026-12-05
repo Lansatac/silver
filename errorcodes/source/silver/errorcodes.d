@@ -5,7 +5,6 @@
 /// here plus one), and a number written twice anywhere in this file doesn't compile.
 module silver.errorcodes;
 
-import std.algorithm : canFind;
 import std.meta : AliasSeq;
 import std.traits : EnumMembers;
 
@@ -332,19 +331,24 @@ private alias AllCodes = AliasSeq!(DiagnosticCode, TomlCode, ProjectCode);
 
 // Two members sharing a code, in one enum or between them, would make the code ambiguous, and
 // `to!string` would silently name the first one.
-static assert({
-    string[] seen;
+private string duplicateCode()
+{
+    string[string] seen;
     foreach (Codes; AllCodes)
-        foreach (code; EnumMembers!Codes)
+        foreach (name; __traits(allMembers, Codes))
         {
-            if (seen.canFind(cast(string) code))
+            immutable code = cast(string) __traits(getMember, Codes, name);
+            immutable member = Codes.stringof ~ "." ~ name;
+            if (auto earlier = code in seen)
             {
-                return false;
+                return code ~ " is both " ~ *earlier ~ " and " ~ member;
             }
-            seen ~= code;
+            seen[code] = member;
         }
-    return true;
-}(), "Two members of the code enums share a code");
+    return "";
+}
+
+static assert(duplicateCode() == "", "A code is defined twice: " ~ duplicateCode());
 
 @("every code is AG and four digits, except a panic's tag")
 unittest
