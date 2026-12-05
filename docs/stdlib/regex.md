@@ -30,7 +30,7 @@ A pattern is a `String`, so Silver's own escapes and holes apply first: a backsl
 
 - A `Regex` is a value like any other: it can be copied, compared and kept, and prints as its pattern. Two are equal when their patterns are.
 - A pattern too large once compiled is an error, as are a counted repetition above 1000 and groups nested more than 512 deep.
-- `escape(text)` is a pattern that matches `text` and nothing else: `escape("1+1")` is `1\+1`.
+- `escape(text)` is a pattern that matches `text` and nothing else: `escape("1+1")` is `1\+1`. It's for a pattern without `x`, since it leaves white space as it is, which `x` would ignore.
 
 ## Patterns
 
@@ -60,6 +60,10 @@ The flags are `i` (case doesn't matter), `m` (`^` and `$` match at lines), `s` (
 
 A `\` before a letter or digit with no meaning above is an error, and so is a `{` that doesn't start a repetition. Backreferences (`\1`, `\k<name>`), lookaround (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), atomic groups (`(?>x)`) and possessive repetition (`x*+`) are errors.
 
+- A `\` before a character with no meaning that isn't a letter or digit is that character when it's ASCII punctuation or a space, and an error otherwise.
+- A `]` first in a class, after any `^`, is the character, so `[]a]` is `]` or `a`. A `-` first or last in a class, or after a range, is the character too. A `[:` in a class is an error, kept for classes such as `[:alpha:]`; a `[` on its own is the character.
+- A repetition straight after another is an error, as `a**` or `a{2}{3}`: write a group around the first, as `(?:a*)*`. Only `?` can follow one, to prefer fewer.
+
 ## Characters
 
 A pattern matches characters, never part of one. `.` and a class each take one whole `Char`, so every match begins and ends between characters and every piece the library returns is a whole `String`.
@@ -84,7 +88,7 @@ A search finds the match that starts first in the text. Of the matches starting 
 "aaa".find(regex("a+?")!)!.text      // a
 ```
 
-This is the rule Perl and every backtracking engine follow, so a pattern means the same here as there.
+This is the rule Perl and backtracking engines follow, so a match starts and ends where it would there, with three exceptions. A repetition whose body can match nothing doesn't stop at the first empty time through: it goes on to the body's other choices, so `(?:a|b??)*` finds `ab` in `ab` where Perl finds `a`. A group in a repetition whose last time through matched nothing can hold the text of an earlier time, as `a(\s*)+` on `a\n` gives `\n` for the group where Perl gives `""`. And `$` without `m` is only the end of the text, never before a final `\n`.
 
 ## Asking and finding
 
@@ -108,7 +112,7 @@ Where a match is in its text is found from `before`: its line is one more than t
 
 - `splitOnce(text, re): (String, String)?` is the text before the first match and the text after it, or `None` when there is none.
 - `split(text, re): [String]` is the pieces between matches. It agrees with [`std.string`'s `split`](string.md) wherever the pattern matches only a fixed string: `split(text, regex(escape(s))!)` is `split(text, s)` for every `s`. So an empty match at the start or the end of the text makes no piece, and `"aé".split(regex("")!)` is `["a", "é"]`.
-- `replace(text, re, with)` replaces every match and `replaceFirst(text, re, with)` the first. `with` is a `String`, put in as it is, or a function `(Match) -> String`. There's no template language: `$1` is a dollar sign and a one, and a group goes in through a function and a hole, `m => "{m[1]!}"`.
+- `replace(text, re, replacement)` replaces every match and `replaceFirst(text, re, replacement)` the first. `replacement` is a `String`, put in as it is, or a function `(Match) -> String`. There's no template language: `$1` is a dollar sign and a one, and a group goes in through a function and a hole, `m => "{m[1]!}"`.
 
 `std.string` has `replace` and `replaceFirst` for a fixed string too.
 
@@ -126,4 +130,7 @@ Where a match is in its text is found from `before`: its line is one more than t
 
 ## Current implementation
 
-Nothing above is built yet. The tests are to be generated from the test data of Rust's regex, as the JSON and TOML suites are from theirs.
+- Everything above is built, in plain Silver in `stdlib/std/regex.ag`, with its tests in `regex.test.ag`, except that `(?i)` folds only the ASCII letters: `(?i)é` doesn't match `É` yet, nor `(?i)k` the Kelvin sign. What a `Regex` and a `Match` hold is declared in `std.internal.regex`, since a public type's fields have to be public types.
+- `regex` parses the pattern into a tree and compiles the tree to a program over the text's UTF-8 bytes, each set of characters becoming the byte ranges that encode it. A pattern too large is one that compiles to more than 100,000 instructions.
+- A Pike VM runs the program: every way the pattern could be matching is a thread at one of its instructions, and the threads step through the text together, so a search reads each byte once, with at most one thread for each instruction. There's no faster engine yet, such as a scan for a literal or a DFA: compiled with `-O`, finding every `[0-9]+-[0-9]+` in a megabyte of text takes about 140 ms. A search makes thread lists the size of the program, once for a whole `split` or `replace`, but once for each match of `findAll`, whose range is a value that can't keep them, so `findAll` with a large pattern and many matches is slower than it need be.
+- The tests are written by hand, and `stdlib/tests/regex_suite.ag` holds the library to the test data of Rust's regex, generated as the JSON and TOML suites are from theirs: 735 of its 1,207 cases (the rest use syntax or an API std.regex doesn't have, counted by reason in the file), 13 of which differ on purpose (ASCII-only `\d`, `\w` and `\b`, `(?i)` folding ASCII only, Unicode `\s`, a repetition above 1000) and are tests that they still do.

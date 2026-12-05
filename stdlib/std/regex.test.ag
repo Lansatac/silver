@@ -1,0 +1,616 @@
+import std.regex
+import std.range
+import std.string
+import std.char
+
+def re(pattern: String): Regex => regex(pattern)!
+
+def error(pattern: String): RegexError? => match regex(pattern) {
+    Ok(_) => None
+    Error(e) => e
+}
+
+// The first match's text, or None.
+def first(text: String, pattern: String): String? => text.find(re(pattern))?.text
+
+def all(text: String, pattern: String): [String] => text.findAll(re(pattern)).map(m => m.text).array()
+
+// ---- The examples in docs/stdlib/regex.md ----
+
+test "the module's first example" {
+    val date = re("(?<y>[0-9]+)-(?<m>[0-9]+)-(?<d>[0-9]+)")
+    expect("due 2026-12-05".contains(date))
+    expect("2026-12-05".matches(date))
+    val m = "due 2026-12-05 noon".find(date)!
+    expect(m.text == "2026-12-05")
+    expect(m.before == "due ")
+    expect(m.after == " noon")
+    expect(m["y"] == Some("2026"))
+    expect("one two  three".findAll(re("[a-z]+")).map(w => w.text).array() == ["one", "two", "three"])
+    expect("a1b22c".split(re("[0-9]+")) == ["a", "b", "c"])
+    expect("x=1, y=2".replace(re("(.)=(.)"), r => "{r[2]!}={r[1]!}") == "1=x, 2=y")
+}
+
+test "a brace in a pattern is a hole unless it's escaped" {
+    expect(re("[0-9]{3}").pattern == "[0-9]3")
+    expect("123".matches(re("[0-9]\{3\}")))
+    expect(!"12".matches(re("[0-9]\{3\}")))
+    expect("7".matches(re("\\d")))
+}
+
+test "an error says what and where" {
+    expect(error("abc(") == Some(RegexError("unclosed group", 4)))
+    expect(String(error("abc(")!) == "4: unclosed group")
+}
+
+test "a Regex is a value that prints as its pattern" {
+    val a = re("a+b")
+    expect(a == re("a+b"))
+    expect(a != re("a+"))
+    expect(String(a) == "a+b")
+    val kept = [a, re("x")]
+    expect(kept[0] == a)
+}
+
+test "escape gives a pattern that matches the text and nothing else" {
+    expect(escape("1+1") == "1\\+1")
+    expect("1+1".matches(re(escape("1+1"))))
+    expect(!"11".matches(re(escape("1+1"))))
+    val special = "\\.+*?()|[]\{}^$#&-~"
+    expect(special.matches(re(escape(special))))
+    expect(escape("plain \u{e9}") == "plain \u{e9}")
+}
+
+test "the examples about characters" {
+    expect("\u{e9}".matches(re(".")))
+    expect(!"e\u{301}".matches(re("\u{e9}")))
+    expect("e\u{301}".matches(re("..")))
+}
+
+test "the examples about which match" {
+    expect(first("abc", "a|ab") == Some("a"))
+    expect(first("abc", "ab|a") == Some("ab"))
+    expect(first("aaa", "a+?") == Some("a"))
+}
+
+test "the examples about empty matches" {
+    expect(all("axb", "x*") == ["", "x", ""])
+    expect("axb".replace(re("x*"), "-") == "-a-b-")
+    expect("a\u{e9}".split(re("")) == ["a", "\u{e9}"])
+}
+
+test "a match's before, text and after make up the text" {
+    val m = "one two three".find(re("t[a-z]+"))!
+    expect(m.before ~ m.text ~ m.after == "one two three")
+    expect(m.text == "two")
+    expect(m[0] == Some("two"))
+}
+
+test "searching after a match is a new search" {
+    val m = "xab".find(re("x"))!
+    expect(m.after == "ab")
+    // `^` and \b see the start of `m.after` as the start of a text.
+    expect(m.after.contains(re("^a")))
+    expect(m.after.contains(re("\\ba")))
+    expect(all("xab", "^a|\\ba") == [])
+    // findAll goes on through one text, so ^ matches once.
+    expect(all("aaa", "^a") == ["a"])
+}
+
+// ---- Which match ----
+
+test "a search finds the match that starts first" {
+    expect(first("xxabc", "b|abc") == Some("abc"))
+    expect(first("hello", "l+") == Some("ll"))
+    expect(first("hello", "z") == None)
+}
+
+test "of matches that start together, the pattern's preference wins" {
+    expect(first("abcd", "a|ab|abc") == Some("a"))
+    expect(first("abcd", "abc|ab|a") == Some("abc"))
+    expect(first("aaaa", "a*") == Some("aaaa"))
+    expect(first("aaaa", "a*?") == Some(""))
+    expect(first("aaaa", "a+?") == Some("a"))
+    expect(first("aaaa", "a??") == Some(""))
+    expect(first("aaaa", "a?") == Some("a"))
+    expect(first("aaaa", "a\{2,3\}") == Some("aaa"))
+    expect(first("aaaa", "a\{2,3\}?") == Some("aa"))
+    expect(first("aaaa", "a\{2,\}?") == Some("aa"))
+    expect(first("aaaa", "a\{2,\}") == Some("aaaa"))
+    expect(first("abab", "(?:ab)*?b") == Some("b"))
+    expect(first("<a><b>", "<.*>") == Some("<a><b>"))
+    expect(first("<a><b>", "<.*?>") == Some("<a>"))
+}
+
+// A repetition whose body can match nothing prefers what the body prefers, as Perl and Rust's regex
+// (which compiles `x*` as `(x+)?` for this, regex issue 779) do.
+test "a repetition of something that can be empty keeps the body's preference" {
+    expect(first("aa", "(|a)*") == Some(""))
+    expect(first("aa", "(|a)+") == Some(""))
+    expect(first("aa", "(?:|a)\{2,\}") == Some(""))
+    expect(first("aa", "(a*?)*") == Some(""))
+    expect(first("aa", "(?:()|a)*") == Some(""))
+    expect(first("b\nb", "(?:b??|\\b)+") == Some(""))
+    expect(first("aa", "(a|)*") == Some("aa"))
+    expect(first("aa", "(a*)*") == Some("aa"))
+    // A group in the last time through that matched nothing keeps an earlier time's text, as in
+    // Rust's regex and unlike Perl.
+    expect("a\n".find(re("a(\\s*)+"))![1] == Some("\n"))
+}
+
+test "matches takes the whole text, whichever alternative does" {
+    expect("ab".matches(re("a|ab")))
+    expect("ab".matches(re("a*?b")))
+    expect(!"abc".matches(re("a|ab")))
+    expect(!"xab".matches(re("ab")))
+    expect("".matches(re("")))
+    expect("".matches(re("a*")))
+    expect(!"".matches(re("a")))
+}
+
+test "contains finds a match anywhere" {
+    expect("haystack".contains(re("st")))
+    expect(!"haystack".contains(re("ts")))
+    expect("".contains(re("")))
+    expect("abc".contains(re("c$")))
+}
+
+// ---- Classes and escapes ----
+
+test "a class takes one character in it, or not in it" {
+    expect(all("a-b_c", "[abc]") == ["a", "b", "c"])
+    expect(all("abcxyz", "[a-c]") == ["a", "b", "c"])
+    expect(all("abc1", "[^a-c]") == ["1"])
+    expect(all("a]b", "[]]") == ["]"])
+    expect(all("a]b", "[]a]") == ["a", "]"])
+    expect(all("b-d", "[a-c-e]") == ["b", "-"])
+    expect(all("a]b", "[^]]") == ["a", "b"])
+    expect(all("a-b", "[a-]") == ["a", "-"])
+    expect(all("a-b", "[-b]") == ["-", "b"])
+    expect(all("a^b", "[b^]") == ["^", "b"])
+    expect(all("a\\b", "[\\\\]") == ["\\"])
+    expect(all("a-b^c]", "[\\-\\^\\]]") == ["-", "^", "]"])
+    expect(all("a[b", "[[]") == ["["])
+    expect(all("x\u{e9}y\u{1f600}", "[\u{e9}\u{1f600}]") == ["\u{e9}", "\u{1f600}"])
+    expect(all("\u{e0}\u{e9}\u{ff}\u{100}", "[\u{e0}-\u{ff}]") == ["\u{e0}", "\u{e9}", "\u{ff}"])
+}
+
+test "a negated class takes whole characters" {
+    expect(all("a\u{e9}\u{1f600}", "[^a]") == ["\u{e9}", "\u{1f600}"])
+    expect(all("a\u{e9}\u{1f600}\u{10ffff}", "[^\u{e9}]") == ["a", "\u{1f600}", "\u{10ffff}"])
+    expect(all("\u{d7ff}\u{e000}", "[^a]") == ["\u{d7ff}", "\u{e000}"])
+    expect(all("\u{d7ff}\u{e000}", "[\\u\{d7ff\}-\\u\{e000\}]") == ["\u{d7ff}", "\u{e000}"])
+}
+
+test "a class with nothing in it matches nothing" {
+    expect(all("a\n\u{e9}", "[^\\s\\S]") == [])
+    expect(!"".contains(re("[^\\d\\D]")))
+    expect(all("ab", "a|[^\\w\\W]") == ["a"])
+}
+
+test "x leaves a class as it is" {
+    expect("#".matches(re("(?x)[#]")))
+    expect(" ".matches(re("(?x)[ ]")))
+}
+
+test "dot is any character but a new line" {
+    expect(all("a\n\u{e9}", ".") == ["a", "\u{e9}"])
+    expect(all("a\n\u{e9}", "(?s).") == ["a", "\n", "\u{e9}"])
+    expect(all("a\r\n", ".") == ["a", "\r"])
+}
+
+test "the class escapes" {
+    expect(all("a1 b22\tc", "\\d+") == ["1", "22"])
+    expect(all("a1 b22\tc", "\\D+") == ["a", " b", "\tc"])
+    expect(all("ab_1 c-d\u{e9}", "\\w+") == ["ab_1", "c", "d"])
+    expect(all("ab_1 c-d\u{e9}", "\\W+") == [" ", "-", "\u{e9}"])
+    expect(all("a b\tc\nd\u{a0}e\u{3000}f", "\\s") == [" ", "\t", "\n", "\u{a0}", "\u{3000}"])
+    expect(all("a b\u{3000}c", "\\S+") == ["a", "b", "c"])
+    // \d is ASCII, as std.char's isDigit is: an Arabic-Indic digit isn't one.
+    expect(all("1\u{661}2", "\\d") == ["1", "2"])
+    expect(all("a1 b-", "[\\d\\s]") == ["1", " "])
+    expect(all("a1 b-", "[^\\w]") == [" ", "-"])
+    expect(all("ab1", "[\\Wb]") == ["b"])
+}
+
+test "the character escapes" {
+    expect(all("a\nb\rc\td\0", "\\n|\\r|\\t|\\0") == ["\n", "\r", "\t", "\0"])
+    expect(all("caf\u{e9}", "\\u\{e9\}") == ["\u{e9}"])
+    expect(all("x\u{1f600}", "\\u\{1F600\}") == ["\u{1f600}"])
+    expect(all("a\u{e9}", "[\\u\{61\}-\\u\{ff\}]") == ["a", "\u{e9}"])
+    expect(all("\t ", "[\\t]") == ["\t"])
+}
+
+test "punctuation after a backslash is itself" {
+    expect("a.b*c".split(re("\\.|\\*")) == ["a", "b", "c"])
+    expect("(x)".matches(re("\\(x\\)")))
+    expect("a\\b".matches(re("a\\\\b")))
+    expect("$^|?+\{\}".matches(re("\\$\\^\\|\\?\\+\\\{\\\}")))
+    expect("# ".matches(re("\\#\\ ")))
+}
+
+test "a brace that isn't a repetition, and a bracket that closes nothing" {
+    expect("a}".matches(re("a}")))
+    expect("a]".matches(re("a]")))
+}
+
+// ---- Assertions ----
+
+test "word boundaries" {
+    expect(all("a cat concat cats", "\\bcat\\b") == ["cat"])
+    expect(all("a cat concat cats", "\\Bcat") == ["cat"])
+    expect(first("concat", "\\Bcat\\b") == Some("cat"))
+    expect(all("ab cd", "\\b") == ["", "", "", ""])
+    expect(all("ab", "\\B") == [""])
+    expect(all("", "\\b") == [])
+    expect(all("", "\\B") == [""])
+    // \w is ASCII, so a letter with an accent isn't a word character.
+    expect(all("\u{e9}t\u{e9}", "\\b\\w") == ["t"])
+}
+
+test "start and end without m" {
+    expect(all("ab\nab", "^ab") == ["ab"])
+    expect(all("ab\nab", "ab$") == ["ab"])
+    expect(first("ab\nab", "ab$")! == "ab")
+    expect("ab\nab".find(re("ab$"))!.before == "ab\n")
+    expect(!"ab\n".contains(re("b$")))
+    expect(all("ab\nab", "\\Aab") == ["ab"])
+    expect(all("ab\nab", "ab\\z") == ["ab"])
+}
+
+test "start and end of lines under m" {
+    expect(all("ab\nab\nx", "(?m)^ab") == ["ab", "ab"])
+    expect(all("ab\nab\nx", "(?m)ab$") == ["ab", "ab"])
+    expect(all("a\n\nb", "(?m)^$") == [""])
+    expect(all("a\n", "(?m)$") == ["", ""])
+    // \A and \z don't change under m.
+    expect(all("ab\nab", "(?m)\\Aab") == ["ab"])
+    expect(all("ab\nab", "(?m)ab\\z") == ["ab"])
+}
+
+// ---- Flags ----
+
+test "i makes case not matter, for ASCII letters" {
+    expect("HeLLo".matches(re("(?i)hello")))
+    expect("HELLO".matches(re("(?i)[a-z]+")))
+    expect("hello".matches(re("(?i)[A-Z]+")))
+    expect(!"A".matches(re("(?i)[^a]")))
+    expect("b".matches(re("(?i)[^a]")))
+    expect("aB".matches(re("a(?i)b")))
+    expect(!"AB".matches(re("a(?i)b")))
+    expect("aBc".matches(re("a(?i:b)c")))
+    expect(!"aBC".matches(re("a(?i:b)c")))
+    expect("ab".matches(re("(?i)a(?-i)b")))
+    expect(!"aB".matches(re("(?i)a(?-i)b")))
+    expect("_".matches(re("(?i)[Z-a]")) && "z".matches(re("(?i)[Z-a]")) && "A".matches(re("(?i)[Z-a]")))
+}
+
+test "flags last to the end of their group" {
+    expect("Ab".matches(re("(?:(?i)a)b")))
+    expect(!"AB".matches(re("(?:(?i)a)b")))
+    // Across alternatives too.
+    expect("B".matches(re("(?:(?i)a|b)")))
+}
+
+test "s lets dot match a new line, and can be turned off" {
+    expect("a\nb".matches(re("(?s)a.b")))
+    expect(!"a\nb".matches(re("a.b")))
+    expect(!"a\nb".matches(re("(?s-s)a.b")))
+    expect("a\nb".matches(re("(?is)A.B")))
+    expect(!"a\nb".matches(re("(?i-s:A.B)")))
+}
+
+test "x ignores white space and comments" {
+    expect("abc".matches(re("(?x) a b # a comment\n c")))
+    expect("a b".matches(re("(?x) a \\  b")))
+    expect("a#".matches(re("(?x) a \\#")))
+    expect("a b".matches(re("(?x) a [ ] b")))
+    expect("aaa".matches(re("(?x) a + ")))
+    expect("ab c".matches(re("(?x: a b ) c")))
+    expect(!"abc".matches(re("(?x: a b ) c")))
+}
+
+// ---- Groups ----
+
+test "groups are numbered by their opening parenthesis" {
+    val m = "abcd".find(re("(a(b(c)))(d)"))!
+    expect(m[0] == Some("abcd"))
+    expect(m[1] == Some("abc"))
+    expect(m[2] == Some("bc"))
+    expect(m[3] == Some("c"))
+    expect(m[4] == Some("d"))
+}
+
+test "named groups are numbered too" {
+    val m = "k=v".find(re("(?<key>\\w+)=(\\w+)"))!
+    expect(m["key"] == Some("k"))
+    expect(m[1] == Some("k"))
+    expect(m[2] == Some("v"))
+    val n = "x".find(re("(?:(?<a>x)|(?<b>y))"))!
+    expect(n["a"] == Some("x"))
+    expect(n["b"] == None)
+}
+
+test "a group that took no part is None" {
+    val m = "b".find(re("(a)|(b)"))!
+    expect(m[1] == None)
+    expect(m[2] == Some("b"))
+    expect("".find(re("(a)?"))![1] == None)
+    expect("".find(re("(a)*"))![1] == None)
+    expect("x".find(re("x(a)\{0\}"))![1] == None)
+    expect("".find(re("()"))![1] == Some(""))
+}
+
+test "a group in a repetition holds its last repetition" {
+    expect("abc".find(re("(\\w)+"))![1] == Some("c"))
+    expect("ab".find(re("(?:(a)|b)+"))![1] == Some("a"))
+    expect("aba".find(re("(?:(a)|(b))+"))![2] == Some("b"))
+    expect("a1b2".find(re("(?:([a-z])(\\d))\{2\}"))![1] == Some("b"))
+}
+
+test "asking for a group the pattern doesn't have panics" {
+    val m = "ab".find(re("(a)b"))!
+    expect(panics(() => m[2]) == "The pattern has no group 2")
+    expect(panics(() => m[-1]) == "The pattern has no group -1")
+    expect(panics(() => m["a"]) == "The pattern has no group named a")
+    expect(panics(() => m[1]) == None)
+    expect(panics(() => "ab".find(re("(?<x>a)"))!["y"]) == "The pattern has no group named y")
+}
+
+// ---- Repetition ----
+
+test "counted repetition" {
+    expect("aaa".matches(re("a\{3\}")))
+    expect(!"aa".matches(re("a\{3\}")))
+    expect("aaaa".matches(re("a\{3,\}")))
+    expect(!"aa".matches(re("a\{3,\}")))
+    expect("aa".matches(re("a\{1,2\}")))
+    expect(!"aaa".matches(re("a\{1,2\}")))
+    expect("".matches(re("a\{0\}")))
+    expect("".matches(re("a\{0,0\}")))
+    expect("abab".matches(re("(?:ab)\{2\}")))
+}
+
+test "a repetition is counted to 1000 at most" {
+    mutable val thousand = ""
+    for _ in 0..1000 {
+        thousand ~= "a"
+    }
+    expect(thousand.matches(re("a\{1000\}")))
+    expect(!(thousand ~ "a").matches(re("a\{1000\}")))
+    expect(thousand.matches(re("a\{0,1000\}")))
+    expect(error("a\{1001\}") == Some(RegexError("a repetition is counted to 1000 at most", 2)))
+    expect(error("a\{1,1001\}") != None)
+    expect(error("a\{99999999999999999999999\}") != None)
+}
+
+test "a pattern too large once compiled is an error" {
+    expect(error("(?:a\{1000\})\{1000\}") == Some(RegexError("the pattern is too large once compiled", 1)))
+    expect(error("(?:.\{1000\})\{100\}") != None)
+}
+
+test "groups nest 512 deep at most" {
+    mutable val deep = ""
+    for _ in 0..512 {
+        deep ~= "("
+    }
+    deep ~= "a"
+    for _ in 0..512 {
+        deep ~= ")"
+    }
+    expect("a".matches(re(deep)))
+    expect(error("(" ~ deep ~ ")") == Some(RegexError("groups are nested more than 512 deep", 513)))
+    mutable val deeper = ""
+    for _ in 0..100000 {
+        deeper ~= "(?:"
+    }
+    expect(error(deeper)!.column == 1537)
+}
+
+// ---- Empty matches ----
+
+test "an empty match where the last one ended doesn't count" {
+    expect(all("", "") == [""])
+    expect(all("abc", "") == ["", "", "", ""])
+    expect(all("a\u{e9}", "") == ["", "", ""])
+    expect(all("axxb", "x*") == ["", "xx", ""])
+    expect(all("ab", "b*") == ["", "b"])
+    expect(all("aab", "a*?") == ["", "", "", ""])
+    expect(all("abaabb", "a|b*") == ["a", "b", "a", "a", "bb"])
+}
+
+test "replace and the empty match rule" {
+    expect("".replace(re(""), "-") == "-")
+    expect("abc".replace(re(""), "-") == "-a-b-c-")
+    expect("a\u{e9}".replace(re("x*"), "-") == "-a-\u{e9}-")
+    expect("axxb".replace(re("x*"), "-") == "-a-b-")
+    expect("abc".replaceFirst(re("x*"), "-") == "-abc")
+}
+
+test "split and the empty match rule" {
+    expect("".split(re("")) == [])
+    expect("abc".split(re("")) == ["a", "b", "c"])
+    expect("abc".split(re("x*")) == ["a", "b", "c"])
+    expect("axxb".split(re("x*")) == ["a", "b"])
+    expect("ab".split(re("b*")) == ["a", ""])
+    expect("ba".split(re("b*")) == ["", "a"])
+}
+
+test "split agrees with std.string's for a fixed string" {
+    val texts = ["", "a", "abc", ",a,", "a,,b", "aXXbXXXc", "\u{e9},\u{1f600}", "na\u{ef}ve", "a.b.c", "(x)(y)",
+        "a b  c", "aaa"]
+    val separators = ["", ",", "XX", "a", "aa", ".", "(", ")(", " ", "\u{ef}", "\u{1f600}", "abc", "\{", "\\"]
+    for t in texts {
+        for s in separators {
+            expect(split(t, re(escape(s))) == split(t, s))
+            expect(replace(t, re(escape(s)), "+") == replace(t, s, "+"))
+            expect(replaceFirst(t, re(escape(s)), "+") == replaceFirst(t, s, "+"))
+            expect(splitOnce(t, re(escape(s))) == splitOnce(t, s))
+        }
+    }
+}
+
+// ---- Cutting and replacing ----
+
+test "splitOnce cuts at the first match" {
+    expect("key = value".splitOnce(re("\\s*=\\s*")) == Some(("key", "value")))
+    expect("a1b2c".splitOnce(re("\\d")) == Some(("a", "b2c")))
+    expect("abc".splitOnce(re("\\d")) == None)
+}
+
+test "split gives the pieces between matches" {
+    expect("a, b,c ,d".split(re("\\s*,\\s*")) == ["a", "b", "c", "d"])
+    expect("1a2".split(re("[a-z]")) == ["1", "2"])
+    expect("a1".split(re("\\d")) == ["a", ""])
+    expect("abc".split(re("\\d")) == ["abc"])
+    expect("".split(re("a")) == [""])
+}
+
+test "replace with a string puts it in as it is" {
+    expect("a1b22".replace(re("\\d+"), "#") == "a#b#")
+    expect("a1b22".replace(re("(\\d)"), "$1") == "a$1b$1$1")
+    expect("a1b22".replaceFirst(re("\\d+"), "#") == "a#b22")
+    expect("abc".replace(re("x"), "#") == "abc")
+    expect("abc".replaceFirst(re("x"), "#") == "abc")
+}
+
+test "replace with a function" {
+    expect("a1b22".replace(re("\\d+"), m => "<{m.text}>") == "a<1>b<22>")
+    expect("John Smith".replace(re("(\\w+) (\\w+)"), m => "{m[2]!}, {m[1]!}") == "Smith, John")
+    expect("a1b22".replaceFirst(re("\\d+"), m => "{length(bytes(m.text))}") == "a1b22")
+    expect("a12b22".replaceFirst(re("\\d+"), m => "{length(bytes(m.text))}") == "a2b22")
+    expect("ab".replace(re("(?<x>a)|b"), m => m["x"] ?? "-") == "a-")
+}
+
+// ---- Characters ----
+
+test "no match boundary falls inside a character" {
+    val text = "\u{e9}\u{1f600}a\u{10ffff}"
+    expect(all(text, ".") == ["\u{e9}", "\u{1f600}", "a", "\u{10ffff}"])
+    expect(all(text, "") == ["", "", "", "", ""])
+    expect(all(text, "a*") == ["", "", "a", ""])
+    expect(all(text, "\\b") == ["", ""])
+    expect(all(text, "\\B") == ["", "", ""])
+    expect(text.split(re("a?")) == ["\u{e9}", "\u{1f600}", "\u{10ffff}"])
+    expect(text.replace(re("[^a]"), "x") == "xxax")
+    expect(text.find(re("a"))!.before == "\u{e9}\u{1f600}")
+}
+
+test "a range takes the characters in it and no others, whatever their lengths" {
+    val points = [0x61, 0x7f, 0x80, 0x7ff, 0x800, 0xfff, 0x1000, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x3ffff,
+        0x40000, 0x10ffff]
+    for low in points {
+        for high in points {
+            if low <= high {
+                val ends = String(toChar(low)!) ~ "-" ~ String(toChar(high)!)
+                val range = re("[" ~ ends ~ "]")
+                val outside = re("[^" ~ ends ~ "]")
+                for p in points {
+                    for c in [p - 1, p, p + 1] {
+                        if val char = toChar(c) {
+                            expect(String(char).matches(range) == (c >= low && c <= high))
+                            expect(String(char).matches(outside) == !(c >= low && c <= high))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "classes over many lengths of UTF-8" {
+    val one = "\u{7f}"
+    val two = "\u{80}\u{7ff}"
+    val three = "\u{800}\u{fff}\u{1000}\u{d7ff}\u{e000}\u{ffff}"
+    val four = "\u{10000}\u{3ffff}\u{40000}\u{10ffff}"
+    val text = one ~ two ~ three ~ four
+    expect(text.matches(re("[\\u\{7f\}-\\u\{10ffff\}]+")))
+    expect(all(text, "[\\u\{80\}-\\u\{ffff\}]+") == [two ~ three])
+    expect(all(text, "[\\u\{fff\}-\\u\{1000\}]") == ["\u{fff}", "\u{1000}"])
+    expect(all(text, "[\\u\{3ffff\}-\\u\{40000\}]") == ["\u{3ffff}", "\u{40000}"])
+    expect(all(text, "[^\\u\{80\}-\\u\{10fff0\}]") == ["\u{7f}", "\u{10ffff}"])
+    expect(all(text, ".").length() == 13)
+}
+
+// ---- Errors ----
+
+test "a reserved form is an error rather than another pattern" {
+    expect(error("(a)\\1") == Some(RegexError("backreferences aren't supported", 4)))
+    expect(error("(?<n>a)\\k<n>") == Some(RegexError("backreferences aren't supported", 8)))
+    expect(error("a(?=b)") == Some(RegexError("lookahead isn't supported", 2)))
+    expect(error("a(?!b)") == Some(RegexError("lookahead isn't supported", 2)))
+    expect(error("(?<=a)b") == Some(RegexError("lookbehind isn't supported", 1)))
+    expect(error("(?<!a)b") == Some(RegexError("lookbehind isn't supported", 1)))
+    expect(error("(?>a)") == Some(RegexError("atomic groups aren't supported", 1)))
+    expect(error("a*+") == Some(RegexError("possessive repetition isn't supported", 3)))
+    expect(error("a++") != None)
+    expect(error("a?+") != None)
+    expect(error("a\{2\}+") != None)
+    expect(error("a*?+") != None)
+    expect(error("(?P<n>a)") != None)
+    expect(error("\\p\{L\}") != None)
+}
+
+test "what else a pattern can get wrong" {
+    expect(error("(a") == Some(RegexError("unclosed group", 1)))
+    expect(error("a)") == Some(RegexError("`)` closes no group", 2)))
+    expect(error("[a") == Some(RegexError("unclosed class", 1)))
+    expect(error("[]") == Some(RegexError("unclosed class", 1)))
+    expect(error("*a") == Some(RegexError("`*` has nothing before it to repeat", 1)))
+    expect(error("a|+") != None)
+    expect(error("(?i)*") != None)
+    expect(error("a**") == Some(RegexError("a repetition can't be repeated without a group around it", 3)))
+    expect(error("a\{2\}\{3\}") != None)
+    expect("aaa".matches(re("(?:a*)*")))
+    expect(error("a\\") == Some(RegexError("the pattern ends with a `\\`", 2)))
+    expect(error("\\q") == Some(RegexError("`\\q` isn't an escape", 1)))
+    expect(error("\\8") != None)
+    expect(error("\\x41") != None)
+    expect(error("[\\b]") != None)
+    expect(error("[z-a]") == Some(RegexError("a range's end comes before its start", 3)))
+    expect(error("[a-\\d]") == Some(RegexError("a range has to end in a single character, not a class", 3)))
+    expect(error("[\\d-z]") == Some(RegexError("a range has to start with a single character, not a class", 4)))
+    expect(all("1-", "[\\d-]") == ["1", "-"])
+    expect(error("[[:alpha:]]") != None)
+    expect(error("a\{") != None)
+    expect(error("a\{x\}") != None)
+    expect(error("a\{,3\}") != None)
+    expect(error("a\{3,2\}") == Some(RegexError("a repetition's minimum is more than its maximum", 2)))
+    expect(error("\{3\}") != None)
+    expect(error("(?q)") == Some(RegexError("`q` isn't a flag", 3)))
+    expect(error("(?)") != None)
+    expect(error("(?i-)") != None)
+    expect(error("(?i") != None)
+    expect(error("(?<>a)") != None)
+    expect(error("(?<1a>a)") != None)
+    expect(error("(?<a>x)(?<a>y)") == Some(RegexError("two groups are named `a`", 8)))
+    expect(error("\\u\{d800\}") != None)
+    expect(error("\\u\{110000\}") != None)
+    expect(error("\\u\{\}") != None)
+    expect(error("\\u41") != None)
+    expect(error("\\\u{e9}") != None)
+}
+
+test "an error's column counts characters" {
+    expect(error("\u{e9}\u{1f600}(")!.column == 3)
+    expect(error("\u{e9}\u{e9}\u{e9}\\q")!.column == 4)
+}
+
+// ---- Time ----
+
+test "a pattern that would make a backtracker take forever doesn't" {
+    mutable val as = ""
+    for _ in 0..30 {
+        as ~= "a"
+    }
+    expect(!(as ~ "b").contains(re("(a+)+$")))
+    expect((as ~ "b").find(re("(a+)+$")) == None)
+    mutable val spaces = ""
+    for _ in 0..20000 {
+        spaces ~= " "
+    }
+    expect(!("x" ~ spaces ~ "x").contains(re("\\s+$")))
+    expect(("x" ~ spaces ~ "x").find(re("\\s+$")) == None)
+    expect(("x" ~ spaces).find(re("\\s+$"))!.text == spaces)
+    expect(!("x" ~ spaces ~ "x").contains(re(".*(?:.*=.*)")))
+}
