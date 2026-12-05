@@ -13,7 +13,7 @@ import silver.core.layout : ValueLayout;
 import silver.sema : FunctionData, IntegerInfo, Intrinsic, Type;
 
 /// The LLVM IR for `program`, as text. `sources` locates spans for panic messages.
-/// Throws: DiagnosticException (`NotHandledYet`) at the first construct codegen doesn't handle yet.
+/// Throws: DiagnosticException (`CompilerFailure`) at the first construct codegen doesn't handle yet.
 string generate(const Program program, const SourceMap sources)
 {
     return new Generator(program, sources).emitProgram();
@@ -3972,7 +3972,7 @@ private final class Generator
 
     private T notImplemented(T = Fragment)(string what, Span span)
     {
-        throw new DiagnosticException(Diagnostic(DiagnosticCode.NotHandledYet, span,
-            what ~ ", in code generation"));
+        throw new DiagnosticException(Diagnostic(DiagnosticCode.CompilerFailure, span,
+            "The compiler doesn't handle this yet: " ~ what ~ ", in code generation"));
     }
 }

@@ -312,13 +312,13 @@ shapes.ag(14,9): Error AG0073: This alternative can never match, because the arm
 
 - The codes are one series. A number says which error it is and nothing else: not which part of the compiler found it, and not how serious it is. Neighbouring numbers aren't related.
 - A code keeps its meaning once a release has had it. An error that's removed leaves its number unused.
-- A syntax error is one code whatever was wrong, told apart by its message.
+- A syntax error in a Silver file is one code whatever was wrong, told apart by its message. A syntax error in a `silver.toml` has a code for each kind.
 - A program that fails while running prints its message with no code: `Index is out of range`.
-- A failure that's the compiler's own, something it doesn't handle yet or a bug, has no code either. It says which of the two it is, and is worth reporting.
+- A failure that's the compiler's own, something it doesn't handle yet or a bug, is `AG0000`, the one code that isn't an ordinary error. Its message says which of the two it is, and it's worth reporting.
 
 ## Open questions
 
-- Whether each kind of syntax error has a code of its own, and a way to ask what a code means, as `silver explain AG0073`.
+- Whether each kind of syntax error in a Silver file has a code of its own, and a way to ask what a code means, as `silver explain AG0073`.
 - Importing a remote package under a name of its own choosing, so that two packages that give the same name can be in one program. A package's modules are named after it, so this needs the compiler to take a package's modules under another name. It would be a new key on the entry.
 - Overriding a remote package, as the root project's `path` for a fork being worked on, in place of what the packages that use it ask for. Until then, two entries for one name that disagree are an error.
 - One `silver.lock` for a project and the projects it lists by `path`. Today the lock is the one beside the `silver.toml` a run starts from, so a listed project run from its own directory locks on its own.

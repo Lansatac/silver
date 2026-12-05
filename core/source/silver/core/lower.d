@@ -25,7 +25,7 @@ private string paramName(string name, size_t index)
 }
 
 /// `program` as Core, starting from its `main`. `analysis` must have no errors.
-/// Throws: DiagnosticException (`NotHandledYet`) at the first construct that isn't lowered yet.
+/// Throws: DiagnosticException (`CompilerFailure`) at the first construct that isn't lowered yet.
 Program lowerProgram(const ref ast.Program program, const Analysis analysis)
 {
     auto mains = ast.mainFunctions(program);
@@ -391,7 +391,7 @@ private final class Lowering
             ? chain[0 .. shown] ~ "... %s more ...".format(chain.length - 2 * shown) ~ chain[$ - shown .. $]
             : chain;
         throw new DiagnosticException(Diagnostic(DiagnosticCode.InstanceNestingTooDeep, _span,
-            "Type arguments nest past the limit of %s deep, through:\n    %-(%s\n    -> %)"
+            "This program nests generic instances past the limit of %s deep, through:\n    %-(%s\n    -> %)"
                 .format(instanceNestingLimit, elided)));
     }
 
@@ -607,7 +607,7 @@ private final class Lowering
         import silver.ast : Diagnostic, DiagnosticCode, DiagnosticException;
 
         throw new DiagnosticException(Diagnostic(DiagnosticCode.InstanceNestingTooDeep, _span,
-            "Type arguments nest past the limit of %s deep; the deepest is `%s`"
+            "This program nests types past the limit of %s deep; the deepest is `%s`"
                 .format(instanceNestingLimit, types.describe(type))));
     }
 
@@ -3633,8 +3633,8 @@ private final class Lowering
     {
         import silver.ast : Diagnostic, DiagnosticCode, DiagnosticException;
 
-        throw new DiagnosticException(Diagnostic(DiagnosticCode.NotHandledYet, _span,
-            what ~ ", in lowering to Core"));
+        throw new DiagnosticException(Diagnostic(DiagnosticCode.CompilerFailure, _span,
+            "The compiler doesn't handle this yet: " ~ what ~ ", in lowering to Core"));
     }
 }
 

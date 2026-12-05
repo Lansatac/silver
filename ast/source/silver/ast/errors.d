@@ -4,10 +4,14 @@ module silver.ast.errors;
 /// what users see, so it must never change once released, even if the member is renamed.
 /// An error about a program or a project is `AG` and four digits, from one series that the
 /// front end's codes (`silver/frontend`) are in too: a number says which error it is and nothing
-/// about what found it. The numbers are in the order the errors were first written, which means
-/// nothing. A number is never reused.
+/// about what found it, and the order of the numbers means nothing. A number is never reused.
+/// AG0000 is the one that isn't an ordinary error: a failure of the compiler's own.
 enum DiagnosticCode : string
 {
+    /// A failure of the compiler's own, whose message says whether it's a bug or something the
+    /// compiler doesn't handle yet.
+    CompilerFailure = "AG0000",
+
     ParseError = "AG0001",
 
     ModuleNotFound = "AG0002",
@@ -190,10 +194,11 @@ enum DiagnosticCode : string
     MissingNativeBinding = "AG0108",
     /// A `native def` or `intrinsic def` inside a function or a block, where only the top level can have one.
     NativeNotTopLevel = "AG0160",
+    /// A program whose generic instances or types nest past the limit lowering has for them.
+    InstanceNestingTooDeep = "AG0161",
 
-    // The members below have no number, because they aren't errors in a program or a project:
-    // a panic prints with none, and a failure of the compiler's own says which of the two kinds
-    // it is (see `kindOf`). Their values only tell them apart.
+    // The members below have no number, because a panic prints with none (see `isPanic`). Their
+    // values only tell them apart.
 
     /// A runtime failure nothing has classified yet.
     RuntimeError = "panic.unclassified",
@@ -209,45 +214,22 @@ enum DiagnosticCode : string
     RefInUpdate = "panic.ref-in-update",
     /// The program needed more memory than there is.
     OutOfMemory = "panic.out-of-memory",
-
-    /// A broken invariant in the compiler.
-    CompilerBug = "compiler.bug",
-    /// A construct that lowering to Core, or a backend running Core, doesn't handle yet.
-    NotHandledYet = "compiler.not-handled-yet",
-    /// Generic instances whose type arguments keep growing, as polymorphic recursion makes.
-    InstanceNestingTooDeep = "compiler.instance-nesting-too-deep",
 }
 
-/// What a diagnostic is, which decides how it's shown.
-enum DiagnosticKind
-{
-    /// An error about a program or a project, shown with its `AG` code.
-    reported,
-    /// A program failing while it runs, shown with no code.
-    panic,
-    /// A failure of the compiler's own that's a bug in it.
-    compilerBug,
-    /// A failure of the compiler's own, for something it doesn't handle yet.
-    notHandledYet,
-}
-
-DiagnosticKind kindOf(DiagnosticCode code) pure nothrow @safe @nogc
+/// Whether `code` is a program failing while it runs, which is shown with no code.
+bool isPanic(DiagnosticCode code) pure nothrow @safe @nogc
 {
     with (DiagnosticCode) switch (code)
     {
         case RuntimeError, DivisionByZero, InvalidConversion, IntegerOverflow, InvalidShift,
             IndexOutOfRange, ExplicitPanic, StackOverflow, RefInUpdate, OutOfMemory:
-            return DiagnosticKind.panic;
-        case CompilerBug:
-            return DiagnosticKind.compilerBug;
-        case NotHandledYet, InstanceNestingTooDeep:
-            return DiagnosticKind.notHandledYet;
+            return true;
         default:
-            return DiagnosticKind.reported;
+            return false;
     }
 }
 
-@("every code that is reported is AG and four digits, and no other is")
+@("every code that isn't a panic is AG and four digits, and no panic is")
 unittest
 {
     import std.algorithm : all, startsWith;
@@ -258,7 +240,7 @@ unittest
     {
         auto text = cast(string) code;
         immutable numbered = text.length == 6 && text.startsWith("AG") && text[2 .. $].all!isDigit;
-        assert(numbered == (kindOf(code) == DiagnosticKind.reported), text);
+        assert(numbered == !isPanic(code), text);
     }
 }
 
