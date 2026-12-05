@@ -88,7 +88,7 @@ A search finds the match that starts first in the text. Of the matches starting 
 "aaa".find(regex("a+?")!)!.text      // a
 ```
 
-This is the rule Perl and every backtracking engine follow, so a match starts and ends where it would there. Two things can still differ from Perl: a group in a repetition whose last time through matched nothing can hold the text of an earlier time, as `a(\s*)+` on `a\n` gives `\n` for the group where Perl gives `""`, and `$` without `m` is only the end of the text, never before a final `\n`.
+This is the rule Perl and backtracking engines follow, so a match starts and ends where it would there, with three exceptions. A repetition whose body can match nothing doesn't stop at the first empty time through: it goes on to the body's other choices, so `(?:a|b??)*` finds `ab` in `ab` where Perl finds `a`. A group in a repetition whose last time through matched nothing can hold the text of an earlier time, as `a(\s*)+` on `a\n` gives `\n` for the group where Perl gives `""`. And `$` without `m` is only the end of the text, never before a final `\n`.
 
 ## Asking and finding
 
