@@ -176,7 +176,7 @@ forward import shapes.circle : Circle, area    // forwards these names to import
 forward import shapes.text                     // forwards every public name
 ```
 
-A `forward import` is an import, and it also passes its names on. To a module that imports `shapes`, each forward is what the same import would be in its place: the selective one lists `Circle` and `area`, and the blanket one brings every public name of `shapes.text`. `shapes` itself is one import for them, so `Circle` is `shapes.Circle` too, and can be listed in a selective import of `shapes`. That covers functions, constants, types, aliases and interfaces. A [conformance](interfaces.md#who-sees-a-conformance) isn't a name and needs no forwarding: every module sees it.
+A `forward import` is an import, and it also passes its names on. To a module that imports `shapes`, each forward is what the same import would be in its place: the selective one lists `Circle` and `area`, and the blanket one brings every public name of `shapes.text`. `shapes` itself is one import for them, so `Circle` is `shapes.Circle` too, and can be listed in a selective import of `shapes`. That covers functions, constants, types, aliases and interfaces. A [conformance](interfaces.md#who-sees-a-conformance) isn't a name and needs no forwarding: a package sees those of the packages it uses.
 
 What `shapes` passes on under a name is what the name means in `shapes`, by the levels above, among its public declarations and its forwards. So its own public declarations and what it lists beat what it forwards blanket, and functions merge:
 

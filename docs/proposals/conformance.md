@@ -31,7 +31,8 @@ What's wanted is a range library that costs nothing most of the time in an optim
 
 Decided and deferred, each marked below:
 
-- **Who may declare a conformance, and a program's conformance that only the program sees.** Both need packages. Until then any module may declare one, a duplicate is an error wherever the two are, and every module sees the same answer.
+- **[Who sees a conformance](#who-sees-a-conformance-decided-replacing-ownership).** A package sees its own and those of the packages it uses. Until that's built a duplicate is an error wherever the two are, and every module sees the same answer.
+- **Declared type parameters,** as `conform<T> [T]: Range<T>`, decided since and described in [Interfaces](../language/interfaces.md#conformance). The examples below are written without them, as the first version is.
 - **`Ord`.** Decided since in full, and described in [Types](../language/types.md#ordering), and built.
 
 Measured, two million elements ten times in an optimized build: a `map` and `filter` chain that only steps takes 20 ms against 18 ms for the loop by hand, and counting an array by stepping compiles to its length. Counting or taking the last element through a `map` stays a walk of every element, about 2 ms per two million, since the transform can panic and has to run. So nothing here is needed for the cost per element. The test is for the shortcuts an optimizer can't find, and for sizing an array before filling it.
@@ -74,20 +75,13 @@ conform Mapped<R, T, U>: Indexed<U> when R: Indexed<T>
 - The functions stay ordinary module-level functions. `c.next()` and `next(c)` mean what they do today, and a function can serve several interfaces.
 - A conformance is never `private`. It's a fact about the type, seen by every package that can see it. A private type can conform, and its values behave the same in generic code elsewhere. A conformance to a private interface is hidden already, since nothing outside can ask.
 
-### One conformance for a type and an interface (decided; who may declare one is deferred)
+### One conformance for a type and an interface (decided)
 
-Two declarations that could apply to the same type and interface are an error that names both, whether they're the same pattern or overlapping ones such as `conform [T]: Json when T: Json` and `conform [Int]: Json`.
+Two declarations that could apply to the same type and interface are an error that names both, whether they're the same pattern or overlapping ones such as `conform<T> [T]: Json when T: Json` and `conform [Int]: Json`. The error is in each package that sees both.
 
-In the first version any module may declare one, and the check for two is made across the whole program. Once packages exist, which [package](../language/modules.md#packages) may declare one:
+### Who sees a conformance (decided, replacing ownership)
 
-- **A library** declares a conformance only when it owns the type or the interface.
-- **The program**, the package with the `main`, may also declare one for a type and an interface it owns neither of.
-- **Built-in types** belong to `lang`, the one package the compiler knows. So a library can conform an array or a tuple to an interface of its own, and not to anyone else's.
-- **The packages of one [project](../language/modules.md#projects)** count as one for ownership.
-
-So two libraries can never give a third's type two conformances to a fourth's interface, and a duplicate between the program and a library is in code the program's author can change.
-
-### Making a library's type conform (decided, deferred)
+A package sees the conformances its own modules declare and those of every package it uses, directly or through another. Any package may declare one for any type and interface. [Interfaces](../language/interfaces.md#who-sees-a-conformance) has the rules.
 
 ```silver
 import lib
@@ -96,12 +90,10 @@ import std.range
 def next(foo: lib.Foo): (Int, lib.Foo)? => ...
 conform lib.Foo: Range<Int>
 
-lib.Foo(3).map(x => x * 2).array()      // a Foo is a range here
+lib.Foo(3).map(x => x * 2).array()      // a Foo is a range here, and in every package that uses this one
 ```
 
-In the first version this works from any module, and every module sees the conformance, the library's included. What follows needs packages.
-
-The program's conformance is seen by the program's own package. The library never sees it: its code was written without it and keeps behaving as it did.
+The library never sees it: its code was written without it and keeps behaving as it did.
 
 ```silver
 // lib
@@ -112,10 +104,7 @@ describe(foo)          // asked from app: a Foo is Indexed
 lib.summary(foo)       // asked inside lib: it isn't, as before app existed
 ```
 
-- A question about a type is answered where the type becomes a real type in source, with the conformances that package sees: its own and those of the packages it depends on.
-- Only the program can see more than a library does, since nothing depends on it. So there are at most two answers for a type and an interface in a program: the libraries' and the program's.
-- A library's generic function called from the program with a `lib.Foo` uses the program's answer, as a bound does today. A library's function that isn't generic, or that makes the type concrete itself, uses the library's.
-- A generic function at the same types asked from both is two instances.
+This replaced an earlier decision, which was never built: a library could declare a conformance only for a type or an interface its project owned, and only the program, the package with the `main`, could declare one for a pair it owned neither of, seen by the program alone. That made two libraries unable to give a third's type two conformances to a fourth's interface, at the price of the thing the design set out to allow, a library that makes someone else's type satisfy someone else's interface. Seeing conformances along what a package uses keeps that, and keeps what the compiler needs, an answer for a package that doesn't depend on which program it's built into. A program uses every package in it, so within one program two packages can differ only in whether they see a conformance, never in which one. What it gives up is that guarantee about libraries: a package that uses two which conform the same pair can't use both.
 
 ### An interface that requires another (decided)
 

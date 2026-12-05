@@ -424,7 +424,7 @@ f <<= 1                             // f = opShl(f, 1)
 Syntax finds its function in one of three ways, by what the syntax is for:
 
 - **Indexing and arithmetic are calls.** `x[i]`, `x[i] = v`, slices, and `+ - * / %`, prefix `-`, and the [bitwise operators](#bitwise-operators-and-shifts) on anything but two built-in numbers mean the calls in the table, chosen where they're written as any call is, just as `x.f()` means `f(x)`. So indexing a type needs its `opIndex` in scope, as calling `x.length()` needs `length`, and a module can write one for a type it didn't declare. No [conformance](interfaces.md#conformance) is involved.
-- **Looping and ordering go through a conformance.** `for` steps with the `next` of the type's conformance to [`Range`](control-flow.md#for), and `<` compares with the `compare` of its conformance to [`Ord`](types.md#ordering). A conformance is one answer for the whole program, so a loop or a comparison means the same wherever it's written, in a generic function too, where a bound asks for it.
+- **Looping and ordering go through a conformance.** `for` steps with the `next` of the type's conformance to [`Range`](control-flow.md#for), and `<` compares with the `compare` of its conformance to [`Ord`](types.md#ordering). A conformance is one answer for everything a [package sees](interfaces.md#who-sees-a-conformance), so a loop or a comparison means the same wherever in the package it's written, in a generic function too, where a bound asks for it.
 - **Equality, hashing and printing belong to the type.** Every type has an `opEquals`, an `opHash` and an `opString` already, so generic code needs no bound to use them, and only the type's own module can write one to replace it.
 
 ```silver

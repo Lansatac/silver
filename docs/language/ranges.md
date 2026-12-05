@@ -42,8 +42,8 @@ interface Iterable<R> {
     def iterate(value: Self): R
 }
 
-conform R: Iterable<R> when R: Range<T>                 // in `lang`: every range is its own
-conform Dictionary<K, V>: Iterable<Entries<K, V>>       // a collection declares the range that steps it
+conform<R, T> R: Iterable<R> when R: Range<T>           // in `lang`: every range is its own
+conform<K, V> Dictionary<K, V>: Iterable<Entries<K, V>> // a collection declares the range that steps it
 ```
 
 - Every range is an `Iterable` of itself, so anything that takes an `Iterable` takes a range, and `iterate(r)` on a range is `r`.

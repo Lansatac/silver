@@ -22,7 +22,7 @@ encode(Point(1, 2))    // <[1, 2]>
 encode("text")         // error: `String` isn't a `Json`; no conformance is declared
 ```
 
-The declaration stands apart from both the type and the interface, so a module can make a type it didn't declare satisfy an interface. Whether a type conforms is a fact looked up in a table. It doesn't depend on where the question is asked.
+The declaration stands apart from both the type and the interface, so a module can make a type it didn't declare satisfy an interface. Whether a type conforms is a fact looked up among the conformances a [package sees](#who-sees-a-conformance): its own and those of the packages it uses. It doesn't depend on which module of the package asks, or on what the module imports.
 
 ## Declaring an interface
 
@@ -47,7 +47,7 @@ interface Indexed<T>: Sized {
 An interface lists the interfaces it requires after its name, several joined with `&`. `Indexed<T>` above requires `Sized`.
 
 ```silver
-conform [T]: Sized & Indexed<T>
+conform<T> [T]: Sized & Indexed<T>
 conform Grid: Indexed<Int>         // error: a `Grid` isn't a `Sized`
 
 def last<R: Indexed<T>, T>(r: R): T => r[length(r) - 1]
@@ -62,14 +62,15 @@ def last<R: Indexed<T>, T>(r: R): T => r[length(r) - 1]
 ```silver
 conform Countdown: Range<Int>
 conform Point: Json & Named
-conform [T]: Range<T> & Sized & Indexed<T>
-conform Mapped<R, T, U>: Range<U> when R: Range<T>
-conform Mapped<R, T, U>: Indexed<U> when R: Indexed<T>
+conform<T> [T]: Range<T> & Sized & Indexed<T>
+conform<R, T, U> Mapped<R, T, U>: Range<U> when R: Range<T>
+conform<R, T, U> Mapped<R, T, U>: Indexed<U> when R: Indexed<T>
 ```
 
-A conformance is written at module level, in any module. It names a type, then the interfaces it satisfies, joined with `&`.
+A conformance is written at module level, in any module of any package. It declares its type parameters, if it has any, in `<>` after `conform`, then names a type, then the interfaces it satisfies, joined with `&`.
 
-- The type is a named type, a built-in one, or one of those with type parameters in its arguments, which the declaration introduces: a name in it that isn't a type where the declaration is written is a type parameter, so `T` in `conform [T]: Range<T>` is one and `Int` in `conform Box<Int>: Json` isn't. A type parameter alone conforms every type that meets its `when` bounds, which only the module that declares the interface can write: see [Every type that meets a bound](#every-type-that-meets-a-bound).
+- The type is a named type, a built-in one, or one of those with the declaration's type parameters in its arguments, as `T` in `conform<T> [T]: Range<T>`. A type parameter is declared as a `def`'s is: it can't be named like a type or alias of its own module, and it hides an imported type of its name, so what a conformance means never depends on what its module imports. Every name that isn't declared is a type in scope, and one that isn't found is an error. A type parameter alone conforms every type that meets its `when` bounds, which only the module that declares the interface can write: see [Every type that meets a bound](#every-type-that-meets-a-bound).
+- Every type parameter is in the conforming type or is decided by a `when` bound, as [below](#conditional-conformance). One that neither says is an error.
 - For each function of the interface, with `Self` replaced, the function used is the one a call of that name with those argument types would choose where the declaration is written. So the functions have to be in scope there, as they would for the call.
 - The function is chosen by its arguments alone. Its result then has to be exactly the interface's, with no conversion, and `mutable` has to agree: a function that takes its parameter as `mutable` fits only an interface function that does.
 - A function that isn't found, or has the wrong result, is an error at the declaration, which names it.
@@ -92,14 +93,14 @@ A conformance is written at module level, in any module. It names a type, then t
 
 ```silver
 def toJson<T: Json>(b: Box<T>): String => "box({toJson(b.value)})"
-conform Box<T>: Json when T: Json
+conform<T> Box<T>: Json when T: Json
 
 encode(Box(Point(1, 2)))      // Box<Point> is a Json because Point is
 encode(Box("text"))           // error: `Box<String>` is a `Json` only when `String` is
 ```
 
 - A `when` bound is on one of the declaration's type parameters, and is written as any bound is.
-- A `when` bound can introduce a type parameter the conforming type doesn't mention, when it's in an argument of the bound's interface that only the interface's results mention, alone or inside another type: `S: Range<(T, Int)>` takes a source that gives pairs whose second part is an `Int`, and decides `T` from the first. In `conform Skipped<S>: Range<T> when S: Range<T>`, `T` is whatever `S`'s conformance says its items are, so an adapter needs no type parameter for them. A name that nothing decides, as in `conform Box<S>: Json when S: Add<T>`, is an error, since `Add`'s `T` is in an argument.
+- A `when` bound can decide a type parameter the conforming type doesn't mention, when it's in an argument of the bound's interface that only the interface's results mention, alone or inside another type: `S: Range<(T, Int)>` takes a source that gives pairs whose second part is an `Int`, and decides `T` from the first. In `conform<S, T> Skipped<S>: Range<T> when S: Range<T>`, `T` is whatever `S`'s conformance says its items are, so the adapter's type needs no parameter for them. One that nothing decides, as `T` in `conform<S, T> Box<S>: Json when S: Add<T>`, is an error, since `Add`'s `T` is in an argument.
 - The function found for the conformance can have bounds of its own. They have to follow from the `when` clause, which is checked at the declaration.
 
 ### Every type that meets a bound
@@ -112,7 +113,7 @@ interface Iterable<R> {
 }
 
 def iterate<R: Range<T>, T>(range: R): R => range
-conform R: Iterable<R> when R: Range<T>          // every range is an `Iterable` of itself
+conform<R, T> R: Iterable<R> when R: Range<T>   // every range is an `Iterable` of itself
 ```
 
 - Only the interface's own module can write one, so every other conformance to the interface is checked against a declaration that's known, and no module can make everyone's types conform to an interface it didn't declare. Anywhere else it's an error.
@@ -121,17 +122,46 @@ conform R: Iterable<R> when R: Range<T>          // every range is an `Iterable`
 
 ### One conformance for a type and an interface
 
-Two declarations that could apply to the same type and interface are an error that names both, wherever in the program they are. That covers the same pattern written twice, and overlapping ones such as `conform [T]: Json when T: Json` beside `conform [Int]: Json`.
+Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`.
 
-- A parameter of the interface that's only in a result is part of the conformance, so an array is a `Range` of one element type: `conform [T]: Range<T>` and `conform [Int]: Range<String>` are two for one type and interface.
+- A parameter of the interface that's only in a result is part of the conformance, so an array is a `Range` of one element type: `conform<T> [T]: Range<T>` and `conform [Int]: Range<String>` are two for one type and interface.
 - A parameter in an argument is part of what the conformance is for. With `interface Add<Rhs> { def add(a: Self, b: Rhs): Self }`, a `Vec` can be an `Add<Vec>` and an `Add<Float>`, each declared.
 
 ### Who sees a conformance
 
-A conformance isn't a name. It isn't imported, forwarded or qualified, and every module of the program sees it.
+A conformance isn't a name. It isn't imported, forwarded or qualified. A [package](modules.md#packages) sees the conformances its own modules declare and those of every package it uses, directly or through another, whichever of their modules it imports. So any package can make a type it didn't declare satisfy an interface it didn't declare, and the packages that use it get that with it:
 
+```silver
+// package geometry declares Point; package std declares Range
+
+// package geometry_ranges, which uses geometry
+def next(p: Point): (Int, Point)? => ...
+conform Point: Range<Int>
+
+// package app, which uses geometry_ranges
+Point(3, 4).map(x => x * 2).array()       // a Point is a range here
+
+// package report, which uses geometry and not geometry_ranges
+Point(3, 4).map(x => x * 2)               // error: a `Point` isn't a `Range`
+```
+
+- **A package's code means the same whatever uses it.** `geometry` doesn't see the conformance, so its own code behaves as it did before `geometry_ranges` existed:
+
+  ```silver
+  // geometry
+  def summary(p: Point): String => describe(p)    // describe asks `if type T: Range<Int>`
+
+  // app
+  describe(p)             // asked from app: a Point is a Range
+  geometry.summary(p)     // asked inside geometry: it isn't
+  ```
+
+- **A question about a type is answered where the type becomes a real type in source**, with what that package sees. A generic function called from `app` with a `Point` uses `app`'s answer, for its bounds and for an [`if type`](#asking-whether-a-type-conforms) inside it, whichever package declares the function. A function that isn't generic, or that makes the type real itself, uses its own package's. A generic function at the same types asked from two packages that get different answers is two instances.
+- **Two that overlap are an error in each package that sees both**, as [above](#one-conformance-for-a-type-and-an-interface). A program uses every package in it, so it sees every conformance any of them sees: in a program that compiles, two packages never have different conformances for one type and interface, only one that has it and one that doesn't.
+- A package that uses two packages which each conform the same type to the same interface can't use both, and neither is its own to change. That is the price of letting a package conform what it doesn't own.
 - It's never `private`. A private type can conform, and its values behave the same in generic code elsewhere. A conformance to a private interface is hidden already, since nothing outside can ask about it.
 - The functions it uses don't have to be visible where the type is used. A generic function is given the functions the conformance found.
+- A [companion test file](testing.md) sees what its module's package sees and the conformances it declares itself, which the module doesn't see.
 
 ## Bounds
 
@@ -157,7 +187,7 @@ def toJson<T: Json>(x: T?): String => match x {
     None => "null"
     Some(v) => toJson(v)        // the bound's toJson(T), which fits a T exactly, and not this function
 }
-conform T?: Json when T: Json
+conform<T> T?: Json when T: Json
 ```
 
 - It isn't generic, so it beats a generic function that fits as well, and `toJson(1)` in the same body still reaches the other functions named `toJson`.
@@ -218,7 +248,7 @@ interface Range<T> {
 
 def collect<R: Range<T>, T>(range: R): [T] { ... }
 
-collect([1, 2, 3])        // T = Int, from conform [T]: Range<T>
+collect([1, 2, 3])        // T = Int, from conform<T> [T]: Range<T>
 collect(Countdown(3))     // T = Int, from conform Countdown: Range<Int>
 ```
 
@@ -359,7 +389,9 @@ A binding needs no such annotation: the value already has a type, and the bindin
 - Generic functions in an interface.
 - Whether the functions can also be written inside the `conform` declaration.
 
-Decided, and not part of the first version, each described in the [conformance proposal](../proposals/conformance.md): which [package](modules.md#packages) may declare a conformance, and a program's conformance for a library's type that only the program sees. `Ord` is an ordinary interface, described in [Types](types.md#ordering). The proposal also has the reasoning behind these rules and what was rejected.
+- Whether a package can choose between two conformances that overlap in packages it uses, which today it can only avoid by not using both.
+
+`Ord` is an ordinary interface, described in [Types](types.md#ordering). The [conformance proposal](../proposals/conformance.md) has the reasoning behind these rules and what was rejected.
 
 ## Current implementation
 
@@ -367,7 +399,8 @@ Declared conformance is built as described above, except what needs packages and
 
 - [Type functions](functions.md#type-functions) aren't built yet. A function for a type only in its result takes a parameter of the marker type `Of<T>` from `std.of`, which the prelude forwards, as in `interface FromText { def fromText(of: Of<Self>, text: String): Self? }` and `def fromText(of: Of<Point>, text: String): Point?`. It's called `fromText(Of<Point>, text)` or `Of<Point>.fromText(text)`.
 
-- In the first version every module sees every conformance, and any module can declare one.
+- Every module of the program sees every conformance, whatever its package uses, two that overlap are an error across the whole program, and an instance is one for its types wherever it's asked from. A conformance in a module the program doesn't load isn't seen.
+- A conformance's type parameters aren't declared: it's written without the `<>`, as `conform Box<T>: Json when T: Json`, and a name in it that isn't a type where it's written is a type parameter.
 - A conformance's functions are found as a call where it's declared would find them. Where that chooses among functions of one name, one whose own bounds fail is passed over, unlike at a call, and so is one for an overloaded function used as a value.
 - The error for two conformances that overlap names the earlier one by its type and module, not where it's written.
 - Beside an interface name in a result type, a literal has its default type, since nothing but the interface is there to say otherwise. `def f(xs: [Int]): (Float, Range<Int>) => (1, xs)` is a mismatch; `(1.0, xs)` and `[1.0, 2.0]` are how to write them, and the error says so. The errors of an error union aren't beside it in this sense: they're written out, and a literal in an `Error` adapts to them.

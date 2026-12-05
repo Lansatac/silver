@@ -49,7 +49,7 @@ xs.zip("ab").array()                        // [(10, a), (20, b)]
 [[1], [], [2, 3]].flatMap(x => x).array()   // [1, 2, 3]
 ```
 
-- An adapter's result is its own named type, which a `val` infers. It holds the range its source's `iterate` gave, and is a range since that is, as `conform Mapped<R, T, U>: Range<U> when R: Range<T>` says, and it has a `length` and an `opIndex` when the last column says so, by conformances of the same kind.
+- An adapter's result is its own named type, which a `val` infers. It holds the range its source's `iterate` gave, and is a range since that is, as `conform<R, T, U> Mapped<R, T, U>: Range<U> when R: Range<T>` says, and it has a `length` and an `opIndex` when the last column says so, by conformances of the same kind.
 - Indexing an adapter outside its own length panics, even where its source has an item there: `xs.take(2)[3]` and `xs.drop(1)[-1]` are both out of range.
 - `take` and `drop` with a negative count take or drop nothing. `step` with a step below 1 panics.
 - `drop` and `dropWhile` step past the items they skip when they're first stepped, not when they're built.

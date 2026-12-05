@@ -25,7 +25,7 @@ Code under test is the code that ships. There's no conditional compilation for t
 - A declaration in the companion with the name of one of the module's is a duplicate, as is a test with the name of one of the module's tests. This covers functions too, whatever their parameters, so a test calling one of the module's functions calls what the module's code would.
 - The companion has its own imports and helpers, and doesn't see the module's imports.
 - Neither the module's code nor its importers see what the companion declares or imports. No import can name a companion, and `silver build` and running a program never read it.
-- A conformance is seen by every module, so neither the companion nor a module that's in the program only because the companion imports it can declare one.
+- A conformance the companion declares is [seen](interfaces.md#who-sees-a-conformance) by the companion and not by the module, so a fake range for a test can't change what the module's code means.
 
 ```silver
 // shape.ag
@@ -222,7 +222,6 @@ Matchers, fixtures, property testing, snapshots and reporters belong in librarie
 ## Open questions
 
 - `test group "name" { ... }` and a `name.test/` directory, for larger suites
-- Which conformances the companion, and the modules only it imports, may declare. One for a type declared there, as a fake `Range` would need, can't change what the module's code means, but every module sees a conformance, so one for any other type could.
 - Whether a companion of a module of `lang` may import outside `lang`, as to use `std.random` in its tests
 - The syntax of the caller-location default argument
 - The cap on failures recorded per test
