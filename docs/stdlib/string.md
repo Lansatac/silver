@@ -16,7 +16,7 @@ import std.string
 | Asking | `contains`, `startsWith`, `endsWith`, `isEmpty` |
 | Cutting | `stripPrefix`, `stripSuffix`, `splitOnce`, `splitWhile`, `trim`, `trimStart`, `trimEnd` |
 | Many pieces | `split(text, separator)` and `lines(text)`, each an array of strings |
-| Replacing | `replace(text, what, with)` and `replaceFirst(text, what, with)` |
+| Replacing | `replace(text, what, replacement)` and `replaceFirst(text, what, replacement)` |
 | Converting | `decode`, `parseInt`, `parseFloat`, `parseBool` |
 
 - The questions compare bytes, which for UTF-8 gives the same answer as comparing characters, and the empty string is found in every string, at both ends.

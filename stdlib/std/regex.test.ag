@@ -133,6 +133,9 @@ test "a repetition of something that can be empty keeps the body's preference" {
     expect(first("b\nb", "(?:b??|\\b)+") == Some(""))
     expect(first("aa", "(a|)*") == Some("aa"))
     expect(first("aa", "(a*)*") == Some("aa"))
+    // A group in the last time through that matched nothing keeps an earlier time's text, as in
+    // Rust's regex and unlike Perl.
+    expect("a\n".find(re("a(\\s*)+"))![1] == Some("\n"))
 }
 
 test "matches takes the whole text, whichever alternative does" {
@@ -565,7 +568,9 @@ test "what else a pattern can get wrong" {
     expect(error("\\x41") != None)
     expect(error("[\\b]") != None)
     expect(error("[z-a]") == Some(RegexError("a range's end comes before its start", 3)))
-    expect(error("[a-\\d]") != None)
+    expect(error("[a-\\d]") == Some(RegexError("a range has to end in a single character, not a class", 3)))
+    expect(error("[\\d-z]") == Some(RegexError("a range has to start with a single character, not a class", 4)))
+    expect(all("1-", "[\\d-]") == ["1", "-"])
     expect(error("[[:alpha:]]") != None)
     expect(error("a\{") != None)
     expect(error("a\{x\}") != None)

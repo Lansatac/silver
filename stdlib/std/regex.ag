@@ -527,13 +527,18 @@ private def parseClass(mutable p: Parser, flags: Flags, start: Int): Node ! Fail
                             }
                             ranges ~= [CharRange(low, high)]
                         }
-                        _ => fail Failure("a range ends in a single character", dash)
+                        _ => fail Failure("a range has to end in a single character, not a class", dash)
                     }
                 } else {
                     ranges ~= [CharRange(low, low)]
                 }
             }
-            Set(set) => { ranges ~= set }
+            Set(set) => {
+                if p.peekIs('-') && p.at + 1 < length(p.chars) && p.chars[p.at + 1] != ']' {
+                    fail Failure("a range has to start with a single character, not a class", p.at)
+                }
+                ranges ~= set
+            }
             Anchor(_) => fail Failure("an assertion can't be in a class", p.at)
         }
     }
@@ -672,7 +677,9 @@ private def size(node: Node): Int {
         Assert(_) => 1
         Repeat(item, min, max, _) => {
             val one = size(item)
-            if max < 0 => (min + 1) * one + 1 else min * one + (max - min) * (one + 1)
+            if max < 0 && min == 0 => one + 2
+                else if max < 0 => min * one + 1
+                else min * one + (max - min) * (one + 1)
         }
     }
     if n > most => most else n
@@ -710,18 +717,27 @@ private def compileNode(mutable b: Builder, node: Node, next: Int): Int {
         Assert(kind) => b.emit(Look(kind, next))
         Repeat(item, min, max, greedy) => {
             mutable val at = next
+            mutable val copies = min
             if max < 0 {
+                // `x*` is `(x+)?` and `x{n,}` is n - 1 copies and `x+`, with the loop after the
+                // body, so that a body that matches nothing goes on with its own preference
+                // rather than the loop's.
                 val loop = b.emit(Jump(0))
                 val body = compileNode(mutable b, item, loop)
                 b.insts[loop] = if greedy => Split(body, next) else Split(next, body)
-                at = loop
+                at = body
+                if min == 0 {
+                    at = b.emit(if greedy => Split(body, next) else Split(next, body))
+                } else {
+                    copies = min - 1
+                }
             } else {
                 for _ in 0..(max - min) {
                     val body = compileNode(mutable b, item, at)
                     at = b.emit(if greedy => Split(body, next) else Split(next, body))
                 }
             }
-            for _ in 0..min {
+            for _ in 0..copies {
                 at = compileNode(mutable b, item, at)
             }
             at
@@ -883,46 +899,59 @@ private def push(mutable s: Stack, a: Int, b: Int): Unit {
     s.top += 2
 }
 
-// The first slots of a match of `program` in `data` at or after `from`, or `None`. Only the first
-// `width` slots are kept.
-private def search(program: Program, data: [UInt8], from: Int, mode: Mode, width: Int): [Int]? {
+// What a search works in: its thread lists and stacks, sized for one program and a number of
+// slots, and made once for every search of an operation, since making them takes time in
+// proportion to the program.
+private type Searcher(current: Threads, following: Threads, scratch: [Int], stack: Stack)
+
+private def searcher(program: Program, width: Int): Searcher {
+    val count = length(program.insts)
+    Searcher(threads(count, width), threads(count, width), filled(width, -1), Stack([], 0))
+}
+
+// The first slots of a match of `program` in `data` at or after `from`, or `None`, as many as
+// `s` was made for.
+private def search(mutable s: Searcher, program: Program, data: [UInt8], from: Int, mode: Mode): [Int]? {
     val insts = program.insts
-    val count = length(insts)
+    val width = length(s.scratch)
     val end = length(data)
-    mutable val current = threads(count, width)
-    mutable val following = threads(count, width)
-    mutable val scratch = filled(width, -1)
-    mutable val stack = Stack([], 0)
+    s.current.size = 0
+    s.following.size = 0
     mutable val best: [Int] = []
     mutable val matched = false
     mutable val at = from
     while true {
         if !matched && (mode != Whole || at == from) && (at == end || (data[at] & 0xC0) != 0x80) {
-            for i in 0..width {
-                scratch[i] = -1
+            for k in 0..width {
+                s.scratch[k] = -1
             }
-            addThread(mutable current, insts, data, at, program.start, mutable scratch, mutable stack)
+            addThread(mutable s.current, insts, data, at, program.start, mutable s.scratch, mutable s.stack)
         }
-        if current.size == 0 && (matched || mode == Whole) {
+        if s.current.size == 0 && (matched || mode == Whole) {
             break
         }
         mutable val i = 0
-        while i < current.size {
-            val pc = current.dense[i]
+        while i < s.current.size {
+            val pc = s.current.dense[i]
             match insts[pc] {
                 Bytes(ranges) => if at < end {
                     val byte = data[at]
                     for r in ranges {
                         if byte >= r.low && byte <= r.high {
                             for k in 0..width {
-                                scratch[k] = current.slots[pc * width + k]
+                                s.scratch[k] = s.current.slots[pc * width + k]
                             }
-                            addThread(mutable following, insts, data, at + 1, r.next, mutable scratch, mutable stack)
+                            addThread(mutable s.following, insts, data, at + 1, r.next, mutable s.scratch,
+                                mutable s.stack)
                         }
                     }
                 }
                 Done => if mode != Whole || at == end {
-                    best = current.slots[pc * width..pc * width + width]
+                    // Copied rather than sliced, so that the slots stay the searcher's alone.
+                    best = []
+                    for k in 0..width {
+                        best ~= [s.current.slots[pc * width + k]]
+                    }
                     matched = true
                     if mode == Earliest {
                         return best
@@ -936,8 +965,8 @@ private def search(program: Program, data: [UInt8], from: Int, mode: Mode, width
         if at >= end {
             break
         }
-        swap(mutable current, mutable following)
-        following.size = 0
+        swap(mutable s.current, mutable s.following)
+        s.following.size = 0
         at += 1
     }
     if matched => best else None
@@ -1008,8 +1037,8 @@ private def isWordAt(data: [UInt8], at: Int): Bool {
 
 // The next match for `findAll`, at or after `from`, when the last one ended at `previous` (-1 for
 // none). An empty match where the last one ended isn't one, so the search starts a character later.
-private def nextMatch(program: Program, data: [UInt8], from: Int, previous: Int, width: Int): [Int]? {
-    val slots = search(program, data, from, First, width)?
+private def nextMatch(mutable s: Searcher, program: Program, data: [UInt8], from: Int, previous: Int): [Int]? {
+    val slots = search(mutable s, program, data, from, First)?
     if slots[0] != slots[1] || slots[0] != previous {
         return slots
     }
@@ -1020,7 +1049,7 @@ private def nextMatch(program: Program, data: [UInt8], from: Int, previous: Int,
     while after < length(data) && (data[after] & 0xC0) == 0x80 {
         after += 1
     }
-    search(program, data, after, First, width)
+    search(mutable s, program, data, after, First)
 }
 
 private def toMatch(text: String, program: Program, slots: [Int]): Match {
@@ -1038,14 +1067,21 @@ private def toMatch(text: String, program: Program, slots: [Int]): Match {
 // ---- Asking and finding ----
 
 // Whether `re` matches anywhere in `text`.
-def contains(text: String, re: Regex): Bool => search(re.program, bytes(text), 0, Earliest, 0) != None
+def contains(text: String, re: Regex): Bool {
+    mutable val s = searcher(re.program, 0)
+    search(mutable s, re.program, bytes(text), 0, Earliest) != None
+}
 
 // Whether `re` matches the whole of `text`.
-def matches(text: String, re: Regex): Bool => search(re.program, bytes(text), 0, Whole, 0) != None
+def matches(text: String, re: Regex): Bool {
+    mutable val s = searcher(re.program, 0)
+    search(mutable s, re.program, bytes(text), 0, Whole) != None
+}
 
 // The first match of `re` in `text`.
 def find(text: String, re: Regex): Match? {
-    val slots = search(re.program, bytes(text), 0, First, re.program.slots)?
+    mutable val s = searcher(re.program, re.program.slots)
+    val slots = search(mutable s, re.program, bytes(text), 0, First)?
     toMatch(text, re.program, slots)
 }
 
@@ -1054,7 +1090,8 @@ def find(text: String, re: Regex): Match? {
 type Matches(text: String, re: Regex, from: Int, previous: Int)
 
 def next(ms: Matches): (Match, Matches)? {
-    val slots = nextMatch(ms.re.program, bytes(ms.text), ms.from, ms.previous, ms.re.program.slots)?
+    mutable val s = searcher(ms.re.program, ms.re.program.slots)
+    val slots = nextMatch(mutable s, ms.re.program, bytes(ms.text), ms.from, ms.previous)?
     (toMatch(ms.text, ms.re.program, slots), Matches(ms.text, ms.re, slots[1], slots[1]))
 }
 
@@ -1067,7 +1104,8 @@ def findAll(text: String, re: Regex): Matches => Matches(text, re, 0, -1)
 
 // The text before the first match and the text after it.
 def splitOnce(text: String, re: Regex): (String, String)? {
-    val slots = search(re.program, bytes(text), 0, First, 2)?
+    mutable val s = searcher(re.program, 2)
+    val slots = search(mutable s, re.program, bytes(text), 0, First)?
     (slice(text, 0, slots[0]), slice(text, slots[1], length(bytes(text))))
 }
 
@@ -1080,7 +1118,8 @@ def split(text: String, re: Regex): [String] {
     mutable val last = 0
     mutable val previous = -1
     mutable val trailing = true
-    while val slots = nextMatch(re.program, data, last, previous, 2) {
+    mutable val s = searcher(re.program, 2)
+    while val slots = nextMatch(mutable s, re.program, data, last, previous) {
         val start = slots[0]
         val stop = slots[1]
         if stop != 0 {
@@ -1104,7 +1143,8 @@ def replace(text: String, re: Regex, replacement: (Match) -> String): String {
     mutable val result = ""
     mutable val last = 0
     mutable val previous = -1
-    while val slots = nextMatch(re.program, data, last, previous, re.program.slots) {
+    mutable val s = searcher(re.program, re.program.slots)
+    while val slots = nextMatch(mutable s, re.program, data, last, previous) {
         result ~= slice(text, last, slots[0])
         result ~= replacement(toMatch(text, re.program, slots))
         last = slots[1]
@@ -1119,7 +1159,8 @@ def replace(text: String, re: Regex, replacement: String): String {
     mutable val result = ""
     mutable val last = 0
     mutable val previous = -1
-    while val slots = nextMatch(re.program, data, last, previous, 2) {
+    mutable val s = searcher(re.program, 2)
+    while val slots = nextMatch(mutable s, re.program, data, last, previous) {
         result ~= slice(text, last, slots[0])
         result ~= replacement
         last = slots[1]
