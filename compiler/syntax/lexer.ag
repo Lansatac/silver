@@ -120,22 +120,22 @@ def lex(source: String): Lexed {
     // A shebang line, so a script can be run as `./script.ag`.
     if length(data) >= 2 && data[0] == 35 && data[1] == 33 {
         lx.i = lineEnd(data, 0)
-        comment(mutable lx, Shebang, 0)
+        lx.comment(Shebang, 0)
     }
     while true {
         if lx.inString {
-            lexStringPart(mutable lx)
+            lx.lexStringPart()
             continue
         }
-        skipSpace(mutable lx)
+        lx.skipSpace()
         if lx.i >= length(data) {
             if length(lx.holes) > 0 {
-                report(mutable lx, lx.i, lx.i, "A string ends on the line it starts")
+                lx.report(lx.i, lx.i, "A string ends on the line it starts")
             }
-            emit(mutable lx, End, lx.i)
+            lx.emit(End, lx.i)
             break
         }
-        lexToken(mutable lx)
+        lx.lexToken()
     }
     Lexed(lx.kinds, lx.starts, lx.errors)
 }
@@ -329,19 +329,19 @@ private def emit(mutable lx: Lexer, kind: TokenKind, start: Int): Unit {
         mutable val w = 0
         while w < length(lx.waiting) {
             if !placed && lx.waitingAt[w] > lx.newlineAt {
-                append(mutable lx, Newline, lx.newlineAt)
+                lx.append(Newline, lx.newlineAt)
                 placed = true
             }
-            append(mutable lx, lx.waiting[w], lx.waitingAt[w])
+            lx.append(lx.waiting[w], lx.waitingAt[w])
             w += 1
         }
         if !placed {
-            append(mutable lx, Newline, lx.newlineAt)
+            lx.append(Newline, lx.newlineAt)
         }
         lx.waiting = []
         lx.waitingAt = []
     }
-    append(mutable lx, kind, start)
+    lx.append(kind, start)
     lx.last = kind
 }
 
@@ -356,7 +356,7 @@ private def comment(mutable lx: Lexer, kind: TokenKind, start: Int): Unit {
 }
 
 private def report(mutable lx: Lexer, start: Int, end: Int, message: String): Unit {
-    emit(mutable lx, Bad, start)
+    lx.emit(Bad, start)
     lx.errors ~= [LexError(start, end, message)]
 }
 
@@ -364,7 +364,7 @@ private def report(mutable lx: Lexer, start: Int, end: Int, message: String): Un
 private def skipLine(mutable lx: Lexer): Unit {
     val end = lineEnd(lx.data, lx.i)
     if end > lx.i {
-        comment(mutable lx, Skipped, lx.i)
+        lx.comment(Skipped, lx.i)
     }
     lx.i = end
 }
@@ -388,17 +388,17 @@ private def skipSpace(mutable lx: Lexer): Unit {
         } else if c == 47 && byteAt(lx.data, lx.i + 1) == 47 {
             val start = lx.i
             lx.i = lineEnd(lx.data, start)
-            comment(mutable lx, LineComment, start)
+            lx.comment(LineComment, start)
         } else if c == 47 && byteAt(lx.data, lx.i + 1) == 42 {
             val start = lx.i
             match blockCommentEnd(lx.data, start) {
                 Some(end) => {
                     lx.i = end
-                    comment(mutable lx, BlockComment, start)
+                    lx.comment(BlockComment, start)
                 }
                 None => {
                     lx.i = length(lx.data)
-                    report(mutable lx, start, lx.i, "A block comment needs a closing `*/`")
+                    lx.report(start, lx.i, "A block comment needs a closing `*/`")
                 }
             }
         } else {
@@ -413,16 +413,16 @@ private def lexToken(mutable lx: Lexer): Unit {
 
     if isLower(c) || c == 95 {
         lx.i = identEnd(lx.data, start)
-        emit(mutable lx, keywordKind(slice(lx.source, start, lx.i)), start)
+        lx.emit(keywordKind(slice(lx.source, start, lx.i)), start)
         return
     }
     if isUpper(c) {
         lx.i = identEnd(lx.data, start)
-        emit(mutable lx, TypeName, start)
+        lx.emit(TypeName, start)
         return
     }
     if isDigit(c) {
-        lexNumber(mutable lx)
+        lx.lexNumber()
         return
     }
 
@@ -432,128 +432,128 @@ private def lexToken(mutable lx: Lexer): Unit {
         // Only reached inside a string hole.
         10 | 13 => {
             lx.i += 1
-            report(mutable lx, start, lx.i, "A string ends on the line it starts")
+            lx.report(start, lx.i, "A string ends on the line it starts")
             lx.holes = []
         }
         34 => {
             lx.i += 1
-            emit(mutable lx, StringStart, start)
+            lx.emit(StringStart, start)
             lx.inString = true
         }
-        39 => lexChar(mutable lx)
+        39 => lx.lexChar()
         123 => {
             val open = length(lx.holes)
             if open > 0 {
                 lx.holes[open - 1] += 1
             }
-            taking(mutable lx, LeftBrace, 1)
+            lx.taking(LeftBrace, 1)
         }
         125 => {
             val open = length(lx.holes)
             if open > 0 && lx.holes[open - 1] == 0 {
                 lx.holes = lx.holes[..open - 1]
                 lx.i += 1
-                emit(mutable lx, HoleEnd, start)
+                lx.emit(HoleEnd, start)
                 lx.inString = true
             } else {
                 if open > 0 {
                     lx.holes[open - 1] -= 1
                 }
-                taking(mutable lx, RightBrace, 1)
+                lx.taking(RightBrace, 1)
             }
         }
-        40 => taking(mutable lx, LeftParen, 1)
-        41 => taking(mutable lx, RightParen, 1)
-        91 => taking(mutable lx, LeftBracket, 1)
-        93 => taking(mutable lx, RightBracket, 1)
-        44 => taking(mutable lx, Comma, 1)
-        59 => taking(mutable lx, Semicolon, 1)
-        58 => taking(mutable lx, Colon, 1)
-        62 => taking(mutable lx, GreaterThan, 1)
-        46 => if second == 46 => taking(mutable lx, DotDot, 2) else taking(mutable lx, Dot, 1)
+        40 => lx.taking(LeftParen, 1)
+        41 => lx.taking(RightParen, 1)
+        91 => lx.taking(LeftBracket, 1)
+        93 => lx.taking(RightBracket, 1)
+        44 => lx.taking(Comma, 1)
+        59 => lx.taking(Semicolon, 1)
+        58 => lx.taking(Colon, 1)
+        62 => lx.taking(GreaterThan, 1)
+        46 => if second == 46 => lx.taking(DotDot, 2) else lx.taking(Dot, 1)
         63 => {
             if second == 63 {
-                taking(mutable lx, QuestionQuestion, 2)
+                lx.taking(QuestionQuestion, 2)
             } else if second == 46 && third != 46 {
                 // `a?..b` is `a?` and then a range.
-                taking(mutable lx, QuestionDot, 2)
+                lx.taking(QuestionDot, 2)
             } else {
-                taking(mutable lx, Question, 1)
+                lx.taking(Question, 1)
             }
         }
-        33 => if second == 61 => taking(mutable lx, BangEqual, 2) else taking(mutable lx, Bang, 1)
+        33 => if second == 61 => lx.taking(BangEqual, 2) else lx.taking(Bang, 1)
         61 => {
             if second == 61 {
-                taking(mutable lx, EqualEqual, 2)
+                lx.taking(EqualEqual, 2)
             } else if second == 62 {
-                taking(mutable lx, FatArrow, 2)
+                lx.taking(FatArrow, 2)
             } else {
-                taking(mutable lx, Assign, 1)
+                lx.taking(Assign, 1)
             }
         }
         60 => {
             if second == 60 {
-                if third == 61 => taking(mutable lx, LessLessAssign, 3) else taking(mutable lx, LessLess, 2)
+                if third == 61 => lx.taking(LessLessAssign, 3) else lx.taking(LessLess, 2)
             } else if second == 61 {
-                taking(mutable lx, LessOrEqual, 2)
+                lx.taking(LessOrEqual, 2)
             } else {
-                taking(mutable lx, LessThan, 1)
+                lx.taking(LessThan, 1)
             }
         }
         45 => {
             if second == 62 {
-                taking(mutable lx, ThinArrow, 2)
+                lx.taking(ThinArrow, 2)
             } else if second == 37 {
-                if third == 61 => taking(mutable lx, MinusPercentAssign, 3) else taking(mutable lx, MinusPercent, 2)
+                if third == 61 => lx.taking(MinusPercentAssign, 3) else lx.taking(MinusPercent, 2)
             } else if second == 61 {
-                taking(mutable lx, MinusAssign, 2)
+                lx.taking(MinusAssign, 2)
             } else {
-                taking(mutable lx, MinusSign, 1)
+                lx.taking(MinusSign, 1)
             }
         }
         43 => {
             if second == 37 {
-                if third == 61 => taking(mutable lx, PlusPercentAssign, 3) else taking(mutable lx, PlusPercent, 2)
+                if third == 61 => lx.taking(PlusPercentAssign, 3) else lx.taking(PlusPercent, 2)
             } else if second == 61 {
-                taking(mutable lx, PlusAssign, 2)
+                lx.taking(PlusAssign, 2)
             } else {
-                taking(mutable lx, PlusSign, 1)
+                lx.taking(PlusSign, 1)
             }
         }
         42 => {
             if second == 37 {
-                if third == 61 => taking(mutable lx, StarPercentAssign, 3) else taking(mutable lx, StarPercent, 2)
+                if third == 61 => lx.taking(StarPercentAssign, 3) else lx.taking(StarPercent, 2)
             } else if second == 61 {
-                taking(mutable lx, StarAssign, 2)
+                lx.taking(StarAssign, 2)
             } else {
-                taking(mutable lx, Star, 1)
+                lx.taking(Star, 1)
             }
         }
-        47 => if second == 61 => taking(mutable lx, SlashAssign, 2) else taking(mutable lx, Slash, 1)
-        37 => taking(mutable lx, Percent, 1)
-        94 => if second == 61 => taking(mutable lx, CaretAssign, 2) else taking(mutable lx, Caret, 1)
-        126 => if second == 61 => taking(mutable lx, TildeAssign, 2) else taking(mutable lx, Tilde, 1)
+        47 => if second == 61 => lx.taking(SlashAssign, 2) else lx.taking(Slash, 1)
+        37 => lx.taking(Percent, 1)
+        94 => if second == 61 => lx.taking(CaretAssign, 2) else lx.taking(Caret, 1)
+        126 => if second == 61 => lx.taking(TildeAssign, 2) else lx.taking(Tilde, 1)
         38 => {
             if second == 38 {
-                taking(mutable lx, AmpAmp, 2)
+                lx.taking(AmpAmp, 2)
             } else if second == 61 {
-                taking(mutable lx, AmpAssign, 2)
+                lx.taking(AmpAssign, 2)
             } else {
-                taking(mutable lx, Amp, 1)
+                lx.taking(Amp, 1)
             }
         }
         124 => {
             if second == 124 {
-                taking(mutable lx, PipePipe, 2)
+                lx.taking(PipePipe, 2)
             } else if second == 61 {
-                taking(mutable lx, PipeAssign, 2)
+                lx.taking(PipeAssign, 2)
             } else {
-                taking(mutable lx, Pipe, 1)
+                lx.taking(Pipe, 1)
             }
         }
         _ => {
             lx.i = nextCharacter(lx.data, start)
-            report(mutable lx, start, lx.i, "`{slice(lx.source, start, lx.i)}` can't appear here")
+            lx.report(start, lx.i, "`{slice(lx.source, start, lx.i)}` can't appear here")
         }
     }
 }
@@ -562,25 +562,25 @@ private def lexToken(mutable lx: Lexer): Unit {
 private def taking(mutable lx: Lexer, kind: TokenKind, size: Int): Unit {
     val start = lx.i
     lx.i += size
-    emit(mutable lx, kind, start)
+    lx.emit(kind, start)
 }
 
 private def lexNumber(mutable lx: Lexer): Unit {
     val start = lx.i
     if lx.data[start] == 48 && byteAt(lx.data, start + 1) == 120 && isHexDigit(byteAt(lx.data, start + 2)) {
         lx.i = hexEnd(lx.data, start + 2)
-        emit(mutable lx, HexInteger, start)
+        lx.emit(HexInteger, start)
         return
     }
     val b = byteAt(lx.data, start + 2)
     if lx.data[start] == 48 && byteAt(lx.data, start + 1) == 98 && (b == 48 || b == 49) {
         lx.i = binaryEnd(lx.data, start + 2)
-        emit(mutable lx, BinaryInteger, start)
+        lx.emit(BinaryInteger, start)
         return
     }
     val (end, isFloat) = decimalEnd(lx.data, start)
     lx.i = end
-    emit(mutable lx, if isFloat => FloatNumber else Integer, start)
+    lx.emit(if isFloat => FloatNumber else Integer, start)
 }
 
 // From a string's opening quote, or the end of a hole, to its closing quote or the next hole.
@@ -589,38 +589,38 @@ private def lexStringPart(mutable lx: Lexer): Unit {
     if start >= length(lx.data) || isLineBreak(lx.data[start]) {
         lx.inString = false
         lx.holes = []
-        report(mutable lx, start, start, "A string ends on the line it starts; this one has no closing `\"`")
+        lx.report(start, start, "A string ends on the line it starts; this one has no closing `\"`")
         return
     }
     match lx.data[start] {
         34 => {
             lx.i += 1
             lx.inString = false
-            emit(mutable lx, StringEnd, start)
+            lx.emit(StringEnd, start)
         }
         123 => {
             lx.i += 1
             lx.inString = false
             lx.holes ~= [0]
-            emit(mutable lx, HoleStart, start)
+            lx.emit(HoleStart, start)
         }
         92 => match escapeEnd(lx.data, start, true) {
             Some(end) => {
                 lx.i = end
-                emit(mutable lx, StringEscape, start)
+                lx.emit(StringEscape, start)
             }
             None => {
                 lx.i = nextCharacter(lx.data, if start + 1 < length(lx.data) => start + 1 else start)
                 lx.inString = false
                 lx.holes = []
-                report(mutable lx, start, lx.i,
+                lx.report(start, lx.i,
                     "`{slice(lx.source, start, lx.i)}` isn't an escape; write `\\\\` for a backslash")
-                skipLine(mutable lx)
+                lx.skipLine()
             }
         }
         _ => {
             lx.i = textEnd(lx.data, start)
-            emit(mutable lx, StringText, start)
+            lx.emit(StringText, start)
         }
     }
 }
@@ -640,17 +640,17 @@ private def lexChar(mutable lx: Lexer): Unit {
             }
             None => {
                 lx.i = nextCharacter(lx.data, if escapeStart + 1 < length(lx.data) => escapeStart + 1 else escapeStart)
-                report(mutable lx, start, lx.i,
+                lx.report(start, lx.i,
                     "`{slice(lx.source, escapeStart, lx.i)}` isn't an escape; write `\\\\` for a backslash")
-                skipLine(mutable lx)
+                lx.skipLine()
                 return
             }
         }
     }
     if byteAt(lx.data, lx.i) != 39 {
-        report(mutable lx, start, lx.i, "A character literal needs a closing `'`")
+        lx.report(start, lx.i, "A character literal needs a closing `'`")
         return
     }
     lx.i += 1
-    emit(mutable lx, CharToken, start)
+    lx.emit(CharToken, start)
 }

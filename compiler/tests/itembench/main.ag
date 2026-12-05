@@ -47,40 +47,40 @@ def main(args: [String]): Unit ! IoError {
     val started = monotonicNanos()
     mutable val files: [Int] = []
     for i in 0..length(paths) {
-        files ~= [setFile(mutable db, paths[i], paths[i], texts[i])]
+        files ~= [db.setFile(paths[i], paths[i], texts[i])]
     }
-    val count = askAll(mutable db, files)
+    val count = db.askAll(files)
     report("first build: {length(files)} files, {count} items", mutable db, started, 0)
 
-    mutable val holds = namesHold(mutable db, files)
+    mutable val holds = db.namesHold(files)
 
     // The edits go to the file with the most items.
     mutable val target = 0
     for i in 0..length(files) {
-        if length(items(mutable db, files[i]).items) > length(items(mutable db, files[target]).items) {
+        if length(db.items(files[i]).items) > length(db.items(files[target]).items) {
             target = i
         }
     }
     val path = paths[target]
     val text = texts[target]
-    val expected = 3 + length(items(mutable db, files[target]).items)
+    val expected = 3 + length(db.items(files[target]).items)
     val before = executed(db)
     val atTop = monotonicNanos()
-    _ = setFile(mutable db, path, path, "// a line added\n" ~ text)
-    _ = askAll(mutable db, files)
+    _ = db.setFile(path, path, "// a line added\n" ~ text)
+    _ = db.askAll(files)
     if !ran("a line added at the top of {path}", mutable db, atTop, before, expected) {
         holds = false
     }
 
-    _ = setFile(mutable db, path, path, text)
-    _ = askAll(mutable db, files)
-    match insideAFunction(mutable db, files[target]) {
+    _ = db.setFile(path, path, text)
+    _ = db.askAll(files)
+    match db.insideAFunction(files[target]) {
         Some(offset) => {
             val edited = slice(text, 0, offset) ~ "\n" ~ slice(text, offset, length(bytes(text)))
             val again = executed(db)
             val inBody = monotonicNanos()
-            _ = setFile(mutable db, path, path, edited)
-            _ = askAll(mutable db, files)
+            _ = db.setFile(path, path, edited)
+            _ = db.askAll(files)
             if !ran("a line added inside a function of {path}", mutable db, inBody, again, expected) {
                 holds = false
             }
@@ -99,8 +99,8 @@ def main(args: [String]): Unit ! IoError {
 private def askAll(mutable db: Database, files: [Int]): Int {
     mutable val count = 0
     for file in files {
-        for item in items(mutable db, file).items {
-            _ = itemSyntax(mutable db, item)
+        for item in db.items(file).items {
+            _ = db.itemSyntax(item)
             count += 1
         }
     }
@@ -132,8 +132,8 @@ private def namesHold(mutable db: Database, files: [Int]): Bool {
     mutable val errorCount = 0
     mutable val fileOwned = 0
     for file in files {
-        val t = tree(mutable db, file) ?? continue
-        val listed = items(mutable db, file).items
+        val t = db.tree(file) ?? continue
+        val listed = db.items(file).items
         val top = children(t, root(t))
         mutable val declared = 0
         for n in top {
@@ -147,9 +147,9 @@ private def namesHold(mutable db: Database, files: [Int]): Bool {
                 holds = false
             }
         }
-        mutable val carried = length(fileErrors(mutable db, file))
+        mutable val carried = length(db.fileErrors(file))
         for item in listed {
-            val syntax = itemSyntax(mutable db, item) ?? panic("an item listed has no syntax")
+            val syntax = db.itemSyntax(item) ?? panic("an item listed has no syntax")
             carried += length(errors(syntax))
             if writeBack(syntax) != source(syntax) {
                 eprintl("{itemName(db, item)}: its syntax doesn't give its text back")
@@ -161,7 +161,7 @@ private def namesHold(mutable db: Database, files: [Int]): Bool {
             eprintl("{pathOf(db, file)}: {length(errors(t))} syntax errors, but {carried} are in the file or its items")
             holds = false
         }
-        fileOwned += length(fileErrors(mutable db, file))
+        fileOwned += length(db.fileErrors(file))
         if length(listed) != declared {
             eprintl("{pathOf(db, file)}: {declared} declarations but {length(listed)} items")
             holds = false
@@ -188,11 +188,11 @@ private def namesHold(mutable db: Database, files: [Int]): Bool {
 // Where a line can be added inside the first function of a file whose body is a block: before its
 // closing brace.
 private def insideAFunction(mutable db: Database, file: Int): Int? {
-    for item in split(mutable db, file).items {
-        val t = itemSyntax(mutable db, item) ?? continue
+    for item in db.split(file).items {
+        val t = db.itemSyntax(item) ?? continue
         val n = root(t)
         if kind(t, n) == Function && kind(t, child(t, n, 3)) == Block {
-            return fileOffset(mutable db, item, tokenStart(t, lastToken(t, n)))
+            return db.fileOffset(item, tokenStart(t, lastToken(t, n)))
         }
     }
     None

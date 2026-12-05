@@ -60,7 +60,7 @@ def grow(mutable e: Engine, table: Int, index: Int): Unit {
 
 // An input was given a value: a revision of its own if the value differs from the last.
 def inputSet(mutable e: Engine, table: Int, index: Int, changed: Bool): Unit {
-    grow(mutable e, table, index)
+    e.grow(table, index)
     if changed {
         e.revision += 1
         e.tables[table].changedAt[index] = e.revision
@@ -98,7 +98,7 @@ def refresh<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
     if db.engine.depth > 0 {
         db.engine.frames[db.engine.depth - 1] ~= [key(table, index)]
     }
-    settle(mutable db, table, index)
+    db.settle(table, index)
 }
 
 // Leaves a key unverified until the check it assumed is finished.
@@ -112,7 +112,7 @@ def pend(mutable e: Engine, key: Int): Unit {
 }
 
 def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
-    grow(mutable db.engine, table, index)
+    db.engine.grow(table, index)
     val state = db.engine.tables[table].state[index]
     if state == computing {
         return false
@@ -141,7 +141,7 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
         for asked in db.engine.tables[table].asked[index] {
             val t = tableOf(asked)
             val i = indexOf(asked)
-            if !settle(mutable db, t, i) || db.engine.tables[t].changedAt[i] > verified {
+            if !db.settle(t, i) || db.engine.tables[t].changedAt[i] > verified {
                 stale = true
                 break
             }
@@ -153,7 +153,7 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
         if !stale {
             if inner < level {
                 db.engine.pendingCount = mark
-                pend(mutable db.engine, key(table, index))
+                db.engine.pend(key(table, index))
             } else {
                 for n in mark..db.engine.pendingCount {
                     val p = db.engine.pending[n]
@@ -169,16 +169,16 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
     val before = verified
     val outer = db.engine.assumed
     db.engine.assumed = nothingAssumed
-    begin(mutable db.engine, table, index)
+    db.engine.begin(table, index)
     val changed = db.computes[table](mutable db, index)
-    finish(mutable db.engine, table, index, changed)
+    db.engine.finish(table, index, changed)
     val inner = db.engine.assumed
     db.engine.assumed = if inner < outer => inner else outer
     if inner < db.engine.checking {
         // The answer was made while a check still open was taken as unchanged, so it holds only if
         // that check comes out unchanged.
         db.engine.tables[table].verifiedAt[index] = before
-        pend(mutable db.engine, key(table, index))
+        db.engine.pend(key(table, index))
     }
     true
 }
