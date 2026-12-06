@@ -10,6 +10,9 @@ import silver.db.memo
 //   Total       the sum of Double(i) for i below Count
 //   Ping, Pong  two queries that ask for each other, and Loop one that asks for itself
 //   Even(i)     whether Num(i) is even, so what asks for it changes less often than Num(i) does
+//
+// A member of a cycle answers its table's cycle value, so every query in one has a cycle value of
+// its own (the ones below are all negative) to show which answered.
 
 val numT: Int = 0
 val doubleT: Int = 1
@@ -26,6 +29,13 @@ val tailT: Int = 11
 val topT: Int = 12
 val sideT: Int = 13
 val underT: Int = 14
+val firstT: Int = 15
+val midT: Int = 16
+val lastT: Int = 17
+val hubT: Int = 18
+val spokeT: Int = 19
+val altT: Int = 20
+val rimT: Int = 21
 
 type Tables(
     nums: Memo<Int>,
@@ -42,20 +52,111 @@ type Tables(
     tails: Memo<Int>,
     tops: Memo<Int>,
     sides: Memo<Int>,
-    unders: Memo<Int>
+    unders: Memo<Int>,
+    firsts: Memo<Int>,
+    mids: Memo<Int>,
+    lasts: Memo<Int>,
+    hubs: Memo<Int>,
+    spokes: Memo<Int>,
+    alts: Memo<Int>,
+    rims: Memo<Int>
 )
 
 alias World = Db<Tables>
 
 def newWorld(): World => newDb(
     Tables(memo(0), memo(0), memo(0), memo(0), memo(0), memo(100), memo(200), memo(5), memo(false), memo(0),
-        memo(0), memo(0), memo(0), memo(0), memo(0)),
+        memo(-1), memo(-2), memo(-3), memo(-4), memo(-5), memo(-6), memo(-7), memo(-8),
+        memo(-9), memo(-10), memo(-11), memo(-12)),
     [input, computeDouble, computeParity, input, computeTotal, computePing, computePong, computeLoop,
         computeEven, computeSumEven, computeHead, computeTail,
-        computeTop, computeSide, computeUnder]
+        computeTop, computeSide, computeUnder, computeFirst, computeMid, computeLast,
+        computeHub, computeSpoke, computeAlt, computeRim]
 )
 
-// Head asks Tail, which asks Head back: a cycle whose answers depend on inputs.
+// First asks Mid only while Num(3) isn't 0, and is 7 either way; Mid is Last, and Last is First plus
+// one. So they are a cycle while Num(3) isn't 0, and no cycle once it is.
+def first(mutable db: World, i: Int): Int {
+    val ok = db.refresh(firstT, i)
+    answer(db.tables.firsts, i, ok)
+}
+
+def mid(mutable db: World, i: Int): Int {
+    val ok = db.refresh(midT, i)
+    answer(db.tables.mids, i, ok)
+}
+
+def last(mutable db: World, i: Int): Int {
+    val ok = db.refresh(lastT, i)
+    answer(db.tables.lasts, i, ok)
+}
+
+def computeFirst(mutable db: World, i: Int): Bool {
+    if db.num(3) != 0 {
+        _ = db.mid(i)
+    }
+    db.tables.firsts.store(i, 7)
+}
+
+def computeMid(mutable db: World, i: Int): Bool {
+    val value = db.last(i)
+    db.tables.mids.store(i, value)
+}
+
+def computeLast(mutable db: World, i: Int): Bool {
+    val value = db.first(i) + 1
+    db.tables.lasts.store(i, value)
+}
+
+// Hub asks Spoke while Num(3) isn't 0 and Alt while Num(4) isn't 0, and is 7; Spoke and Alt are
+// each Rim, and Rim is Hub plus one. So Spoke is in a cycle only while Num(3) isn't 0, and Alt only
+// while Num(4) isn't.
+def hub(mutable db: World, i: Int): Int {
+    val ok = db.refresh(hubT, i)
+    answer(db.tables.hubs, i, ok)
+}
+
+def spoke(mutable db: World, i: Int): Int {
+    val ok = db.refresh(spokeT, i)
+    answer(db.tables.spokes, i, ok)
+}
+
+def alt(mutable db: World, i: Int): Int {
+    val ok = db.refresh(altT, i)
+    answer(db.tables.alts, i, ok)
+}
+
+def rim(mutable db: World, i: Int): Int {
+    val ok = db.refresh(rimT, i)
+    answer(db.tables.rims, i, ok)
+}
+
+def computeHub(mutable db: World, i: Int): Bool {
+    if db.num(3) != 0 {
+        _ = db.spoke(i)
+    }
+    if db.num(4) != 0 {
+        _ = db.alt(i)
+    }
+    db.tables.hubs.store(i, 7)
+}
+
+def computeSpoke(mutable db: World, i: Int): Bool {
+    val value = db.rim(i)
+    db.tables.spokes.store(i, value)
+}
+
+def computeAlt(mutable db: World, i: Int): Bool {
+    val value = db.rim(i)
+    db.tables.alts.store(i, value)
+}
+
+def computeRim(mutable db: World, i: Int): Bool {
+    val value = db.hub(i) + 1
+    db.tables.rims.store(i, value)
+}
+
+// Head asks Tail, which asks Head back: a cycle whose members ask for inputs too.
 def head(mutable db: World, i: Int): Int {
     val ok = db.refresh(headT, i)
     answer(db.tables.heads, i, ok)
@@ -76,8 +177,8 @@ def computeTail(mutable db: World, i: Int): Bool {
     db.tables.tails.store(i, value)
 }
 
-// Top asks Side, then Under, then Num(0); Side asks Top back; Under asks Side and Num(2), and is in
-// the cycle only through Top, so its answer is always Side's plus 1000 times Num(2).
+// Top asks Side, then Under, then Num(0); Side asks Top back; Under asks Side and Num(2). Under is in
+// the cycle through Top, though asking Top first settles Side before Under asks for it.
 def top(mutable db: World, i: Int): Int {
     val ok = db.refresh(topT, i)
     answer(db.tables.tops, i, ok)
@@ -323,11 +424,11 @@ test "an answer nothing asks for any more isn't worked out again" {
     expect(db.total() == 0 + 2 + 4 + 198)
 }
 
-test "a query asked for while it is worked out answers what its table declares: a cycle of two" {
+test "every member of a cycle answers what its own table declares: a cycle of two" {
     mutable val db = worldOf(0)
-    // Ping asks Pong, which asks Ping: Pong gets Ping's 100 and is 110, so Ping is 111.
-    expect(db.ping(0) == 111)
-    expect(db.pong(0) == 110)
+    // Ping asks Pong, which asks Ping: both are in the cycle, so Ping is 100 and Pong 200.
+    expect(db.ping(0) == 100)
+    expect(db.pong(0) == 200)
     expect(executed(db) == 2)
     // Asking again, from the other end, works nothing out.
     expect(db.ran(pingAsk) == 0)
@@ -338,26 +439,82 @@ def pingAsk(mutable db: World): Unit {
     _ = db.pong(0)
 }
 
-test "a cycle of two asked from the other end answers with the other table's declaration" {
+test "a cycle of two asked from the other end answers the same" {
     mutable val db = worldOf(0)
-    // Pong first: Ping gets Pong's 200 and is 201, so Pong is 211.
-    expect(db.pong(3) == 211)
-    expect(db.ping(3) == 201)
+    expect(db.pong(3) == 200)
+    expect(db.ping(3) == 100)
 }
 
 test "a query that asks for itself answers what its table declares: a cycle of one" {
     mutable val db = worldOf(0)
-    expect(db.loop(0) == 6)
-    expect(db.loop(1) == 6)
+    expect(db.loop(0) == 5)
+    expect(db.loop(1) == 5)
     expect(executed(db) == 2)
 }
 
 test "a cycle is the same answer after an unrelated input changes" {
     mutable val db = worldOf(1)
-    expect(db.ping(0) == 111)
+    expect(db.ping(0) == 100)
     db.setNum(0, 9)
-    expect(db.ping(0) == 111)
-    expect(db.pong(0) == 110)
+    expect(db.ping(0) == 100)
+    expect(db.pong(0) == 200)
+}
+
+// Asks Top, Side and Under, starting with the one `start` names (0, 1 or 2), and gives their
+// answers in that order.
+def topSideUnder(mutable db: World, start: Int): [Int] {
+    if start == 1 {
+        _ = db.side(0)
+    } else if start == 2 {
+        _ = db.under(0)
+    }
+    [db.top(0), db.side(0), db.under(0)]
+}
+
+// The same for First, Mid and Last.
+def firstMidLast(mutable db: World, start: Int): [Int] {
+    if start == 1 {
+        _ = db.mid(0)
+    } else if start == 2 {
+        _ = db.last(0)
+    }
+    [db.first(0), db.mid(0), db.last(0)]
+}
+
+// The same for Hub, Spoke, Alt and Rim, with `start` up to 3.
+def hubSpokeAltRim(mutable db: World, start: Int): [Int] {
+    if start == 1 {
+        _ = db.spoke(0)
+    } else if start == 2 {
+        _ = db.alt(0)
+    } else if start == 3 {
+        _ = db.rim(0)
+    }
+    [db.hub(0), db.spoke(0), db.alt(0), db.rim(0)]
+}
+
+def firstMidLastWorld(n: Int): World {
+    mutable val db = newWorld()
+    db.setNum(3, n)
+    db
+}
+
+def hubWorld(spokes: Int, alts: Int): World {
+    mutable val db = newWorld()
+    db.setNum(3, spokes)
+    db.setNum(4, alts)
+    db
+}
+
+test "every member of a cycle answers its own cycle value, whichever member is asked first" {
+    for start in 0..3 {
+        // Asking Top first settles Side, in the cycle, before Under asks for it: Under is a member
+        // because Top is still being worked out, not because it found anything running.
+        mutable val db = worldOf(3)
+        expect(db.topSideUnder(start) == [-3, -4, -5])
+        mutable val other = firstMidLastWorld(1)
+        expect(other.firstMidLast(start) == [-6, -7, -8])
+    }
 }
 
 def headTailWorld(a: Int, b: Int): World {
@@ -367,18 +524,17 @@ def headTailWorld(a: Int, b: Int): World {
     db
 }
 
-test "a cycle worked out again after its inputs change answers as a fresh database asked in the same order" {
-    // Head first: Tail gets Head's 0 and is 1, so Head is 1 + 100.
+test "a cycle worked out again after its inputs change answers as a fresh database asked in the other order" {
     mutable val db = headTailWorld(1, 1)
-    expect(db.head(0) == 101)
-    expect(db.tail(0) == 1)
+    expect(db.head(0) == -1)
+    expect(db.tail(0) == -2)
     db.setNum(0, 2)
     db.setNum(1, 2)
     mutable val fresh = headTailWorld(2, 2)
-    val freshHead = fresh.head(0)
     val freshTail = fresh.tail(0)
-    expect(freshHead == 202 && freshTail == 2)
-    // Checking Head recomputes Tail, which must not be worked out from Head's old answer and kept.
+    val freshHead = fresh.head(0)
+    expect(freshHead == -1 && freshTail == -2)
+    // Checking Head works out Tail again inside it, and both stay in the cycle.
     expect(db.head(0) == freshHead)
     expect(db.tail(0) == freshTail)
     // Nor stay that way after an unrelated edit.
@@ -387,9 +543,9 @@ test "a cycle worked out again after its inputs change answers as a fresh databa
     expect(db.tail(0) == freshTail)
 }
 
-test "a cycle member worked out again in a check keeps no answer made from an old one, when only it changed" {
+test "a cycle member worked out again in a check, when only it changed, stays in the cycle" {
     mutable val db = headTailWorld(1, 1)
-    expect(db.head(0) == 101)
+    expect(db.head(0) == -1)
     db.setNum(1, 2)
     mutable val fresh = headTailWorld(1, 2)
     val freshHead = fresh.head(0)
@@ -401,16 +557,14 @@ test "a cycle member worked out again in a check keeps no answer made from an ol
 test "an answer worked out in a check from one that passed only by assuming the check keeps nothing old" {
     mutable val db = worldOf(3)
     db.setNum(1, 1)
-    // Side first, so its answer is made from Top's (and Under, asked while Side runs, from Side's 0).
-    _ = db.side(0)
+    // Side first: Top and Under are worked out inside it, and all three are in the cycle.
+    expect(db.side(0) == -4)
     db.setNum(2, 5)
     db.setNum(0, 7)
-    // Checking Top passes Side only by assuming Top, recomputes Under from Side, then finds Top
-    // stale; Side is worked out again from Top's 0, and Under, asked when Side isn't running, must
-    // follow it.
+    // Checking Top passes Side only by assuming Top, works Under out again, then finds Top stale;
+    // what passed or was worked out by assuming Top is checked again, and all three stay members.
     _ = db.top(0)
-    expect(db.under(0) == db.side(0) + 1000 * 5)
-    expect(db.top(0) == db.side(0) + db.under(0) + 100 * 7)
+    expect(db.topSideUnder(0) == [-3, -4, -5])
 }
 
 test "checking an old answer while a query is worked out doesn't count as that query asking" {
@@ -428,10 +582,10 @@ test "checking an old answer while a query is worked out doesn't count as that q
 
 test "a cycle of one isn't worked out again after an unrelated input changes" {
     mutable val db = worldOf(1)
-    expect(db.loop(0) == 6)
+    expect(db.loop(0) == 5)
     db.setNum(0, 9)
     expect(db.ran(loopAsk) == 0)
-    expect(db.loop(0) == 6)
+    expect(db.loop(0) == 5)
 }
 
 def loopAsk(mutable db: World): Unit {
@@ -440,13 +594,64 @@ def loopAsk(mutable db: World): Unit {
 
 test "a cycle of two keeps its answers after an unrelated input changes, whichever end is asked" {
     mutable val db = worldOf(1)
-    // Pong first: Ping gets Pong's 200 and is 201, so Pong is 211.
-    expect(db.pong(0) == 211)
+    expect(db.pong(0) == 200)
     db.setNum(0, 9)
     // Nothing either asked for changed, so neither is worked out and both answer as before.
     expect(db.ran(pingAsk) == 0)
-    expect(db.ping(0) == 201)
-    expect(db.pong(0) == 211)
+    expect(db.ping(0) == 100)
+    expect(db.pong(0) == 200)
+}
+
+test "a cycle's members answer as a fresh database once the cycle is gone" {
+    mutable val db = firstMidLastWorld(1)
+    expect(db.first(0) == -6)
+    expect(db.last(0) == -8)
+    // First stops asking Mid: its answer, 7, differs from its cycle value, so Last's and Mid's
+    // checks find it changed.
+    db.setNum(3, 0)
+    mutable val fresh = firstMidLastWorld(0)
+    expect(fresh.last(0) == 8)
+    expect(db.last(0) == fresh.last(0))
+    expect(db.mid(0) == fresh.mid(0))
+    expect(db.first(0) == 7)
+}
+
+test "a cycle keeps its answers after an unrelated input changes, whichever member is asked first" {
+    for start in 0..3 {
+        mutable val db = firstMidLastWorld(1)
+        expect(db.firstMidLast(0) == [-6, -7, -8])
+        db.setNum(5, 42)
+        val before = executed(db)
+        expect(db.firstMidLast(start) == [-6, -7, -8])
+        expect(executed(db) == before)
+    }
+}
+
+test "a cycle that forms while an old answer is checked takes in every member, whichever is asked first" {
+    for start in 0..3 {
+        mutable val db = firstMidLastWorld(0)
+        expect(db.firstMidLast(1) == [7, 8, 8])
+        db.setNum(3, 1)
+        // Asking First first works it out again, and it asks Mid, whose old answer is checked:
+        // Last's check finds First being worked out, so Last is worked out again inside Mid's
+        // check, and then Mid, which finds Last already settled in a cycle that isn't closed yet.
+        expect(db.firstMidLast(start) == [-6, -7, -8])
+        mutable val fresh = firstMidLastWorld(1)
+        expect(fresh.firstMidLast(start) == [-6, -7, -8])
+    }
+}
+
+test "a member that leaves a cycle which goes on answers as a fresh database does" {
+    for start in 0..4 {
+        mutable val db = hubWorld(1, 1)
+        expect(db.hubSpokeAltRim(0) == [-9, -10, -11, -12])
+        // Hub stops asking Spoke but still asks Alt: Spoke is out of the cycle, and is Rim's cycle
+        // value, though nothing Spoke asked for changed.
+        db.setNum(3, 0)
+        expect(db.hubSpokeAltRim(start) == [-9, -12, -11, -12])
+        mutable val fresh = hubWorld(0, 1)
+        expect(fresh.hubSpokeAltRim(start) == [-9, -12, -11, -12])
+    }
 }
 
 
