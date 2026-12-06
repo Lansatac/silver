@@ -1131,6 +1131,95 @@ version (unittest)
             optimization);
         finish(problems is null ? null : described("lang tests", optimization) ~ " failed:\n" ~ problems, workDirectory);
     }
+
+    /// Every case as the compiler written in Silver is given it (`compiler/tests/check`), whatever
+    /// `SILVER_CONFORMANCE_CASES` selects: the files of `lang`, then for each case the file it starts
+    /// from, its prelude, its companion test file, its packages with what each uses and every file
+    /// under its directory, what a file with no `module` line uses, and for a rejected case the
+    /// code of its first error and the file and line it's at. Paths are whole, written with `/`, and
+    /// `-` stands for no directory or file.
+    string caseList()
+    {
+        import std.path : absolutePath, relativePath;
+
+        static string slashes(string path)
+        {
+            return buildNormalizedPath(absolutePath(path)).replace("\\", "/");
+        }
+
+        static string[] filesUnder(string directory)
+        {
+            string[] files;
+            foreach (entry; dirEntries(directory, "*.ag", SpanMode.depth))
+            {
+                if (entry.isFile) files ~= slashes(entry.name);
+            }
+            return files.sort.release;
+        }
+
+        struct Listed
+        {
+            string directory;
+            Case c;
+        }
+
+        Listed[] all;
+        foreach (directory; ["tests", "panics", "errors", "exits", "testing", "rejected"])
+        {
+            foreach (name; caseNames(directory).sort.release)
+            {
+                all ~= Listed(directory, Case(name, buildPath(conformanceDirectory, directory, name ~ ".ag")));
+            }
+        }
+        auto described = inParallel(all, (Listed listed) {
+            auto c = listed.c;
+            auto packages = packagesFor(c);
+            auto text = "case " ~ listed.directory ~ "/" ~ c.name ~ "\nstart " ~ slashes(c.sourcePath) ~ "\n";
+            if (auto prelude = preludeFor(c)) text ~= "prelude " ~ prelude ~ "\n";
+            auto companion = c.sourcePath.stripExtension ~ ".test.ag";
+            if (listed.directory == "testing" && exists(companion)) text ~= "companion " ~ slashes(companion) ~ "\n";
+            foreach (p; packages.declared)
+            {
+                text ~= "package " ~ p.name ~ " " ~ (p.directory.length == 0 ? "-" : slashes(p.directory)) ~ "\n";
+                text ~= "uses " ~ p.name ~ " " ~ p.uses.join(",") ~ "\n";
+                if (p.directory.length > 0 && exists(p.directory))
+                {
+                    foreach (file; filesUnder(p.directory)) text ~= "file " ~ p.name ~ " " ~ file ~ "\n";
+                }
+            }
+            text ~= "scriptuses " ~ packages.scriptUses.join(",") ~ "\n";
+            foreach (home; packages.scriptHomes) text ~= "scripthome " ~ home.package_ ~ " " ~ slashes(home.directory) ~ "\n";
+            if (listed.directory == "rejected")
+            {
+                auto context = new SourceContext();
+                Program program;
+                Analysis analysis;
+                if (loadAndAnalyze(c, context, program, analysis) !is null)
+                {
+                    auto first = context.collector.errors.front;
+                    // An error about the packages is at no file.
+                    text ~= "expect " ~ cast(string) first.code ~ " " ~ (first.span.file.length == 0 ? "-" : slashes(first.span.file)) ~ " "
+                        ~ context.sources.locate(first.span).line.to!string ~ "\n";
+                }
+            }
+            return text ~ "end\n";
+        });
+        auto lang = buildPath(standardLibraryPath(), "lang");
+        auto text = "lang " ~ slashes(lang) ~ "\n";
+        foreach (file; filesUnder(lang)) text ~= "langfile " ~ file ~ "\n";
+        return text ~ described.join;
+    }
+}
+
+/// Run by compiler/tests/run.sh (run.ps1), which names the file to write in `SILVER_CASE_LIST`. Without
+/// it nothing is listed, since listing analyzes every rejected case a second time.
+@("The cases are listed for the compiler written in Silver")
+unittest
+{
+    auto list = environment.get("SILVER_CASE_LIST");
+    if (list is null) return;
+    mkdirRecurse(dirName(list));
+    write(list, caseList());
 }
 
 @("lang's own tests pass interpreted and compiled, and agree")

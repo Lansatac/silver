@@ -1,0 +1,29 @@
+// The codes of the errors these queries report, which are the D compiler's for the same errors
+// (`errorcodes/source/silver/errorcodes.d`), named as they are there.
+module silver.queries.codes
+
+val parseError: String = "AG0001"
+val moduleNotFound: String = "AG0002"
+val missingModuleDeclaration: String = "AG0003"
+val moduleDeclarationMismatch: String = "AG0004"
+val langImportsOutside: String = "AG0006"
+val notInCompanion: String = "AG0008"
+val importOutsideUses: String = "AG0011"
+val usesProgram: String = "AG0012"
+val packageCycle: String = "AG0013"
+val duplicateDeclaration: String = "AG0019"
+val ambiguousName: String = "AG0021"
+val unknownModuleMember: String = "AG0022"
+val mainInvalidDefinition: String = "AG0027"
+val privateMember: String = "AG0038"
+val intrinsicOutsideLang: String = "AG0042"
+val forwardCycle: String = "AG0046"
+val companionOverload: String = "AG0051"
+val duplicateOverload: String = "AG0082"
+
+// Every code a query here reports, which is what the check against the conformance suite holds
+// them to: a case the D compiler rejects with one of these has to be rejected here with it.
+def reportedCodes(): [String] => [parseError, moduleNotFound, missingModuleDeclaration, moduleDeclarationMismatch,
+    langImportsOutside, notInCompanion, importOutsideUses, usesProgram, packageCycle, duplicateDeclaration, ambiguousName,
+    unknownModuleMember, mainInvalidDefinition, privateMember, intrinsicOutsideLang, forwardCycle, companionOverload,
+    duplicateOverload]

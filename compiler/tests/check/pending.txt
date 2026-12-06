@@ -1,0 +1,32 @@
+# The conformance cases the queries built so far don't yet come out right on, which
+# compiler/tests/check reads: one to a line, as its directory and name. A case named here that
+# comes out as expected fails the stage, so this only shrinks.
+
+# What `main` can take is decided by its parameters' types.
+rejected/main-mutable-parameter
+rejected/main-parameter-type
+rejected/main-two-parameters
+
+# A name that two blanket imports bring is an error where it's used, in a body or a header.
+rejected/forward-blanket-clash
+rejected/import-blanket-clash
+rejected/prelude-clash-type
+
+# A call that fits functions of two modules equally well is an error at the call.
+rejected/forward-ambiguous-call
+rejected/forward-blanket-clash-call
+rejected/forward-blanket-clash-qualified
+rejected/forward-inside-own-overload
+rejected/import-hidden-beside-original
+rejected/prelude-clash-call
+
+# Whether two functions written by name in one module take the same parameters is decided by the
+# parameters' types.
+rejected/forward-bounds-only
+rejected/forward-duplicate-overload
+rejected/forward-private-listed-function
+rejected/import-listed-functions
+rejected/import-own-listed-function
+
+# A function declared in a body.
+rejected/nested-overload-duplicate

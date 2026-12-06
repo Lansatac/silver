@@ -1,9 +1,17 @@
-// Loads every file a list names into one database, each its own module, and asks for every item's
-// syntax: checks that every declaration is an item with a name no other item of its file has, and
-// prints how long the first build took, then the time and the queries run after a line is added at
-// the top of a file and after a line is added inside one of its functions. Each edit has to run the
-// parse, the split, the list and each of that file's items' syntax, and nothing more. It exits with
-// 1 when a check fails or a file can't be read.
+// Loads every file a list names into one database and asks for every item's syntax, every file's
+// declared names and what's wrong with its imports, which resolves each name an import lists:
+// checks that every declaration is an item with a name no other item of its file has, and prints
+// how long the first build took, then the time and the queries run after a line is added at the
+// top of a file and after a line is added inside one of its functions. Each edit has to run the
+// parse, the split, the list, the head, the sequence and each of that file's items' syntax, the
+// second the edited function's shape too, and nothing more. It exits with 1 when a check fails or a
+// file can't be read.
+//
+// A file is the module its `module` line names, in the package its name's first word is (its first
+// two under `silver`); one with no `module` line is named by its path, and they share one package.
+// Every package uses every other, so the imports that can be followed are. Some can't, the list
+// being every file of the repository and no one program: packages of one name are in several
+// directories of the conformance suite. How many is printed and not held.
 //
 //     itembench <list>
 module silver.itembench.main
@@ -46,11 +54,30 @@ def main(args: [String]): Unit ! IoError {
     mutable val db = newDatabase()
     val started = monotonicNanos()
     mutable val files: [Int] = []
+    mutable val modules: [String] = []
+    mutable val homes: [String] = []
+    mutable val packages: [String] = []
+    mutable val known: [String: Bool] = [:]
     for i in 0..length(paths) {
-        files ~= [db.setFile(paths[i], paths[i], texts[i])]
+        val named = moduleLine(texts[i]) ?? paths[i]
+        val home = packageOfModule(named)
+        modules ~= [named]
+        homes ~= [home]
+        if known[home] == None {
+            known[home] = true
+            packages ~= [home]
+        }
+    }
+    db.setProject(packages, Some("std.prelude"))
+    for home in packages {
+        db.setUses(home, packages)
+    }
+    for i in 0..length(paths) {
+        files ~= [db.give(paths[i], homes[i], modules[i], texts[i])]
     }
     val count = db.askAll(files)
-    report("first build: {length(files)} files, {count} items", mutable db, started, 0)
+    report("first build: {length(files)} files in {length(packages)} packages, {count} items", mutable db, started, 0)
+    db.reportImports(files)
 
     mutable val holds = db.namesHold(files)
 
@@ -63,25 +90,25 @@ def main(args: [String]): Unit ! IoError {
     }
     val path = paths[target]
     val text = texts[target]
-    val expected = 3 + length(db.items(files[target]).items)
+    val expected = 5 + length(db.items(files[target]).items)
     val before = executed(db)
     val atTop = monotonicNanos()
-    _ = db.setFile(path, path, "// a line added\n" ~ text)
+    _ = db.give(path, homes[target], modules[target], "// a line added\n" ~ text)
     _ = db.askAll(files)
     if !ran("a line added at the top of {path}", mutable db, atTop, before, expected) {
         holds = false
     }
 
-    _ = db.setFile(path, path, text)
+    _ = db.give(path, homes[target], modules[target], text)
     _ = db.askAll(files)
     match db.insideAFunction(files[target]) {
         Some(offset) => {
             val edited = slice(text, 0, offset) ~ "\n" ~ slice(text, offset, length(bytes(text)))
             val again = executed(db)
             val inBody = monotonicNanos()
-            _ = db.setFile(path, path, edited)
+            _ = db.give(path, homes[target], modules[target], edited)
             _ = db.askAll(files)
-            if !ran("a line added inside a function of {path}", mutable db, inBody, again, expected) {
+            if !ran("a line added inside a function of {path}", mutable db, inBody, again, expected + 1) {
                 holds = false
             }
         }
@@ -95,7 +122,14 @@ def main(args: [String]): Unit ! IoError {
     }
 }
 
-// Asks for every file's items and every item's syntax, and says how many items there are.
+val scripts: String = "(scripts)"
+
+// A file with no `module` line is given as a script, and any other as a module of its package.
+private def give(mutable db: Database, path: String, home: String, modulePath: String, text: String): Int =>
+    if home == scripts => db.setScript(path, home, modulePath, text) else db.setFileIn(path, home, modulePath, text)
+
+// Asks for every file's items, every item's syntax, the names each file declares and what's wrong
+// with its imports, and says how many items there are.
 private def askAll(mutable db: Database, files: [Int]): Int {
     mutable val count = 0
     for file in files {
@@ -103,8 +137,52 @@ private def askAll(mutable db: Database, files: [Int]): Int {
             _ = db.itemSyntax(item)
             count += 1
         }
+        _ = db.declared(file)
+        _ = db.check(file)
     }
     count
+}
+
+// The module a file's `module` line names, which is its first line that isn't blank or a comment.
+private def moduleLine(text: String): String? {
+    for line in lines(text) {
+        val written = trim(line)
+        if isEmpty(written) || startsWith(written, "//") || startsWith(written, "#!") {
+            continue
+        }
+        return match stripPrefix(written, "module ") {
+            Some(name) => Some(trim(name))
+            None => None
+        }
+    }
+    None
+}
+
+// The package a module is taken to be in: its name's first word, or its first two under `silver`.
+// A file with no `module` line is named by its path, and is in the package they all share.
+private def packageOfModule(name: String): String {
+    val words = split(name, ".")
+    if length(words) >= 2 && words[0] == "silver" => "{words[0]}.{words[1]}" else if endsWith(name, ".ag") => scripts else words[0]
+}
+
+private def reportImports(mutable db: Database, files: [Int]): Unit {
+    mutable val imports = 0
+    mutable val followed = 0
+    mutable val listed = 0
+    mutable val wrong = 0
+    for file in files {
+        val lines = db.head(file).imports
+        val targets = db.imports(file).targets
+        for i in 0..length(lines) {
+            imports += 1
+            listed += length(lines[i].names)
+            if targets[i] >= 0 {
+                followed += 1
+            }
+        }
+        wrong += length(db.check(file))
+    }
+    printl("{imports} imports, {followed} of them followed, listing {listed} names; {wrong} things wrong with imports and listed names")
 }
 
 private def report(what: String, mutable db: Database, started: Int, before: Int): Unit {

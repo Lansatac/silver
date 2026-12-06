@@ -123,7 +123,7 @@ def written(t: Tree, node: Int): String {
     out
 }
 
-private def joined(parts: [String], between: String): String {
+def joined(parts: [String], between: String): String {
     mutable val out = ""
     for i in 0..length(parts) {
         if i > 0 {

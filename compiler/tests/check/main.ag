@@ -1,0 +1,367 @@
+// Holds the queries built so far to the conformance suite. Each case a list names is given to one
+// database as a client would give it: every file of every package it has, what each package uses,
+// its prelude, and the file it starts from. What's wrong with the files the starting file reaches
+// through imports is then asked for, and:
+//
+//   - a case the D compiler accepts has to have nothing wrong;
+//   - a case it rejects with a code these queries report (`reportedCodes`) has to have that code at
+//     that line of that file, whatever the message says;
+//   - a case it rejects with any other code, which is a later layer's error, has to have nothing
+//     wrong here: these queries reporting something the D compiler didn't put first is looked at.
+//
+// The cases that don't come out so yet are named in the pending list, one to a line with `#`
+// starting a comment, and one named there that does come out is a failure too, so the list only
+// shrinks. The case list is written by the conformance tests (`caseList` in conformance.d), since
+// only they know how a case's packages are found. It exits with 1 when a case isn't as expected.
+//
+//     check <case list> <pending list>
+module silver.check.main
+
+import lang.process : exit
+import lang.string : slice
+import std.file
+import std.string
+import silver.db
+import silver.syntax
+import silver.queries
+
+type Package(name: String, directory: String, uses: [String], files: [String])
+
+type Expected(code: String, path: String, line: Int)
+
+type Case(name: String, start: String, prelude: String?, companion: String?, packages: [Package], scriptUses: [String],
+    scriptHomes: [(String, String)], rejected: Bool, first: Expected?)
+
+def main(args: [String]): Unit ! IoError {
+    if length(args) != 2 {
+        eprintl("usage: check <case list> <pending list>")
+        exit(2)
+    }
+    val (langFiles, cases) = readCases(readFile(args[0])?)
+    val pending = readPending(readFile(args[1])?)
+    if length(cases) == 0 || length(langFiles) == 0 {
+        eprintl("{args[0]} lists no cases, or no files of lang")
+        exit(2)
+    }
+    mutable val db = newDatabase()
+    mutable val texts: [String: String] = [:]
+    db.setFiles("lang", directoryOf(langFiles[0]), langFiles, mutable texts)
+    mutable val loaded: [String] = []
+    mutable val failures = 0
+    mutable val accepted = 0
+    mutable val matched = 0
+    mutable val later = 0
+    mutable val waiting = 0
+    mutable val named: [String: Bool] = [:]
+    for c in cases {
+        named[c.name] = true
+        loaded = db.give(c, loaded, mutable texts)
+        val wrong = db.verdict(c)
+        val listed = pending[c.name] != None
+        if wrong == "" && listed {
+            printl("{c.name}: comes out as expected, so it's to be taken off the pending list")
+            failures += 1
+        } else if wrong != "" && !listed {
+            printl("{c.name}: {wrong}")
+            failures += 1
+        } else if wrong != "" {
+            waiting += 1
+        } else if c.rejected && ours(c) {
+            matched += 1
+        } else if c.rejected {
+            later += 1
+        } else {
+            accepted += 1
+        }
+    }
+    for name in keys(pending) {
+        if named[name] == None {
+            printl("{name}: is in the pending list, and is no case")
+            failures += 1
+        }
+    }
+    printl("{length(cases)} cases: {accepted} accepted with nothing wrong, {matched} rejected with the same code at the same line, " ~
+        "{later} rejected by a later layer with nothing wrong here, {waiting} pending, {failures} not as expected")
+    if failures > 0 {
+        exit(1)
+    }
+}
+
+private def ours(c: Case): Bool {
+    val first = c.first ?? return false
+    for code in reportedCodes() {
+        if code == first.code {
+            return true
+        }
+    }
+    false
+}
+
+// ---- Reading the lists ----
+
+private def readPending(text: String): [String: Bool] {
+    mutable val pending: [String: Bool] = [:]
+    for line in lines(text) {
+        val name = match splitOnce(line, "#") {
+            Some((before, _)) => trim(before)
+            None => trim(line)
+        }
+        if !isEmpty(name) {
+            pending[name] = true
+        }
+    }
+    pending
+}
+
+// The files of `lang`, then the cases.
+private def readCases(text: String): ([String], [Case]) {
+    mutable val langFiles: [String] = []
+    mutable val cases: [Case] = []
+    mutable val name = ""
+    mutable val start = ""
+    mutable val prelude: String? = None
+    mutable val companion: String? = None
+    mutable val packages: [Package] = []
+    mutable val scriptUses: [String] = []
+    mutable val scriptHomes: [(String, String)] = []
+    mutable val first: Expected? = None
+    for line in lines(text) {
+        val (word, rest) = splitOnce(line, " ") ?? (line, "")
+        if word == "langfile" {
+            langFiles ~= [rest]
+        } else if word == "case" {
+            name = rest
+            start = ""
+            prelude = None
+            companion = None
+            packages = []
+            scriptUses = []
+            scriptHomes = []
+            first = None
+        } else if word == "start" {
+            start = rest
+        } else if word == "prelude" {
+            prelude = Some(rest)
+        } else if word == "companion" {
+            companion = Some(rest)
+        } else if word == "package" {
+            val (packageName, directory) = splitOnce(rest, " ") ?? (rest, "-")
+            packages ~= [Package(packageName, directory, [], [])]
+        } else if word == "uses" {
+            val (packageName, used) = splitOnce(rest, " ") ?? (rest, "")
+            for i in 0..length(packages) {
+                if packages[i].name == packageName {
+                    packages[i].uses = listOf(used)
+                }
+            }
+        } else if word == "file" {
+            val (packageName, path) = splitOnce(rest, " ") ?? (rest, "")
+            for i in 0..length(packages) {
+                if packages[i].name == packageName {
+                    packages[i].files ~= [path]
+                }
+            }
+        } else if word == "scriptuses" {
+            scriptUses = listOf(rest)
+        } else if word == "scripthome" {
+            scriptHomes ~= [splitOnce(rest, " ") ?? (rest, "")]
+        } else if word == "expect" {
+            val parts = split(rest, " ")
+            if length(parts) == 3 {
+                first = Some(Expected(parts[0], parts[1], parseInt(parts[2]) ?? 0))
+            }
+        } else if word == "end" {
+            cases ~= [Case(name, start, prelude, companion, packages, scriptUses, scriptHomes, startsWith(name, "rejected/"), first)]
+        }
+    }
+    (langFiles, cases)
+}
+
+private def listOf(text: String): [String] {
+    mutable val found: [String] = []
+    for part in split(text, ",") {
+        if !isEmpty(trim(part)) {
+            found ~= [trim(part)]
+        }
+    }
+    found
+}
+
+private def directoryOf(path: String): String {
+    val data = bytes(path)
+    mutable val end = length(data)
+    while end > 0 && data[end - 1] != 47 {
+        end -= 1
+    }
+    slice(path, 0, if end > 0 => end - 1 else 0)
+}
+
+private def baseName(path: String): String {
+    val directory = directoryOf(path)
+    val from = if isEmpty(directory) => 0 else length(bytes(directory)) + 1
+    stripSuffix(slice(path, from, length(bytes(path))), ".ag") ?? slice(path, from, length(bytes(path)))
+}
+
+// ---- Giving a case to the database ----
+
+// The module a file is by its package and its path under the package's directory: the package's
+// name for the directory's own `package.ag`, and otherwise the package's name and the path's parts.
+private def moduleOf(home: String, directory: String, path: String): String {
+    val below = stripSuffix(stripPrefix(path, "{directory}/") ?? path, ".ag") ?? path
+    if below == "package" => home else "{home}.{replace(below, "/", ".")}"
+}
+
+// Sets the files of a package: its modules, and their companion test files.
+private def setFiles(mutable db: Database, home: String, directory: String, files: [String], mutable texts: [String: String]): Unit {
+    for path in files {
+        val text = texts[path] ?? readOrEmpty(path)
+        texts[path] = text
+        match stripSuffix(path, ".test.ag") {
+            Some(tested) => {
+                _ = db.setCompanion(path, "{tested}.ag", text)
+            }
+            None => {
+                _ = db.setFileIn(path, home, moduleOf(home, directory, path), text)
+            }
+        }
+    }
+}
+
+private def readOrEmpty(path: String): String => match readFile(path) {
+    Ok(text) => text
+    Error(_) => {
+        eprintl("{path} can't be read")
+        exit(2)
+    }
+}
+
+// The package a file with no `module` line is given, by its module's name, which no package can be named.
+private def scriptPackage(name: String): String => "({name})"
+
+// Makes the database hold this case and nothing of the one before but `lang`: its packages and what
+// they use, their files, its prelude and the file it starts from. `loaded` is the files the case
+// before had, and the answer is this one's.
+private def give(mutable db: Database, c: Case, loaded: [String], mutable texts: [String: String]): [String] {
+    mutable val now: [String: Bool] = [:]
+    mutable val paths: [String] = [c.start]
+    now[c.start] = true
+    for p in c.packages {
+        for path in p.files {
+            now[path] = true
+            paths ~= [path]
+        }
+    }
+    if val companion = c.companion {
+        now[companion] = true
+        paths ~= [companion]
+    }
+    for path in loaded {
+        if now[path] == None {
+            db.removeFile(path)
+        }
+    }
+    val script = scriptPackage(baseName(c.start))
+    mutable val names: [String] = ["lang", script]
+    for p in c.packages {
+        names ~= [p.name]
+        db.setUses(p.name, p.uses)
+        db.setFiles(p.name, p.directory, p.files, mutable texts)
+    }
+    db.setProject(names, c.prelude)
+    // A file with no `module` line under a directory given to a package uses what the package does,
+    // and the package unless it's a program; the deepest such directory counts. Any other uses what
+    // the case says.
+    mutable val uses = c.scriptUses
+    mutable val deepest = -1
+    for (home, directory) in c.scriptHomes {
+        if startsWith(c.start, "{directory}/") && length(bytes(directory)) > deepest {
+            deepest = length(bytes(directory))
+            uses = if db.isProgram(home) => [] else [home]
+            for p in c.packages {
+                if p.name == home {
+                    uses ~= p.uses
+                }
+            }
+        }
+    }
+    db.setUses(script, uses)
+    // Every case starts from a file with no `module` line: a script.
+    val started = texts[c.start] ?? readOrEmpty(c.start)
+    texts[c.start] = started
+    _ = db.setScript(c.start, script, baseName(c.start), started)
+    if val companion = c.companion {
+        val text = texts[companion] ?? readOrEmpty(companion)
+        texts[companion] = text
+        _ = db.setCompanion(companion, c.start, text)
+    }
+    paths
+}
+
+private def isProgram(mutable db: Database, home: String): Bool {
+    val number = db.packageOf(home) ?? return false
+    db.program(number).file >= 0
+}
+
+// ---- What's wrong with a case ----
+
+// The files a case's program is made of: the one it starts from, its companion, and every file an
+// import reaches from them, `lang` and the prelude included.
+private def reached(mutable db: Database, c: Case): [Int] {
+    mutable val files: [Int] = []
+    mutable val seen: [Int: Bool] = [:]
+    for path in [Some(c.start), c.companion] {
+        if val given = path {
+            if val file = db.fileOf(given) {
+                files ~= [file]
+                seen[file] = true
+            }
+        }
+    }
+    mutable val next = 0
+    while next < length(files) {
+        val followed = db.imports(files[next])
+        for target in followed.targets ~ [followed.lang, followed.prelude] {
+            if target >= 0 && seen[target] == None {
+                seen[target] = true
+                files ~= [target]
+            }
+        }
+        next += 1
+    }
+    files
+}
+
+// Why a case isn't as expected, or "" when it is.
+private def verdict(mutable db: Database, c: Case): String {
+    mutable val found = db.projectDiagnostics()
+    for file in db.reached(c) {
+        found ~= db.diagnostics(file)
+    }
+    if !c.rejected {
+        if length(found) == 0 {
+            return ""
+        }
+        return "is accepted, but {shown(found[0])}{if length(found) > 1 => ", and {length(found) - 1} more" else ""}"
+    }
+    val first = c.first ?? return "is rejected, but the list has no error for it"
+    if !ours(c) {
+        if length(found) == 0 {
+            return ""
+        }
+        return "is rejected with {first.code}, a later layer's, but here {shown(found[0])}{if length(found) > 1 => ", and {length(found) - 1} more" else ""}"
+    }
+    for d in found {
+        // An error about the packages is at no file.
+        val nowhere = first.path == "-" && d.place.path == ""
+        if d.code == first.code && (nowhere || (d.place.path == first.path && d.place.line == first.line)) {
+            return ""
+        }
+    }
+    mutable val got = ""
+    for d in found {
+        got ~= "\n    {shown(d)}"
+    }
+    "{first.code} is expected at {first.path}({first.line}), and what's found is {if got == "" => "nothing" else got}"
+}
+
+private def shown(d: Located): String => "{d.code} at {d.place.path}({d.place.line},{d.place.column}): {d.message}"

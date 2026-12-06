@@ -1,0 +1,214 @@
+// The answers the compiler's queries keep, a table to a query, and the numbers given to what they're
+// keyed by: files, items, modules, packages and a file with a name. `database.ag` has the inputs and
+// the queries up to an item's syntax, `names.ag` the ones from there to what a name means.
+//
+// `Tables<X>` ends in a slot, `more`, for the tables of a package that adds queries of its own: its
+// tables are a type of its own in the slot, its queries take `Db<Tables<ItsTables<Y>>>`, and its
+// computes go after `computes()`, numbered from `tableCount`. Every query here is generic in `X`,
+// which it never looks at.
+module silver.queries.tables
+
+import std.range
+import silver.db
+import silver.syntax
+import silver.queries.naming
+
+val sourceT: Int = 0
+val infoT: Int = 1
+val treeT: Int = 2
+val splitT: Int = 3
+val itemsT: Int = 4
+val syntaxT: Int = 5
+val moduleFileT: Int = 6
+val usesT: Int = 7
+val projectT: Int = 8
+val packageFilesT: Int = 9
+val headT: Int = 10
+val sequenceT: Int = 11
+val shapeT: Int = 12
+val declaredT: Int = 13
+val declaresT: Int = 14
+val moduleHomeT: Int = 15
+val importsT: Int = 16
+val memberForwardsT: Int = 17
+val exportsT: Int = 18
+val lookupT: Int = 19
+val checkT: Int = 20
+val programT: Int = 21
+val forwardingT: Int = 22
+// Queries a client adds after these are numbered from here.
+val tableCount: Int = 23
+
+// ---- What a client says of a file and of the project ----
+
+// The module a file is by its package and its path, the package it's in, for a companion test file
+// the file it's the companion of, else -1, and whether it's a script: a file with no `module` line,
+// named after itself, that is nobody's module. A script in no package is given a package of its own
+// by the client, which says what it uses. A companion is kept with only `companionOf`, and
+// `fileInfo` answers its module's name and package as they are when asked.
+type FileInfo(modulePath: String, home: Int, companionOf: Int, isScript: Bool)
+
+// The packages there are, and the prelude's module, or -1 for none.
+type Project(packages: [Int], prelude: Int)
+
+// ---- The item layer ----
+
+// Where something is wrong in a file, with nothing that moves when a line is added elsewhere: in an
+// item, from `start` to `end` counted from the item's start; at an import, or with `name` at the
+// name it lists at that index; or at the `module` line. `extent` works out where that is now.
+type Where = InItem(item: Int, start: Int, end: Int) | InImport(index: Int, name: Int) | AtModuleLine
+
+// Something wrong, with its code.
+type Problem(code: String, message: String, at: Where)
+
+// A file's items in the order they're written, each with its node in the file's tree, its start and
+// its syntax errors, then the file's own syntax errors; every offset is the file's.
+type FileSplit(items: [Int], nodes: [Int], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
+
+// The items a file declares, ordered by name so that moving one changes nothing.
+type ItemList(items: [Int], diagnostics: [Problem])
+
+// A place in a file, its line and column counted from 1, the column in bytes.
+type Place(path: String, line: Int, column: Int)
+
+// What a client shows: a message, its code and where.
+type Located(place: Place, code: String, message: String)
+
+// ---- The names layer ----
+
+// An import as written: the module's name, the names it lists, and whether it's a `forward`.
+type ImportLine(path: String, names: [String], forward: Bool)
+
+// What a file says above its items, with no positions, so a line added anywhere leaves it equal.
+type FileHead(moduleLine: String?, imports: [ImportLine])
+
+type ItemKind = FunctionItem | ConstantItem | TypeItem | AliasItem | InterfaceItem | ConformItem | TestItem
+
+// A member of a sum that can be reached by a name: one the sum declares (`owned`), or an existing
+// type written `:Name` with no module path and no type arguments.
+type SumMember(name: String, start: Int, end: Int, owned: Bool)
+
+// What an item declares, read from its header: nothing here changes when its body does. Offsets are
+// counted from the item's start.
+type Shape(kind: ItemKind, name: String, isPrivate: Bool, isIntrinsic: Bool, nameStart: Int, nameEnd: Int, members: [SumMember])
+
+// A declaration a name can mean: an item, or with `member` the type a sum's item declares by that name.
+type Entity(item: Int, member: String)
+
+// One declaration of a name in a file.
+type Decl(name: String, entity: Entity, isPrivate: Bool)
+
+// A member that travels with a sum a forward lists: its name, what it is, and which import lists
+// the sum and at which of its names.
+type Travelled(name: String, entity: Entity, line: Int, listed: Int)
+
+// The names a file declares, ordered by name and then by item's name, its conformances and its
+// tests, which aren't names, each ordered by its item's name, and what's wrong between its own
+// declarations, in the order written.
+type Declared(names: [Decl], conformances: [Int], tests: [Int], problems: [Problem])
+
+// Where a module's name leads: the package whose name is the longest start of it, or -1, and the
+// file that is the module, or -1.
+type ModuleHome(home: Int, file: Int)
+
+// The `main` that makes a package a program: the file that declares it and its item, or -1 for both.
+type MainOf(file: Int, item: Int)
+
+// A file's imports followed: for each, in the order written, the file of the module it names, or -1
+// when it can't be imported, with why in `problems`; then the files of `lang` and the prelude where
+// the file sees them without an import, or -1.
+type Imports(targets: [Int], lang: Int, prelude: Int, problems: [Problem])
+
+// What a name means, as `modules.md` has it: `near` is what was written by name (a file's own
+// declarations and the imports and forwards that list the name), `far` what blanket imports and
+// forwards bring, the implicit ones included. Each is a set in a fixed order, and `far` holds only
+// what `near` doesn't hide: nothing when `near` has a constant, type, alias or interface, and only
+// functions when `near` has functions. More than one entity is one name only when all are functions,
+// which are overloads; anything else is two declarations, and whoever uses the name says so.
+type Names(near: [Entity], far: [Entity])
+
+// The answers of each query, then the numbers given to files, items, modules, packages and pairs of
+// a file and a name. An item's number is given the first time its file's split names it, and stands
+// for that name in that file from then on; `itemFiles`, `itemModules` and `itemNames` are indexed by
+// it, as `pairFiles` and `pairNames` are by a pair's.
+type Tables<X>(
+    sources: Memo<String?>,
+    infos: Memo<FileInfo>,
+    trees: Memo<Tree?>,
+    splits: Memo<FileSplit>,
+    items: Memo<ItemList>,
+    syntax: Memo<Tree?>,
+    moduleFiles: Memo<Int>,
+    uses: Memo<[Int]>,
+    project: Memo<Project>,
+    packageFiles: Memo<[Int]>,
+    heads: Memo<FileHead>,
+    sequences: Memo<[Int]>,
+    shapes: Memo<Shape?>,
+    declared: Memo<Declared>,
+    declares: Memo<[Decl]>,
+    located: Memo<ModuleHome>,
+    imports: Memo<Imports>,
+    memberForwards: Memo<[Travelled]>,
+    exports: Memo<Names>,
+    lookups: Memo<Names>,
+    checks: Memo<[Problem]>,
+    programs: Memo<MainOf>,
+    forwarding: Memo<[Bool]>,
+    files: Interner,
+    itemKeys: Interner,
+    itemFiles: [Int],
+    itemModules: [String],
+    itemNames: [ItemName],
+    modules: Interner,
+    packages: Interner,
+    pairs: Interner,
+    pairFiles: [Int],
+    pairNames: [String],
+    more: X
+)
+
+// A database with nothing in the slot, which is what a client that adds no queries has.
+alias Database = Db<Tables<Unit>>
+
+def newTables<X>(more: X): Tables<X> => Tables(
+    memo(None), memo(FileInfo("", -1, -1, false)), memo(None), memo(FileSplit([], [], [], [], [])), memo(ItemList([], [])), memo(None),
+    memo(-1), memo([]), memo(Project([], -1)), memo([]),
+    memo(FileHead(None, [])), memo([]), memo(None), memo(Declared([], [], [], [])), memo([]),
+    memo(ModuleHome(-1, -1)), memo(Imports([], -1, -1, [])), memo([]), memo(Names([], [])), memo(Names([], [])), memo([]), memo(MainOf(-1, -1)), memo([]),
+    newInterner(), newInterner(), [], [], [],
+    newInterner(), newInterner(), newInterner(), [], [],
+    more
+)
+
+def itemKey<X>(mutable tables: Tables<X>, file: Int, modulePath: String, name: ItemName): Int {
+    val key = tables.itemKeys.intern("{file} {qualified(modulePath, name)}")
+    if key == length(tables.itemFiles) {
+        tables.itemFiles ~= [file]
+        tables.itemModules ~= [modulePath]
+        tables.itemNames ~= [name]
+    }
+    key
+}
+
+// The number of a file with a name, which the queries that answer for one name are keyed by.
+def pair<X>(mutable tables: Tables<X>, file: Int, name: String): Int {
+    val key = tables.pairs.intern("{file} {name}")
+    if key == length(tables.pairFiles) {
+        tables.pairFiles ~= [file]
+        tables.pairNames ~= [name]
+    }
+    key
+}
+
+// `items` in the order of their keys, `keys[i]` being the key of `items[i]`.
+def orderedBy<T, K: Ord>(items: [T], keys: [K]): [T] {
+    if length(items) < 2 {
+        return items
+    }
+    mutable val ordered: [T] = []
+    for i in sortedBy(0..length(keys), (i: Int) => keys[i]) {
+        ordered ~= [items[i]]
+    }
+    ordered
+}
