@@ -654,6 +654,255 @@ test "a member that leaves a cycle which goes on answers as a fresh database doe
     }
 }
 
+// A query graph given by inputs, for comparing an old database with what the rule says. Edges(i) is
+// an input, a mask of the nodes Node(i) asks for, in increasing order; Node(i) is i + 1 folded with
+// each answer it asks for, and its cycle value is -1. So a node is a member exactly when it reaches
+// itself, and every other node is positive.
+val edgesT: Int = 0
+val nodeT: Int = 1
+
+type GraphTables(edges: Memo<Int>, nodes: Memo<Int>)
+
+alias Graph = Db<GraphTables>
+
+def newGraph(): Graph => newDb(GraphTables(memo(0), memo(-1)), [input, computeNode])
+
+def edges(mutable db: Graph, i: Int): Int {
+    val ok = db.refresh(edgesT, i)
+    answer(db.tables.edges, i, ok)
+}
+
+def node(mutable db: Graph, i: Int): Int {
+    val ok = db.refresh(nodeT, i)
+    answer(db.tables.nodes, i, ok)
+}
+
+def setEdges(mutable db: Graph, i: Int, mask: Int): Unit {
+    val changed = db.tables.edges.store(i, mask)
+    db.engine.inputSet(edgesT, i, changed)
+}
+
+def hasEdge(mask: Int, j: Int): Bool {
+    mutable val m = mask
+    for _ in 0..j {
+        m = m / 2
+    }
+    m % 2 == 1
+}
+
+def fold(value: Int, answer: Int): Int => (value * 7 + answer + 3) % 100003
+
+def computeNode(mutable db: Graph, i: Int): Bool {
+    val mask = db.edges(i)
+    mutable val value = i + 1
+    for j in 0..16 {
+        if hasEdge(mask, j) {
+            value = fold(value, db.node(j))
+        }
+    }
+    db.tables.nodes.store(i, value)
+}
+
+// What every node answers by the rule, worked out from the masks with no database.
+def expected(masks: [Int]): [Int] {
+    val n = length(masks)
+    mutable val reach: [[Bool]] = []
+    for i in 0..n {
+        mutable val row: [Bool] = []
+        for j in 0..n {
+            row ~= [hasEdge(masks[i], j)]
+        }
+        reach ~= [row]
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if reach[i][k] && reach[k][j] {
+                    reach[i][j] = true
+                }
+            }
+        }
+    }
+    mutable val values: [Int] = []
+    mutable val done: [Bool] = []
+    for i in 0..n {
+        values ~= [-1]
+        done ~= [reach[i][i]]
+    }
+    // A node outside every cycle asks only for members and nodes outside cycles further down, so
+    // filling those in until nothing changes ends.
+    mutable val progress = true
+    while progress {
+        progress = false
+        for i in 0..n {
+            if !done[i] {
+                mutable val ready = true
+                for j in 0..n {
+                    if hasEdge(masks[i], j) && !done[j] {
+                        ready = false
+                    }
+                }
+                if ready {
+                    mutable val value = i + 1
+                    for j in 0..n {
+                        if hasEdge(masks[i], j) {
+                            value = fold(value, values[j])
+                        }
+                    }
+                    values[i] = value
+                    done[i] = true
+                    progress = true
+                }
+            }
+        }
+    }
+    values
+}
+
+def nextRandom(seed: Int): Int => (seed * 1103515245 + 12345) % 2147483648
+
+// Asks every node, starting at `start` and going round, and gives what each answered.
+def askAll(mutable db: Graph, n: Int, start: Int): [Int] {
+    mutable val answers: [Int] = []
+    for i in 0..n {
+        answers ~= [0]
+    }
+    for k in 0..n {
+        val i = (start + k) % n
+        answers[i] = db.node(i)
+    }
+    answers
+}
+
+def graphOf(masks: [Int]): Graph {
+    mutable val db = newGraph()
+    for i in 0..length(masks) {
+        db.setEdges(i, masks[i])
+    }
+    db
+}
+
+test "a node asked after its cycle's head has finished, while the cycle's outermost answer is still worked out, is a member" {
+    // Root (0) asks Top and then U; Top asks Root and Side; Side asks Top; U asks Side. All four
+    // are one cycle (U, Side, Top, Root, U), so every node is -1 whichever is asked first.
+    val masks = [2 + 8, 1 + 4, 2, 4]
+    expect(expected(masks) == [-1, -1, -1, -1])
+    for start in 0..4 {
+        mutable val db = graphOf(masks)
+        expect(db.askAll(4, start) == [-1, -1, -1, -1], "asking node {start} first")
+    }
+}
+
+test "a node asking an answer whose cycle was found inside a check that then failed is a member" {
+    // Node 1 starts asking Node 0 and Node 2. Asking Node 2 checks it, which finds Node 1 stale
+    // and works it out inside the check, finding Node 0 in a cycle with it; the check then fails and
+    // Node 2 is worked out, and Node 3 asks Node 0, through which it reaches Node 2: all four are
+    // one cycle.
+    mutable val db = graphOf([2, 0, 10, 1])
+    _ = db.askAll(4, 0)
+    db.setEdges(1, 5)
+    expect(expected([2, 5, 10, 1]) == [-1, -1, -1, -1])
+    expect(db.askAll(4, 2) == [-1, -1, -1, -1])
+}
+
+def denseAfterEdit(n: Int): Int {
+    mutable val all = 1
+    for _ in 0..n {
+        all *= 2
+    }
+    mutable val masks: [Int] = []
+    for _ in 0..n {
+        masks ~= [all - 1]
+    }
+    mutable val db = graphOf(masks)
+    _ = db.askAll(n, 0)
+    db.setEdges(n - 1, all - 2)
+    val before = executed(db)
+    _ = db.askAll(n, 0)
+    executed(db) - before
+}
+
+// Every node asks every node, and the last stops asking the first. A fresh database works each out
+// once; the old one should take no more than twice that.
+test "a cycle of six where each asks every other works out each member at most twice after an edit" {
+    expect(denseAfterEdit(6) <= 12)
+}
+
+// Random graphs of `n` nodes: each is asked from every start on a fresh database, then edited a few
+// times, a few edges at a time, and after each edit the old database is asked for some of the nodes
+// from a random start and compared with the rule, and asked again with nothing edited, which works
+// nothing out.
+def differential(trials: Int, n: Int, edits: Int): String {
+    mutable val seed = 12345 + n
+    for trial in 0..trials {
+        mutable val masks: [Int] = []
+        for _ in 0..n {
+            mutable val mask = 0
+            mutable val bit = 1
+            for _ in 0..n {
+                seed = nextRandom(seed)
+                if (seed / 65536) % 3 == 0 {
+                    mask += bit
+                }
+                bit *= 2
+            }
+            masks ~= [mask]
+        }
+        for start in 0..n {
+            mutable val fresh = graphOf(masks)
+            val got = fresh.askAll(n, start)
+            if got != expected(masks) {
+                return "trial {trial}, fresh from {start}: masks {masks}, got {got}, expected {expected(masks)}"
+            }
+        }
+        mutable val db = graphOf(masks)
+        seed = nextRandom(seed)
+        _ = db.askAll(n, (seed / 65536) % n)
+        for edit in 0..edits {
+            val before = masks
+            seed = nextRandom(seed)
+            val flips = 1 + (seed / 65536) % 3
+            for _ in 0..flips {
+                seed = nextRandom(seed)
+                val i = (seed / 65536) % n
+                seed = nextRandom(seed)
+                val flip = (seed / 65536) % n
+                mutable val bit = 1
+                for _ in 0..flip {
+                    bit *= 2
+                }
+                masks[i] = if hasEdge(masks[i], flip) => masks[i] - bit else masks[i] + bit
+                db.setEdges(i, masks[i])
+            }
+            seed = nextRandom(seed)
+            val start = (seed / 65536) % n
+            seed = nextRandom(seed)
+            val asked = 1 + (seed / 65536) % n
+            val want = expected(masks)
+            for k in 0..asked {
+                val i = (start + k) % n
+                val got = db.node(i)
+                if got != want[i] {
+                    return "trial {trial}, edit {edit}: masks {before} then {masks}, asking {asked} from {start}, node {i} is {got}, expected {want}"
+                }
+            }
+            val runs = executed(db)
+            for k in 0..asked {
+                _ = db.node((start + k) % n)
+            }
+            if executed(db) != runs {
+                return "trial {trial}, edit {edit}: asking again with nothing edited worked {executed(db) - runs} out"
+            }
+        }
+    }
+    ""
+}
+
+test "random graphs answer by the rule, fresh from every start and old after edits" {
+    for n in 3..7 {
+        expect(differential(200, n, 12) == "")
+    }
+}
 
 // Nanoseconds for a plain loop of array reads and writes, to say how fast this build runs code at
 // all: the interpreter is a hundred times slower than optimized code, and the limit below is a
