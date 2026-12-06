@@ -1012,3 +1012,70 @@ test "after each of a run of edits a database answers as a fresh one given the s
     expect(seen[length(seen) - 1] == seen[2])
     expect(seen[2] != seen[3])
 }
+
+// ---- Found in review ----
+
+test "a companion's test with the name of one of its module's tests is a duplicate" {
+    mutable val db = newDatabase()
+    _ = db.add("geo.shape", tested)
+    val companion = db.setCompanion("geo.shape.test.ag", "geo.shape.ag", "test \"square\" \{ }\ntest \"area\" \{ }\n")
+    expect(db.problems(companion) == ["AG0019 2:1"])
+}
+
+test "a companion given before its module is in its module's package once the module is given" {
+    mutable val db = newDatabase()
+    db.setProject(["app", "lib"], None)
+    db.setUses("app", ["lib"])
+    val companion = db.setCompanion("app/m.test.ag", "app/m.ag", "import lib.tools\nval mine: Int = tool\n")
+    _ = db.setFileIn("app/m.ag", "app", "app.m", "module app.m\nprivate val secret: Int = 1\n")
+    _ = db.setFileIn("lib/tools.ag", "lib", "lib.tools", "module lib.tools\nval tool: Int = 1\n")
+    expect(db.problems(companion) == [])
+    expect(db.means(companion, "secret") == "app.m.secret | ")
+    expect(db.qualifiedMeans(companion, "app.m", "secret") == "app.m.secret | ")
+}
+
+test "a companion follows its module to the package the module is given again in" {
+    mutable val db = newDatabase()
+    db.setProject(["app", "lib", "other"], None)
+    db.setUses("app", ["lib"])
+    _ = db.setFileIn("lib/tools.ag", "lib", "lib.tools", "module lib.tools\nval tool: Int = 1\n")
+    _ = db.setFileIn("src/m.ag", "other", "other.m", "module other.m\n")
+    val companion = db.setCompanion("src/m.test.ag", "src/m.ag", "import lib.tools\n")
+    expect(db.problems(companion) == ["AG0011 1:1"])
+    _ = db.setFileIn("src/m.ag", "app", "app.m", "module app.m\n")
+    expect(db.problems(companion) == [])
+}
+
+test "a file with no module line that has a package's name doesn't take the place of that package's root module" {
+    mutable val db = newDatabase()
+    db.setProject(["cards", "app", "(cards)"], None)
+    db.setUses("app", ["cards"])
+    db.setUses("(cards)", ["cards"])
+    _ = db.setFileIn("cards/package.ag", "cards", "cards", "module cards\nval ace: Int = 1\n")
+    val user = db.setFileIn("app/main.ag", "app", "app.main", "module app.main\nimport cards\n")
+    expect(db.problems(user) == [])
+    val script = db.setFileIn("scripts/cards.ag", "(cards)", "cards", "import cards.deck\ndef main(): Unit \{ }\n")
+    expect(db.problems(user) == [])
+    expect(db.means(user, "ace") == " | cards.ace")
+    db.removeFile("scripts/cards.ag")
+    expect(db.means(user, "ace") == " | cards.ace")
+}
+
+test "a sum forwarded by name whose member the forwarding module declares too is a duplicate at the forward" {
+    mutable val db = newDatabase()
+    _ = db.add("parts", "module parts\ntype Shape = Round | Flat\n")
+    val kit = db.add("kit", "module kit\nforward import parts : Shape\ntype Round(x: Int)\n")
+    expect(db.problems(kit) == ["AG0019 2:24"])
+}
+
+test "the module a prelude names that isn't there is an error" {
+    mutable val db = newDatabase()
+    db.setProject(["lang", "std", ""], Some("std.prelude"))
+    _ = db.addIn("lang", "lang", "module lang\n")
+    val file = db.add("a", "val x: Int = 1\n")
+    mutable val codes: [String] = []
+    for d in db.projectDiagnostics() ~ db.diagnostics(file) {
+        codes ~= [d.code]
+    }
+    expect(codes == ["AG0002"])
+}
