@@ -64,7 +64,7 @@ Each of these takes any `Rng`:
 ## Open questions
 
 - A generator for secrets, from the system.
-- A range of draws, such as `draws(rng)`, now that a generator's `next` and a range's can share a name.
+- A range of draws, such as `draws(rng)`, or a generator that is also a `Range`, which keeps `next` for the range and names the in-place draw otherwise.
 - Drawing from an interval, as `nextInt(mutable rng, 1..7)`.
 - Splitting by a generator's own jump function where it has one.
 

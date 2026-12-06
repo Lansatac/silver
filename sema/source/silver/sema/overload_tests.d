@@ -88,12 +88,11 @@ unittest
     assert(a.collector.diagnostics[0].message.canFind("argument 1 has to be passed as `mutable`"));
 }
 
-@("two functions with the same mutable parameters are still duplicates")
+@("two functions with the same mutable parameters are duplicates")
 unittest
 {
     auto a = analyzed("def f(mutable x: Int): Unit => ()\ndef f(mutable y: Int): Unit => ()\ndef main(): Unit => ()");
     a.shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
-    assert(!a.collector.diagnostics[0].message.canFind("`mutable` alone"));
 }
 
 @("nested defs that differ only in mutable are duplicates")

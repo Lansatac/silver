@@ -22,7 +22,7 @@ test "contains" {
     expect(!set<String>().contains("red"))
 }
 
-test "add returns a new set and leaves its argument alone" {
+test "plus returns a new set and leaves its argument alone" {
     val s = set([1, 2])
     val t = plus(s, 3)
     expect(s.sorted() == [1, 2])
@@ -30,7 +30,7 @@ test "add returns a new set and leaves its argument alone" {
     expect(s.plus(4).sorted() == [1, 2, 4])
 }
 
-test "add on a mutable val changes it, and written out returns a new set" {
+test "add on a mutable val changes it, and plus leaves it alone" {
     mutable val s = set([1, 2])
     s.add(3)
     expect(s.sorted() == [1, 2, 3])
