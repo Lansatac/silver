@@ -2,7 +2,8 @@
 // own answer type, so asking gives that type with nothing to take apart.
 module silver.db.memo
 
-// `onCycle` is what the query answers when it is asked for while it is being worked out.
+// `onCycle` is what the query answers while it is in a cycle: while it asks, through others, for
+// itself.
 type Memo<V>(answers: [V?], onCycle: V)
 
 def memo<V>(onCycle: V): Memo<V> => Memo([], onCycle)
