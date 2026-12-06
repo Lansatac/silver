@@ -4,5 +4,6 @@ module silver.queries
 
 forward import silver.queries.naming
 forward import silver.queries.tables
+forward import silver.queries.codes
 forward import silver.queries.database
 forward import silver.queries.names

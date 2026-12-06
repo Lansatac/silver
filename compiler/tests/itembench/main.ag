@@ -73,7 +73,7 @@ def main(args: [String]): Unit ! IoError {
         db.setUses(home, packages)
     }
     for i in 0..length(paths) {
-        files ~= [db.setFileIn(paths[i], homes[i], modules[i], texts[i])]
+        files ~= [db.give(paths[i], homes[i], modules[i], texts[i])]
     }
     val count = db.askAll(files)
     report("first build: {length(files)} files in {length(packages)} packages, {count} items", mutable db, started, 0)
@@ -93,20 +93,20 @@ def main(args: [String]): Unit ! IoError {
     val expected = 5 + length(db.items(files[target]).items)
     val before = executed(db)
     val atTop = monotonicNanos()
-    _ = db.setFileIn(path, homes[target], modules[target], "// a line added\n" ~ text)
+    _ = db.give(path, homes[target], modules[target], "// a line added\n" ~ text)
     _ = db.askAll(files)
     if !ran("a line added at the top of {path}", mutable db, atTop, before, expected) {
         holds = false
     }
 
-    _ = db.setFileIn(path, homes[target], modules[target], text)
+    _ = db.give(path, homes[target], modules[target], text)
     _ = db.askAll(files)
     match db.insideAFunction(files[target]) {
         Some(offset) => {
             val edited = slice(text, 0, offset) ~ "\n" ~ slice(text, offset, length(bytes(text)))
             val again = executed(db)
             val inBody = monotonicNanos()
-            _ = db.setFileIn(path, homes[target], modules[target], edited)
+            _ = db.give(path, homes[target], modules[target], edited)
             _ = db.askAll(files)
             if !ran("a line added inside a function of {path}", mutable db, inBody, again, expected + 1) {
                 holds = false
@@ -121,6 +121,12 @@ def main(args: [String]): Unit ! IoError {
         exit(1)
     }
 }
+
+val scripts: String = "(scripts)"
+
+// A file with no `module` line is given as a script, and any other as a module of its package.
+private def give(mutable db: Database, path: String, home: String, modulePath: String, text: String): Int =>
+    if home == scripts => db.setScript(path, home, modulePath, text) else db.setFileIn(path, home, modulePath, text)
 
 // Asks for every file's items, every item's syntax, the names each file declares and what's wrong
 // with its imports, and says how many items there are.
@@ -156,7 +162,7 @@ private def moduleLine(text: String): String? {
 // A file with no `module` line is named by its path, and is in the package they all share.
 private def packageOfModule(name: String): String {
     val words = split(name, ".")
-    if length(words) > 2 && words[0] == "silver" => "{words[0]}.{words[1]}" else if endsWith(name, ".ag") => "(scripts)" else words[0]
+    if length(words) > 2 && words[0] == "silver" => "{words[0]}.{words[1]}" else if endsWith(name, ".ag") => scripts else words[0]
 }
 
 private def reportImports(mutable db: Database, files: [Int]): Unit {

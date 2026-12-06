@@ -681,13 +681,30 @@ test "intrinsic is allowed only in lang" {
 test "a file with no module line imports as any file does" {
     mutable val db = newDatabase()
     _ = db.add("geometry", geometry)
-    val script = db.add("hello", "import geometry\ndef main(): Unit \{ }\n")
+    val script = db.setScript("hello.ag", "", "hello", "import geometry\ndef main(): Unit \{ }\n")
     expect(db.means(script, "origin") == " | geometry.origin")
     expect(db.means(script, "main") == "hello.main() | ")
+    expect(db.qualifiedMeans(script, "hello", "main") == "hello.main() | ")
     expect(db.problems(script) == [])
 }
 
-test "a file with no module line can't be imported" {
+test "a script is nobody's module and isn't one of its package's files, until it's given as a module" {
+    mutable val db = newDatabase()
+    _ = db.setScript("hello.ag", "", "hello", "def main(): Unit \{ }\nval x: Int = 1\n")
+    val file = db.add("a", "import hello\n")
+    val loose = db.packageOf("") ?? panic("no package")
+    expect(db.problems(file) == ["AG0002 1:1"])
+    expect(length(db.packageFiles(loose)) == 1)
+    expect(db.program(loose) == MainOf(-1, -1))
+    _ = db.add("hello", "module hello\nval x: Int = 1\n")
+    expect(db.problems(file) == [])
+    expect(db.means(file, "x") == " | hello.x")
+    _ = db.setScript("hello.ag", "", "hello", "val x: Int = 1\n")
+    expect(db.problems(file) == ["AG0002 1:1"])
+    expect(length(db.packageFiles(loose)) == 1)
+}
+
+test "a module given with no module line can't be imported" {
     mutable val db = newDatabase()
     _ = db.add("hello", "val x: Int = 1\n")
     val file = db.add("a", "import hello\n")
@@ -700,7 +717,7 @@ test "a script uses what the package the client put it in uses" {
     db.withPackages()
     db.setProject(["shapes", "shapes.render", "app", "lang", "std", "(hello)"], Some("std.prelude"))
     db.setUses("(hello)", ["shapes.render"])
-    val script = db.addIn("(hello)", "hello", "import shapes.render.text\nimport shapes.circle\n")
+    val script = db.setScript("hello.ag", "(hello)", "hello", "import shapes.render.text\nimport shapes.circle\n")
     expect(db.problems(script) == ["AG0011 2:1"])
 }
 

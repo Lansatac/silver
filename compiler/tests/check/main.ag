@@ -4,9 +4,10 @@
 // through imports is then asked for, and:
 //
 //   - a case the D compiler accepts has to have nothing wrong;
-//   - a case it rejects with a code these queries can report has to have that code at that line of
-//     that file, whatever the message says. One rejected with any other code isn't looked at
-//     further: its error is a later layer's.
+//   - a case it rejects with a code these queries report (`reportedCodes`) has to have that code at
+//     that line of that file, whatever the message says;
+//   - a case it rejects with any other code, which is a later layer's error, has to have nothing
+//     wrong here: these queries reporting something the D compiler didn't put first is looked at.
 //
 // The cases that don't come out so yet are named in the pending list, one to a line with `#`
 // starting a comment, and one named there that does come out is a failure too, so the list only
@@ -30,10 +31,6 @@ type Expected(code: String, path: String, line: Int)
 
 type Case(name: String, start: String, prelude: String?, companion: String?, packages: [Package], scriptUses: [String],
     scriptHomes: [(String, String)], rejected: Bool, first: Expected?)
-
-// The codes the queries built so far report.
-def reported(): [String] => ["AG0001", "AG0002", "AG0003", "AG0004", "AG0006", "AG0008", "AG0011", "AG0012", "AG0013", "AG0019",
-    "AG0021", "AG0022", "AG0027", "AG0038", "AG0042", "AG0046", "AG0051", "AG0082"]
 
 def main(args: [String]): Unit ! IoError {
     if length(args) != 2 {
@@ -61,13 +58,7 @@ def main(args: [String]): Unit ! IoError {
         loaded = db.give(c, loaded, mutable texts)
         val wrong = db.verdict(c)
         val listed = pending[c.name] != None
-        if c.rejected && !ours(c) {
-            later += 1
-            if listed {
-                printl("{c.name}: is in the pending list, but its error is a later layer's")
-                failures += 1
-            }
-        } else if wrong == "" && listed {
+        if wrong == "" && listed {
             printl("{c.name}: comes out as expected, so it's to be taken off the pending list")
             failures += 1
         } else if wrong != "" && !listed {
@@ -75,8 +66,10 @@ def main(args: [String]): Unit ! IoError {
             failures += 1
         } else if wrong != "" {
             waiting += 1
-        } else if c.rejected {
+        } else if c.rejected && ours(c) {
             matched += 1
+        } else if c.rejected {
+            later += 1
         } else {
             accepted += 1
         }
@@ -88,7 +81,7 @@ def main(args: [String]): Unit ! IoError {
         }
     }
     printl("{length(cases)} cases: {accepted} accepted with nothing wrong, {matched} rejected with the same code at the same line, " ~
-        "{later} rejected by a later layer, {waiting} pending, {failures} not as expected")
+        "{later} rejected by a later layer with nothing wrong here, {waiting} pending, {failures} not as expected")
     if failures > 0 {
         exit(1)
     }
@@ -96,7 +89,7 @@ def main(args: [String]): Unit ! IoError {
 
 private def ours(c: Case): Bool {
     val first = c.first ?? return false
-    for code in reported() {
+    for code in reportedCodes() {
         if code == first.code {
             return true
         }
@@ -218,18 +211,16 @@ private def moduleOf(home: String, directory: String, path: String): String {
     if below == "package" => home else "{home}.{replace(below, "/", ".")}"
 }
 
-// Sets the files of a package, a module's companion test file after the module.
+// Sets the files of a package: its modules, and their companion test files.
 private def setFiles(mutable db: Database, home: String, directory: String, files: [String], mutable texts: [String: String]): Unit {
-    for companions in [false, true] {
-        for path in files {
-            if endsWith(path, ".test.ag") != companions {
-                continue
+    for path in files {
+        val text = texts[path] ?? readOrEmpty(path)
+        texts[path] = text
+        match stripSuffix(path, ".test.ag") {
+            Some(tested) => {
+                _ = db.setCompanion(path, "{tested}.ag", text)
             }
-            val text = texts[path] ?? readOrEmpty(path)
-            texts[path] = text
-            if companions {
-                _ = db.setCompanion(path, "{stripSuffix(path, ".test.ag") ?? path}.ag", text)
-            } else {
+            None => {
                 _ = db.setFileIn(path, home, moduleOf(home, directory, path), text)
             }
         }
@@ -294,12 +285,10 @@ private def give(mutable db: Database, c: Case, loaded: [String], mutable texts:
         }
     }
     db.setUses(script, uses)
-    // One with a `module` line is a module of one of the packages, set with their files.
-    if !db.hasModuleLine(c.start) {
-        val text = texts[c.start] ?? readOrEmpty(c.start)
-        texts[c.start] = text
-        _ = db.setFileIn(c.start, script, baseName(c.start), text)
-    }
+    // Every case starts from a file with no `module` line: a script.
+    val started = texts[c.start] ?? readOrEmpty(c.start)
+    texts[c.start] = started
+    _ = db.setScript(c.start, script, baseName(c.start), started)
     if val companion = c.companion {
         val text = texts[companion] ?? readOrEmpty(companion)
         texts[companion] = text
@@ -311,11 +300,6 @@ private def give(mutable db: Database, c: Case, loaded: [String], mutable texts:
 private def isProgram(mutable db: Database, home: String): Bool {
     val number = db.packageOf(home) ?? return false
     db.program(number).file >= 0
-}
-
-private def hasModuleLine(mutable db: Database, path: String): Bool {
-    val file = db.fileOf(path) ?? return false
-    db.head(file).moduleLine != None
 }
 
 // ---- What's wrong with a case ----
@@ -360,6 +344,12 @@ private def verdict(mutable db: Database, c: Case): String {
         return "is accepted, but {shown(found[0])}{if length(found) > 1 => ", and {length(found) - 1} more" else ""}"
     }
     val first = c.first ?? return "is rejected, but the list has no error for it"
+    if !ours(c) {
+        if length(found) == 0 {
+            return ""
+        }
+        return "is rejected with {first.code}, a later layer's, but here {shown(found[0])}{if length(found) > 1 => ", and {length(found) - 1} more" else ""}"
+    }
     for d in found {
         // An error about the packages is at no file.
         val nowhere = first.path == "-" && d.place.path == ""

@@ -8,6 +8,7 @@
 // which it never looks at.
 module silver.queries.tables
 
+import std.range
 import silver.db
 import silver.syntax
 import silver.queries.naming
@@ -40,26 +41,32 @@ val tableCount: Int = 23
 
 // ---- What a client says of a file and of the project ----
 
-// The module a file is by its package and its path, the package it's in, and for a companion test
-// file the file it's the companion of, else -1. A file started from that's in no package is given a
-// package of its own by the client, which says what it uses.
-type FileInfo(modulePath: String, home: Int, companionOf: Int)
+// The module a file is by its package and its path, the package it's in, for a companion test file
+// the file it's the companion of, else -1, and whether it's a script: a file with no `module` line,
+// named after itself, that is nobody's module. A script in no package is given a package of its own
+// by the client, which says what it uses. A companion is kept with only `companionOf`, and
+// `fileInfo` answers its module's name and package as they are when asked.
+type FileInfo(modulePath: String, home: Int, companionOf: Int, isScript: Bool)
 
 // The packages there are, and the prelude's module, or -1 for none.
 type Project(packages: [Int], prelude: Int)
 
 // ---- The item layer ----
 
-// Something wrong with an item, from `start` to `end` counted from the item's start, so it stays
-// equal when lines are added above the item. `place` works out where it is in the file.
-type Diagnostic(item: Int, start: Int, end: Int, code: String, message: String)
+// Where something is wrong in a file, with nothing that moves when a line is added elsewhere: in an
+// item, from `start` to `end` counted from the item's start; at an import, or with `name` at the
+// name it lists at that index; or at the `module` line. `extent` works out where that is now.
+type Where = InItem(item: Int, start: Int, end: Int) | InImport(index: Int, name: Int) | AtModuleLine
+
+// Something wrong, with its code.
+type Problem(code: String, message: String, at: Where)
 
 // A file's items in the order they're written, each with its node in the file's tree, its start and
 // its syntax errors, then the file's own syntax errors; every offset is the file's.
 type FileSplit(items: [Int], nodes: [Int], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
 
 // The items a file declares, ordered by name so that moving one changes nothing.
-type ItemList(items: [Int], diagnostics: [Diagnostic])
+type ItemList(items: [Int], diagnostics: [Problem])
 
 // A place in a file, its line and column counted from 1, the column in bytes.
 type Place(path: String, line: Int, column: Int)
@@ -91,10 +98,14 @@ type Entity(item: Int, member: String)
 // One declaration of a name in a file.
 type Decl(name: String, entity: Entity, isPrivate: Bool)
 
+// A member that travels with a sum a forward lists: its name, what it is, and which import lists
+// the sum and at which of its names.
+type Travelled(name: String, entity: Entity, line: Int, listed: Int)
+
 // The names a file declares, ordered by name and then by item's name, its conformances and its
 // tests, which aren't names, each ordered by its item's name, and what's wrong between its own
 // declarations, in the order written.
-type Declared(names: [Decl], conformances: [Int], tests: [Int], problems: [Diagnostic])
+type Declared(names: [Decl], conformances: [Int], tests: [Int], problems: [Problem])
 
 // Where a module's name leads: the package whose name is the longest start of it, or -1, and the
 // file that is the module, or -1.
@@ -102,12 +113,6 @@ type ModuleHome(home: Int, file: Int)
 
 // The `main` that makes a package a program: the file that declares it and its item, or -1 for both.
 type MainOf(file: Int, item: Int)
-
-// Where something about a file's names is wrong: at an import, or with `name` at the name it lists
-// at that index; at the `module` line; at the top of the file; or in an item, as a Diagnostic is.
-type Where = InImport(index: Int, name: Int) | AtModuleLine | AtTop | InItem(item: Int, start: Int, end: Int)
-
-type Problem(code: String, message: String, at: Where)
 
 // A file's imports followed: for each, in the order written, the file of the module it names, or -1
 // when it can't be imported, with why in `problems`; then the files of `lang` and the prelude where
@@ -144,7 +149,7 @@ type Tables<X>(
     declares: Memo<[Decl]>,
     located: Memo<ModuleHome>,
     imports: Memo<Imports>,
-    memberForwards: Memo<[Decl]>,
+    memberForwards: Memo<[Travelled]>,
     exports: Memo<Names>,
     lookups: Memo<Names>,
     checks: Memo<[Problem]>,
@@ -167,7 +172,7 @@ type Tables<X>(
 alias Database = Db<Tables<Unit>>
 
 def newTables<X>(more: X): Tables<X> => Tables(
-    memo(None), memo(FileInfo("", -1, -1)), memo(None), memo(FileSplit([], [], [], [], [])), memo(ItemList([], [])), memo(None),
+    memo(None), memo(FileInfo("", -1, -1, false)), memo(None), memo(FileSplit([], [], [], [], [])), memo(ItemList([], [])), memo(None),
     memo(-1), memo([]), memo(Project([], -1)), memo([]),
     memo(FileHead(None, [])), memo([]), memo(None), memo(Declared([], [], [], [])), memo([]),
     memo(ModuleHome(-1, -1)), memo(Imports([], -1, -1, [])), memo([]), memo(Names([], [])), memo(Names([], [])), memo([]), memo(MainOf(-1, -1)), memo([]),
@@ -194,4 +199,16 @@ def pair<X>(mutable tables: Tables<X>, file: Int, name: String): Int {
         tables.pairNames ~= [name]
     }
     key
+}
+
+// `items` in the order of their keys, `keys[i]` being the key of `items[i]`.
+def orderedBy<T, K: Ord>(items: [T], keys: [K]): [T] {
+    if length(items) < 2 {
+        return items
+    }
+    mutable val ordered: [T] = []
+    for i in sortedBy(0..length(keys), (i: Int) => keys[i]) {
+        ordered ~= [items[i]]
+    }
+    ordered
 }

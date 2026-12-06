@@ -290,14 +290,14 @@ test "a place in the file is worked out from the item's start, so it stays right
     val found = db.items(file).diagnostics
     expect(length(found) == 1)
     expect(found[0].message == "`f` already takes `()`; overloads need different parameter types" && found[0].code == "AG0082")
-    expect(db.place(found[0]) == Some(Place(path, 2, 5)))
+    expect(db.place(file, found[0]) == Some(Place(path, 2, 5)))
     val before = runs(db)
     _ = db.set("\n\n// three lines\ndef f(): Int => 1\ndef f(): Int => 1\n")
     db.askAll(file)
     // The diagnostic is the same value, and what depends on the list didn't run.
     expect(db.items(file).diagnostics == found)
     expect(since(db, before) == (1, 1, 1, 2, 0, 0))
-    expect(db.place(found[0]) == Some(Place(path, 5, 5)))
+    expect(db.place(file, found[0]) == Some(Place(path, 5, 5)))
 }
 
 test "an offset in an item is its start in the file plus the offset" {
@@ -345,7 +345,7 @@ test "an error inside one item leaves every other item there, named and with equ
     expect(db.fileErrors(file).length() == 0)
     val found = db.syntaxDiagnostics(g)
     expect(length(found) == 1)
-    expect(db.place(found[0]) == Some(Place(path, 4, 15)))
+    expect(db.place(file, found[0]) == Some(Place(path, 4, 15)))
     expect(db.syntaxDiagnostics(f).length() == 0)
     expect(db.syntaxDiagnostics(h).length() == 0)
     val t = db.itemSyntax(g) ?? panic("no syntax")
@@ -378,7 +378,7 @@ test "an item's syntax error is placed from the item's start, so it stays right 
     db.askAll(file)
     expect(since(db, before) == (1, 1, 1, 3, 0, 0))
     expect(db.syntaxDiagnostics(g) == found)
-    expect(db.place(found[0]) == Some(Place(path, 6, 15)))
+    expect(db.place(file, found[0]) == Some(Place(path, 6, 15)))
 }
 
 test "a declaration that doesn't parse isn't an item; its error is the file's, and the others are untouched" {
@@ -431,7 +431,7 @@ test "a block left open is its function's error, at the function's end, and the 
     expect(length(found) == 2)
     expect(found[0].message == "expected a new line or `;`, but got the end of the file")
     expect(found[1].message == "expected `}`, but got `def`")
-    expect(db.place(found[1]) == Some(Place(path, 2, 6)))
+    expect(db.place(file, found[1]) == Some(Place(path, 2, 6)))
     expect(db.syntaxDiagnostics(g).length() == 0)
     expect(db.fileErrors(file).length() == 0)
     // Closing the block changes f and nothing that depends on g.
