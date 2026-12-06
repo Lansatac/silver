@@ -1,0 +1,479 @@
+// Sets: values with no repeats and no order. Changing one copies a few small nodes and shares the
+// rest with the set it was made from.
+module std.set
+
+import std.bits
+import std.hash
+import std.internal.set
+
+// A field comes before a function in `s.name()`, so none is named as a function a set is called
+// with: it's `size`, not `count`.
+type Set<T>(root: Node<T>, size: Int)
+
+// An empty set.
+def set<T>(): Set<T> {
+    val none: [Node<T>] = []
+    Set(Many(0, none), 0)
+}
+
+// A set of the elements of `items`, without repeats.
+def set<C: Iterable<R>, R: Range<T>, T>(items: C): Set<T> {
+    mutable val s = set<T>()
+    for value in iterate(items) {
+        s = add(s, value)
+    }
+    s
+}
+
+private def bitAt(index: UInt): UInt {
+    val one: UInt = 1
+    one << index
+}
+private def below(bitmap: UInt, bit: UInt): Int => countOnes(bitmap & (bit - 1))
+private def inserted<T>(items: [T], at: Int, item: T): [T] => items[0..at] ~ [item] ~ items[at..]
+private def removed<T>(items: [T], at: Int): [T] => items[0..at] ~ items[(at + 1)..]
+private def replaced<T>(items: [T], at: Int, item: T): [T] {
+    mutable val changed = items
+    changed[at] = item
+    changed
+}
+
+private def has<T>(node: Node<T>, code: UInt, shift: Int, value: T): Bool => match node {
+    One(own, held) => own == code && held == value
+    Many(bitmap, children) => {
+        val bit = bitAt((code >> shift) & 31)
+        if bitmap & bit == 0 => false else has(children[below(bitmap, bit)], code, shift + 5, value)
+    }
+    Same(own, all) => {
+        if own == code {
+            for held in all {
+                if held == value { return true }
+            }
+        }
+        false
+    }
+}
+
+// A node of `a` and `b`, whose hashes `codeA` and `codeB` differ, at `shift`.
+private def split<T>(a: Node<T>, codeA: UInt, b: Node<T>, codeB: UInt, shift: Int): Node<T> {
+    val chunkA = (codeA >> shift) & 31
+    val chunkB = (codeB >> shift) & 31
+    if chunkA == chunkB { return Many(bitAt(chunkA), [split(a, codeA, b, codeB, shift + 5)]) }
+    if chunkA < chunkB => Many(bitAt(chunkA) | bitAt(chunkB), [a, b]) else Many(bitAt(chunkA) | bitAt(chunkB), [b, a])
+}
+
+// `node` with `value`, which it doesn't have.
+private def put<T>(node: Node<T>, code: UInt, shift: Int, value: T): Node<T> => match node {
+    One(own, held) => if own == code => Same(code, [held, value]) else split(node, own, One(code, value), code, shift)
+    Many(bitmap, children) => {
+        if bitmap == 0 { return One(code, value) }
+        val bit = bitAt((code >> shift) & 31)
+        val at = below(bitmap, bit)
+        if bitmap & bit == 0 => Many(bitmap | bit, inserted(children, at, One(code, value)))
+        else Many(bitmap, replaced(children, at, put(children[at], code, shift + 5, value)))
+    }
+    Same(own, all) => if own == code => Same(code, all ~ [value]) else split(node, own, One(code, value), code, shift)
+}
+
+// `node` without `value`, which it has, or `None` when that leaves nothing.
+private def take<T>(node: Node<T>, code: UInt, shift: Int, value: T): Node<T>? => match node {
+    One(_, _) => None
+    Many(bitmap, children) => {
+        val bit = bitAt((code >> shift) & 31)
+        val at = below(bitmap, bit)
+        if val left = take(children[at], code, shift + 5, value) {
+            return Some(settled(bitmap, replaced(children, at, left)))
+        }
+        if length(children) == 1 { return None }
+        Some(settled(bitmap ^ bit, removed(children, at)))
+    }
+    Same(own, all) => {
+        mutable val rest: [T] = []
+        for held in all {
+            if held != value { rest ~= [held] }
+        }
+        if length(rest) == 1 => Some(One(own, rest[0])) else Some(Same(own, rest))
+    }
+}
+
+// A node of `children`, or its one child when that isn't a node itself, which can sit a level up.
+private def settled<T>(bitmap: UInt, children: [Node<T>]): Node<T> {
+    if length(children) == 1 {
+        match children[0] {
+            Many(_, _) => ()
+            _ => { return children[0] }
+        }
+    }
+    Many(bitmap, children)
+}
+
+def contains<T>(s: Set<T>, value: T): Bool => has(s.root, hash(value), 0, value)
+
+// How many elements `s` has.
+def length<T>(s: Set<T>): Int => s.size
+def isEmpty<T>(s: Set<T>): Bool => s.size == 0
+
+// `s` with `value`, or `s` itself when it has it already.
+def add<T>(s: Set<T>, value: T): Set<T> {
+    val code = hash(value)
+    if has(s.root, code, 0, value) { return s }
+    if value != value {
+        panic("A set's element has to be equal to itself, and this one isn't, so it could never be found")
+    }
+    Set(put(s.root, code, 0, value), s.size + 1)
+}
+
+// Adds `value` to `s`, unless it has it already.
+def add<T>(mutable s: Set<T>, value: T): Unit {
+    s = add(s, value)
+}
+
+// `s` without `value`, or `s` itself when it doesn't have it.
+def without<T>(s: Set<T>, value: T): Set<T> {
+    val code = hash(value)
+    if !has(s.root, code, 0, value) { return s }
+    Set(take(s.root, code, 0, value) ?? set<T>().root, s.size - 1)
+}
+
+// Removes `value` from `s`, if it has it.
+def remove<T>(mutable s: Set<T>, value: T): Unit {
+    s = without(s, value)
+}
+
+// The operations on two sets walk both tries together, a level at a time, keeping or dropping
+// whole subtrees that only one set has a part of, so that no element is hashed again. Where one
+// trie has an element and the other a `Many`, the element is taken as a `Many` of one child.
+private type Combine = Union | Intersect | Except | SymmetricExcept
+
+private def codeOf<T>(leaf: Node<T>): UInt => match leaf {
+    One(code, _) => code
+    Same(code, _) => code
+    Many(_, _) => panic("A set's trie has a node where an element belongs")
+}
+
+private def valuesOf<T>(leaf: Node<T>): [T] => match leaf {
+    One(_, value) => [value]
+    Same(_, all) => all
+    Many(_, _) => panic("A set's trie has a node where an element belongs")
+}
+
+private def isLeaf<T>(node: Node<T>): Bool => match node {
+    Many(_, _) => false
+    _ => true
+}
+
+private def bitmapOf<T>(node: Node<T>, shift: Int): UInt => match node {
+    Many(bitmap, _) => bitmap
+    _ => bitAt((codeOf(node) >> shift) & 31)
+}
+
+private def childrenOf<T>(node: Node<T>): [Node<T>] => match node {
+    Many(_, children) => children
+    _ => [node]
+}
+
+private def among<T>(values: [T], value: T): Bool {
+    for held in values {
+        if held == value { return true }
+    }
+    false
+}
+
+// The node of `values`, which all hash to `code`, or `None` when there are none.
+private def leafOf<T>(code: UInt, values: [T]): Node<T>? {
+    if length(values) == 0 { return None }
+    if length(values) == 1 { return Some(One(code, values[0])) }
+    Some(Same(code, values))
+}
+
+// What `how` makes of two nodes at one level: `node`, or `None` when that's nothing, how many
+// elements the two have in common, from which the result's size follows, and whether `node` is the
+// first of them unchanged, so that a node above it can be kept too.
+private type Combined<T>(node: Node<T>?, common: Int, unchanged: Bool)
+
+private def combined<T>(how: Combine, a: Node<T>, b: Node<T>, shift: Int): Combined<T> {
+    if isLeaf(a) && isLeaf(b) {
+        val codeA = codeOf(a)
+        val codeB = codeOf(b)
+        if codeA != codeB {
+            return match how {
+                Intersect => Combined(None, 0, false)
+                Except => Combined(Some(a), 0, true)
+                _ => Combined(Some(split(a, codeA, b, codeB, shift)), 0, false)
+            }
+        }
+        match (a, b) {
+            (One(_, x), One(_, y)) => {
+                if x == y {
+                    return if how == Union || how == Intersect => Combined(Some(a), 1, true) else Combined(None, 1, false)
+                }
+                return match how {
+                    Intersect => Combined(None, 0, false)
+                    Except => Combined(Some(a), 0, true)
+                    _ => Combined(Some(Same(codeA, [x, y])), 0, false)
+                }
+            }
+            _ => ()
+        }
+        val inA = valuesOf(a)
+        val inB = valuesOf(b)
+        mutable val kept: [T] = []
+        mutable val common = 0
+        for value in inA {
+            val shared = among(inB, value)
+            if shared { common += 1 }
+            val keep = match how {
+                Union => true
+                Intersect => shared
+                Except => !shared
+                SymmetricExcept => !shared
+            }
+            if keep { kept ~= [value] }
+        }
+        if how == Union || how == SymmetricExcept {
+            for value in inB {
+                if !among(inA, value) { kept ~= [value] }
+            }
+        }
+        // Keeping as many as `a` has is keeping `a` as it is, but in a symmetric difference, which any
+        // element of `b` changes.
+        if how != SymmetricExcept && length(kept) == length(inA) {
+            return Combined(Some(a), common, true)
+        }
+        return Combined(leafOf(codeA, kept), common, false)
+    }
+    val bitmapA = bitmapOf(a, shift)
+    val bitmapB = bitmapOf(b, shift)
+    val childrenA = childrenOf(a)
+    val childrenB = childrenOf(b)
+    val keepA = how != Intersect
+    val keepB = how == Union || how == SymmetricExcept
+    // While what's been made is `a`'s children so far unchanged, `children` is left empty, and the
+    // first change starts it from them.
+    mutable val unchanged = !isLeaf(a)
+    mutable val bitmap: UInt = 0
+    mutable val children: [Node<T>] = []
+    mutable val common = 0
+    mutable val left = bitmapA | bitmapB
+    while left != 0 {
+        val bit = left & (~left +% 1)
+        left = left ^ bit
+        val inA = bitmapA & bit != 0
+        val inB = bitmapB & bit != 0
+        val result = if inA && inB => combined(how, childrenA[below(bitmapA, bit)], childrenB[below(bitmapB, bit)], shift + 5)
+            else if inA => Combined(if keepA => Some(childrenA[below(bitmapA, bit)]) else None, 0, keepA)
+            else Combined(if keepB => Some(childrenB[below(bitmapB, bit)]) else None, 0, !keepB)
+        common += result.common
+        if unchanged && !result.unchanged {
+            unchanged = false
+            bitmap = bitmapA & (bit - 1)
+            children = childrenA[0..below(bitmapA, bit)]
+        }
+        if !unchanged {
+            if val kept = result.node {
+                bitmap = bitmap | bit
+                children ~= [kept]
+            }
+        }
+    }
+    if unchanged { return Combined(Some(a), common, true) }
+    if length(children) == 0 { return Combined(None, common, false) }
+    Combined(Some(settled(bitmap, children)), common, false)
+}
+
+private def combinedSets<T>(how: Combine, a: Set<T>, b: Set<T>): Set<T> {
+    val result = combined(how, a.root, b.root, 0)
+    val common = result.common
+    if result.unchanged { return a }
+    val root = result.node
+    val size = match how {
+        Union => a.size + b.size - common
+        Intersect => common
+        Except => a.size - common
+        SymmetricExcept => a.size + b.size - 2 * common
+    }
+    Set(root ?? set<T>().root, size)
+}
+
+// The elements of either set.
+def union<T>(a: Set<T>, b: Set<T>): Set<T> {
+    if b.size == 0 { return a }
+    if a.size == 0 { return b }
+    combinedSets(Union, a, b)
+}
+
+// The elements of both sets.
+def intersect<T>(a: Set<T>, b: Set<T>): Set<T> {
+    if a.size == 0 { return a }
+    if b.size == 0 { return b }
+    combinedSets(Intersect, a, b)
+}
+
+// The elements of `a` that aren't in `b`.
+def except<T>(a: Set<T>, b: Set<T>): Set<T> {
+    if a.size == 0 || b.size == 0 { return a }
+    combinedSets(Except, a, b)
+}
+
+// The elements of one set or the other but not both.
+def symmetricExcept<T>(a: Set<T>, b: Set<T>): Set<T> {
+    if b.size == 0 { return a }
+    if a.size == 0 { return b }
+    combinedSets(SymmetricExcept, a, b)
+}
+
+def unionWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
+    s = union(s, other)
+}
+def intersectWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
+    s = intersect(s, other)
+}
+def exceptWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
+    s = except(s, other)
+}
+def symmetricExceptWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
+    s = symmetricExcept(s, other)
+}
+
+def opOr<T>(a: Set<T>, b: Set<T>): Set<T> => union(a, b)
+def opAnd<T>(a: Set<T>, b: Set<T>): Set<T> => intersect(a, b)
+def opSub<T>(a: Set<T>, b: Set<T>): Set<T> => except(a, b)
+def opXor<T>(a: Set<T>, b: Set<T>): Set<T> => symmetricExcept(a, b)
+
+// Whether every element of `a`, a node at `shift`, is in `b`, another.
+private def within<T>(a: Node<T>, b: Node<T>, shift: Int): Bool {
+    if isLeaf(a) {
+        val code = codeOf(a)
+        match b {
+            Many(bitmap, children) => {
+                val bit = bitAt((code >> shift) & 31)
+                return bitmap & bit != 0 && within(a, children[below(bitmap, bit)], shift + 5)
+            }
+            _ => {
+                if codeOf(b) != code { return false }
+                val inB = valuesOf(b)
+                for value in valuesOf(a) {
+                    if !among(inB, value) { return false }
+                }
+                return true
+            }
+        }
+    }
+    // A `Many` holds elements of more than one hash, so no single element or `Same` has them all.
+    if isLeaf(b) { return false }
+    val bitmapA = bitmapOf(a, shift)
+    val bitmapB = bitmapOf(b, shift)
+    if bitmapA & ~bitmapB != 0 { return false }
+    val childrenA = childrenOf(a)
+    val childrenB = childrenOf(b)
+    mutable val left = bitmapA
+    mutable val i = 0
+    while left != 0 {
+        val bit = left & (~left +% 1)
+        left = left ^ bit
+        if !within(childrenA[i], childrenB[below(bitmapB, bit)], shift + 5) { return false }
+        i += 1
+    }
+    true
+}
+
+// Whether `a` and `b`, two nodes at `shift`, have an element in common.
+private def meet<T>(a: Node<T>, b: Node<T>, shift: Int): Bool {
+    if isLeaf(a) && isLeaf(b) {
+        if codeOf(a) != codeOf(b) { return false }
+        val inB = valuesOf(b)
+        for value in valuesOf(a) {
+            if among(inB, value) { return true }
+        }
+        return false
+    }
+    val bitmapA = bitmapOf(a, shift)
+    val bitmapB = bitmapOf(b, shift)
+    val childrenA = childrenOf(a)
+    val childrenB = childrenOf(b)
+    mutable val left = bitmapA & bitmapB
+    while left != 0 {
+        val bit = left & (~left +% 1)
+        left = left ^ bit
+        if meet(childrenA[below(bitmapA, bit)], childrenB[below(bitmapB, bit)], shift + 5) { return true }
+    }
+    false
+}
+
+// Whether every element of `a` is in `b`.
+def isSubsetOf<T>(a: Set<T>, b: Set<T>): Bool {
+    if a.size > b.size { return false }
+    if a.size == 0 { return true }
+    within(a.root, b.root, 0)
+}
+
+// Whether every element of `b` is in `a`.
+def isSupersetOf<T>(a: Set<T>, b: Set<T>): Bool => isSubsetOf(b, a)
+
+// Whether the sets have an element in common.
+def overlaps<T>(a: Set<T>, b: Set<T>): Bool {
+    if a.size == 0 || b.size == 0 { return false }
+    meet(a.root, b.root, 0)
+}
+
+// Two sets are equal when they have the same elements.
+def opEquals<T>(a: Set<T>, b: Set<T>): Bool => a.size == b.size && isSubsetOf(a, b)
+
+// The elements' hashes summed, so that the order they're stepped in doesn't matter.
+def opHash<T>(s: Set<T>): UInt {
+    mutable val total: UInt = 0
+    for value in s {
+        total = total +% hash(value)
+    }
+    total
+}
+
+def opString<T>(s: Set<T>): String {
+    mutable val text = "["
+    mutable val first = true
+    for value in s {
+        if !first { text ~= ", " }
+        first = false
+        text ~= "{value}"
+    }
+    text ~ "]"
+}
+
+// The elements of a set from one place on, which is what looping over it steps: `at` in `level`
+// is the next node, and `inSame` in `same` the next element of the `Same` it's in, if any.
+type Members<T>(level: [Node<T>], at: Int, same: [T], inSame: Int, up: Path<T>)
+
+def next<T>(members: Members<T>): (T, Members<T>)? {
+    mutable val m = members
+    while true {
+        if m.inSame < length(m.same) {
+            return Some((m.same[m.inSame], m with (inSame = m.inSame + 1)))
+        }
+        if m.at < length(m.level) {
+            match m.level[m.at] {
+                One(_, value) => { return Some((value, m with (at = m.at + 1))) }
+                Many(_, children) => {
+                    val none: [T] = []
+                    m = Members(children, 0, none, 0, Up(m.level, m.at + 1, m.up))
+                }
+                Same(_, all) => { m = m with (at = m.at + 1, same = all, inSame = 0) }
+            }
+        } else {
+            match m.up {
+                Top => { return None }
+                Up(level, at, up) => {
+                    val none: [T] = []
+                    m = Members(level, at, none, 0, up)
+                }
+            }
+        }
+    }
+    None
+}
+conform<T> Members<T>: Range<T>
+
+def iterate<T>(s: Set<T>): Members<T> {
+    val none: [T] = []
+    Members([s.root], 0, none, 0, Top)
+}
+conform<T> Set<T>: Iterable<Members<T>>

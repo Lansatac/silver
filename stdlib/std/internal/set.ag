@@ -1,0 +1,16 @@
+// The trie a `Set` is held in, which `std.set` keeps out of sight. Its types are public only
+// because a public type's fields have to be.
+module std.internal.set
+
+// A node of a set's hash trie, which finds an element by its hash, five bits a level. `Many` keeps
+// only the children it has, in the order of their bits in `bitmap`. `Same` is for elements whose
+// whole hashes are equal.
+//
+// The trie has one shape for each set of elements, but for the order within a `Same`: an element
+// sits at the first level where no other element shares its bits so far, so no `Many` has one
+// child that isn't a `Many`, and the only empty `Many` is the root of an empty set.
+type Node<T> = One(code: UInt, value: T) | Many(bitmap: UInt, children: [Node<T>]) | Same(code: UInt, all: [T])
+
+// Where stepping through a trie has got to above the level it's at: `at` in `level` is the next
+// node to go on from.
+type Path<T> = Top | Up(level: [Node<T>], at: Int, up: Path<T>)

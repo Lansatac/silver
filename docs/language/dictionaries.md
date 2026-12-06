@@ -129,7 +129,7 @@ Looking up, adding, replacing and removing a key take time that grows with the l
 ## Open questions
 
 - A dictionary whose keys are kept sorted, by their `Ord`.
-- Sets.
+- A dictionary whose order isn't specified, like a [set](../stdlib/set.md)'s.
 
 ## Current implementation
 
