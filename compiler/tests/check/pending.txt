@@ -30,3 +30,10 @@ rejected/import-own-listed-function
 
 # A function declared in a body.
 rejected/nested-overload-duplicate
+
+# What a conformance may declare as a type parameter, and a second `when` on one, are decided
+# with a declaration's types.
+rejected/conform-parameter-builtin
+rejected/conform-parameter-module-type
+rejected/conform-parameter-twice
+rejected/conform-when-twice
