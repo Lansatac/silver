@@ -8,15 +8,12 @@
 module silver.db.engine
 
 // One table's stamps, in arrays indexed by the key's number. `verifiedAt` is -1 until the key has
-// an answer. `state` is idle, or 1 plus the key's place among the active answers while it is
-// worked out or checked. `cycleHead` is -1 when the answer is in no cycle, and otherwise the serial
-// of the outermost active answer its cycle had reached when it was last worked out or checked.
-// `assumes` is -1, or while the key is pending the level of the check it assumed. `runs` is how
-// many of the table's answers have been worked out.
-type Stamps(
-    changedAt: [Int], verifiedAt: [Int], asked: [[Int]], state: [Int], cycleHead: [Int], assumes: [Int],
-    runs: Int
-)
+// an answer. `state` is idle; 1 plus the key's place among the active answers while it is worked
+// out or checked; or while the key is pending, -1 less the level of the check it assumed.
+// `cycleHead` is -1 when the answer is in no cycle, and otherwise the serial of the outermost active
+// answer its cycle had reached when it was last worked out or checked. `runs` is how many of the
+// table's answers have been worked out.
+type Stamps(changedAt: [Int], verifiedAt: [Int], asked: [[Int]], state: [Int], cycleHead: [Int], runs: Int)
 
 // An answer being worked out (`level` -1) or checked (`level` the check's depth). `low` is the
 // place of the outermost active answer that a cycle through this one has reached so far, or
@@ -55,7 +52,7 @@ def indexOf(key: Int): Int => key / tableBits
 def newEngine(tables: Int): Engine {
     mutable val stamps: [Stamps] = []
     for _ in 0..tables {
-        stamps ~= [Stamps([], [], [], [], [], [], 0)]
+        stamps ~= [Stamps([], [], [], [], [], 0)]
     }
     Engine(0, stamps, [], 0, 0, [], 0, 0, 0, [], -1, 0, nothingAssumed, [], 0)
 }
@@ -79,7 +76,6 @@ def grow(mutable e: Engine, table: Int, index: Int): Unit {
         e.tables[table].asked ~= [[]]
         e.tables[table].state ~= [idle]
         e.tables[table].cycleHead ~= [-1]
-        e.tables[table].assumes ~= [-1]
     }
 }
 
@@ -215,14 +211,14 @@ def pend(mutable e: Engine, key: Int, level: Int): Unit {
         e.pending ~= [key]
     }
     e.pendingCount += 1
-    e.tables[tableOf(key)].assumes[indexOf(key)] = level
+    e.tables[tableOf(key)].state[indexOf(key)] = -1 - level
 }
 
 // The keys pended since `mark` hold (`verified`) or are to be checked again when asked.
 def settlePending(mutable e: Engine, mark: Int, verified: Bool): Unit {
     for n in mark..e.pendingCount {
         val p = e.pending[n]
-        e.tables[tableOf(p)].assumes[indexOf(p)] = -1
+        e.tables[tableOf(p)].state[indexOf(p)] = idle
         if verified {
             e.tables[tableOf(p)].verifiedAt[indexOf(p)] = e.revision
         }
@@ -230,12 +226,36 @@ def settlePending(mutable e: Engine, mark: Int, verified: Bool): Unit {
     e.pendingCount = mark
 }
 
+// Whether an old answer holds with nothing worked out and no cycle to look for: it is in none, and
+// everything it asked is settled in this revision, in no cycle and unchanged since, where an
+// answer that asked for nothing is settled by being asked. Nothing settled outside every cycle can
+// reach an answer that isn't settled yet, so none of them is in a cycle with this one.
+def passesAlone(mutable e: Engine, table: Int, index: Int, verified: Int): Bool {
+    if e.tables[table].cycleHead[index] >= 0 {
+        return false
+    }
+    for asked in e.tables[table].asked[index] {
+        val t = tableOf(asked)
+        val i = indexOf(asked)
+        if e.tables[t].state[i] != idle || e.tables[t].cycleHead[i] >= 0 || e.tables[t].changedAt[i] > verified {
+            return false
+        }
+        if e.tables[t].verifiedAt[i] != e.revision {
+            if e.tables[t].verifiedAt[i] < 0 || length(e.tables[t].asked[i]) > 0 {
+                return false
+            }
+            e.tables[t].verifiedAt[i] = e.revision
+        }
+    }
+    true
+}
+
 // Brings a key's answer up to date and says whether it can be read: false when it is being worked
 // out, so whatever asked for it is in a cycle with it.
 def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
     db.engine.grow(table, index)
     val state = db.engine.tables[table].state[index]
-    if state != idle {
+    if state > idle {
         val place = state - 1
         db.engine.reach(place)
         val level = db.engine.active[place].level
@@ -249,18 +269,25 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
         }
         return true
     }
-    val assumes = db.engine.tables[table].assumes[index]
-    if assumes >= 0 {
+    if state < idle {
         // Pending: read as it is, and what reads it holds only as long as it does.
-        if assumes < db.engine.assumed {
-            db.engine.assumed = assumes
+        val level = -1 - state
+        if level < db.engine.assumed {
+            db.engine.assumed = level
         }
         db.engine.join(db.engine.tables[table].cycleHead[index])
         return true
     }
     val verified = db.engine.tables[table].verifiedAt[index]
     if verified == db.engine.revision {
-        db.engine.join(db.engine.tables[table].cycleHead[index])
+        val head = db.engine.tables[table].cycleHead[index]
+        if head >= 0 {
+            db.engine.join(head)
+        }
+        return true
+    }
+    if verified >= 0 && db.engine.passesAlone(table, index, verified) {
+        db.engine.tables[table].verifiedAt[index] = db.engine.revision
         return true
     }
     if verified >= 0 {
@@ -281,8 +308,10 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
         }
         // Whether an answer is in a cycle depends on what asks for it as well as what it asks, so
         // one that has joined or left a cycle is worked out again.
-        val entry = db.engine.active[db.engine.activeCount - 1]
-        if (entry.low != noCycle) != (db.engine.tables[table].cycleHead[index] >= 0) {
+        val serial = db.engine.active[db.engine.activeCount - 1].serial
+        val inCycle = db.engine.active[db.engine.activeCount - 1].low != noCycle
+        val wasInCycle = db.engine.tables[table].cycleHead[index] >= 0
+        if inCycle != wasInCycle {
             stale = true
         }
         val head = db.engine.leave(table, index, !stale)
@@ -290,13 +319,15 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
         db.engine.checking = level
         db.engine.assumed = if inner < outer => inner else outer
         if !stale {
-            db.engine.tables[table].cycleHead[index] = head
+            if inCycle {
+                db.engine.tables[table].cycleHead[index] = head
+            }
             if inner < level {
                 // What was pended on this check now holds only as long as this one does.
                 for n in mark..db.engine.pendingCount {
                     val p = db.engine.pending[n]
-                    if db.engine.tables[tableOf(p)].assumes[indexOf(p)] > inner {
-                        db.engine.tables[tableOf(p)].assumes[indexOf(p)] = inner
+                    if db.engine.tables[tableOf(p)].state[indexOf(p)] < -1 - inner {
+                        db.engine.tables[tableOf(p)].state[indexOf(p)] = -1 - inner
                     }
                 }
                 db.engine.pend(key(table, index), inner)
@@ -307,7 +338,7 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
             return true
         }
         db.engine.settlePending(mark, false)
-        db.engine.reuse = entry.serial
+        db.engine.reuse = serial
     }
     val before = verified
     val outer = db.engine.assumed
