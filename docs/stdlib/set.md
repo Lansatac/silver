@@ -44,15 +44,14 @@ Each change has two forms: one that returns a new set and leaves its arguments a
 
 | | Returns a new set | Changes `s` |
 | --- | --- | --- |
-| Add an element | `add(s, x)` | `s.add(x)` |
+| Add an element | `plus(s, x)` | `s.add(x)` |
 | Remove an element | `without(s, x)` | `s.remove(x)` |
 | Union | `union(a, b)`, `a \| b` | `s.unionWith(b)` |
 | Intersection | `intersect(a, b)`, `a & b` | `s.intersectWith(b)` |
 | Difference | `except(a, b)`, `a - b` | `s.exceptWith(b)` |
 | Symmetric difference | `symmetricExcept(a, b)`, `a ^ b` | `s.symmetricExceptWith(b)` |
 
-- `add` has one name for both forms, and the receiver chooses as it does for any function with both: on a `mutable val`, `s.add(x)` changes `s`, and `add(s, x)` written out returns a new set. Elsewhere, `s.add(x)` returns a new set.
-- The operations on two sets have different names for the two forms, so `val both = a.union(b)` returns a new set whether or not `a` is mutable.
+- Every operation has a name for each form, as `plus` and `add` do: `s.add(x)` changes a `mutable val`, and on a `val` is the error changing one is, while `s.plus(x)` returns a new set whether or not `s` is mutable.
 - Adding an element that's there already, or removing one that isn't, leaves the set as it was.
 - The second argument of the operations on two sets is a set. To add the elements of a range, make it a set first: `s.unionWith(set(words))`.
 

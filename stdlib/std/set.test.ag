@@ -24,17 +24,17 @@ test "contains" {
 
 test "add returns a new set and leaves its argument alone" {
     val s = set([1, 2])
-    val t = add(s, 3)
+    val t = plus(s, 3)
     expect(s.sorted() == [1, 2])
     expect(t.sorted() == [1, 2, 3])
-    expect(s.add(4).sorted() == [1, 2, 4])
+    expect(s.plus(4).sorted() == [1, 2, 4])
 }
 
 test "add on a mutable val changes it, and written out returns a new set" {
     mutable val s = set([1, 2])
     s.add(3)
     expect(s.sorted() == [1, 2, 3])
-    val t = add(s, 4)
+    val t = plus(s, 4)
     expect(s.sorted() == [1, 2, 3])
     expect(t.sorted() == [1, 2, 3, 4])
 }
@@ -53,7 +53,7 @@ test "add on a mutable parameter changes the argument" {
 
 test "adding an element that's there already leaves the set as it was" {
     val s = set([1, 2, 3])
-    val t = s.add(2)
+    val t = s.plus(2)
     expect(t == s)
     expect(t.length() == 3)
     mutable val m = s
@@ -203,7 +203,7 @@ test "adding NaN, or a value with NaN inside it, panics" {
     val message = "A set's element has to be equal to itself, and this one isn't, so it could never be found"
     val nan = 0.0 / 0.0
     expect(panics(() => set([1.0, nan])) == message)
-    expect(panics(() => set<Float>().add(nan)) == message)
+    expect(panics(() => set<Float>().plus(nan)) == message)
     expect(panics(() => set([(1, nan)])) == message)
     expect(!set([1.0]).contains(nan))
     expect(set([1.0]).without(nan).length() == 1)

@@ -4,7 +4,7 @@ module silver.sema.overload_tests;
 
 version (unittest):
 
-import std.algorithm : canFind;
+import std.algorithm : all, canFind;
 
 import silver.ast : DiagnosticCode;
 import silver.sema.check_tests : shouldHaveType;
@@ -33,61 +33,31 @@ unittest
         .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
 }
 
-@("functions that differ only in which parameters are mutable are overloads")
+@("functions that differ only in which parameters are mutable are duplicates")
 unittest
 {
-    enum decls = "type G(n: Int)\ndef advance(g: G): Int => 1\ndef advance(mutable g: G): String => \"\"";
-    analyzed(decls ~ "\ndef main(): Unit => ()").shouldHaveNoDiagnostics();
-    auto a = analyzedWith(decls, "mutable val g = G(1)\nval a = advance(g)\nval b = advance(mutable g)\nval c = g.advance()");
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveType("advance(g)", "Int");
-    a.shouldHaveType("advance(mutable g)", "String");
-    a.shouldHaveType("g.advance()", "String");
-    analyzedWith(decls, "val p: (G) -> Int = advance\nval q: (mutable G) -> String = advance").shouldHaveNoDiagnostics();
+    analyzed("type G(n: Int)\ndef advance(g: G): Int => 1\ndef advance(mutable g: G): String => \"\"\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.DuplicateOverload, At("advance", 2));
 }
 
-@("a method call's receiver chooses between a function that changes it and one that doesn't")
+@("a method call's choice doesn't depend on whether the receiver is a place")
 unittest
 {
-    enum decls = "type G(n: Int)\ntype H(g: G)\ndef advance(g: G): Int => 1\ndef advance(mutable g: G): String => \"\"";
-    auto a = analyzedWith(decls, "val g = G(1)\nval c = g.advance()\nval d = G(2).advance()");
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveType("g.advance()", "Int");
-    a.shouldHaveType("G(2).advance()", "Int");
-    auto b = analyzedWith(decls, "mutable val h = H(G(1))\nval c = h.g.advance()\nval d = h.advance()");
-    b.shouldReport(DiagnosticCode.NoMatchingOverload, At("h", 3));
-    b.shouldHaveType("h.g.advance()", "String");
-    analyzed(decls ~ "\ndef f(mutable g: G): String => g.advance()\ndef main(): Unit => ()").shouldHaveNoDiagnostics();
-}
-
-@("a place reaches a function that changes it whenever one takes exactly its type")
-unittest
-{
+    // Functions that differ in the receiver's type are chosen by that type alone.
     auto a = analyzedWith("def f(x: Int?): Int => 1\ndef f(mutable x: Int): String => \"\"",
-        "mutable val w = 1\nval b = w.f()\nval u = 1\nval c = u.f()");
+        "mutable val w = 1\nval b = w.f()");
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("w.f()", "String");
-    a.shouldHaveType("u.f()", "Int");
+    analyzedWith("def f(x: Int?): Int => 1\ndef f(mutable x: Int): String => \"\"", "val u = 1\nval c = u.f()")
+        .shouldReport(DiagnosticCode.AssignToImmutable, At("u", 2));
     auto b = analyzedWith("def f(x: Int): Int => 1\ndef f(mutable x: Int?): String => \"\"", "mutable val w = 1\nval b = w.f()");
     b.shouldHaveNoDiagnostics();
     b.shouldHaveType("w.f()", "Int");
-}
-
-@("a place doesn't reach a function generic in the receiver over one written for its type")
-unittest
-{
-    enum decls = "type S(n: Int)\ndef up(s: S): Int => 1\ndef up<T>(mutable x: T): String => \"\"";
-    auto a = analyzedWith(decls, "mutable val s = S(1)\nval b = s.up()\nval c = up(mutable s)");
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveType("s.up()", "Int");
-    a.shouldHaveType("up(mutable s)", "String");
-    auto both = analyzedWith("def up<T>(x: T): Int => 1\ndef up<T>(mutable x: T): String => \"\"", "mutable val s = 1\nval b = s.up()");
-    both.shouldHaveNoDiagnostics();
-    both.shouldHaveType("s.up()", "String");
-    // The receiver's specificity comes before steps, which the generic one would take fewer of.
-    auto steps = analyzedWith("def up(x: Int?): Int => 1\ndef up<T>(mutable x: T): String => \"\"", "mutable val i = 1\nval b = i.up()");
-    steps.shouldHaveNoDiagnostics();
-    steps.shouldHaveType("i.up()", "Int");
+    auto c = analyzedWith("type S(n: Int)\ndef up(s: S): Int => 1\ndef up<T>(mutable x: T): String => \"\"",
+        "mutable val s = S(1)\nval b = s.up()\nval c = up(mutable s)");
+    c.shouldHaveNoDiagnostics();
+    c.shouldHaveType("s.up()", "Int");
+    c.shouldHaveType("up(mutable s)", "String");
 }
 
 @("a call without mutable doesn't reach the only mutable function")
@@ -126,16 +96,16 @@ unittest
     assert(!a.collector.diagnostics[0].message.canFind("`mutable` alone"));
 }
 
-@("nested defs that differ only in mutable are overloads")
+@("nested defs that differ only in mutable are duplicates")
 unittest
 {
-    analyzedWith("", "def f(x: Int): Int => 1\ndef f(mutable x: Int): String => \"\"\nmutable val v = 1\nval a = f(v)\nval b = f(mutable v)")
-        .shouldHaveNoDiagnostics();
+    analyzedWith("", "def f(x: Int): Int => 1\ndef f(mutable x: Int): String => \"\"")
+        .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
     analyzedWith("", "def f(mutable x: Int): Int => 1\ndef f(mutable y: Int): Int => 2")
         .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
 }
 
-@("a forwarded and a listed function that differ only in mutable don't clash")
+@("a forwarded and a listed function that differ only in mutable clash")
 unittest
 {
     auto files = [
@@ -144,7 +114,8 @@ unittest
         "two.ag": "module two\nforward import a : same\nforward import b : same",
         "own.ag": "module own\nforward import a : same\ndef same(mutable z: Int): Int => 3",
     ];
-    analyzed("import two\nimport own\ndef main(): Unit => ()", files).shouldHaveNoDiagnostics();
+    auto a = analyzed("import two\nimport own\ndef main(): Unit => ()", files);
+    assert(a.collector.diagnostics.length == 2 && a.collector.diagnostics.all!(d => d.code == DiagnosticCode.DuplicateOverload));
 }
 
 @("generic overloads are the same when only their type parameters' names differ")

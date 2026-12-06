@@ -264,8 +264,8 @@ test "an operation that leaves its first set as it was gives that set, and one t
     expect((small & big).root == small.root && (small & big).length() == 300)
     val apart = set(5000..6000)
     expect((big - apart).root == big.root && (big - apart).length() == 3000)
-    expect(agreesBoth(big, small.add(9999)))
+    expect(agreesBoth(big, small.plus(9999)))
     expect(agreesBoth(small, big.without(2990)))
-    expect(agreesBoth(big, apart.add(2999)))
+    expect(agreesBoth(big, apart.plus(2999)))
     expect(agreesBoth(big.without(0), set([0])))
 }

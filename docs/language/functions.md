@@ -164,17 +164,7 @@ The receiver is the thing the call is about, and it has to be something that can
 - Only the receiver goes unmarked. A later argument the function changes is still written `mutable`, as in `deck.dealTo(mutable hand)`.
 - Everything else about a [mutable argument](#mutable-parameters) holds: the type is exactly the parameter's, and the receiver can't overlap another `mutable` argument of the call.
 - `x?.f(args)` can't reach a function that changes its first argument, since what's before `?.` isn't a place.
-- When functions of the name fit both ways, one taking the receiver as it is and one changing it, the receiver chooses: a place reaches the one that changes it, and anything else, a `val` included, the one that doesn't. So `rng.next()` advances a `mutable val rng` and leaves a `val rng` alone. To reach the other from a place, write the call out, as `next(rng)`. The two almost always differ in what they return, the one handing back the new value and the other not, so a call that reaches the wrong one doesn't type-check.
-- A function written for the receiver's type is more specific than one generic in it, and the receiver's choice doesn't pass over the more specific: a place reaches the function that changes it unless the one that doesn't is more specific in the receiver's parameter, judged as the [ranking](#overloading) judges whole functions (a parameter with no type parameter in it beats one with, and of two generic ones, the one the other takes everything of). Where they're alike in it, the place reaches the one that changes it, whichever module declares it.
-
-  ```silver
-  def update(s: State, by: Int): State      // pure, for a State
-  def update<T>(mutable x: T, by: Int)      // in place, for anything
-
-  mutable val s = State(1)
-  val t = s.update(2)      // the pure one, written for State
-  update(mutable s, 2)     // the generic one, asked for by `mutable`
-  ```
+- Which function a method call reaches never depends on whether the receiver is a place: it's chosen as `f(x, args)` would be, by the types alone, and only then, if the function changes its first argument, does the receiver have to be a place. So a function that changes its receiver and one that doesn't can't share a name and parameter types, and the pure and in-place forms of one operation are named apart, as `sorted` and `sort` are in Swift. A `val` and a `mutable val` of one type reach the same function, and a `val` that reaches an in-place one is the error above.
 
 `x?.f(args)` calls `f` on `x`'s value when `x` is an option or error union, and is otherwise `None` or `x`'s error, without evaluating `args`. Its type follows the [`?.` rule](options.md#through-a-value-), and on an error union, the errors of `x` and `f` are [listed together](errors.md#where-errors-meet):
 
@@ -233,19 +223,19 @@ describe("a")      // describe(String)
 describe([true])   // describe<T>([T])
 ```
 
-- Two `def`s of one name in a scope are allowed when their parameter types differ, or when they differ in which parameters are `mutable`. A different return type doesn't make them differ, and neither does an alias of the same type or other names for the type parameters.
-- An argument passed as `mutable` fits only a `mutable` parameter, and one passed without it only a parameter that isn't, so the call says which of two such functions it means. That lets the pure and in-place forms of one operation share a name:
+- Two `def`s of one name in a scope are allowed when their parameter types differ. A different return type doesn't make them differ, and neither does an alias of the same type, other names for the type parameters, or which parameters are `mutable`.
+- An argument passed as `mutable` fits only a `mutable` parameter, and one passed without it only a parameter that isn't. That is a check of the call against the one function chosen, not a way to tell functions apart, so the pure and in-place forms of one operation are named apart:
 
   ```silver
   def next(g: Gen): (UInt64, Gen)?      // as a range: the value and the generator after it
-  def next(mutable g: Gen): UInt64      // in place
+  def draw(mutable g: Gen): UInt64      // in place
 
-  next(g)            // the first
-  next(mutable g)    // the second
-  g.next()           // the first when `g` is a `val`, the second when `g` is a `mutable val`
+  next(g)
+  draw(mutable g)
+  g.draw()           // the same call, unmarked, on a `mutable val`
   ```
 
-  A call that leaves out `mutable` reaches the other function rather than an error, which the result's type almost always catches: the pure form has to give back the new value, and a result that's dropped is an error.
+  A generator that is also a `Range` keeps `next` for the range and names the in-place draw otherwise. Two forms sharing `next` would have made `g.next()` reach a different function by how `g` was declared, and a string hole, `print`, `==` and an unconstrained generic parameter take either result, so nothing at the call caught the wrong one.
 - A local or parameter holding a function wins outright and isn't overloaded. Nested `def`s are the exception: those of one name in a block are overloads of each other, chosen as module-level functions are, and each closes over what it uses.
 
   ```silver
@@ -507,6 +497,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - An operator finds the module-level functions and a bound's, as `x[i]` does, so a nested `def opAdd` or a local `val opMul` holding a function is found by a written call `opAdd(a, b)` but not by `a + b`, and likewise for the bitwise operators. An `opAdd` of another arity is an ordinary function, and a nested `def` of an operator function's name isn't checked for taking only numbers.
 - Two native functions of one name in a module have to bind different C symbols, and two intrinsics can't share a name.
 - [Reading a place before it's changed](#reading-a-place-before-its-changed) is `AG0107`, reported at the read. Only a call changes a place for it, so an assignment in a block written as an argument doesn't count.
+- Two functions that take the same parameter types apart from which are `mutable` are `AG0082`, nested `def`s included.
 - A receiver that a call would change and that isn't a place is `AG0028` when it's a `val` or a parameter that isn't `mutable`, and `AG0029` otherwise, through `?.` included.
 - `tail` isn't available.
 - Type functions aren't built. A function for a type only in its result takes a parameter of the marker type `Of<T>` from `std.of`, as [Interfaces](interfaces.md#current-implementation) describes, and `Point.describe()` is still a method call with `Point`'s constructor as its receiver.

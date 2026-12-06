@@ -20,7 +20,7 @@ def set<T>(): Set<T> {
 def set<C: Iterable<R>, R: Range<T>, T>(items: C): Set<T> {
     mutable val s = set<T>()
     for value in iterate(items) {
-        s = add(s, value)
+        s = plus(s, value)
     }
     s
 }
@@ -114,7 +114,7 @@ def length<T>(s: Set<T>): Int => s.size
 def isEmpty<T>(s: Set<T>): Bool => s.size == 0
 
 // `s` with `value`, or `s` itself when it has it already.
-def add<T>(s: Set<T>, value: T): Set<T> {
+def plus<T>(s: Set<T>, value: T): Set<T> {
     val code = hash(value)
     if has(s.root, code, 0, value) { return s }
     if value != value {
@@ -125,7 +125,7 @@ def add<T>(s: Set<T>, value: T): Set<T> {
 
 // Adds `value` to `s`, unless it has it already.
 def add<T>(mutable s: Set<T>, value: T): Unit {
-    s = add(s, value)
+    s = plus(s, value)
 }
 
 // `s` without `value`, or `s` itself when it doesn't have it.

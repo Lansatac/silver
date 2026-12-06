@@ -1,0 +1,6 @@
+// Nested defs that differ only in which parameters are mutable are duplicates too.
+def main(): Unit {
+    def show(a: Int): String => "pure"
+    def show(mutable a: Int): String => "in place"
+    printl(show(1))
+}

@@ -1,0 +1,14 @@
+// Two functions whose parameters differ only in which are mutable are duplicates: a pure form and
+// an in-place form of one operation take different names.
+type Gen(state: UInt64)
+
+def next(g: Gen): Gen => Gen(g.state + 1)
+def next(mutable g: Gen): UInt64 {
+    val old = g.state
+    g = Gen(old + 1)
+    old
+}
+
+def main(): Unit {
+    printl(next(Gen(1)).state)
+}

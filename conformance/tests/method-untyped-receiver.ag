@@ -7,7 +7,6 @@ def two<T>(x: T?, y: T): T => y
 def pick(x: Int?): Int => 1
 def pick(x: [String]): Int => 4
 def only(x: Int?, mutable y: Int): Int => 1
-def only(mutable x: Int?, y: Int): Int => 2
 def wrap<T>(x: [T], y: T): [T] => x
 def nonempty(x: [Int], y: Int): Int => y
 def num(x: UInt8): Int => 1
