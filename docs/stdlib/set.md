@@ -101,4 +101,7 @@ Asking whether a set contains a value, adding one and removing one take time tha
 
 ## Current implementation
 
-- Not built.
+- Everything above is built, in plain Silver in `stdlib/std/set.ag`, on a hash trie of its own that holds the elements alone. Its node types are in `std.internal.set`, public only because a public type's fields have to be.
+- The order isn't varied from run to run yet: elements are hashed with `hash`, as a dictionary's keys are, so a program's sets step in the same order each time it runs, though nothing promises which.
+- The operations on two sets go element by element, hashing and adding or removing each element of one set in turn.
+- `set(items)` adds the elements one at a time; there's no bulk build as `dictionary(pairs)` has.

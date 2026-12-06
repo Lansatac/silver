@@ -1,0 +1,161 @@
+// std.set's trie, every node of it checked after each change, with elements whose hashes collide.
+// From outside, since the colliding types declare an `opHash` and `std.set` has one.
+
+import std.set
+import std.hash
+import std.bits
+import std.internal.set
+
+// Equal when their `n`s are, and all hashing alike, so a set of them is one `Same`.
+type Clash(n: Int)
+def opEquals(a: Clash, b: Clash): Bool => a.n == b.n
+def opHash(c: Clash): UInt => 7
+def opString(c: Clash): String => "c{c.n}"
+
+// Hashing alike in all but bits 40 and 41, so a set of them goes down eight levels before it parts
+// them, and those with equal `n % 4` share a `Same`.
+type Deep(n: Int)
+def opEquals(a: Deep, b: Deep): Bool => a.n == b.n
+def opHash(d: Deep): UInt => UInt(d.n % 4) << 40
+
+// Below 50 all hashing alike, and above it hashing as an Int does.
+type Part(n: Int)
+def opEquals(a: Part, b: Part): Bool => a.n == b.n
+def opHash(p: Part): UInt => if p.n < 50 => 7 else hash(p.n)
+
+// How many elements `node` holds, or `None` when a node of it isn't where the hashes of what it
+// holds put it or doesn't have the shape the trie keeps to.
+def checked<T>(node: Node<T>, prefix: UInt, shift: Int, root: Bool): Int? {
+    val mask = if shift >= 64 => ~UInt(0) else (UInt(1) << UInt(shift)) - 1
+    match node {
+        One(code, value) => {
+            if hash(value) != code || code & mask != prefix { return None }
+            Some(1)
+        }
+        Same(code, all) => {
+            if length(all) < 2 || code & mask != prefix { return None }
+            for i in 0..length(all) {
+                if hash(all[i]) != code { return None }
+                for j in 0..i {
+                    if all[i] == all[j] { return None }
+                }
+            }
+            Some(length(all))
+        }
+        Many(bitmap, children) => {
+            if countOnes(bitmap) != length(children) { return None }
+            if length(children) == 0 { return if root => Some(0) else None }
+            if length(children) == 1 {
+                match children[0] {
+                    Many(_, _) => ()
+                    _ => { return None }
+                }
+            }
+            mutable val total = 0
+            mutable val left = bitmap
+            mutable val i = 0
+            while left != 0 {
+                val low = left & (~left +% 1)
+                val chunk = UInt(countOnes(low - 1))
+                if val count = checked(children[i], prefix | (chunk << UInt(shift)), shift + 5, false) {
+                    total += count
+                } else {
+                    return None
+                }
+                left = left ^ low
+                i += 1
+            }
+            Some(total)
+        }
+    }
+}
+
+def wellFormed<T>(s: Set<T>): Bool {
+    if val count = checked(s.root, 0, 0, true) { return count == s.size && length(s.array()) == s.size }
+    false
+}
+
+test "an empty set, one element and a few" {
+    expect(wellFormed(set<Int>()))
+    expect(wellFormed(set([1])))
+    expect(wellFormed(set([1, 2, 3])))
+    expect(wellFormed(set([1, 2, 3]).without(2).without(1)))
+    expect(wellFormed(set([1, 2, 3]).without(2).without(1).without(3)))
+}
+
+test "thousands of elements, added and removed" {
+    mutable val s = set<Int>()
+    for i in 0..5000 { s.add(i * 7) }
+    expect(s.length() == 5000)
+    expect(wellFormed(s))
+    for i in 0..2500 { s.remove(i * 14) }
+    expect(s.length() == 2500)
+    expect(wellFormed(s))
+    expect(s.contains(7) && !s.contains(14) && !s.contains(8))
+    expect(s.sorted() == (0..2500).map(i => i * 14 + 7).array())
+    for value in s.array() { s.remove(value) }
+    expect(s.isEmpty())
+    expect(wellFormed(s))
+}
+
+test "a set's shape doesn't depend on the order its elements came in" {
+    mutable val up = set<Int>()
+    for i in 0..3000 { up.add(i) }
+    mutable val down = set<Int>()
+    for i in 0..3000 { down.add(2999 - i) }
+    mutable val cut = set(0..6000)
+    for i in 3000..6000 { cut.remove(i) }
+    expect(wellFormed(up) && wellFormed(down) && wellFormed(cut))
+    expect(up.root == down.root && down.root == cut.root)
+}
+
+test "elements whose hashes are all equal" {
+    mutable val s = set((0..40).map(i => Clash(i)))
+    expect(s.length() == 40)
+    expect(wellFormed(s))
+    expect(s.contains(Clash(39)) && !s.contains(Clash(40)))
+    s.add(Clash(5))
+    expect(s.length() == 40)
+    s.remove(Clash(3))
+    expect(s.length() == 39 && !s.contains(Clash(3)))
+    s.remove(Clash(3))
+    expect(s.length() == 39)
+    for i in 0..38 {
+        if i != 3 { s.remove(Clash(i)) }
+    }
+    expect(s.array().map(c => c.n).sorted() == [38, 39])
+    expect(wellFormed(s))
+    s.remove(Clash(38))
+    expect(wellFormed(s))
+    expect(String(s) == "[c39]")
+    expect(set([Clash(1), Clash(2)]) == set([Clash(2), Clash(1)]))
+    expect(hash(set([Clash(1), Clash(2)])) == hash(set([Clash(2), Clash(1)])))
+}
+
+test "elements whose hashes part deep down, some of them alike" {
+    mutable val s = set((0..12).map(i => Deep(i)))
+    expect(s.length() == 12)
+    expect(wellFormed(s))
+    for i in 0..12 {
+        if i % 4 != 1 { s.remove(Deep(i)) }
+    }
+    expect(s.length() == 3)
+    expect(wellFormed(s))
+    s.remove(Deep(5))
+    s.remove(Deep(9))
+    expect(wellFormed(s))
+    expect(s.contains(Deep(1)) && s.length() == 1)
+    s.add(Deep(2))
+    expect(wellFormed(s))
+    expect(s == set([Deep(2), Deep(1)]))
+    expect(s != set([Deep(2), Deep(5)]))
+}
+
+test "colliding elements beside ones that don't collide" {
+    val s = set((0..200).map(i => Part(i * 3)))
+    expect(wellFormed(s))
+    val t = set((0..100).map(i => Part(i * 6)))
+    expect(t.isSubsetOf(s))
+    expect((s - t).length() == 100)
+    expect(wellFormed(s - t) && wellFormed(s & t) && wellFormed(s | t) && wellFormed(s ^ t))
+}

@@ -62,7 +62,7 @@ The modules of `std` are described in `stdlib/`, one file to a module, in the sa
 | [std.bits](stdlib/bits.md) | Counting an integer's bits | Implemented |
 | [std.random](stdlib/random.md) | Generators behind an `Rng` interface, SplitMix64 and xoshiro256++ | Partial: one generator, SplitMix64, and no interface |
 | [std.time](stdlib/time.md) | Dates, times, moments, durations, offsets, clocks, parsing and printing | Implemented, without named time zones |
-| [std.set](stdlib/set.md) | Unordered sets: membership, union, intersection, difference | Not built |
+| [std.set](stdlib/set.md) | Unordered sets: membership, union, intersection, difference | Implemented, with the order fixed rather than varied from run to run |
 | [std.file](stdlib/file.md) | Reading and writing a file whole | Implemented |
 | [std.json](stdlib/json.md) | Parsing, finding things in and writing JSON | Implemented, without decoding into your own types |
 | [std.toml](stdlib/toml.md) | Reading TOML 1.1, with its dates and times as std.time's | Implemented, without writing |
