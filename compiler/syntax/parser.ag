@@ -867,24 +867,7 @@ private def separatorOrRecover(mutable p: Parser, inStatement: Bool, recovered: 
 private def parseConform(mutable p: Parser): Int ! SyntaxError {
     val start = p.pos
     p.pos += 1
-    mutable val typeParams = 0
-    if at(p, LessThan) {
-        val open = p.expect(LessThan, "`<`")?
-        mutable val params: [Int] = []
-        while true {
-            val param = p.parseTypeParameter()?
-            if length(childrenOf(p, param)) > 0 {
-                fail errorAt(p, param, "A conformance's type parameter takes its bounds in `when`, as " ~
-                    "`conform<T> Box<T>: Json when T: Json`")
-            }
-            params ~= [param]
-            if !p.accept(Comma) {
-                break
-            }
-        }
-        p.require(GreaterThan, "`>` or `,`")?
-        typeParams = p.make(TypeParams, open, open, params)
-    }
+    val typeParams = if at(p, LessThan) => p.parseTypeParameters()? else 0
     p.skipNewline()
     val conforming = p.parseOptionalType()?
     p.require(Colon, "`:`")?

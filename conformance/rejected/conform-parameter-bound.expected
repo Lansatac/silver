@@ -1,0 +1,1 @@
+AG0087: A conformance's type parameter takes its bounds in `when`, as `conform<T> Box<T>: Json when T: Json`

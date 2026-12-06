@@ -1,0 +1,7 @@
+// A conformance's type parameter takes its bounds in `when`, not in the `<>`.
+interface Json { def toJson(value: Self): String }
+type Box<T>(value: T)
+def toJson<T>(b: Box<T>): String => "box"
+conform<T: Json> Box<T>: Json
+
+def main(): Unit => ()

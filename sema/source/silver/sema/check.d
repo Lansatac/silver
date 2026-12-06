@@ -379,6 +379,8 @@ private final class TypeChecker
                             "A type's parameter can't have a bound yet; put the bound on the functions that need it");
                     },
                     (const ConformDecl c) {
+                        rejectBounds(c.typeParams,
+                            "A conformance's type parameter takes its bounds in `when`, as `conform<T> Box<T>: Json when T: Json`");
                         auto holder = _resolutions.conformances[c.id];
                         _declarer.declareBounds(_resolutions.typeParamsOf(holder));
                         _declarer.declareBoundFunctions(holder);

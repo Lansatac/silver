@@ -647,22 +647,7 @@ private final class Parser
     {
         pos++;
         TypeParam[] typeParams;
-        if (at(TokenKind.less))
-        {
-            pos++;
-            do
-            {
-                auto paramStart = here;
-                typeParams ~= parseTypeParameter();
-                if (typeParams[$ - 1].bounds.length > 0)
-                {
-                    throw error(spanFrom(paramStart), "A conformance's type parameter takes its bounds in `when`, as "
-                        ~ "`conform<T> Box<T>: Json when T: Json`");
-                }
-            }
-            while (accept(TokenKind.comma));
-            expect(TokenKind.greater, "`>` or `,`");
-        }
+        if (at(TokenKind.less)) typeParams = parseTypeParameters();
         skipNewline();
         auto type = parseOptionalType();
         expect(TokenKind.colon, "`:`");

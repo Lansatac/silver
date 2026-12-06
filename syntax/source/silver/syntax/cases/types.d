@@ -224,7 +224,7 @@ Indexed<T>
     rejectsDeclaration("conform Point: [Int]"),
     rejectsDeclaration("conform Point: Json when"),
     rejectsDeclaration("private conform Point: Json"),
-    rejectsDeclaration("conform<T: Json> Box<T>: Json"),
+    declaresAs("conform<T: Json> Box<T>: Json", "(conform<T: Json> Box<T>: Json)"),
     rejectsDeclaration("conform<> Point: Json"),
     rejectsDeclaration("conform<T Box<T>: Json"),
     // `conform` and `when` are only words in those places.
