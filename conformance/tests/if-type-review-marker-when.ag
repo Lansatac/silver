@@ -6,7 +6,7 @@ type Box<T>(inner: T)
 type Good(x: Int)
 def size<T>(b: Box<T>): Int => 1
 conform Good: Marker
-conform Box<T>: Sized when T: Marker
+conform<T> Box<T>: Sized when T: Marker
 
 def measure<T>(x: T): Int => if type T: Sized => size(x) else -1
 

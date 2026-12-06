@@ -1,0 +1,7 @@
+// A name a conformance doesn't declare is a type in scope, and one that isn't found is an unknown type.
+interface Json { def toJson(value: Self): String }
+type Box<T>(value: T)
+def toJson<T>(b: Box<T>): String => "box"
+conform Box<T>: Json
+
+def main(): Unit => ()

@@ -5,7 +5,7 @@ interface Indexed<T> {
     def opIndex(value: Self, index: Int): T
 }
 
-conform [T]: Indexed<T>
+conform<T> [T]: Indexed<T>
 
 interface Zip {
     def zip(value: Self, other: Range<Int>): Int

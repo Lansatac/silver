@@ -1,0 +1,7 @@
+// A conformance's type parameters are named as a function's are: no two alike.
+interface Json { def toJson(value: Self): String }
+type Pair<A, B>(a: A, b: B)
+def toJson<A, B>(p: Pair<A, B>): String => "pair"
+conform<T, T> Pair<T, T>: Json
+
+def main(): Unit => ()

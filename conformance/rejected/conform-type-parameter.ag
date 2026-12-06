@@ -1,6 +1,6 @@
 // Only the module that declares an interface can conform every type that meets a bound to it.
 import range_support
 
-conform T: Sized when T: Indexed<Int>
+conform<T> T: Sized when T: Indexed<Int>
 
 def main(): Unit => ()

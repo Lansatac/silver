@@ -1,0 +1,8 @@
+// A conformance's type parameter can't be named like a type of its own module, as a function's can't.
+interface Json { def toJson(value: Self): String }
+type Item(x: Int)
+type Box<T>(value: T)
+def toJson<T>(b: Box<T>): String => "box"
+conform<Item> Box<Item>: Json
+
+def main(): Unit => ()

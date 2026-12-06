@@ -6275,7 +6275,7 @@ private final class TypeChecker
         }
     }
 
-    /// Whether each type parameter `holder` introduces that `self` doesn't mention is decided by
+    /// Whether each type parameter of `holder` that `self` doesn't mention is decided by
     /// a `when` bound on one that is decided, reporting each that isn't: it has to be in an
     /// argument of the bound's interface that only the interface's results mention, as `T` is in
     /// `S: Range<T>`.
@@ -6299,7 +6299,7 @@ private final class TypeChecker
         foreach (param; params)
         {
             if (param.id in known) continue;
-            _collector.reportError(DiagnosticCode.UnknownWhenParameter, param.span,
+            _collector.reportError(DiagnosticCode.UndecidedConformParameter, param.span,
                 ("`%s` isn't in the conforming type, and no `when` bound decides it; it has to be an argument of a bound's interface "
                     ~ "that only the interface's results mention, as `T` is in `S: Range<T>`").format(param.name));
             decided = false;
@@ -6330,8 +6330,8 @@ private final class TypeChecker
     }
 
     /// Finds the functions that make `entry`'s type satisfy its interface, as calls where it's
-    /// declared would find them, with the bounds its `when` gives the type parameters it
-    /// introduces, reporting it when they aren't found. Whether they are.
+    /// declared would find them, with the bounds its `when` gives its type parameters,
+    /// reporting it when they aren't found. Whether they are.
     private bool findConformance(Entry entry)
     {
         if (auto state = entry in _conformanceStates) return *state == ResultState.settled;
@@ -6668,7 +6668,7 @@ private final class TypeChecker
     }
 
     /// The `conform` line for every type the generic function `witnesses[0]` stands for takes, as
-    /// in `conform Box<T>: Json when T: Json`, or null when it isn't generic in that type.
+    /// in `conform<T> Box<T>: Json when T: Json`, or null when it isn't generic in that type.
     private string generalConformance(const Goal goal, const(Witness)[] witnesses)
     {
         if (witnesses.length == 0 || !witnesses[0].func.isValid) return null;
@@ -6698,7 +6698,9 @@ private final class TypeChecker
             if (shown.length > 0) when ~= "%s: %-(%s & %)".format(param.name, shown);
         }
         auto bound = Bound(goal.decl, interface_.typeParams.map!(p => cast() args[p.id]).array);
-        return "`conform %s: %s%s`".format(_types.describe(pattern), _declarer.describe(bound),
+        auto params = funcParams.filter!(p => _types.mentionsParameter(pattern, p.id)
+            || bound.args.any!(a => _types.mentionsParameter(a, p.id))).map!(p => p.name).array;
+        return "`conform<%-(%s, %)> %s: %s%s`".format(params, _types.describe(pattern), _declarer.describe(bound),
             when.length == 0 ? "" : " when %-(%s, %)".format(when));
     }
 

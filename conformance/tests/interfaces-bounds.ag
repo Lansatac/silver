@@ -40,9 +40,9 @@ def name(p: Point): String => "point"
 conform Int: Json
 conform Bool: Json
 conform Point: Json & Named & Titled
-conform Box<T>: Json when T: Json
-conform (A, B): Json when A: Json, B: Json
-conform T?: Json when T: Json
+conform<T> Box<T>: Json when T: Json
+conform<A, B> (A, B): Json when A: Json, B: Json
+conform<T> T?: Json when T: Json
 conform Circle: HasArea
 conform Square: HasArea
 

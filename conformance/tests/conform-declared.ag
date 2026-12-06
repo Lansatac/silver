@@ -26,11 +26,11 @@ def add(a: Vec, b: Float): Vec => Vec(a.x + b)
 
 conform Int: Json
 conform Point: Json
-conform Box<T>: Json when T: Json
-conform T?: Json when T: Json
+conform<T> Box<T>: Json when T: Json
+conform<T> T?: Json when T: Json
 conform Grid: Sized & Indexed<Int>
-conform Box<T>: Sized when T: Sized
-conform Box<T>: Indexed<Int> when T: Indexed<Int>
+conform<T> Box<T>: Sized when T: Sized
+conform<T> Box<T>: Indexed<Int> when T: Indexed<Int>
 conform Vec: Add<Vec> & Add<Float>
 
 def encode<T: Json>(item: T): String => "<" ~ toJson(item) ~ ">"

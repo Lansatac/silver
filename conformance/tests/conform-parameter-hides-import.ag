@@ -1,0 +1,25 @@
+// A conformance's type parameter hides an imported type of its name, as a function's does, so
+// importing a type named `T` changes nothing about what `conform<T> Box<T>` means. A name a
+// conformance doesn't declare is a type in scope: `conform T: Json` is about the imported type.
+import conform_parameters_support.letters
+
+interface Json { def toJson(value: Self): String }
+
+type Box<T>(value: T)
+
+def toJson(n: Int): String => "{n}"
+def toJson(t: T): String => "letter {t.name}"
+def toJson<T: Json>(b: Box<T>): String => "box({toJson(b.value)})"
+
+conform Int: Json
+conform T: Json
+conform<T> Box<T>: Json when T: Json
+
+def encode<J: Json>(item: J): String => toJson(item)
+
+def main(): Unit {
+    printl(encode(Box(1)))
+    printl(encode(Box(Box(2))))
+    printl(encode(T("a")))
+    printl(encode(Box(T("b"))))
+}

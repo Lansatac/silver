@@ -269,7 +269,8 @@ string dumpDeclKind(DeclKind kind)
         (InterfaceDecl i) => "(interface %s %s typeParams=%s self=%s functions=%s requires=%s private=%s)".format(
             quoted(i.name), at(i.nameSpan), each(i.typeParams, &dumpTypeParam), dumpTypeParam(i.self),
             each(i.functions, &dumpFunction), each(i.requires, &dumpType), i.isPrivate),
-        (ConformDecl c) => "(conform %s %s when=%s)".format(dumpType(c.type), each(c.interfaces, &dumpType),
+        (ConformDecl c) => "(conform typeParams=%s %s %s when=%s)".format(each(c.typeParams, &dumpTypeParam),
+            dumpType(c.type), each(c.interfaces, &dumpType),
             each(c.when, &dumpTypeParam)),
     );
 }

@@ -6,7 +6,7 @@ conform Card: Ord
 
 type Box<T>(value: T)
 def compare<T: Ord>(a: Box<T>, b: Box<T>): Ordering => compare(a.value, b.value)
-conform Box<T>: Ord when T: Ord
+conform<T> Box<T>: Ord when T: Ord
 
 def smaller<T: Ord>(a: T, b: T): T => if a < b => a else b
 def largest<T: Ord>(values: [T], start: T): T {

@@ -13,8 +13,8 @@ def next<R: Range<Int>>(d: Doubled<R>): (Int, Doubled<R>)? {
 def size<R: Counted>(d: Doubled<R>): Int => size(d.source)
 
 conform [Int]: Counted
-conform Doubled<R>: Range<Int> when R: Range<Int>
-conform Doubled<R>: Counted when R: Counted
+conform<R> Doubled<R>: Range<Int> when R: Range<Int>
+conform<R> Doubled<R>: Counted when R: Counted
 
 def count<R: Range<Int>>(r: R): Int {
     mutable val k = 0

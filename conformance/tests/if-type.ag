@@ -13,7 +13,7 @@ def at(b: Bag, i: Int): Int => b.items[i]
 def size<T: Sized>(b: Box<T>): Int => size(b.inner) + 1
 
 conform Bag: Indexed<Int> & Sized
-conform Box<T>: Sized when T: Sized
+conform<T> Box<T>: Sized when T: Sized
 
 def twice<S: Sized>(s: S): Int => size(s) * 2
 

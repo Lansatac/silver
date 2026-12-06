@@ -28,7 +28,7 @@ interface Indexed<T>: Sized {
     def opIndex(value: Self, index: Int): T
 }
 
-conform [T]: Sized & Indexed<T>
+conform<T> [T]: Sized & Indexed<T>
 
 type Mapped<R, T, U>(source: R, transform: (T) -> U)
 
@@ -39,7 +39,7 @@ def next<R: Range<T>, T, U>(m: Mapped<R, T, U>): (U, Mapped<R, T, U>)? {
     (m.transform(item), Mapped(after, m.transform))
 }
 
-conform Mapped<R, T, U>: Range<U> when R: Range<T>
+conform<R, T, U> Mapped<R, T, U>: Range<U> when R: Range<T>
 
 type Filtered<R, T>(source: R, keep: (T) -> Bool)
 
@@ -55,7 +55,7 @@ def next<R: Range<T>, T>(f: Filtered<R, T>): (T, Filtered<R, T>)? {
     None
 }
 
-conform Filtered<R, T>: Range<T> when R: Range<T>
+conform<R, T> Filtered<R, T>: Range<T> when R: Range<T>
 
 type Seq<T>(step: () -> (T, Seq<T>)?)
 
@@ -66,7 +66,7 @@ def seq<C: Iterable<R>, R: Range<T>, T>(items: C): Seq<T> => Seq(() => {
 
 def next<T>(s: Seq<T>): (T, Seq<T>)? => s.step()
 
-conform Seq<T>: Range<T>
+conform<T> Seq<T>: Range<T>
 
 def array<C: Iterable<R>, R: Range<T>, T>(items: C): [T] {
     val range = iterate(items)

@@ -127,7 +127,7 @@ test "only `=` assigns to a tuple of targets" {
 test "a node's children are in the order they're written" {
     for source in ["native library \"a\"\nnative(\"b\") def f(a: Int): Int",
         "private type Shape(id: Int) = Circle(1) | Square(2)\ndef f(mutable a: [Int], b: (Int) -> Int): Int => g(mutable a)[1]",
-        "interface Show<T>: Eq & Ord \{\n    def show(a: T): String\n}\nconform Int: Show when T: Eq"] {
+        "interface Show<T>: Eq & Ord \{\n    def show(a: T): String\n}\nconform<T> Box<T>: Show when T: Eq"] {
         val t = parse(source)
         expect(length(errors(t)) == 0, source)
         mutable val n = 1

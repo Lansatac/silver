@@ -416,7 +416,8 @@ private def startsDeclaration(p: Parser, i: Int): Bool => match kindOf(p, i) {
     Ident => {
         val word = textAt(p, i)
         (word == "test" && kindOf(p, i + 1) == StringStart) || (word == "forward" && kindOf(p, i + 1) == KwImport)
-            || (word == "conform" && (kindOf(p, i + 1) == TypeName || kindOf(p, i + 1) == LeftBracket))
+            || (word == "conform" && (kindOf(p, i + 1) == TypeName || kindOf(p, i + 1) == LeftBracket
+                || kindOf(p, i + 1) == LessThan))
     }
     _ => false
 }
@@ -862,10 +863,28 @@ private def separatorOrRecover(mutable p: Parser, inStatement: Bool, recovered: 
     }
 }
 
-// `conform Type: I & J when T: K, U: L`.
+// `conform<T, U> Type: I & J when T: K, U: L`.
 private def parseConform(mutable p: Parser): Int ! SyntaxError {
     val start = p.pos
     p.pos += 1
+    mutable val typeParams = 0
+    if at(p, LessThan) {
+        val open = p.expect(LessThan, "`<`")?
+        mutable val params: [Int] = []
+        while true {
+            val param = p.parseTypeParameter()?
+            if length(childrenOf(p, param)) > 0 {
+                fail errorAt(p, param, "A conformance's type parameter takes its bounds in `when`, as " ~
+                    "`conform<T> Box<T>: Json when T: Json`")
+            }
+            params ~= [param]
+            if !p.accept(Comma) {
+                break
+            }
+        }
+        p.require(GreaterThan, "`>` or `,`")?
+        typeParams = p.make(TypeParams, open, open, params)
+    }
     p.skipNewline()
     val conforming = p.parseOptionalType()?
     p.require(Colon, "`:`")?
@@ -887,7 +906,7 @@ private def parseConform(mutable p: Parser): Int ! SyntaxError {
         }
         when = p.make(When, token(p, whenStart), token(p, whenStart), params)
     }
-    p.make(Conform, token(p, start), token(p, start), [conforming, interfaces, when])
+    p.make(Conform, token(p, start), token(p, start), [typeParams, conforming, interfaces, when])
 }
 
 // `test "name" body`.

@@ -1,0 +1,7 @@
+// Every type parameter a conformance declares is in the conforming type or decided by a `when` bound.
+interface Json { def toJson(value: Self): String }
+type Point(x: Int)
+def toJson(p: Point): String => "point"
+conform<T> Point: Json
+
+def main(): Unit => ()

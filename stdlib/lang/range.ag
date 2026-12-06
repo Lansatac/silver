@@ -16,9 +16,9 @@ interface Iterable<R> {
 }
 
 def iterate<R: Range<T>, T>(range: R): R => range
-conform R: Iterable<R> when R: Range<T>
+conform<R, T> R: Iterable<R> when R: Range<T>
 
-conform [T]: Range<T>
+conform<T> [T]: Range<T>
 conform String: Range<Char>
 conform Interval<Int>: Range<Int>
 conform Interval<Int8>: Range<Int8>

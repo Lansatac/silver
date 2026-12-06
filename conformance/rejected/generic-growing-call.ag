@@ -12,7 +12,7 @@ def step<S: Steps<T>, T>(s: Skipped<S>): (T, Skipped<S>)? {
     (item, Skipped(rest))
 }
 
-conform Skipped<S>: Steps<T> when S: Steps<T>
+conform<S, T> Skipped<S>: Steps<T> when S: Steps<T>
 
 def depth<R: Steps<Int>>(r: R, n: Int): Int => if n == 0 => 0 else 1 + depth(Skipped(r), n - 1)
 

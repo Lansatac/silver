@@ -952,15 +952,16 @@ struct InterfaceDecl
     bool isPrivate;
 }
 
-/// `conform Type: I & J when T: K`: `type` satisfies each interface. The names in `type` that
-/// aren't types are the type parameters the declaration introduces, which name resolution
-/// decides; `when` gives some of them bounds, each naming one of those.
+/// `conform<T> Type: I & J when T: K`: `type` satisfies each interface. `when` gives some of the
+/// type parameters bounds, each naming one of them.
 struct ConformDecl
 {
     Id!ConformDecl id;
     TypeExpr type;
     TypeExpr[] interfaces;
     TypeParam[] when;
+    /// Written in `<>` after `conform`, where they have no bounds.
+    TypeParam[] typeParams;
 }
 
 /// One alternative of `type Name = A(x: Int) | B | geo.C`.
@@ -1136,7 +1137,7 @@ private string printConformDecl(const ConformDecl c)
     import std.array : join;
 
     auto when = c.when.length == 0 ? "" : " when " ~ printTypeParams(c.when)[1 .. $ - 1];
-    return "(conform " ~ printTypeExpr(c.type) ~ ": " ~ c.interfaces.map!(i => printTypeExpr(i)).join(" & ") ~ when ~ ")";
+    return "(conform" ~ printTypeParams(c.typeParams) ~ " " ~ printTypeExpr(c.type) ~ ": " ~ c.interfaces.map!(i => printTypeExpr(i)).join(" & ") ~ when ~ ")";
 }
 
 /// `<T, U>`, or nothing when `params` is empty.

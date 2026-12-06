@@ -1,1 +1,1 @@
-AG0088: `encode` needs `T` to be a `Json`, and `Box<Int>` isn't one: no conformance says so; it has the functions, so `conform Box<T>: Json when T: Json` is all that's missing
+AG0088: `encode` needs `T` to be a `Json`, and `Box<Int>` isn't one: no conformance says so; it has the functions, so `conform<T> Box<T>: Json when T: Json` is all that's missing

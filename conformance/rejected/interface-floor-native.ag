@@ -5,7 +5,7 @@ interface Indexed<T> {
     def opIndex(value: Self, index: Int): T
 }
 
-conform [T]: Indexed<T>
+conform<T> [T]: Indexed<T>
 
 native def numbers(count: Int): Range<Int>
 

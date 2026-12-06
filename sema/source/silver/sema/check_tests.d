@@ -2364,7 +2364,7 @@ unittest
         ~ "conform Down: Range<Int>\n"
         ~ "type Box<T>(items: [T])\n"
         ~ "def next<T>(b: Box<T>): (T, Box<T>)? => None\n"
-        ~ "conform Box<T>: Range<T>\n"
+        ~ "conform<T> Box<T>: Range<T>\n"
         ~ "def next(s: String): (Bool, String)? => None\n"
         ~ "def count<T>(b: Box<T>): Int {\n    mutable val n = 0\n    for item in b { n += length([item]) }\n    n\n}\n"
         ~ "def main(): Unit {\n    for down in Down(3) { print(down) }\n    for word in Box([\"a\"]) { print(word) }\n"

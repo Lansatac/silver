@@ -1,0 +1,1 @@
+AG0019: `T` has a `when` bound already; join its interfaces with `&`, as `T: A & B`

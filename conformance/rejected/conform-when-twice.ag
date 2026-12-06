@@ -1,0 +1,8 @@
+// A type parameter's `when` bounds are written once, joined with `&`.
+interface Json { def toJson(value: Self): String }
+interface Sized { def size(value: Self): Int }
+type Box<T>(value: T)
+def toJson<T: Json & Sized>(b: Box<T>): String => "box"
+conform<T> Box<T>: Json when T: Json, T: Sized
+
+def main(): Unit => ()

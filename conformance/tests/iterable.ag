@@ -24,9 +24,9 @@ type Entries<K, V>(table: Table<K, V>, at: Int)
 def next<K, V>(e: Entries<K, V>): ((K, V), Entries<K, V>)? =>
     if e.at >= length(e.table.keys) => None
     else ((e.table.keys[e.at], e.table.values[e.at]), Entries(e.table, e.at + 1))
-conform Entries<K, V>: Range<(K, V)>
+conform<K, V> Entries<K, V>: Range<(K, V)>
 def iterate<K, V>(t: Table<K, V>): Entries<K, V> => Entries(t, 0)
-conform Table<K, V>: Iterable<Entries<K, V>>
+conform<K, V> Table<K, V>: Iterable<Entries<K, V>>
 
 // Every range is an `Iterable` of itself.
 type Countdown(from: Int)

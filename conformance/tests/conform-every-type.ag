@@ -6,7 +6,7 @@ interface Source<R> {
     def source(value: Self): R
 }
 def source<R: Range<T>, T>(range: R): R => range
-conform R: Source<R> when R: Range<T>
+conform<R, T> R: Source<R> when R: Range<T>
 
 type Shelf(books: [String])
 def source(shelf: Shelf): [String] => shelf.books

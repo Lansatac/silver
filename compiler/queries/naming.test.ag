@@ -62,9 +62,9 @@ test "exact duplicates are numbered in the order they're written" {
     expect(namesOf("test \"t\" \{\n}\ntest \"t\" \{\n}\n") == ["test \"t\"", "test \"t\"#2"])
 }
 
-test "a conformance is named by its type and interfaces as written" {
-    expect(namesOf("conform Box<T>: Eq & Show when T: Eq\nconform [ Int ]: Show\n") ==
-        ["conform Box<T>: Eq & Show", "conform [Int]: Show"])
+test "a conformance is named by its type parameters, type and interfaces as written" {
+    expect(namesOf("conform<T> Box<T>: Eq & Show when T: Eq\nconform [ Int ]: Show\nconform< A,B > Pair<A, B>: Eq\n") ==
+        ["conform<T> Box<T>: Eq & Show", "conform [Int]: Show", "conform<A,B> Pair<A,B>: Eq"])
 }
 
 test "a sum's members and an interface's functions are part of their item" {

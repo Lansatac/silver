@@ -642,14 +642,32 @@ private final class Parser
         return decl;
     }
 
-    /// `conform Type: I & J when T: K, U: L`.
+    /// `conform<T, U> Type: I & J when T: K, U: L`.
     private ConformDecl parseConform()
     {
         pos++;
+        TypeParam[] typeParams;
+        if (at(TokenKind.less))
+        {
+            pos++;
+            do
+            {
+                auto paramStart = here;
+                typeParams ~= parseTypeParameter();
+                if (typeParams[$ - 1].bounds.length > 0)
+                {
+                    throw error(spanFrom(paramStart), "A conformance's type parameter takes its bounds in `when`, as "
+                        ~ "`conform<T> Box<T>: Json when T: Json`");
+                }
+            }
+            while (accept(TokenKind.comma));
+            expect(TokenKind.greater, "`>` or `,`");
+        }
         skipNewline();
         auto type = parseOptionalType();
         expect(TokenKind.colon, "`:`");
         auto decl = ConformDecl(ids.next!ConformDecl, type, parseInterfaces());
+        decl.typeParams = typeParams;
         if (at(TokenKind.newline) && atWord("when", 1)) pos++;
         if (atWord("when"))
         {

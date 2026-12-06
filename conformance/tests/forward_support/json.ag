@@ -16,4 +16,4 @@ def toJson<T: Json>(values: [T]): String {
 }
 
 conform Int: Json
-conform [T]: Json when T: Json
+conform<T> [T]: Json when T: Json

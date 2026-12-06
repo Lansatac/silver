@@ -5,7 +5,7 @@ interface Indexed<T> {
     def opIndex(value: Self, index: Int): T
 }
 
-conform [T]: Indexed<T>
+conform<T> [T]: Indexed<T>
 
 def load(xs: [Int]): (Int, Range<Int> ! String) => (1, xs)
 

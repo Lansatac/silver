@@ -12,7 +12,7 @@ interface Indexed<T>: Sized {
     def opIndex(value: Self, index: Int): T
 }
 
-conform [T]: Sized & Indexed<T>
+conform<T> [T]: Sized & Indexed<T>
 conform Interval<Int>: Sized & Indexed<Int>
 conform Interval<Int8>: Sized & Indexed<Int8>
 conform Interval<Int16>: Sized & Indexed<Int16>
@@ -46,9 +46,9 @@ def next<R: Range<T>, T, U>(m: Mapped<R, T, U>): (U, Mapped<R, T, U>)? {
 def length<R: Sized, T, U>(m: Mapped<R, T, U>): Int => length(m.source)
 def opIndex<R: Indexed<T>, T, U>(m: Mapped<R, T, U>, index: Int): U => m.transform(m.source[index])
 
-conform Mapped<R, T, U>: Range<U> when R: Range<T>
-conform Mapped<R, T, U>: Sized when R: Sized
-conform Mapped<R, T, U>: Indexed<U> when R: Indexed<T>
+conform<R, T, U> Mapped<R, T, U>: Range<U> when R: Range<T>
+conform<R, T, U> Mapped<R, T, U>: Sized when R: Sized
+conform<R, T, U> Mapped<R, T, U>: Indexed<U> when R: Indexed<T>
 
 // The first `left` items of its source, or all of them when it has fewer.
 type Taken<R>(source: R, left: Int)
@@ -64,9 +64,9 @@ def next<R: Range<T>, T>(t: Taken<R>): (T, Taken<R>)? {
 def length<R: Sized>(t: Taken<R>): Int => smaller(t.left, length(t.source))
 def opIndex<R: Indexed<T>, T>(t: Taken<R>, index: Int): T => t.source[checked(index, length(t))]
 
-conform Taken<R>: Range<T> when R: Range<T>
-conform Taken<R>: Sized when R: Sized
-conform Taken<R>: Indexed<T> when R: Indexed<T>
+conform<R, T> Taken<R>: Range<T> when R: Range<T>
+conform<R> Taken<R>: Sized when R: Sized
+conform<R, T> Taken<R>: Indexed<T> when R: Indexed<T>
 
 // Its source without the first `skip` items. They're stepped past when it's first stepped.
 type Dropped<R>(source: R, skip: Int)
@@ -91,9 +91,9 @@ def length<R: Sized>(d: Dropped<R>): Int {
 }
 def opIndex<R: Indexed<T>, T>(d: Dropped<R>, index: Int): T => d.source[checked(index, length(d)) + d.skip]
 
-conform Dropped<R>: Range<T> when R: Range<T>
-conform Dropped<R>: Sized when R: Sized
-conform Dropped<R>: Indexed<T> when R: Indexed<T>
+conform<R, T> Dropped<R>: Range<T> when R: Range<T>
+conform<R> Dropped<R>: Sized when R: Sized
+conform<R, T> Dropped<R>: Indexed<T> when R: Indexed<T>
 
 // Pairs of an item from each source, until either ends.
 type Zipped<A, B>(left: A, right: B)
@@ -113,9 +113,9 @@ def opIndex<A: Indexed<T>, T, B: Indexed<U>, U>(z: Zipped<A, B>, index: Int): (T
     (z.left[at], z.right[at])
 }
 
-conform Zipped<A, B>: Range<(T, U)> when A: Range<T>, B: Range<U>
-conform Zipped<A, B>: Sized when A: Sized, B: Sized
-conform Zipped<A, B>: Indexed<(T, U)> when A: Indexed<T>, B: Indexed<U>
+conform<A, B, T, U> Zipped<A, B>: Range<(T, U)> when A: Range<T>, B: Range<U>
+conform<A, B> Zipped<A, B>: Sized when A: Sized, B: Sized
+conform<A, B, T, U> Zipped<A, B>: Indexed<(T, U)> when A: Indexed<T>, B: Indexed<U>
 
 // Each item of its source with its position, counting from 0.
 type Enumerated<R>(source: R, position: Int)
@@ -130,9 +130,9 @@ def next<R: Range<T>, T>(e: Enumerated<R>): ((Int, T), Enumerated<R>)? {
 def length<R: Sized>(e: Enumerated<R>): Int => length(e.source)
 def opIndex<R: Indexed<T>, T>(e: Enumerated<R>, index: Int): (Int, T) => (e.position + index, e.source[index])
 
-conform Enumerated<R>: Range<(Int, T)> when R: Range<T>
-conform Enumerated<R>: Sized when R: Sized
-conform Enumerated<R>: Indexed<(Int, T)> when R: Indexed<T>
+conform<R, T> Enumerated<R>: Range<(Int, T)> when R: Range<T>
+conform<R> Enumerated<R>: Sized when R: Sized
+conform<R, T> Enumerated<R>: Indexed<(Int, T)> when R: Indexed<T>
 
 // Every `by`th item of its source, starting with the first.
 type Stepped<R>(source: R, by: Int)
@@ -167,9 +167,9 @@ def length<R: Sized>(s: Stepped<R>): Int {
 }
 def opIndex<R: Indexed<T>, T>(s: Stepped<R>, index: Int): T => s.source[checked(index, length(s)) * s.by]
 
-conform Stepped<R>: Range<T> when R: Range<T>
-conform Stepped<R>: Sized when R: Sized
-conform Stepped<R>: Indexed<T> when R: Indexed<T>
+conform<R, T> Stepped<R>: Range<T> when R: Range<T>
+conform<R> Stepped<R>: Sized when R: Sized
+conform<R, T> Stepped<R>: Indexed<T> when R: Indexed<T>
 
 // Adapters that only step.
 
@@ -188,7 +188,7 @@ def next<R: Range<T>, T>(f: Filtered<R, T>): (T, Filtered<R, T>)? {
     None
 }
 
-conform Filtered<R, T>: Range<T> when R: Range<T>
+conform<R, T> Filtered<R, T>: Range<T> when R: Range<T>
 
 // Its source's items up to the first for which `keep` is false.
 type TakenWhile<R, T>(source: R, keep: (T) -> Bool)
@@ -201,7 +201,7 @@ def next<R: Range<T>, T>(t: TakenWhile<R, T>): (T, TakenWhile<R, T>)? {
     (item, TakenWhile(after, t.keep))
 }
 
-conform TakenWhile<R, T>: Range<T> when R: Range<T>
+conform<R, T> TakenWhile<R, T>: Range<T> when R: Range<T>
 
 // Its source from the first item for which `skip` is false. The items before it are stepped past when
 // it's first stepped.
@@ -219,7 +219,7 @@ def next<R: Range<T>, T>(d: DroppedWhile<R, T>): (T, DroppedWhile<R, T>)? {
     None
 }
 
-conform DroppedWhile<R, T>: Range<T> when R: Range<T>
+conform<R, T> DroppedWhile<R, T>: Range<T> when R: Range<T>
 
 // The items of each range `transform` gives for its source's items, one range after another.
 type FlatMapped<R, T, S>(source: R, transform: (T) -> S, current: S?)
@@ -251,7 +251,7 @@ def next<R: Range<T>, T, S: Range<U>, U>(f: FlatMapped<R, T, S>): (U, FlatMapped
     None
 }
 
-conform FlatMapped<R, T, S>: Range<U> when R: Range<T>, S: Range<U>
+conform<R, T, S, U> FlatMapped<R, T, S>: Range<U> when R: Range<T>, S: Range<U>
 
 // The items of `front`, then those of `back`.
 type Appended<A, B>(front: A, back: B, frontDone: Bool)
@@ -270,7 +270,7 @@ def next<A: Range<T>, T, B: Range<T>>(a: Appended<A, B>): (T, Appended<A, B>)? {
     (item, Appended(a.front, after, true))
 }
 
-conform Appended<A, B>: Range<T> when A: Range<T>, B: Range<T>
+conform<A, B, T> Appended<A, B>: Range<T> when A: Range<T>, B: Range<T>
 
 // Sources.
 
@@ -289,7 +289,7 @@ def length<R: Sized>(it: ByIndex<R>): Int {
 }
 def opIndex<R: Indexed<T>, T>(it: ByIndex<R>, index: Int): T => it.range[checked(index, length(it)) + it.position]
 
-conform ByIndex<R>: Range<T> & Sized & Indexed<T> when R: Indexed<T>
+conform<R, T> ByIndex<R>: Range<T> & Sized & Indexed<T> when R: Indexed<T>
 
 // The items `produce` gives, starting from `state`, until it gives `None`. It may never end.
 type Unfolded<S, T>(state: S, produce: (S) -> (T, S)?)
@@ -301,7 +301,7 @@ def next<S, T>(u: Unfolded<S, T>): (T, Unfolded<S, T>)? {
     (item, Unfolded(state, u.produce))
 }
 
-conform Unfolded<S, T>: Range<T>
+conform<S, T> Unfolded<S, T>: Range<T>
 
 // `value`, again and again. It never ends, so it's used with something that stops, such as `take`.
 type Repeated<T>(value: T)
@@ -310,7 +310,7 @@ def repeat<T>(value: T): Repeated<T> => Repeated(value)
 
 def next<T>(r: Repeated<T>): (T, Repeated<T>)? => (r.value, r)
 
-conform Repeated<T>: Range<T>
+conform<T> Repeated<T>: Range<T>
 
 // The erased form: a range whose type says only what its items are, for a field, an element, or
 // branches that build different chains. Each step is a call through a closure.
@@ -323,7 +323,7 @@ def seq<C: Iterable<R>, R: Range<T>, T>(items: C): Seq<T> => Seq(() => {
 
 def next<T>(s: Seq<T>): (T, Seq<T>)? => s.step()
 
-conform Seq<T>: Range<T>
+conform<T> Seq<T>: Range<T>
 
 // Consumers.
 
@@ -482,7 +482,7 @@ type Descending<T>(value: T)
 
 def compare<T: Ord>(a: Descending<T>, b: Descending<T>): Ordering => compare(b.value, a.value)
 
-conform Descending<T>: Ord when T: Ord
+conform<T> Descending<T>: Ord when T: Ord
 
 // A stable merge sort, bottom up: runs of `width` items are merged in pairs, from one array into the next.
 private def mergeSorted<A>(items: [A], before: (A, A) -> Bool): [A] {

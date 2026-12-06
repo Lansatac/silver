@@ -130,7 +130,7 @@ package struct Resolution
     /// Each name each module's imports and forwards list, in order.
     ListedImport[][string] listedImports;
     /// For each `conform`, a function that isn't declared anywhere and holds the type parameters
-    /// it introduces, with the bounds its `when` gives them, so they supply functions as a generic
+    /// it declares, with the bounds its `when` gives them, so they supply functions as a generic
     /// function's bounds do.
     SideTable!(Id!ConformDecl, Id!FunctionDecl) conformances;
     /// For each `if type`, by the `if`: the type parameter it asks about and the functions its
@@ -1628,57 +1628,46 @@ private final class NameResolver
         }
     }
 
-    /// Resolves a `conform` declared in `moduleName`: the names in its type that aren't types are
-    /// the type parameters it introduces, which a function made for it holds with the bounds its
-    /// `when` gives them, so they supply functions where the conformance's functions are looked for.
+    /// Resolves a `conform` declared in `moduleName`: a function made for it holds its type
+    /// parameters with the bounds its `when` gives them, so they supply functions where the
+    /// conformance's functions are looked for.
     private void resolveConformance(ref const ConformDecl conform, string moduleName)
     {
         auto moduleScope = _moduleScopes[moduleName];
         TypeParam[] introduced;
-        void collect(const TypeExpr type)
+        foreach (ref declared; conform.typeParams)
         {
-            type.kind.match!(
-                (const NamedType named) {
-                    foreach (arg; named.args) collect(arg);
-                    if (named.path.length != 1 || named.args.length > 0 || namesType(named.path[0], moduleScope)) return;
-                    if (introduced.canFind!(p => p.name == named.path[0])) return;
-                    auto written = conform.when.find!(p => p.name == named.path[0]);
-                    introduced ~= written.empty ? TypeParam(_ids.next!TypeParam, named.path[0], type.span) : cast() written.front;
-                },
-                (const OptionType option) => collect(*option.inner),
-                (const ArrayType array) => collect(*array.element),
-                (const DictionaryType d) {
-                    collect(*d.key);
-                    collect(*d.value);
-                },
-                (const TupleType tuple) {
-                    foreach (element; tuple.elements) collect(element);
-                },
-                (const FunctionType function_) {
-                    foreach (param; function_.params) collect(param);
-                    collect(*function_.returnType);
-                },
-                (_) {},
-            );
+            auto written = conform.when.find!(w => w.name == declared.name);
+            auto bounds = written.empty ? null : cast(TypeExpr[]) written.front.bounds;
+            introduced ~= TypeParam(declared.id, declared.name, declared.span, bounds);
         }
-        collect(conform.type);
-        // A `when` bound can decide a type parameter the type doesn't mention, which the checker makes sure of.
-        foreach (ref written; conform.when)
+        foreach (i, ref written; conform.when)
         {
-            foreach (bound; written.bounds)
+            if (conform.when[0 .. i].canFind!(w => w.name == written.name))
             {
-                bound.kind.match!((const NamedType n) { foreach (arg; n.args) collect(arg); }, (_) {});
+                _collector.reportError(DiagnosticCode.DuplicateDeclaration, written.span,
+                    "`%s` has a `when` bound already; join its interfaces with `&`, as `%s: A & B`".format(written.name, written.name));
             }
-        }
-        foreach (ref written; conform.when)
-        {
-            if (introduced.canFind!(p => p.id == written.id)) continue;
-            _collector.reportError(DiagnosticCode.UnknownWhenParameter, written.span, namesType(written.name, moduleScope)
-                ? "`%s` is a type, and a `when` bound goes on a type parameter that the conforming type introduces".format(written.name)
-                : "`%s` isn't in the conforming type or a `when` bound's arguments, so it isn't a type parameter this conformance introduces".format(written.name));
+            else if (!conform.typeParams.canFind!(p => p.name == written.name))
+            {
+                _collector.reportError(DiagnosticCode.UnknownWhenParameter, written.span, namesType(written.name, moduleScope)
+                    ? "`%s` is a type, and a `when` bound goes on a type parameter of its conformance".format(written.name)
+                    : "`%s` isn't a type parameter of this conformance; declare it in the `<>` after `conform`".format(written.name));
+            }
         }
 
         auto declScope = genericScope(introduced, moduleScope, false);
+        bool declares(const Scope scope_, const TypeParam param)
+        {
+            auto symbol = scope_.resolveLocalType(param.name);
+            return symbol !is null && (*symbol).match!((const Id!TypeParam p) => p == param.id, _ => false);
+        }
+        // One that can't be declared has been reported, and the type finds what it names instead.
+        if (!introduced.all!(p => declares(declScope, p)))
+        {
+            introduced = introduced.filter!(p => declares(declScope, p)).array;
+            declScope = genericScope(introduced, moduleScope, false);
+        }
         resolveTypeExpr(conform.type, declScope);
         foreach (interface_; conform.interfaces) resolveTypeExpr(interface_, declScope, InterfaceUse.bound);
         foreach (ref param; introduced)
@@ -1697,7 +1686,7 @@ private final class NameResolver
         if (whole !is null && introduced.canFind!(p => p.name == whole) && !conform.interfaces.all!(i => declaredHere(i)))
         {
             _collector.reportError(DiagnosticCode.ConformsTypeParameter, conform.type.span,
-                ("`%s` isn't a type, so this would conform every type that meets its `when` bounds, which only the module that "
+                ("`%s` is a type parameter, so this would conform every type that meets its `when` bounds, which only the module that "
                     ~ "declares the interface can do; conform a named type, a built-in one, or one of those with type parameters "
                     ~ "in its arguments").format(whole));
         }

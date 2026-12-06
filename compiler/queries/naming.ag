@@ -6,7 +6,8 @@
 //
 // An item is named by its module and its name, and never by its place or by the other items: a
 // function's name and its parameter types as written, `size(Int)` and `now()`, a test's string,
-// `conform` and the type and interfaces as written for a conformance, and any other item's name.
+// `conform` and the type parameters, type and interfaces as written for a conformance, and any other
+// item's name.
 // So adding or removing an overload, or a constant of the same name, renames nothing else; a
 // function's parentheses keep it apart from a constant of its name. Exact duplicates, which are an
 // error, take `#2`, `#3` and on in the order they're written, so no two items share a name.
@@ -19,7 +20,7 @@ import silver.syntax
 // other item; `copy` is 0, or which duplicate it is from 2 up.
 type ItemName(name: String, params: String, copy: Int)
 
-// How the name is written: `limit`, `size(Shape)`, `test "adds"`, `conform Box<T>: Eq & Show`, `f(Int)#2`.
+// How the name is written: `limit`, `size(Shape)`, `test "adds"`, `conform<T> Box<T>: Eq & Show`, `f(Int)#2`.
 def text(n: ItemName): String => if n.copy == 0 => "{n.name}{n.params}" else "{n.name}{n.params}#{n.copy}"
 
 def qualified(modulePath: String, n: ItemName): String => "{modulePath}.{text(n)}"
@@ -81,10 +82,11 @@ def bareName(t: Tree, n: Int): String => match kind(t, n) {
     }
     Conform => {
         mutable val interfaces: [String] = []
-        for i in children(t, child(t, n, 1)) {
+        for i in children(t, child(t, n, 2)) {
             interfaces ~= [written(t, i)]
         }
-        "conform {written(t, child(t, n, 0))}: {joined(interfaces, " & ")}"
+        val declared = if child(t, n, 0) == 0 => "" else written(t, child(t, n, 0))
+        "conform{declared} {written(t, child(t, n, 1))}: {joined(interfaces, " & ")}"
     }
     _ => tokenText(t, mainToken(t, n))
 }

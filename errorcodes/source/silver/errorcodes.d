@@ -86,11 +86,11 @@ enum DiagnosticCode : string
     NotAnInterface = "AG0045",
     /// A cycle of forward imports that never settles on what a module passes on by a name.
     ForwardCycle = "AG0046",
-    /// A `conform` whose type is one of the type parameters it introduces.
+    /// A `conform` whose type is one of its type parameters, outside the interface's module.
     ConformsTypeParameter = "AG0047",
     /// An interface that requires itself, directly or through others.
     RequiresItself = "AG0048",
-    /// A `when` bound on a name that isn't a type parameter its conformance introduces.
+    /// A `when` bound on a name that isn't a type parameter its conformance declares.
     UnknownWhenParameter = "AG0049",
     /// An `if type` on a type that isn't a type parameter of the function it's in.
     TestsNonParameter = "AG0050",
@@ -204,6 +204,8 @@ enum DiagnosticCode : string
     NativeNotTopLevel = "AG0160",
     /// A program whose generic instances or types nest past the limit lowering has for them.
     InstanceNestingTooDeep = "AG0161",
+    /// A conformance's type parameter that isn't in the conforming type and that no `when` bound decides.
+    UndecidedConformParameter = "AG0162",
 
     // The members below have no number, because a panic prints with none (see `isPanic`). Their
     // values only tell them apart.

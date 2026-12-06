@@ -32,11 +32,11 @@ def next<R: Range<T>, T, U>(m: Map<R, T, U>): (U, Map<R, T, U>)? {
 def length<R: Sized, T, U>(m: Map<R, T, U>): Int => length(m.source)
 def opIndex<R: Indexed<T>, T, U>(m: Map<R, T, U>, index: Int): U => m.transform(m.source[index])
 
-conform [T]: Sized & Indexed<T>
+conform<T> [T]: Sized & Indexed<T>
 conform Countdown: Range<Int>
-conform Map<R, T, U>: Range<U> when R: Range<T>
-conform Map<R, T, U>: Sized when R: Sized
-conform Map<R, T, U>: Indexed<U> when R: Sized & Indexed<T>
+conform<R, T, U> Map<R, T, U>: Range<U> when R: Range<T>
+conform<R, T, U> Map<R, T, U>: Sized when R: Sized
+conform<R, T, U> Map<R, T, U>: Indexed<U> when R: Sized & Indexed<T>
 
 def collect<R: Range<T>, T>(range: R): [T] {
     mutable val result: [T] = []
@@ -71,7 +71,7 @@ conform Shift: Add<Int>
 conform Point: FromText
 conform Int: FromText & Zero
 conform String: Zero
-conform Box<T>: Zero when T: Zero
+conform<T> Box<T>: Zero when T: Zero
 
 def main(): Unit {
     // The element type is read off the `next` that is found.

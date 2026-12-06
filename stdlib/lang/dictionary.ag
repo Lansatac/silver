@@ -445,10 +445,10 @@ def next<K, V>(entries: Entries<K, V>): ((K, V), Entries<K, V>)? {
     }
     None
 }
-conform Entries<K, V>: Range<(K, V)>
+conform<K, V> Entries<K, V>: Range<(K, V)>
 
 def iterate<K, V>(d: Dictionary<K, V>): Entries<K, V> => Entries(start(d))
-conform Dictionary<K, V>: Iterable<Entries<K, V>>
+conform<K, V> Dictionary<K, V>: Iterable<Entries<K, V>>
 
 type Keys<K, V>(cursor: Cursor<K, V>)
 
@@ -462,7 +462,7 @@ def next<K, V>(keys: Keys<K, V>): (K, Keys<K, V>)? {
     }
     None
 }
-conform Keys<K, V>: Range<K>
+conform<K, V> Keys<K, V>: Range<K>
 
 // The keys of `d`, in order.
 def keys<K, V>(d: Dictionary<K, V>): Keys<K, V> => Keys(start(d))
@@ -476,7 +476,7 @@ def next<K, V>(values: Values<K, V>): (V, Values<K, V>)? {
     }
     None
 }
-conform Values<K, V>: Range<V>
+conform<K, V> Values<K, V>: Range<V>
 
 // The values of `d`, in the order of their keys.
 def values<K, V>(d: Dictionary<K, V>): Values<K, V> => Values(iterate(d))

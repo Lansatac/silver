@@ -1,0 +1,3 @@
+module conform_parameters_support.letters
+
+type T(name: String)

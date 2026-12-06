@@ -127,8 +127,8 @@ struct FunctionUse
     bool found() const => func.isValid;
 }
 
-/// What a `conform` declares for one of its interfaces: `self`, in terms of the type parameters
-/// the declaration introduces, which `holder` holds with their `when` bounds, satisfies `bound`
+/// What a `conform` declares for one of its interfaces: `self`, in terms of the declaration's type
+/// parameters, which `holder` holds with their `when` bounds, satisfies `bound`
 /// through `witnesses`, one for each of the interface's functions.
 struct Conforming
 {

@@ -162,15 +162,15 @@ conform Float32: Ord
 conform Char: Ord
 conform String: Ord
 conform Bool: Ord
-conform [T]: Ord when T: Ord
-conform T?: Ord when T: Ord
-conform (A, B): Ord when A: Ord, B: Ord
-conform (A, B, C): Ord when A: Ord, B: Ord, C: Ord
-conform (A, B, C, D): Ord when A: Ord, B: Ord, C: Ord, D: Ord
-conform (A, B, C, D, E): Ord when A: Ord, B: Ord, C: Ord, D: Ord, E: Ord
-conform (A, B, C, D, E, F): Ord when A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord
-conform (A, B, C, D, E, F, G): Ord when A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord, G: Ord
-conform (A, B, C, D, E, F, G, H): Ord when A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord, G: Ord, H: Ord
+conform<T> [T]: Ord when T: Ord
+conform<T> T?: Ord when T: Ord
+conform<A, B> (A, B): Ord when A: Ord, B: Ord
+conform<A, B, C> (A, B, C): Ord when A: Ord, B: Ord, C: Ord
+conform<A, B, C, D> (A, B, C, D): Ord when A: Ord, B: Ord, C: Ord, D: Ord
+conform<A, B, C, D, E> (A, B, C, D, E): Ord when A: Ord, B: Ord, C: Ord, D: Ord, E: Ord
+conform<A, B, C, D, E, F> (A, B, C, D, E, F): Ord when A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord
+conform<A, B, C, D, E, F, G> (A, B, C, D, E, F, G): Ord when A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord, G: Ord
+conform<A, B, C, D, E, F, G, H> (A, B, C, D, E, F, G, H): Ord when A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord, G: Ord, H: Ord
 
 // What `a < b`, `a <= b`, `a > b` and `a >= b` call for anything but two numbers, Strings or Chars.
 private def less<T: Ord>(a: T, b: T): Bool => compare(a, b) == Less

@@ -402,8 +402,8 @@ private def declarationLines(d: Dump, node: Int): [String] {
             [decl(where, "(interface {quoted(name)} {span(nameSpan)} typeParams={typeParamList(d, parts[0])} self=(tp \"Self\" {span(nameSpan)} []) functions={list(functions)} requires={requires} private={hidden})")]
         }
         Conform => {
-            val when = if parts[2] == 0 => "[]" else typeParamList(d, parts[2])
-            [decl(where, "(conform {dumpType(d, parts[0])} {typeList(d, children(d.t, parts[1]))} when={when})")]
+            val when = if parts[3] == 0 => "[]" else typeParamList(d, parts[3])
+            [decl(where, "(conform typeParams={typeParamList(d, parts[0])} {dumpType(d, parts[1])} {typeList(d, children(d.t, parts[2]))} when={when})")]
         }
         Constant => {
             val annotation = if parts[0] == 0 => "_" else dumpType(d, parts[0])

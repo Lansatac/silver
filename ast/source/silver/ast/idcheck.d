@@ -88,6 +88,7 @@ private final class IdCheck
     void visit(const ConformDecl c, Span span)
     {
         see(c.id, span);
+        foreach (p; c.typeParams) visit(p);
         visit(c.type);
         foreach (i; c.interfaces) visit(i);
         foreach (p; c.when) visit(p);

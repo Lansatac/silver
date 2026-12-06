@@ -82,7 +82,7 @@ type NodeKind = NoNode
     | Interface
     // The first interface's first token; each interface's NamedType.
     | Interfaces
-    // `conform`; the type, Interfaces, When?.
+    // `conform`; TypeParams?, the type, Interfaces, When?.
     | Conform
     // `when`; a TypeParam each.
     | When

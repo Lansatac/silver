@@ -28,7 +28,7 @@ conform Tree: Ord
 
 type Pair<A, B>(first: A, second: B)
 def compare<A: Ord, B: Ord>(a: Pair<A, B>, b: Pair<A, B>): Ordering => derivedCompare(a, b)
-conform Pair<A, B>: Ord when A: Ord, B: Ord
+conform<A, B> Pair<A, B>: Ord when A: Ord, B: Ord
 
 type Nothing
 def compare(a: Nothing, b: Nothing): Ordering => derivedCompare(a, b)

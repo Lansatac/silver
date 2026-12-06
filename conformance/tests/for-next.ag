@@ -14,7 +14,7 @@ def next(c: Countdown): (Int, Countdown)? {
 type Seq<T>(step: () -> (T, Seq<T>)?)
 
 def next<T>(s: Seq<T>): (T, Seq<T>)? => s.step()
-conform Seq<T>: Range<T>
+conform<T> Seq<T>: Range<T>
 
 def upTo(from: Int, to: Int): Seq<Int> =>
     Seq(() => if from >= to => None else Some((from, upTo(from + 1, to))))

@@ -5,7 +5,7 @@ interface Indexed<T> {
     def opIndex(value: Self, index: Int): T
 }
 
-conform [T]: Indexed<T>
+conform<T> [T]: Indexed<T>
 
 private type Steps(from: Int)
 private def next(s: Steps): (Int, Steps)? => if s.from == 0 => None else (s.from, Steps(s.from - 1))

@@ -38,8 +38,8 @@ def plus<T: Add<R>, R>(a: T, b: R): T => add(a, b)
 
 /// The conformances of the declarations above. They come after everything else, so a test's
 /// `At` counts occurrences from the declarations as written.
-private enum declared = "\nconform Int: Json\nconform Point: Json\nconform Box<T>: Json when T: Json\nconform T?: Json when T: Json\n"
-    ~ "conform [T]: Range<T>\nconform Vec: Add<Vec> & Add<Float>";
+private enum declared = "\nconform Int: Json\nconform Point: Json\nconform<T> Box<T>: Json when T: Json\nconform<T> T?: Json when T: Json\n"
+    ~ "conform<T> [T]: Range<T>\nconform Vec: Add<Vec> & Add<Float>";
 
 /// `body` in `main`, after the declarations above.
 private Analyzed analyzedWith(string body, string more = "")
@@ -52,7 +52,7 @@ private Analyzed analyzedWith(string body, string more = "")
 private Analyzed analyzedModule(string source)
 {
     import std.algorithm : startsWith;
-    auto conforming = source.startsWith(ranges) ? "\nconform [T]: Range<T> & Sized" : "";
+    auto conforming = source.startsWith(ranges) ? "\nconform<T> [T]: Range<T> & Sized" : "";
     return analyzed(source ~ "\ndef main(): Unit => ()" ~ conforming);
 }
 
@@ -363,7 +363,7 @@ unittest
 {
     enum lib = "module lib\ninterface Json { def toJson(value: Self): String }\ntype Foo(id: Int)\n"
         ~ "def toJson(f: Foo): String => \"lib\"\ndef toJson<T: Json>(x: T?): String => \"option\"\n"
-        ~ "def encode<T: Json>(item: T): String => toJson(item)\nconform Foo: Json\nconform T?: Json when T: Json\n";
+        ~ "def encode<T: Json>(item: T): String => toJson(item)\nconform Foo: Json\nconform<T> T?: Json when T: Json\n";
     analyzed("import lib\ndef toJson(f: Foo): String => \"mine\"\ndef main(): Unit {\n    val a = encode(Foo(1))\n}", ["lib.ag": lib])
         .shouldHaveNoDiagnostics();
     analyzed("import lib : encode, Foo\ndef main(): Unit {\n    val a = encode(Foo(1))\n    val b = encode(Some(Foo(1)))\n}",
@@ -724,7 +724,7 @@ def over(xs: [Int]): Range<Int> => xs").onlyMessage(DiagnosticCode.AmbiguousOver
 unittest
 {
     // A test's body allows `expect`, and a function it needs the result of still doesn't.
-    analyzed(ranges ~ "test \"t\" {\n    val r = helper([1])\n}\ndef helper(xs: [Int]): Range<Int> {\n    expect(true)\n    xs\n}\nconform [T]: Range<T>",
+    analyzed(ranges ~ "test \"t\" {\n    val r = helper([1])\n}\ndef helper(xs: [Int]): Range<Int> {\n    expect(true)\n    xs\n}\nconform<T> [T]: Range<T>",
         null, Target.host, true).shouldReport(DiagnosticCode.ExpectOutsideTest, At("expect(true)", 1));
 }
 
@@ -846,20 +846,20 @@ unittest
         .should.contain("`size(Float)` returns `UInt8`, where `Int` is needed");
 }
 
-@("a name in the conforming type that isn't a type is a type parameter the conformance introduces")
+@("a conformance's type parameters are declared in <> after conform, and a when bound goes on one of them")
 unittest
 {
-    analyzedModule(conformances ~ "conform Int: Json\nconform Box<T>: Json when T: Json").shouldHaveNoDiagnostics();
+    analyzedModule(conformances ~ "conform Int: Json\nconform<T> Box<T>: Json when T: Json").shouldHaveNoDiagnostics();
     analyzedModule(conformances ~ "conform Int: Json\ndef toJson(b: Box<Int>): String => \"\"\nconform Box<Int>: Json")
         .shouldHaveNoDiagnostics();
     // Every type that meets a bound, which the interface's own module can say and no other.
-    enum everySized = "def toJson<T: Sized>(x: T): String => \"sized\"\nconform T: Json when T: Sized\n";
+    enum everySized = "def toJson<T: Sized>(x: T): String => \"sized\"\nconform<T> T: Json when T: Sized\n";
     analyzedModule(conformances ~ everySized).shouldHaveNoDiagnostics();
-    analyzedModule(conformances ~ "conform T: Ord").onlyMessage(DiagnosticCode.ConformsTypeParameter)
-        .should.startWith("`T` isn't a type, so this would conform every type that meets its `when` bounds");
+    analyzedModule(conformances ~ "conform<T> T: Ord").onlyMessage(DiagnosticCode.ConformsTypeParameter)
+        .should.startWith("`T` is a type parameter, so this would conform every type that meets its `when` bounds");
     analyzedModule(conformances ~ everySized ~ "def toJson(g: Grid): String => \"grid\"\nconform Grid: Sized\nconform Grid: Json")
         .onlyMessage(DiagnosticCode.OverlappingConformance).should.startWith("`Grid` conforms to `Json` already, as every `Sized` does");
-    analyzedModule(conformances ~ "conform Int: Json\nconform Box<T>: Json when T: Json, U: Json")
+    analyzedModule(conformances ~ "conform Int: Json\nconform<T> Box<T>: Json when T: Json, U: Json")
         .shouldReport(DiagnosticCode.UnknownWhenParameter, At("U: Json", 1));
     analyzedModule(conformances ~ "conform Int: Json\nconform Box<Int>: Json when Int: Json").onlyMessage(DiagnosticCode.UnknownWhenParameter)
         .should.contain("`Int` is a type");
@@ -868,7 +868,7 @@ unittest
 @("the bounds of a function a conformance finds have to follow from its when clause")
 unittest
 {
-    analyzedModule(conformances ~ "conform Int: Json\nconform Box<T>: Json").onlyMessage(DiagnosticCode.UnmetConformance)
+    analyzedModule(conformances ~ "conform Int: Json\nconform<T> Box<T>: Json").onlyMessage(DiagnosticCode.UnmetConformance)
         .should.contain("needs `T` to be a `Json`, and `T` isn't one");
 }
 
@@ -879,9 +879,9 @@ unittest
         .should.equal("`Indexed<Int>` requires a `Sized`, and no conformance makes `Grid` one; declare it too, on this line or another");
     // On another line, before or after.
     analyzedModule(conformances ~ "conform Grid: Indexed<Int>\nconform Grid: Sized").shouldHaveNoDiagnostics();
-    analyzedModule(conformances ~ "conform Grid: Sized & Indexed<Int>\nconform Box<T>: Indexed<Int> when T: Indexed<Int>\n"
-        ~ "conform Box<T>: Sized when T: Sized").shouldHaveNoDiagnostics();
-    analyzedModule(conformances ~ "conform Grid: Sized & Indexed<Int>\nconform Box<T>: Indexed<Int> when T: Indexed<Int>")
+    analyzedModule(conformances ~ "conform Grid: Sized & Indexed<Int>\nconform<T> Box<T>: Indexed<Int> when T: Indexed<Int>\n"
+        ~ "conform<T> Box<T>: Sized when T: Sized").shouldHaveNoDiagnostics();
+    analyzedModule(conformances ~ "conform Grid: Sized & Indexed<Int>\nconform<T> Box<T>: Indexed<Int> when T: Indexed<Int>")
         .shouldReport(DiagnosticCode.MissingRequiredConformance, At("Indexed<Int> when", 1));
 }
 
@@ -906,7 +906,7 @@ unittest
 {
     analyzedModule(conformances ~ "conform Int: Json\nconform Int: Json").onlyMessage(DiagnosticCode.OverlappingConformance)
         .should.equal("`Int` already conforms to `Json`; a type has one conformance to an interface");
-    analyzedModule(conformances ~ "def toJson<T: Json>(xs: [T]): String => \"\"\nconform Int: Json\nconform [T]: Json when T: Json\n"
+    analyzedModule(conformances ~ "def toJson<T: Json>(xs: [T]): String => \"\"\nconform Int: Json\nconform<T> [T]: Json when T: Json\n"
         ~ "conform [Int]: Json").onlyMessage(DiagnosticCode.OverlappingConformance)
         .should.contain("this conformance would apply to `[Int]` too");
     // A type argument in a parameter of the interface's functions says what a conformance is for.

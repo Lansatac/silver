@@ -212,17 +212,21 @@ Indexed<T>
     declaresAs("interface Indexed<T>: Sized & Counted { def at(value: Self, i: Int): T }",
         "(interface Indexed<T>: Sized & Counted (def at (value: Self, i: Int): T))"),
     declaresAs("conform Point: Json", "(conform Point: Json)"),
-    declaresAs("conform [T]: Range<T> & Sized", "(conform [T]: Range<T> & Sized)"),
-    declaresAs("conform Mapped<R, T, U>: Range<U> when R: Range<T>, T: Json & Named",
-        "(conform Mapped<R, T, U>: Range<U> when R: Range<T>, T: Json & Named)"),
-    declaresAs("conform T?:
+    declaresAs("conform<T> [T]: Range<T> & Sized", "(conform<T> [T]: Range<T> & Sized)"),
+    declaresAs("conform<R, T, U> Mapped<R, T, U>: Range<U> when R: Range<T>, T: Json & Named",
+        "(conform<R, T, U> Mapped<R, T, U>: Range<U> when R: Range<T>, T: Json & Named)"),
+    declaresAs("conform<T>
+    T?:
     Json
-    when T: Json", "(conform T?: Json when T: Json)"),
+    when T: Json", "(conform<T> T?: Json when T: Json)"),
     declaresAs("conform lib.Foo: lib.Range<Int>", "(conform lib.Foo: lib.Range<Int>)"),
     rejectsDeclaration("conform Point"),
     rejectsDeclaration("conform Point: [Int]"),
     rejectsDeclaration("conform Point: Json when"),
     rejectsDeclaration("private conform Point: Json"),
+    rejectsDeclaration("conform<T: Json> Box<T>: Json"),
+    rejectsDeclaration("conform<> Point: Json"),
+    rejectsDeclaration("conform<T Box<T>: Json"),
     // `conform` and `when` are only words in those places.
     parsesAs("val conform = when", "(val conform when)"),
     declaresAs("def when(conform: Int): Int => conform", "(def when (conform: Int): Int conform)"),

@@ -8,7 +8,7 @@ def next<S: Range<T>, T>(s: Skipped<S>): (T, Skipped<S>)? {
     val (item, after) = next(rest)?
     (item, Skipped(after))
 }
-conform Skipped<S>: Range<T> when S: Range<T>
+conform<S, T> Skipped<S>: Range<T> when S: Range<T>
 
 def total<R: Range<Int>>(r: R): Int {
     mutable val sum = 0
