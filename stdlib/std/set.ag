@@ -140,42 +140,186 @@ def remove<T>(mutable s: Set<T>, value: T): Unit {
     s = without(s, value)
 }
 
+// The operations on two sets walk both tries together, a level at a time, keeping or dropping
+// whole subtrees that only one set has a part of, so that no element is hashed again. Where one
+// trie has an element and the other a `Many`, the element is taken as a `Many` of one child.
+private type Combine = Union | Intersect | Except | SymmetricExcept
+
+private def codeOf<T>(leaf: Node<T>): UInt => match leaf {
+    One(code, _) => code
+    Same(code, _) => code
+    Many(_, _) => panic("A set's trie has a node where an element belongs")
+}
+
+private def valuesOf<T>(leaf: Node<T>): [T] => match leaf {
+    One(_, value) => [value]
+    Same(_, all) => all
+    Many(_, _) => panic("A set's trie has a node where an element belongs")
+}
+
+private def isLeaf<T>(node: Node<T>): Bool => match node {
+    Many(_, _) => false
+    _ => true
+}
+
+private def bitmapOf<T>(node: Node<T>, shift: Int): UInt => match node {
+    Many(bitmap, _) => bitmap
+    _ => bitAt((codeOf(node) >> shift) & 31)
+}
+
+private def childrenOf<T>(node: Node<T>): [Node<T>] => match node {
+    Many(_, children) => children
+    _ => [node]
+}
+
+private def among<T>(values: [T], value: T): Bool {
+    for held in values {
+        if held == value { return true }
+    }
+    false
+}
+
+// The node of `values`, which all hash to `code`, or `None` when there are none.
+private def leafOf<T>(code: UInt, values: [T]): Node<T>? {
+    if length(values) == 0 { return None }
+    if length(values) == 1 { return Some(One(code, values[0])) }
+    Some(Same(code, values))
+}
+
+// What `how` makes of two nodes at one level: `node`, or `None` when that's nothing, how many
+// elements the two have in common, from which the result's size follows, and whether `node` is the
+// first of them unchanged, so that a node above it can be kept too.
+private type Combined<T>(node: Node<T>?, common: Int, unchanged: Bool)
+
+private def combined<T>(how: Combine, a: Node<T>, b: Node<T>, shift: Int): Combined<T> {
+    if isLeaf(a) && isLeaf(b) {
+        val codeA = codeOf(a)
+        val codeB = codeOf(b)
+        if codeA != codeB {
+            return match how {
+                Intersect => Combined(None, 0, false)
+                Except => Combined(Some(a), 0, true)
+                _ => Combined(Some(split(a, codeA, b, codeB, shift)), 0, false)
+            }
+        }
+        match (a, b) {
+            (One(_, x), One(_, y)) => {
+                if x == y {
+                    return if how == Union || how == Intersect => Combined(Some(a), 1, true) else Combined(None, 1, false)
+                }
+                return match how {
+                    Intersect => Combined(None, 0, false)
+                    Except => Combined(Some(a), 0, true)
+                    _ => Combined(Some(Same(codeA, [x, y])), 0, false)
+                }
+            }
+            _ => ()
+        }
+        val inA = valuesOf(a)
+        val inB = valuesOf(b)
+        mutable val kept: [T] = []
+        mutable val common = 0
+        for value in inA {
+            val shared = among(inB, value)
+            if shared { common += 1 }
+            val keep = match how {
+                Union => true
+                Intersect => shared
+                Except => !shared
+                SymmetricExcept => !shared
+            }
+            if keep { kept ~= [value] }
+        }
+        if how == Union || how == SymmetricExcept {
+            for value in inB {
+                if !among(inA, value) { kept ~= [value] }
+            }
+        }
+        // Keeping as many as `a` has is keeping `a` as it is, but in a symmetric difference, which any
+        // element of `b` changes.
+        if how != SymmetricExcept && length(kept) == length(inA) {
+            return Combined(Some(a), common, true)
+        }
+        return Combined(leafOf(codeA, kept), common, false)
+    }
+    val bitmapA = bitmapOf(a, shift)
+    val bitmapB = bitmapOf(b, shift)
+    val childrenA = childrenOf(a)
+    val childrenB = childrenOf(b)
+    val keepA = how != Intersect
+    val keepB = how == Union || how == SymmetricExcept
+    // While what's been made is `a`'s children so far unchanged, `children` is left empty, and the
+    // first change starts it from them.
+    mutable val unchanged = !isLeaf(a)
+    mutable val bitmap: UInt = 0
+    mutable val children: [Node<T>] = []
+    mutable val common = 0
+    mutable val left = bitmapA | bitmapB
+    while left != 0 {
+        val bit = left & (~left +% 1)
+        left = left ^ bit
+        val inA = bitmapA & bit != 0
+        val inB = bitmapB & bit != 0
+        val result = if inA && inB => combined(how, childrenA[below(bitmapA, bit)], childrenB[below(bitmapB, bit)], shift + 5)
+            else if inA => Combined(if keepA => Some(childrenA[below(bitmapA, bit)]) else None, 0, keepA)
+            else Combined(if keepB => Some(childrenB[below(bitmapB, bit)]) else None, 0, !keepB)
+        common += result.common
+        if unchanged && !result.unchanged {
+            unchanged = false
+            bitmap = bitmapA & (bit - 1)
+            children = childrenA[0..below(bitmapA, bit)]
+        }
+        if !unchanged {
+            if val kept = result.node {
+                bitmap = bitmap | bit
+                children ~= [kept]
+            }
+        }
+    }
+    if unchanged { return Combined(Some(a), common, true) }
+    if length(children) == 0 { return Combined(None, common, false) }
+    Combined(Some(settled(bitmap, children)), common, false)
+}
+
+private def combinedSets<T>(how: Combine, a: Set<T>, b: Set<T>): Set<T> {
+    val result = combined(how, a.root, b.root, 0)
+    val common = result.common
+    if result.unchanged { return a }
+    val root = result.node
+    val size = match how {
+        Union => a.size + b.size - common
+        Intersect => common
+        Except => a.size - common
+        SymmetricExcept => a.size + b.size - 2 * common
+    }
+    Set(root ?? set<T>().root, size)
+}
+
 // The elements of either set.
 def union<T>(a: Set<T>, b: Set<T>): Set<T> {
-    val (big, small) = if a.size >= b.size => (a, b) else (b, a)
-    mutable val all = big
-    for value in small {
-        all = add(all, value)
-    }
-    all
+    if b.size == 0 { return a }
+    if a.size == 0 { return b }
+    combinedSets(Union, a, b)
 }
 
 // The elements of both sets.
 def intersect<T>(a: Set<T>, b: Set<T>): Set<T> {
-    val (big, small) = if a.size >= b.size => (a, b) else (b, a)
-    mutable val both = set<T>()
-    for value in small {
-        if contains(big, value) { both = add(both, value) }
-    }
-    both
+    if a.size == 0 { return a }
+    if b.size == 0 { return b }
+    combinedSets(Intersect, a, b)
 }
 
 // The elements of `a` that aren't in `b`.
 def except<T>(a: Set<T>, b: Set<T>): Set<T> {
-    mutable val rest = a
-    for value in b {
-        rest = without(rest, value)
-    }
-    rest
+    if a.size == 0 || b.size == 0 { return a }
+    combinedSets(Except, a, b)
 }
 
 // The elements of one set or the other but not both.
 def symmetricExcept<T>(a: Set<T>, b: Set<T>): Set<T> {
-    mutable val either = a
-    for value in b {
-        either = if contains(a, value) => without(either, value) else add(either, value)
-    }
-    either
+    if b.size == 0 { return a }
+    if a.size == 0 { return b }
+    combinedSets(SymmetricExcept, a, b)
 }
 
 def unionWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
@@ -196,13 +340,71 @@ def opAnd<T>(a: Set<T>, b: Set<T>): Set<T> => intersect(a, b)
 def opSub<T>(a: Set<T>, b: Set<T>): Set<T> => except(a, b)
 def opXor<T>(a: Set<T>, b: Set<T>): Set<T> => symmetricExcept(a, b)
 
+// Whether every element of `a`, a node at `shift`, is in `b`, another.
+private def within<T>(a: Node<T>, b: Node<T>, shift: Int): Bool {
+    if isLeaf(a) {
+        val code = codeOf(a)
+        match b {
+            Many(bitmap, children) => {
+                val bit = bitAt((code >> shift) & 31)
+                return bitmap & bit != 0 && within(a, children[below(bitmap, bit)], shift + 5)
+            }
+            _ => {
+                if codeOf(b) != code { return false }
+                val inB = valuesOf(b)
+                for value in valuesOf(a) {
+                    if !among(inB, value) { return false }
+                }
+                return true
+            }
+        }
+    }
+    // A `Many` holds elements of more than one hash, so no single element or `Same` has them all.
+    if isLeaf(b) { return false }
+    val bitmapA = bitmapOf(a, shift)
+    val bitmapB = bitmapOf(b, shift)
+    if bitmapA & ~bitmapB != 0 { return false }
+    val childrenA = childrenOf(a)
+    val childrenB = childrenOf(b)
+    mutable val left = bitmapA
+    mutable val i = 0
+    while left != 0 {
+        val bit = left & (~left +% 1)
+        left = left ^ bit
+        if !within(childrenA[i], childrenB[below(bitmapB, bit)], shift + 5) { return false }
+        i += 1
+    }
+    true
+}
+
+// Whether `a` and `b`, two nodes at `shift`, have an element in common.
+private def meet<T>(a: Node<T>, b: Node<T>, shift: Int): Bool {
+    if isLeaf(a) && isLeaf(b) {
+        if codeOf(a) != codeOf(b) { return false }
+        val inB = valuesOf(b)
+        for value in valuesOf(a) {
+            if among(inB, value) { return true }
+        }
+        return false
+    }
+    val bitmapA = bitmapOf(a, shift)
+    val bitmapB = bitmapOf(b, shift)
+    val childrenA = childrenOf(a)
+    val childrenB = childrenOf(b)
+    mutable val left = bitmapA & bitmapB
+    while left != 0 {
+        val bit = left & (~left +% 1)
+        left = left ^ bit
+        if meet(childrenA[below(bitmapA, bit)], childrenB[below(bitmapB, bit)], shift + 5) { return true }
+    }
+    false
+}
+
 // Whether every element of `a` is in `b`.
 def isSubsetOf<T>(a: Set<T>, b: Set<T>): Bool {
     if a.size > b.size { return false }
-    for value in a {
-        if !contains(b, value) { return false }
-    }
-    true
+    if a.size == 0 { return true }
+    within(a.root, b.root, 0)
 }
 
 // Whether every element of `b` is in `a`.
@@ -210,11 +412,8 @@ def isSupersetOf<T>(a: Set<T>, b: Set<T>): Bool => isSubsetOf(b, a)
 
 // Whether the sets have an element in common.
 def overlaps<T>(a: Set<T>, b: Set<T>): Bool {
-    val (big, small) = if a.size >= b.size => (a, b) else (b, a)
-    for value in small {
-        if contains(big, value) { return true }
-    }
-    false
+    if a.size == 0 || b.size == 0 { return false }
+    meet(a.root, b.root, 0)
 }
 
 // Two sets are equal when they have the same elements.

@@ -103,5 +103,5 @@ Asking whether a set contains a value, adding one and removing one take time tha
 
 - Everything above is built, in plain Silver in `stdlib/std/set.ag`, on a hash trie of its own that holds the elements alone. Its node types are in `std.internal.set`, public only because a public type's fields have to be.
 - The order isn't varied from run to run yet: elements are hashed with `hash`, as a dictionary's keys are, so a program's sets step in the same order each time it runs, though nothing promises which.
-- The operations on two sets go element by element, hashing and adding or removing each element of one set in turn.
+- The operations on two sets, and `isSubsetOf`, `isSupersetOf` and `overlaps`, walk both sets' tries together, keeping or dropping whole parts that only one set has anything in, and hash no element again. A result that is its first argument unchanged, as `a | b` when `b` is a subset of `a`, is that set.
 - `set(items)` adds the elements one at a time; there's no bulk build as `dictionary(pairs)` has.

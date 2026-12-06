@@ -159,3 +159,113 @@ test "colliding elements beside ones that don't collide" {
     expect((s - t).length() == 100)
     expect(wellFormed(s - t) && wellFormed(s & t) && wellFormed(s | t) && wellFormed(s ^ t))
 }
+
+// What each operation on two sets makes, found an element at a time.
+def slowUnion<T>(a: Set<T>, b: Set<T>): Set<T> => set(a.array() ~ b.array())
+def slowIntersect<T>(a: Set<T>, b: Set<T>): Set<T> => set(a.filter(x => b.contains(x)))
+def slowExcept<T>(a: Set<T>, b: Set<T>): Set<T> => set(a.filter(x => !b.contains(x)))
+def slowSymmetricExcept<T>(a: Set<T>, b: Set<T>): Set<T> => slowUnion(slowExcept(a, b), slowExcept(b, a))
+
+// Whether every operation on `a` and `b` gives what it does an element at a time, in a trie of the
+// right shape, and each question about the two gets the same answer.
+def agrees<T>(a: Set<T>, b: Set<T>): Bool {
+    val results = [(a | b, slowUnion(a, b)), (a & b, slowIntersect(a, b)), (a - b, slowExcept(a, b)),
+        (a ^ b, slowSymmetricExcept(a, b))]
+    for (fast, slow) in results {
+        if !wellFormed(fast) || fast != slow || fast.length() != slow.length() || hash(fast) != hash(slow) {
+            return false
+        }
+    }
+    a.isSubsetOf(b) == a.all(x => b.contains(x)) && a.isSupersetOf(b) == b.all(x => a.contains(x))
+        && a.overlaps(b) == a.any(x => b.contains(x))
+}
+
+// Both ways round, and each with itself.
+def agreesBoth<T>(a: Set<T>, b: Set<T>): Bool => agrees(a, b) && agrees(b, a) && agrees(a, a) && agrees(b, b)
+
+test "operations on two sets with an empty one" {
+    val none = set<Int>()
+    val some = set(0..100)
+    expect(agreesBoth(none, some))
+    expect(agreesBoth(none, none))
+    expect(agreesBoth(set<Clash>(), set([Clash(1), Clash(2)])))
+}
+
+test "operations on two sets, one a subset of the other" {
+    val big = set(0..2000)
+    expect(agreesBoth(set((0..1000).map(i => i * 2)), big))
+    expect(agreesBoth(set([7]), big))
+    expect(agreesBoth(set([7, 1500]), big))
+}
+
+test "operations on disjoint sets" {
+    expect(agreesBoth(set((0..500).map(i => i * 2)), set((0..500).map(i => i * 2 + 1))))
+    expect(agreesBoth(set([1]), set([2])))
+    expect(agreesBoth(set([1]), set(100..400)))
+}
+
+test "operations on a set and itself" {
+    val s = set(0..3000)
+    expect((s | s) == s && (s & s) == s && (s - s).isEmpty() && (s ^ s).isEmpty())
+    expect((s | s).root == s.root && (s & s).root == s.root)
+    expect(s.isSubsetOf(s) && s.overlaps(s))
+}
+
+test "operations on sets that overlap in part, against a build an element at a time" {
+    mutable val x: UInt = 12345
+    for round in 0..12 {
+        mutable val a = set<Int>()
+        mutable val b = set<Int>()
+        val size = [0, 1, 2, 3, 10, 31, 33, 100, 500, 1000, 3000, 5000][round]
+        for _ in 0..size {
+            x = x *% 6364136223846793005 +% 1442695040888963407
+            val n = Int((x >> 33) % UInt(size * 2 + 1))
+            if (x >> 20) & 1 == 0 { a.add(n) } else { b.add(n) }
+            if (x >> 21) & 3 == 0 {
+                a.add(n)
+                b.add(n)
+            }
+        }
+        expect(agreesBoth(a, b))
+        // A set of Ints has the shape its elements alone decide, so it's the shape a build an element
+        // at a time gives.
+        expect((a | b).root == slowUnion(a, b).root)
+        expect((a & b).root == slowIntersect(a, b).root)
+        expect((a - b).root == slowExcept(a, b).root)
+        expect((a ^ b).root == slowSymmetricExcept(a, b).root)
+    }
+}
+
+test "operations where one side's hashes collide and the other's don't" {
+    val clashing = set((0..60).map(i => Part(i)))
+    val apart = set((50..300).map(i => Part(i)))
+    expect(agreesBoth(clashing, apart))
+    expect(agreesBoth(set((0..50).map(i => Part(i))), apart))
+    expect(agreesBoth(set((0..10).map(i => Part(i))), set((5..20).map(i => Part(i)))))
+    expect(agreesBoth(set([Part(3)]), set((0..50).map(i => Part(i)))))
+    expect(agreesBoth(set([Part(3)]), set([Part(4)])))
+    expect(agreesBoth(set([Part(3)]), set([Part(70)])))
+}
+
+test "operations on elements whose hashes part deep down" {
+    val a = set((0..12).map(i => Deep(i)))
+    val b = set((6..20).map(i => Deep(i * 2)))
+    expect(agreesBoth(a, b))
+    expect(agreesBoth(set([Deep(1)]), set([Deep(2)])))
+    expect(agreesBoth(set([Deep(1)]), set([Deep(5)])))
+    expect(agreesBoth(set([Deep(1), Deep(2)]), set([Deep(5), Deep(9), Deep(3)])))
+    expect(agreesBoth(set([Deep(1), Deep(5)]), a))
+}
+
+test "an operation that leaves its first set as it was gives that set, and one that changes it partway gives the rest" {
+    val big = set(0..3000)
+    val small = set((0..300).map(i => i * 10))
+    expect((big | small).root == big.root && (big | small).length() == 3000)
+    expect((small & big).root == small.root && (small & big).length() == 300)
+    val apart = set(5000..6000)
+    expect((big - apart).root == big.root && (big - apart).length() == 3000)
+    expect(agreesBoth(big, small.add(9999)))
+    expect(agreesBoth(small, big.without(2990)))
+    expect(agreesBoth(big, apart.add(2999)))
+    expect(agreesBoth(big.without(0), set([0])))
+}
