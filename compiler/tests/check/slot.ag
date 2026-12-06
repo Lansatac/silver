@@ -1,0 +1,47 @@
+// A query added to the compiler's database from outside silver.queries, as a later package's will
+// be: its table is a type of its own in the slot `Tables` ends with, its number follows the last of
+// silver.queries', and its compute goes after theirs. It asks their queries and they know nothing
+// of it.
+module silver.check.slot
+
+import silver.db
+import silver.queries
+
+val importCountT: Int = tableCount
+
+// With a slot of its own, for the package after this one.
+type Counts<Y>(importCounts: Memo<Int>, more: Y)
+
+// How many imports a file has.
+def importCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: Int): Int {
+    val ok = db.refresh(importCountT, file)
+    answer(db.tables.more.importCounts, file, ok)
+}
+
+private def computeImportCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: Int): Bool =>
+    db.tables.more.importCounts.store(file, length(db.head(file).imports))
+
+def countingDatabase(): Db<Tables<Counts<Unit>>> => newDb(newTables(Counts(memo(0), ())), computes() ~ [computeImportCount])
+
+test "a package outside silver.queries adds a query whose table is in the slot" {
+    mutable val db = countingDatabase()
+    _ = db.setFile("geometry.ag", "geometry", "module geometry\nval origin: Int = 0\n")
+    val file = db.setFile("a.ag", "a", "import geometry\nimport other\ndef f(): Int \{\n    1\n}\n")
+    expect(db.importCount(file) == 2)
+    expect(executedIn(db, importCountT) == 1)
+    // The queries it's built on answer in the same database.
+    expect(all(db.lookup(file, "origin")) == all(db.exports(db.fileOf("geometry.ag") ?? -1, "origin")))
+    expect(length(all(db.lookup(file, "origin"))) == 1)
+}
+
+test "a query in the slot runs again only when what it asked for changed" {
+    mutable val db = countingDatabase()
+    val file = db.setFile("a.ag", "a", "import geometry\ndef f(): Int \{\n    1\n}\n")
+    expect(db.importCount(file) == 1)
+    _ = db.setFile("a.ag", "a", "import geometry\ndef f(): Int \{\n    2\n}\n")
+    expect(db.importCount(file) == 1)
+    expect(executedIn(db, importCountT) == 1)
+    _ = db.setFile("a.ag", "a", "import geometry\nimport other\ndef f(): Int \{\n    2\n}\n")
+    expect(db.importCount(file) == 2)
+    expect(executedIn(db, importCountT) == 2)
+}

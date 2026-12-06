@@ -27,6 +27,12 @@ name = "silver.recovery"
 path = "tests/recovery"
 uses = ["silver.syntax"]
 
+# A program checking every conformance case with the queries built so far, against a pending list.
+[[package]]
+name = "silver.check"
+path = "tests/check"
+uses = ["silver.db", "silver.syntax", "silver.queries"]
+
 # A program loading every file into one database, checking items' names and timing an edit.
 [[package]]
 name = "silver.itembench"

@@ -1,0 +1,971 @@
+// From a file's items to what a name means in it, as `docs/language/modules.md` has it:
+//
+//   head(file)             what the file says above its items: its `module` line and its imports
+//   sequence(file)         its items in the order written, and nothing about where
+//   shape(item)            what an item declares, read from its header
+//   declared(file)         the names a file declares, with the items behind each
+//   declares(file, name)   its declarations of one name
+//   moduleHome(module)     the package a module's name leads to, and the file that is the module
+//   imports(file)          each import followed to the file it names
+//   forwarding(file)       which of its imports pass names on: the forwards that don't lead back
+//   memberForwards(file)   the members that travel with the sums its forwards list
+//   exports(file, name)    what the module a file is offers under one name
+//   lookup(file, name)     what one name means in a file
+//   check(file)            what's wrong with the file's `module` line, imports and explicit names
+//   program(package)       the `main` that makes a package a program
+//
+// Names are asked for one at a time, so a module that gains a name makes only what asked for that
+// name run again. `exports` follows forwards and never asks `lookup`, so imports that form a cycle
+// make no cycle of queries. Forwards that form one are an error at each, and none of them is
+// followed, so `exports` never asks for itself either: what a name means doesn't turn on which
+// module of a cycle was asked first, and is right again as soon as the cycle is gone.
+//
+// Nothing here needs a type. So functions of one name are all kept, as overloads: which of two with
+// the same parameters hides the other, and whether two are a duplicate, is for the layer that knows
+// what the parameters' types are.
+module silver.queries.names
+
+import lang.string : slice
+import std.range
+import silver.db
+import silver.syntax
+import silver.queries.naming
+import silver.queries.tables
+import silver.queries.database
+
+// Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
+// appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
+def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ [computeHead, computeSequence, computeShape,
+    computeDeclared, computeDeclares, computeModuleHome, computeImports, computeMemberForwards, computeExports,
+    computeLookup, computeCheck, computeProgram, computeForwarding]
+
+def newDatabase(): Database => newDb(newTables(()), computes())
+
+// ---- Asking ----
+
+def head<X>(mutable db: Db<Tables<X>>, file: Int): FileHead {
+    val ok = db.refresh(headT, file)
+    answer(db.tables.heads, file, ok)
+}
+
+def sequence<X>(mutable db: Db<Tables<X>>, file: Int): [Int] {
+    val ok = db.refresh(sequenceT, file)
+    answer(db.tables.sequences, file, ok)
+}
+
+// None for an item its file no longer declares.
+def shape<X>(mutable db: Db<Tables<X>>, item: Int): Shape? {
+    val ok = db.refresh(shapeT, item)
+    answer(db.tables.shapes, item, ok)
+}
+
+def declared<X>(mutable db: Db<Tables<X>>, file: Int): Declared {
+    val ok = db.refresh(declaredT, file)
+    answer(db.tables.declared, file, ok)
+}
+
+// A file's own declarations of a name, private ones included.
+def declares<X>(mutable db: Db<Tables<X>>, file: Int, name: String): [Decl] {
+    val key = db.tables.pair(file, name)
+    val ok = db.refresh(declaresT, key)
+    answer(db.tables.declares, key, ok)
+}
+
+def moduleHome<X>(mutable db: Db<Tables<X>>, moduleNumber: Int): ModuleHome {
+    val ok = db.refresh(moduleHomeT, moduleNumber)
+    answer(db.tables.located, moduleNumber, ok)
+}
+
+def imports<X>(mutable db: Db<Tables<X>>, file: Int): Imports {
+    val ok = db.refresh(importsT, file)
+    answer(db.tables.imports, file, ok)
+}
+
+// For each of a file's imports, whether it passes names on to the file's importers: a forward that
+// was followed and doesn't lead back to the file.
+def forwarding<X>(mutable db: Db<Tables<X>>, file: Int): [Bool] {
+    val ok = db.refresh(forwardingT, file)
+    answer(db.tables.forwarding, file, ok)
+}
+
+def memberForwards<X>(mutable db: Db<Tables<X>>, file: Int): [Decl] {
+    val ok = db.refresh(memberForwardsT, file)
+    answer(db.tables.memberForwards, file, ok)
+}
+
+// What the module that `file` is offers under a name: its public declarations and what it forwards.
+def exports<X>(mutable db: Db<Tables<X>>, file: Int, name: String): Names {
+    val key = db.tables.pair(file, name)
+    val ok = db.refresh(exportsT, key)
+    answer(db.tables.exports, key, ok)
+}
+
+// What a name written alone means in a file.
+def lookup<X>(mutable db: Db<Tables<X>>, file: Int, name: String): Names {
+    val key = db.tables.pair(file, name)
+    val ok = db.refresh(lookupT, key)
+    answer(db.tables.lookups, key, ok)
+}
+
+def check<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
+    val ok = db.refresh(checkT, file)
+    answer(db.tables.checks, file, ok)
+}
+
+// The `main` of a package that is a program: the first, by its file's path, that a module of the
+// package declares.
+def program<X>(mutable db: Db<Tables<X>>, home: Int): MainOf {
+    val ok = db.refresh(programT, home)
+    answer(db.tables.programs, home, ok)
+}
+
+// What `modulePath.name` means in a file, or None when the file reaches no module by that name: one
+// it imports in any form, `lang` and the prelude where it sees them, or itself.
+def lookupIn<X>(mutable db: Db<Tables<X>>, file: Int, modulePath: String, name: String): Names? {
+    val lines = db.head(file).imports
+    val followed = db.imports(file)
+    for i in 0..length(lines) {
+        if lines[i].path == modulePath && followed.targets[i] >= 0 {
+            return Some(db.exports(followed.targets[i], name))
+        }
+    }
+    val info = db.fileInfo(file)
+    if info.modulePath == modulePath {
+        return Some(Names(db.own(file, info, name), []))
+    }
+    for implicit in [followed.lang, followed.prelude] {
+        if implicit >= 0 && db.fileInfo(implicit).modulePath == modulePath {
+            return Some(db.exports(implicit, name))
+        }
+    }
+    None
+}
+
+// ---- Reading an answer ----
+
+// Every entity a name reaches, the written ones first.
+def all(found: Names): [Entity] => found.near ~ found.far
+
+def isEmpty(found: Names): Bool => length(found.near) == 0 && length(found.far) == 0
+
+// Whether an entity is a function, which its item's name says: only a function's has parameters.
+def isFunction<X>(db: Db<Tables<X>>, e: Entity): Bool => e.member == "" && db.tables.itemNames[e.item].params != ""
+
+// Whether a name is more than one declaration that aren't overloads of each other, which is an
+// error where the name is used.
+def isAmbiguous<X>(db: Db<Tables<X>>, found: Names): Bool {
+    val every = all(found)
+    if length(every) < 2 {
+        return false
+    }
+    for e in every {
+        if !isFunction(db, e) {
+            return true
+        }
+    }
+    false
+}
+
+// `module.name`, or `module.Sum.Member` for a member its sum declares.
+def entityName<X>(db: Db<Tables<X>>, e: Entity): String =>
+    if e.member == "" => itemName(db, e.item) else "{itemName(db, e.item)}.{e.member}"
+
+// ---- Working them out ----
+
+private def computeHead<X>(mutable db: Db<Tables<X>>, file: Int): Bool {
+    val t = db.tree(file) ?? return db.tables.heads.store(file, FileHead(None, []))
+    mutable val moduleLine: String? = None
+    mutable val lines: [ImportLine] = []
+    for n in children(t, root(t)) {
+        val k = kind(t, n)
+        if k == ModuleHeader {
+            moduleLine = Some(joined(nameWords(t, child(t, n, 0)), "."))
+        } else if k == Import {
+            mutable val names: [String] = []
+            for i in 1..childCount(t, n) {
+                names ~= [tokenText(t, mainToken(t, child(t, n, i)))]
+            }
+            lines ~= [ImportLine(joined(nameWords(t, child(t, n, 0)), "."), names, isForward(t, n))]
+        }
+    }
+    db.tables.heads.store(file, FileHead(moduleLine, lines))
+}
+
+private def computeSequence<X>(mutable db: Db<Tables<X>>, file: Int): Bool => db.tables.sequences.store(file, db.split(file).items)
+
+private def computeShape<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
+    val t = db.itemSyntax(item) ?? return db.tables.shapes.store(item, None)
+    val n = root(t)
+    val k = kind(t, n)
+    val main = mainToken(t, n)
+    mutable val members: [SumMember] = []
+    if k == TypeDecl && child(t, n, 2) != 0 {
+        for m in children(t, child(t, n, 2)) {
+            val mk = kind(t, m)
+            if mk == ValuesMember || mk == InlineMember {
+                members ~= [SumMember(tokenText(t, mainToken(t, m)), tokenStart(t, mainToken(t, m)), tokenEnd(t, mainToken(t, m)), true)]
+            } else if mk == NamedType && isPlain(t, m) {
+                members ~= [SumMember(tokenText(t, mainToken(t, m)), nodeStart(t, m), nodeEnd(t, m), true)]
+            } else if mk == ExistingMember && kind(t, child(t, m, 0)) == NamedType && isPlain(t, child(t, m, 0)) {
+                val named = child(t, m, 0)
+                members ~= [SumMember(tokenText(t, mainToken(t, named)), nodeStart(t, named), nodeEnd(t, named), false)]
+            }
+        }
+    }
+    val name = if k == Test || k == Conform => bareName(t, n) else tokenText(t, main)
+    val isIntrinsic = k == IntrinsicFunction || k == IntrinsicType || k == IntrinsicAlias
+    db.tables.shapes.store(item, Some(Shape(itemKind(k), name, isPrivate(t, n), isIntrinsic, tokenStart(t, main), tokenEnd(t, main),
+        members)))
+}
+
+// Whether a NamedType is one name: no module path before it and no type arguments.
+private def isPlain(t: Tree, named: Int): Bool => firstToken(t, named) == mainToken(t, named) && child(t, named, 0) == 0
+
+private def itemKind(k: NodeKind): ItemKind => match k {
+    Function | NativeFunction | IntrinsicFunction => FunctionItem
+    Constant => ConstantItem
+    Alias | IntrinsicAlias => AliasItem
+    Interface => InterfaceItem
+    Conform => ConformItem
+    Test => TestItem
+    _ => TypeItem
+}
+
+// A function and anything else of its name, and a sum's member and anything of its name, are two
+// declarations of one name, reported at the one written second. Two items that aren't functions
+// share an item's name, which `items` reports, and only the first of them is declared.
+private def computeDeclared<X>(mutable db: Db<Tables<X>>, file: Int): Bool {
+    mutable val names: [Decl] = []
+    mutable val keys: [String] = []
+    mutable val conformances: [Int] = []
+    mutable val tests: [Int] = []
+    mutable val problems: [Diagnostic] = []
+    // 1 for a name that so far is functions, 2 for one that's something else.
+    mutable val taken: [String: Int] = [:]
+    val inLang = db.fileInfo(file).home == db.langHome()
+    for item in db.sequence(file) {
+        val shape = db.shape(item) ?? continue
+        if shape.isIntrinsic && !inLang {
+            problems ~= [Diagnostic(item, shape.nameStart, shape.nameEnd, "AG0042", "`intrinsic` is allowed only in `lang`")]
+        }
+        if shape.kind == ConformItem {
+            conformances ~= [item]
+            continue
+        }
+        if shape.kind == TestItem {
+            tests ~= [item]
+            continue
+        }
+        val itemText = text(db.tables.itemNames[item])
+        if db.tables.itemNames[item].copy > 0 {
+            continue
+        }
+        val function = shape.kind == FunctionItem
+        val before = taken[shape.name] ?? 0
+        if before == 2 || (before == 1 && !function) {
+            problems ~= [Diagnostic(item, shape.nameStart, shape.nameEnd, "AG0019", "'{shape.name}' is already declared in this module")]
+        }
+        if before == 0 {
+            taken[shape.name] = if function => 1 else 2
+        }
+        if function && shape.name == "main" && shape.isPrivate {
+            problems ~= [Diagnostic(item, shape.nameStart, shape.nameEnd, "AG0027", "`main` can't be private: it's where the program starts")]
+        }
+        names ~= [Decl(shape.name, Entity(item, ""), shape.isPrivate)]
+        keys ~= ["{shape.name} {itemText}"]
+        for m in shape.members {
+            if !m.owned {
+                continue
+            }
+            if taken[m.name] != None {
+                problems ~= [Diagnostic(item, m.start, m.end, "AG0019",
+                    "'{m.name}' is already declared in this module; a sum refers to it as `:{m.name}`")]
+                continue
+            }
+            taken[m.name] = 2
+            names ~= [Decl(m.name, Entity(item, m.name), shape.isPrivate)]
+            keys ~= ["{m.name} {itemText} {m.name}"]
+        }
+    }
+    val found = names
+    val by = keys
+    mutable val ordered: [Decl] = []
+    for i in sortedBy(0..length(by), (i: Int) => by[i]) {
+        ordered ~= [found[i]]
+    }
+    db.tables.declared.store(file, Declared(ordered, db.byName(conformances), db.byName(tests), problems))
+}
+
+// Items in the order of their names, which moving one doesn't change.
+private def byName<X>(db: Db<Tables<X>>, items: [Int]): [Int] {
+    if length(items) < 2 {
+        return items
+    }
+    mutable val names: [String] = []
+    for item in items {
+        names ~= [text(db.tables.itemNames[item])]
+    }
+    val by = names
+    mutable val ordered: [Int] = []
+    for i in sortedBy(0..length(by), (i: Int) => by[i]) {
+        ordered ~= [items[i]]
+    }
+    ordered
+}
+
+private def computeDeclares<X>(mutable db: Db<Tables<X>>, key: Int): Bool {
+    val name = db.tables.pairNames[key]
+    val names = db.declared(db.tables.pairFiles[key]).names
+    // The first declaration of the name, by halving.
+    mutable val low = 0
+    mutable val high = length(names)
+    while low < high {
+        val middle = (low + high) / 2
+        if names[middle].name < name {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+    mutable val found: [Decl] = []
+    while low < length(names) && names[low].name == name {
+        found ~= [names[low]]
+        low += 1
+    }
+    db.tables.declares.store(key, found)
+}
+
+// A module is found by the package whose name is the longest start of its name, and one that no
+// package's name starts by the package named "", where `setFile` puts a file, while it has files. No
+// module's name ends in `package`: a package's root module has the package's own name.
+//
+// What numbers the interners have given so far is never what an answer turns on, here or in any
+// query: that would change with no input changing, and nothing would run again.
+private def computeModuleHome<X>(mutable db: Db<Tables<X>>, moduleNumber: Int): Bool {
+    val name = nameOf(db.tables.modules, moduleNumber)
+    val declared = db.project().packages
+    val data = bytes(name)
+    mutable val home = -1
+    mutable val end = length(data)
+    while end > 0 && home < 0 {
+        if val number = lookup(db.tables.packages, slice(name, 0, end)) {
+            if has(declared, number) {
+                home = number
+            }
+        }
+        end -= 1
+        while end > 0 && data[end] != 46 {
+            end -= 1
+        }
+    }
+    if home < 0 {
+        val loose = db.tables.packages.intern("")
+        if length(db.packageFiles(loose)) > 0 {
+            home = loose
+        }
+    }
+    val file = if lastWord(name) == "package" => -1 else db.moduleFile(moduleNumber)
+    db.tables.located.store(moduleNumber, ModuleHome(home, file))
+}
+
+// A package imports from itself, `lang`, the prelude's package and the packages it lists.
+private def mayUse<X>(mutable db: Db<Tables<X>>, home: Int, used: Int, lang: Int, preludeHome: Int): Bool =>
+    used == home || used == lang || used == preludeHome || (home >= 0 && has(db.uses(home), used))
+
+private def lastWord(name: String): String {
+    val data = bytes(name)
+    mutable val start = length(data)
+    while start > 0 && data[start - 1] != 46 {
+        start -= 1
+    }
+    slice(name, start, length(data))
+}
+
+private def langHome<X>(mutable db: Db<Tables<X>>): Int => db.tables.packages.intern("lang")
+
+private def computeImports<X>(mutable db: Db<Tables<X>>, file: Int): Bool {
+    val lines = db.head(file).imports
+    val info = db.fileInfo(file)
+    val prelude = db.project().prelude
+    val lang = db.langHome()
+    val inLang = info.home == lang
+    val preludeHome = if prelude >= 0 => db.moduleHome(prelude).home else -1
+    val here = packageName(db, info.home)
+    mutable val targets: [Int] = []
+    mutable val problems: [Problem] = []
+    for i in 0..length(lines) {
+        val path = lines[i].path
+        val found = db.moduleHome(db.tables.modules.intern(path))
+        mutable val target = -1
+        if inLang && found.home != lang {
+            problems ~= [Problem("AG0006", "`lang` depends on nothing outside itself, so '{info.modulePath}' can't import '{path}'",
+                InImport(i, -1))]
+        } else if found.home < 0 {
+            problems ~= [Problem("AG0002", "Module '{path}' not found: no package's name starts it", InImport(i, -1))]
+        } else if !db.mayUse(info.home, found.home, lang, preludeHome) {
+            problems ~= [Problem("AG0011", "'{info.modulePath}' can't import '{path}', from the package " ~
+                "'{packageName(db, found.home)}', which '{here}' doesn't list among what it uses", InImport(i, -1))]
+        } else if found.file < 0 {
+            problems ~= [Problem("AG0002", "Module '{path}' not found in the package '{packageName(db, found.home)}'",
+                InImport(i, -1))]
+        } else if db.head(found.file).moduleLine == None {
+            problems ~= [Problem("AG0003", "'{path}' has no `module` line, so it can't be imported", InImport(i, -1))]
+        } else {
+            target = found.file
+        }
+        targets ~= [target]
+    }
+    mutable val langFile = db.moduleHome(db.tables.modules.intern("lang")).file
+    mutable val preludeFile = if prelude >= 0 && !inLang => db.moduleHome(prelude).file else -1
+    // The root of `lang` and the prelude don't import themselves.
+    if langFile == file || (langFile >= 0 && info.companionOf == langFile) {
+        langFile = -1
+    }
+    if preludeFile == file || (preludeFile >= 0 && info.companionOf == preludeFile) {
+        preludeFile = -1
+    }
+    db.tables.imports.store(file, Imports(targets, langFile, preludeFile, problems))
+}
+
+// A forward that lists a sum forwards its members with it: the ones the sum declares, and the ones
+// it refers to by a plain name that the sum's module declares or forwards.
+private def computeMemberForwards<X>(mutable db: Db<Tables<X>>, file: Int): Bool {
+    val lines = db.head(file).imports
+    mutable val found: [Decl] = []
+    mutable val lists = false
+    for line in lines {
+        lists = lists || (line.forward && length(line.names) > 0)
+    }
+    if !lists {
+        return db.tables.memberForwards.store(file, [])
+    }
+    val targets = db.imports(file).targets
+    val passes = db.forwarding(file)
+    for i in 0..length(lines) {
+        if !passes[i] {
+            continue
+        }
+        for name in lines[i].names {
+            for e in all(db.exports(targets[i], name)) {
+                if e.member != "" || isFunction(db, e) {
+                    continue
+                }
+                val shape = db.shape(e.item) ?? continue
+                for m in shape.members {
+                    if m.owned {
+                        found ~= [Decl(m.name, Entity(e.item, m.name), false)]
+                    } else {
+                        for referred in all(db.exports(db.tables.itemFiles[e.item], m.name)) {
+                            if !isFunction(db, referred) {
+                                found ~= [Decl(m.name, referred, false)]
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    mutable val keys: [String] = []
+    for d in found {
+        keys ~= ["{d.name} {db.entityKey(d.entity)}"]
+    }
+    val unordered = found
+    val by = keys
+    mutable val ordered: [Decl] = []
+    mutable val last = ""
+    for i in sortedBy(0..length(by), (i: Int) => by[i]) {
+        if by[i] != last {
+            ordered ~= [unordered[i]]
+        }
+        last = by[i]
+    }
+    db.tables.memberForwards.store(file, ordered)
+}
+
+private def computeExports<X>(mutable db: Db<Tables<X>>, key: Int): Bool {
+    val file = db.tables.pairFiles[key]
+    val name = db.tables.pairNames[key]
+    mutable val near: [Entity] = []
+    mutable val far: [Entity] = []
+    for d in db.declares(file, name) {
+        if !d.isPrivate {
+            near ~= [d.entity]
+        }
+    }
+    val lines = db.head(file).imports
+    mutable val lists = false
+    mutable val forwards = false
+    for line in lines {
+        forwards = forwards || line.forward
+    }
+    if forwards {
+        val targets = db.imports(file).targets
+        val passes = db.forwarding(file)
+        for i in 0..length(lines) {
+            if !passes[i] {
+                continue
+            }
+            if length(lines[i].names) == 0 {
+                far ~= all(db.exports(targets[i], name))
+            } else {
+                lists = true
+                if hasName(lines[i].names, name) {
+                    near ~= all(db.exports(targets[i], name))
+                }
+            }
+        }
+    }
+    if lists {
+        for d in db.memberForwards(file) {
+            if d.name == name {
+                near ~= [d.entity]
+            }
+        }
+    }
+    db.tables.exports.store(key, db.byLevel(near, far))
+}
+
+// A file's own declarations of a name, and for a companion its module's too, which it sees as the
+// module does.
+private def own<X>(mutable db: Db<Tables<X>>, file: Int, info: FileInfo, name: String): [Entity] {
+    mutable val found: [Entity] = []
+    for d in db.declares(file, name) {
+        found ~= [d.entity]
+    }
+    if info.companionOf >= 0 {
+        for d in db.declares(info.companionOf, name) {
+            found ~= [d.entity]
+        }
+    }
+    found
+}
+
+private def computeLookup<X>(mutable db: Db<Tables<X>>, key: Int): Bool {
+    val file = db.tables.pairFiles[key]
+    val name = db.tables.pairNames[key]
+    mutable val near = db.own(file, db.fileInfo(file), name)
+    mutable val far: [Entity] = []
+    val lines = db.head(file).imports
+    val followed = db.imports(file)
+    mutable val lists = false
+    for i in 0..length(lines) {
+        if followed.targets[i] < 0 {
+            continue
+        }
+        if length(lines[i].names) == 0 {
+            far ~= all(db.exports(followed.targets[i], name))
+        } else {
+            lists = lists || lines[i].forward
+            if hasName(lines[i].names, name) {
+                near ~= all(db.exports(followed.targets[i], name))
+            }
+        }
+    }
+    if lists {
+        for d in db.memberForwards(file) {
+            if d.name == name {
+                near ~= [d.entity]
+            }
+        }
+    }
+    if followed.lang >= 0 {
+        far ~= all(db.exports(followed.lang, name))
+    }
+    if followed.prelude >= 0 {
+        far ~= all(db.exports(followed.prelude, name))
+    }
+    db.tables.lookups.store(key, db.byLevel(near, far))
+}
+
+// The two levels as sets, with what the nearer hides taken out of the farther: everything when the
+// nearer has something that isn't a function, and all but functions when it has functions.
+private def byLevel<X>(db: Db<Tables<X>>, near: [Entity], far: [Entity]): Names {
+    val written = db.distinct(near)
+    if length(written) == 0 {
+        return Names([], db.distinct(far))
+    }
+    for e in written {
+        if !isFunction(db, e) {
+            return Names(written, [])
+        }
+    }
+    mutable val brought: [Entity] = []
+    for e in db.distinct(far) {
+        if isFunction(db, e) && !hasEntity(written, e) {
+            brought ~= [e]
+        }
+    }
+    Names(written, brought)
+}
+
+// What an entity is ordered by, which no number given along the way is part of: its file's path,
+// its item's name and its member.
+private def entityKey<X>(db: Db<Tables<X>>, e: Entity): String =>
+    "{pathOf(db, db.tables.itemFiles[e.item])} {text(db.tables.itemNames[e.item])} {e.member}"
+
+// Each entity once, in the order of their keys. A declaration is the same one however it's reached.
+private def distinct<X>(db: Db<Tables<X>>, entities: [Entity]): [Entity] {
+    if length(entities) < 2 {
+        return entities
+    }
+    mutable val once: [Entity] = []
+    mutable val keys: [String] = []
+    for e in entities {
+        if !hasEntity(once, e) {
+            once ~= [e]
+            keys ~= [db.entityKey(e)]
+        }
+    }
+    if length(once) < 2 {
+        return once
+    }
+    val unordered = once
+    val by = keys
+    mutable val ordered: [Entity] = []
+    for i in sortedBy(0..length(by), (i: Int) => by[i]) {
+        ordered ~= [unordered[i]]
+    }
+    ordered
+}
+
+private def computeCheck<X>(mutable db: Db<Tables<X>>, file: Int): Bool {
+    val head = db.head(file)
+    val info = db.fileInfo(file)
+    val followed = db.imports(file)
+    val lines = head.imports
+    mutable val problems: [Problem] = []
+    if info.companionOf >= 0 {
+        if head.moduleLine != None {
+            problems ~= [Problem("AG0008", "A companion test file has no `module` line: it's part of '{info.modulePath}'", AtModuleLine)]
+        }
+    } else if val line = head.moduleLine {
+        if line != info.modulePath {
+            problems ~= [Problem("AG0004", "This file is the module '{info.modulePath}', by its package and its path, but its " ~
+                "`module` line names '{line}'", AtModuleLine)]
+        }
+    }
+    problems ~= followed.problems
+    // What each name written here has meant so far, the file's own declarations first.
+    mutable val seen: [String: [Entity]] = [:]
+    for i in 0..length(lines) {
+        val target = followed.targets[i]
+        if info.companionOf >= 0 && lines[i].forward {
+            problems ~= [Problem("AG0008", "A companion test file can't forward: nothing imports it", InImport(i, -1))]
+        }
+        if target < 0 {
+            continue
+        }
+        val from = lines[i].path
+        for j in 0..length(lines[i].names) {
+            val name = lines[i].names[j]
+            val offered = all(db.exports(target, name))
+            if length(offered) == 0 {
+                if length(db.declares(target, name)) > 0 {
+                    problems ~= [Problem("AG0038", "'{name}' is private to '{from}'", InImport(i, j))]
+                } else {
+                    problems ~= [Problem("AG0022", "Module '{from}' has no '{name}'", InImport(i, j))]
+                }
+                continue
+            }
+            val mine = db.own(file, info, name)
+            val listed = seen[name] ?? []
+            val how = if lines[i].forward => "forwarded" else "imported by name"
+            if db.differ(mine, offered) {
+                problems ~= [Problem("AG0019", "'{name}' from '{from}' can't be {how}, since this module declares a '{name}' " ~
+                    "of its own", InImport(i, j))]
+            } else if db.differ(listed, offered) {
+                problems ~= [Problem("AG0021", "'{name}' from '{from}' can't be {how}, since another module's '{name}', a " ~
+                    "different declaration, is listed here too", InImport(i, j))]
+            }
+            seen[name] = listed ~ offered
+        }
+        if lines[i].forward {
+            if val chain = db.leadsBack(target, file) {
+                problems ~= [Problem("AG0046", "A forward can't lead back to the module that forwards it, and this one does: " ~
+                    "{info.modulePath} forwards {chain}; make one of them a plain `import`", InImport(i, -1))]
+            }
+        }
+    }
+    if info.companionOf >= 0 {
+        problems ~= db.companionProblems(file, info.companionOf)
+    }
+    db.tables.checks.store(file, problems)
+}
+
+private def computeForwarding<X>(mutable db: Db<Tables<X>>, file: Int): Bool {
+    val lines = db.head(file).imports
+    mutable val passes: [Bool] = []
+    mutable val forwards = false
+    for line in lines {
+        forwards = forwards || line.forward
+    }
+    if !forwards {
+        for _ in lines {
+            passes ~= [false]
+        }
+        return db.tables.forwarding.store(file, passes)
+    }
+    val targets = db.imports(file).targets
+    for i in 0..length(lines) {
+        passes ~= [lines[i].forward && targets[i] >= 0 && db.leadsBack(targets[i], file) == None]
+    }
+    db.tables.forwarding.store(file, passes)
+}
+
+// A file with no `module` line is a program of its own, and a companion test file has no `main`.
+private def computeProgram<X>(mutable db: Db<Tables<X>>, home: Int): Bool {
+    for file in db.packageFiles(home) {
+        if db.head(file).moduleLine == None {
+            continue
+        }
+        for d in db.declares(file, "main") {
+            if isFunction(db, d.entity) {
+                return db.tables.programs.store(home, MainOf(file, d.entity.item))
+            }
+        }
+    }
+    db.tables.programs.store(home, MainOf(-1, -1))
+}
+
+// Whether a name written twice, for `before` and then for `offered`, is two declarations: the
+// second brings one the first didn't, and they aren't all functions, which would be overloads.
+private def differ<X>(db: Db<Tables<X>>, before: [Entity], offered: [Entity]): Bool {
+    if length(before) == 0 || !(db.anyOther(before) || db.anyOther(offered)) {
+        return false
+    }
+    for e in offered {
+        if !hasEntity(before, e) {
+            return true
+        }
+    }
+    false
+}
+
+// Whether any of them isn't a function.
+private def anyOther<X>(db: Db<Tables<X>>, entities: [Entity]): Bool {
+    for e in entities {
+        if !isFunction(db, e) {
+            return true
+        }
+    }
+    false
+}
+
+// The modules forwards lead through from `from` back to `goal`, as "a forwards b forwards goal",
+// or None when they don't lead back.
+private def leadsBack<X>(mutable db: Db<Tables<X>>, from: Int, goal: Int): String? {
+    mutable val reached = [from]
+    mutable val via = [-1]
+    mutable val next = 0
+    while next < length(reached) {
+        val at = reached[next]
+        if at == goal {
+            mutable val chain = db.fileInfo(goal).modulePath
+            mutable val step = via[next]
+            while step >= 0 {
+                chain = "{db.fileInfo(reached[step]).modulePath} forwards {chain}"
+                step = via[step]
+            }
+            return Some(chain)
+        }
+        val lines = db.head(at).imports
+        val targets = db.imports(at).targets
+        for i in 0..length(lines) {
+            if lines[i].forward && targets[i] >= 0 && !has(reached, targets[i]) {
+                reached ~= [targets[i]]
+                via ~= [next]
+            }
+        }
+        next += 1
+    }
+    None
+}
+
+// What a companion test file can't have: a conformance, a `main`, or a declaration with the name of
+// one of its module's, functions included whatever their parameters.
+private def companionProblems<X>(mutable db: Db<Tables<X>>, file: Int, tested: Int): [Problem] {
+    mutable val problems: [Problem] = []
+    val own = db.declared(file)
+    for item in own.conformances {
+        problems ~= [Problem("AG0008", "A companion test file can't declare a conformance", InItem(item, 0, 7))]
+    }
+    for d in own.names {
+        if d.entity.member != "" {
+            continue
+        }
+        val shape = db.shape(d.entity.item) ?? continue
+        val function = shape.kind == FunctionItem
+        if function && d.name == "main" {
+            problems ~= [Problem("AG0008", "A companion test file can't declare `main`", InItem(d.entity.item, shape.nameStart, shape.nameEnd))]
+        }
+        if length(db.declares(tested, d.name)) > 0 {
+            problems ~= [Problem(if function => "AG0051" else "AG0019",
+                "'{d.name}' is declared by the module these are the tests of", InItem(d.entity.item, shape.nameStart, shape.nameEnd))]
+        }
+    }
+    problems
+}
+
+private def has(numbers: [Int], number: Int): Bool {
+    for n in numbers {
+        if n == number {
+            return true
+        }
+    }
+    false
+}
+
+private def hasName(names: [String], name: String): Bool {
+    for n in names {
+        if n == name {
+            return true
+        }
+    }
+    false
+}
+
+private def hasEntity(entities: [Entity], e: Entity): Bool {
+    for x in entities {
+        if x == e {
+            return true
+        }
+    }
+    false
+}
+
+// ---- Where a problem is, and every message about a file ----
+
+// Where a problem is in its file as it is now, from its start to its end, or None when what it's
+// about is gone.
+def extent<X>(mutable db: Db<Tables<X>>, file: Int, at: Where): (Int, Int)? {
+    match at {
+        AtTop => Some((0, 0))
+        InItem(item, start, end) => {
+            val from = db.fileOffset(item, start) ?? return None
+            Some((from, from + end - start))
+        }
+        AtModuleLine => {
+            val t = db.tree(file) ?? return None
+            for n in children(t, root(t)) {
+                if kind(t, n) == ModuleHeader {
+                    return Some((nodeStart(t, n), nodeEnd(t, n)))
+                }
+            }
+            None
+        }
+        InImport(index, name) => {
+            val t = db.tree(file) ?? return None
+            mutable val seen = 0
+            for n in children(t, root(t)) {
+                if kind(t, n) != Import {
+                    continue
+                }
+                if seen == index {
+                    val node = if name < 0 || name + 1 >= childCount(t, n) => n else child(t, n, name + 1)
+                    return Some((nodeStart(t, node), nodeEnd(t, node)))
+                }
+                seen += 1
+            }
+            None
+        }
+    }
+}
+
+// What's wrong with a file's names: between its own declarations, then what `check` found.
+def nameProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
+    mutable val problems: [Problem] = []
+    for d in db.declared(file).problems {
+        problems ~= [Problem(d.code, d.message, InItem(d.item, d.start, d.end))]
+    }
+    problems ~ db.check(file)
+}
+
+// Every message about a file, where it is now, in the order of their places: its syntax errors and
+// what `items` says, then what's wrong with its names.
+def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
+    mutable val offsets: [Int] = []
+    mutable val found: [Located] = []
+    for p in db.nameProblems(file) {
+        val (start, _) = db.extent(file, p.at) ?? continue
+        if val at = db.placeInFile(file, start) {
+            offsets ~= [start]
+            found ~= [Located(at, p.code, p.message)]
+        }
+    }
+    val earlier = db.fileDiagnostics(file)
+    mutable val ordered: [Located] = []
+    mutable val next = 0
+    val at = offsets
+    val order = sortedBy(0..length(at), (i: Int) => at[i])
+    // Merged by place, an earlier layer's first where two are at one place.
+    for e in earlier {
+        while next < length(order) && before(found[order[next]].place, e.place) {
+            ordered ~= [found[order[next]]]
+            next += 1
+        }
+        ordered ~= [e]
+    }
+    while next < length(order) {
+        ordered ~= [found[order[next]]]
+        next += 1
+    }
+    ordered
+}
+
+// What's wrong between the packages, which is in no one file's answer: a package that lists a
+// program, at the program's `main`, and packages whose lists lead back to themselves, at no place,
+// which is a Place with no path.
+def projectDiagnostics<X>(mutable db: Db<Tables<X>>): [Located] {
+    mutable val found: [Located] = []
+    val packages = db.project().packages
+    for home in packages {
+        if val chain = db.usesLeadBack(home) {
+            found ~= [Located(Place("", 0, 0), "AG0013", "What the packages use forms a cycle: {chain}")]
+        }
+        for used in db.uses(home) {
+            val main = db.program(used)
+            if main.file < 0 || used == home {
+                continue
+            }
+            val shape = db.shape(main.item) ?? continue
+            val offset = db.fileOffset(main.item, shape.nameStart) ?? continue
+            val at = db.placeInFile(main.file, offset) ?? continue
+            found ~= [Located(at, "AG0012", "'{db.fileInfo(main.file).modulePath}' declares `main`, so the package " ~
+                "'{packageName(db, used)}' is a program, and '{packageName(db, home)}' can't use it: nothing can depend on a program")]
+        }
+    }
+    found
+}
+
+// The packages a package's list leads through back to it, as "'a' uses 'b' uses 'a'", or None.
+private def usesLeadBack<X>(mutable db: Db<Tables<X>>, home: Int): String? {
+    mutable val reached: [Int] = []
+    mutable val via: [Int] = []
+    for used in db.uses(home) {
+        reached ~= [used]
+        via ~= [-1]
+    }
+    mutable val next = 0
+    while next < length(reached) {
+        val at = reached[next]
+        if at == home {
+            mutable val chain = "'{packageName(db, home)}'"
+            mutable val step = via[next]
+            while step >= 0 {
+                chain = "'{packageName(db, reached[step])}' uses {chain}"
+                step = via[step]
+            }
+            return Some("'{packageName(db, home)}' uses {chain}")
+        }
+        for used in db.uses(at) {
+            if !has(reached, used) {
+                reached ~= [used]
+                via ~= [next]
+            }
+        }
+        next += 1
+    }
+    None
+}
+
+private def before(a: Place, b: Place): Bool => a.line < b.line || (a.line == b.line && a.column < b.column)

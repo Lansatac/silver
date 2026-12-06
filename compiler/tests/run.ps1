@@ -3,8 +3,9 @@
 # .ag file git has and each of the D parser's own test cases, both parsers' trees are dumped in one
 # form, every position included, and have to be the same, as does a rejected file's first error;
 # the text written back from silver.syntax's tree has to be the file's; and its error recovery held
-# to ending well on each file's prefixes and on it with a token taken out. $env:SILVER is the front end,
-# else the one a build of this repository ships in out\, and $env:DMD the D compiler, else dmd.
+# to ending well on each file's prefixes and on it with a token taken out. Then the queries are held
+# to the conformance suite's cases, which the conformance tests' executable lists. $env:SILVER is the
+# front end, else the one a build of this repository ships in out\, and $env:DMD the D compiler, else dmd.
 # A command that can't be started stops the script, which then fails.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -46,6 +47,24 @@ try
     & $silver build -O -o "$work\itembench.exe" compiler/tests/itembench
     if ($LASTEXITCODE -ne 0) { exit 1 }
     & "$work\itembench.exe" "$work\files.txt"
+    if ($LASTEXITCODE -ne 0) { $status = 1 }
+    # The queries held to the conformance suite: nothing wrong with a case the D compiler accepts, and
+    # its code at its line for one it rejects with an error they report. The conformance tests list the
+    # cases, since they know how a case's packages are found, so they have to have been built.
+    $conformance = 'build\silver_conformance-test-unittest.exe'
+    if (-not (Test-Path $conformance))
+    {
+        Write-Host "$conformance isn't built, and it lists the conformance cases: redub test :conformance builds it"
+        exit 1
+    }
+    $env:SILVER_CASE_LIST = Join-Path $root "$work\cases.txt"
+    & $conformance -i 'The cases are listed for the compiler written in Silver'
+    $listed = $LASTEXITCODE
+    Remove-Item Env:SILVER_CASE_LIST
+    if ($listed -ne 0) { exit 1 }
+    & $silver build -O -o "$work\check.exe" compiler/tests/check
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+    & "$work\check.exe" "$work\cases.txt" compiler/tests/check/pending.txt
     if ($LASTEXITCODE -ne 0) { $status = 1 }
 }
 finally
