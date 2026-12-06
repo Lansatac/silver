@@ -829,9 +829,9 @@ test "a cycle of six where each asks every other works out each member at most t
 }
 
 // Random graphs of `n` nodes: each is asked from every start on a fresh database, then edited a few
-// times, a few edges at a time, and after each edit the old database is asked for some of the nodes
-// from a random start and compared with the rule, and asked again with nothing edited, which works
-// nothing out.
+// times (a few edges at a time, an input nothing asks for, or a node's edges set to what they were),
+// and after each edit the old database is asked for some of the nodes from a random start and
+// compared with the rule, and asked again with nothing edited, which works nothing out.
 def differential(trials: Int, n: Int, edits: Int): String {
     mutable val seed = 12345 + n
     for trial in 0..trials {
@@ -856,23 +856,36 @@ def differential(trials: Int, n: Int, edits: Int): String {
             }
         }
         mutable val db = graphOf(masks)
+        db.setEdges(n, 0)
         seed = nextRandom(seed)
         _ = db.askAll(n, (seed / 65536) % n)
         for edit in 0..edits {
             val before = masks
             seed = nextRandom(seed)
-            val flips = 1 + (seed / 65536) % 3
-            for _ in 0..flips {
+            val kind = (seed / 65536) % 6
+            if kind == 0 {
+                // An input nothing asks for changes.
+                db.setEdges(n, edit + 1)
+            } else if kind == 1 {
+                // A node's edges are set to what they were.
                 seed = nextRandom(seed)
                 val i = (seed / 65536) % n
-                seed = nextRandom(seed)
-                val flip = (seed / 65536) % n
-                mutable val bit = 1
-                for _ in 0..flip {
-                    bit *= 2
-                }
-                masks[i] = if hasEdge(masks[i], flip) => masks[i] - bit else masks[i] + bit
                 db.setEdges(i, masks[i])
+            } else {
+                seed = nextRandom(seed)
+                val flips = 1 + (seed / 65536) % 3
+                for _ in 0..flips {
+                    seed = nextRandom(seed)
+                    val i = (seed / 65536) % n
+                    seed = nextRandom(seed)
+                    val flip = (seed / 65536) % n
+                    mutable val bit = 1
+                    for _ in 0..flip {
+                        bit *= 2
+                    }
+                    masks[i] = if hasEdge(masks[i], flip) => masks[i] - bit else masks[i] + bit
+                    db.setEdges(i, masks[i])
+                }
             }
             seed = nextRandom(seed)
             val start = (seed / 65536) % n
