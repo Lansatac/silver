@@ -79,6 +79,7 @@ for name in names.sorted() {
 Any type can be an element, as any type can be a dictionary's key. Elements are compared by `==` and the type's `opHash` (see [equality and hashing](../language/functions.md#equality-and-hashing)), so two values are the same element exactly when they're equal.
 
 - `0.0` and `-0.0` are one element.
+- When both sets of a union or an intersection hold an element, as `0.0` in one and `-0.0` in the other, which of the two the result keeps isn't specified.
 - An element has to be equal to itself. Adding `NaN`, or a value with a `NaN` inside it, panics.
 
 ## Looping and printing
