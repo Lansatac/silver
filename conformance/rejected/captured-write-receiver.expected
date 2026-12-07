@@ -1,0 +1,1 @@
+AG0037: `xs` is mutable, and a lambda or nested `def` holds only a copy of its value, so it can't be changed by `push` there; keep state a lambda changes in a `Ref`

@@ -78,7 +78,16 @@ So a named function is `def name` followed by a lambda, except that a named bloc
 - `x => y => x + y` nests to the right.
 - `return` and postfix `?` exit the lambda. `break` and `continue` can't cross one.
 
-A lambda can capture surrounding values, which are copied when the lambda is created. It can't capture a `mutable val` or a mutable parameter: copy one into a `val` first, or pass it as an argument.
+A lambda can capture surrounding values, which are copied when the lambda is created. That includes a `mutable val` and a mutable parameter: the lambda holds the value they have when it's created, and a later change doesn't reach it.
+
+```silver
+mutable val scale = 2
+val scaled = [1, 2, 3].map(x => x * scale)
+scale = 100
+scaled.array()   // [2, 4, 6]
+```
+
+Writing one inside a lambda is an error, whether by assignment, compound assignment, `~=`, assigning an element or a field, passing it as `mutable` or calling a function that changes it as `x.f()`. The change would be to the lambda's copy and nobody would see it; state that a lambda changes belongs in a [`Ref`](refs.md). A nested `def` follows the same rule, and a lambda inside another captures through it.
 
 ## Function values
 
@@ -491,6 +500,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 
 ## Current implementation
 
+- A lambda or nested `def` reading a `mutable val` or mutable parameter captures its value as it is when the closure is made, which for a nested `def` is where it's declared. Writing one there is `AG0037`.
 - A nested function can call itself and those declared before it, but not one declared after it.
 - An `opEquals`, `opHash` or `opString` for `Ref` isn't used.
 - Nested `def`s of one name in a block are overloads of each other, and are the only functions of the name a call in their scope considers (see the open question): a nested `def` hides the module's functions and imports of its name even when none of the block's fits. They are never found by a method call `x.f()` or by an operator, as a single nested `def` isn't. A nested `def` has no type parameters, so the choice is by the arguments alone, as for any call of non-generic functions. Two that take the same parameter types are `AG0082`, a `def` beside a `val` or parameter of the name is `AG0019`. As a value, an overloaded nested `def` needs the exact function type expected, as module-level overloads do.

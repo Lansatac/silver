@@ -1,0 +1,6 @@
+// A lambda holds a copy of a mutable val, so it can read one but not write it.
+def main(): Unit {
+    mutable val n = 0
+    val f = () => () => { n = 1 }
+    f()()
+}

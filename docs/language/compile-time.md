@@ -6,8 +6,7 @@ Some values are worked out while the program is compiled. The compiler runs the 
 def sieve(below: Int): [Int] {
     mutable val primes: [Int] = []
     for n in 2..below {
-        val found = primes
-        if !found.any(p => n % p == 0) {
+        if !primes.any(p => n % p == 0) {
             primes ~= [n]
         }
     }
