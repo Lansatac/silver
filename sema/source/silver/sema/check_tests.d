@@ -3267,6 +3267,17 @@ unittest
     }
 }
 
+@("a lambda in an argument reads the mutable place it captures where it's written")
+unittest
+{
+    enum decls = "type P(d: Int)\ndef get(mutable p: P): Int => 1\ndef fn(f: (Int) -> Int, b: Int): Int => 1\n"
+        ~ "def main(): Unit {\n    mutable val pp = P(0)\n";
+    analyzed(decls ~ "    val r = fn(x => x + pp.d, pp.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = fn(x => (() => x + pp.d)(), get(mutable pp))\n}")
+        .shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = fn(x => { mutable val pp = P(x); pp.d }, pp.get())\n}").shouldHaveNoDiagnostics();
+}
+
 @("a later mutable argument of x.f(...) is fine, and still has to be marked")
 unittest
 {
