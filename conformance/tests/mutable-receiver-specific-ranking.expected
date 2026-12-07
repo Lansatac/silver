@@ -1,4 +1,0 @@
-pure note Some(3)
-generic in-place note
-imported pure log 3
-own generic in-place log

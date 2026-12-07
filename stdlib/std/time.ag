@@ -22,7 +22,7 @@ type OffsetDateTime(dateTime: DateTime, offset: Duration)
 type Instant(seconds: Int, nanos: Int)
 
 // An exact length of time, which may be negative. Days, months and years aren't one, since their
-// lengths vary; they're steps in the calendar, such as `addMonths`.
+// lengths vary; they're steps in the calendar, such as `addingMonths`.
 type Duration(nanos: Int)
 
 type Weekday = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
@@ -54,8 +54,8 @@ def seconds(n: Int): Duration => Duration(n * nanosPerSecond)
 def minutes(n: Int): Duration => Duration(n * 60 * nanosPerSecond)
 def hours(n: Int): Duration => Duration(n * 3600 * nanosPerSecond)
 
-def add(a: Duration, b: Duration): Duration => Duration(a.nanos + b.nanos)
-def subtract(a: Duration, b: Duration): Duration => Duration(a.nanos - b.nanos)
+def adding(a: Duration, b: Duration): Duration => Duration(a.nanos + b.nanos)
+def subtracting(a: Duration, b: Duration): Duration => Duration(a.nanos - b.nanos)
 def negate(d: Duration): Duration => Duration(-d.nanos)
 
 // The duration in seconds, with its fraction.
@@ -117,11 +117,11 @@ private def inRange(year: Int): Unit {
     }
 }
 
-def addDays(d: Date, days: Int): Date => fromEpochDay(epochDay(d) + days)
+def addingDays(d: Date, days: Int): Date => fromEpochDay(epochDay(d) + days)
 
 // The same day `months` later, or the month's last day when it's shorter: 2026-01-31 plus one
 // month is 2026-02-28.
-def addMonths(d: Date, months: Int): Date {
+def addingMonths(d: Date, months: Int): Date {
     val total = d.year * 12 + d.month - 1 + months
     val year = floorDiv(total, 12)
     val month = floorMod(total, 12) + 1
@@ -130,8 +130,8 @@ def addMonths(d: Date, months: Int): Date {
     Date(year, month, if d.day > last => last else d.day)
 }
 
-// As `addMonths` with twelve months a year, so 2024-02-29 plus a year is 2025-02-28.
-def addYears(d: Date, years: Int): Date => addMonths(d, years * 12)
+// As `addingMonths` with twelve months a year, so 2024-02-29 plus a year is 2025-02-28.
+def addingYears(d: Date, years: Int): Date => addingMonths(d, years * 12)
 
 // The days from `earlier` to `later`, negative when `later` comes first.
 def daysSince(later: Date, earlier: Date): Int => epochDay(later) - epochDay(earlier)
@@ -182,21 +182,21 @@ private def shifted(seconds: Int, nanos: Int, d: Duration): (Int, Int) {
     (seconds + floorDiv(d.nanos, nanosPerSecond) + total / nanosPerSecond, total % nanosPerSecond)
 }
 
-def add(dt: DateTime, d: Duration): DateTime {
+def adding(dt: DateTime, d: Duration): DateTime {
     val (seconds, nanos) = shifted(epochSeconds(dt), dt.time.nanos, d)
     fromEpochSeconds(seconds, nanos)
 }
 
-def subtract(dt: DateTime, d: Duration): DateTime => add(dt, negate(d))
+def subtracting(dt: DateTime, d: Duration): DateTime => adding(dt, negate(d))
 
 // The time from `earlier` to `later`, reading both on one clock. It panics past about 292 years,
 // the most a Duration holds.
 def since(later: DateTime, earlier: DateTime): Duration =>
     Duration((epochSeconds(later) - epochSeconds(earlier)) * nanosPerSecond + later.time.nanos - earlier.time.nanos)
 
-def addDays(dt: DateTime, days: Int): DateTime => dt with (date = addDays(dt.date, days))
-def addMonths(dt: DateTime, months: Int): DateTime => dt with (date = addMonths(dt.date, months))
-def addYears(dt: DateTime, years: Int): DateTime => dt with (date = addYears(dt.date, years))
+def addingDays(dt: DateTime, days: Int): DateTime => dt with (date = addingDays(dt.date, days))
+def addingMonths(dt: DateTime, months: Int): DateTime => dt with (date = addingMonths(dt.date, months))
+def addingYears(dt: DateTime, years: Int): DateTime => dt with (date = addingYears(dt.date, years))
 
 def compare(a: DateTime, b: DateTime): Ordering => derivedCompare(a, b)
 conform DateTime: Ord
@@ -227,13 +227,13 @@ def localOffset(i: Instant): Duration => seconds(localOffsetSeconds(i.seconds))
 // The date and time at `i` in the system's time zone.
 def atLocalOffset(i: Instant): OffsetDateTime => atOffset(i, localOffset(i))
 
-def add(i: Instant, d: Duration): Instant {
+def adding(i: Instant, d: Duration): Instant {
     val (seconds, nanos) = shifted(i.seconds, i.nanos, d)
     inRange(fromEpochDay(floorDiv(seconds, secondsPerDay)).year)
     Instant(seconds, nanos)
 }
 
-def subtract(i: Instant, d: Duration): Instant => add(i, negate(d))
+def subtracting(i: Instant, d: Duration): Instant => adding(i, negate(d))
 
 // The time from `earlier` to `later`. It panics past about 292 years, the most a Duration holds.
 def since(later: Instant, earlier: Instant): Duration =>
@@ -242,12 +242,12 @@ def since(later: Instant, earlier: Instant): Duration =>
 def compare(a: Instant, b: Instant): Ordering => derivedCompare(a, b)
 conform Instant: Ord
 
-def add(o: OffsetDateTime, d: Duration): OffsetDateTime => o with (dateTime = add(o.dateTime, d))
-def subtract(o: OffsetDateTime, d: Duration): OffsetDateTime => o with (dateTime = subtract(o.dateTime, d))
+def adding(o: OffsetDateTime, d: Duration): OffsetDateTime => o with (dateTime = adding(o.dateTime, d))
+def subtracting(o: OffsetDateTime, d: Duration): OffsetDateTime => o with (dateTime = subtracting(o.dateTime, d))
 def since(later: OffsetDateTime, earlier: OffsetDateTime): Duration => since(toInstant(later), toInstant(earlier))
-def addDays(o: OffsetDateTime, days: Int): OffsetDateTime => o with (dateTime = addDays(o.dateTime, days))
-def addMonths(o: OffsetDateTime, months: Int): OffsetDateTime => o with (dateTime = addMonths(o.dateTime, months))
-def addYears(o: OffsetDateTime, years: Int): OffsetDateTime => o with (dateTime = addYears(o.dateTime, years))
+def addingDays(o: OffsetDateTime, days: Int): OffsetDateTime => o with (dateTime = addingDays(o.dateTime, days))
+def addingMonths(o: OffsetDateTime, months: Int): OffsetDateTime => o with (dateTime = addingMonths(o.dateTime, months))
+def addingYears(o: OffsetDateTime, years: Int): OffsetDateTime => o with (dateTime = addingYears(o.dateTime, years))
 
 // By the moment, then by the date and time, so that two at one moment with different offsets
 // aren't equal, as `==` says.

@@ -5144,20 +5144,17 @@ private final class TypeChecker
     }
 
     /// What a call's first argument is: an argument like any other, or the receiver of a method
-    /// call, which fits a function whether or not it changes it, and is a place or isn't.
+    /// call, which fits a function whether or not it changes it.
     private enum Receiver
     {
         none,
         value,
-        place,
     }
 
     /// Chooses which of `candidates` a call of `name` invokes, by its arguments alone, reporting it
     /// when none or several do. Each argument with a type of its own is synthesized first, once,
     /// and its type is left in `typed`; the rest are tried against each candidate, and checked once
-    /// one is chosen. What the call is expected to be counts only for the chosen function. A
-    /// receiver that's a place reaches a function that changes it whenever one fits, and any other
-    /// receiver one that doesn't.
+    /// one is chosen. What the call is expected to be counts only for the chosen function.
     private Candidate chooseFunction(const Expr name, string spelled, const(TypeExpr)[] written,
         const Candidates candidates, const CallExpr call, Type[] typed, Receiver receiver, BodyContext ctx)
     {
@@ -5191,7 +5188,6 @@ private final class TypeChecker
                     if (trial.fitsAll) fitTrial(trial, call, typed, writtenTypes, receiver, ctx);
                 }
             }
-            if (receiver != Receiver.none) preferReceiver(tried, receiver == Receiver.place);
             return tried;
         }
         // Whether the last ranking left more than one function fitting.
@@ -5243,55 +5239,6 @@ private final class TypeChecker
             if (trial.fitsAll && !merged.canFind!(t => t.candidate == trial.candidate)) merged ~= trial;
         }
         return merged;
-    }
-
-    /// Rules out the fitting trials that take a receiver the other way from what it chooses. A
-    /// receiver that isn't a place (`!place`) reaches a function that doesn't change it when one
-    /// fits. A place reaches one that changes it when one fits, unless a function that doesn't is
-    /// more specific in the receiver's parameter, as `receiverNarrower` judges.
-    private void preferReceiver(Trial[][] tried, bool place)
-    {
-        bool changing(const Trial t) => signatureOf(t.candidate).isMutable(0);
-        auto fitting = tried.joiner.filter!(t => t.fitsAll).array;
-        // The functions that change the receiver which it reaches: those no fitting pure one is
-        // more specific than, in the receiver.
-        auto reached = fitting.filter!(t => changing(t) == place
-            && (!place || !fitting.any!(p => !changing(p) && receiverNarrower(p.candidate, t.candidate))))
-            .map!(t => t.candidate).array;
-        foreach (group; tried)
-        {
-            foreach (ref trial; group)
-            {
-                if (!trial.fitsAll) continue;
-                if (changing(trial) == place)
-                {
-                    if (!reached.canFind(trial.candidate)) trial.problem = "changes the receiver, and one that doesn't is more specific in it";
-                }
-                else if (reached.length > 0 && (!place || reached.any!(c => !receiverNarrower(trial.candidate, c))))
-                {
-                    trial.problem = place ? "doesn't change the receiver, and one that does fits"
-                        : "changes the receiver, and one that doesn't fits";
-                }
-            }
-        }
-    }
-
-    /// Whether `a` is more specific than `b` in its first parameter, by the judgment `moreSpecific`
-    /// makes of whole functions: a parameter that mentions no type parameter is more specific than
-    /// one that does, and of two that do, the one the other takes every type of and more.
-    private bool receiverNarrower(Candidate a, Candidate b)
-    {
-        auto aParam = signatureOf(a).params[0], bParam = signatureOf(b).params[0];
-        auto aParams = typeParamsOf(a), bParams = typeParamsOf(b);
-        auto aGeneric = mentionsAny(aParam, aParams), bGeneric = mentionsAny(bParam, bParams);
-        if (aGeneric != bGeneric) return bGeneric;
-        bool takes(Type wider, const(TypeParam)[] params, Type narrower)
-        {
-            Substitution bound;
-            bindParams(wider, narrower, params, bound);
-            return _types.substitute(wider, bound) == narrower;
-        }
-        return aGeneric && takes(bParam, bParams, aParam) && !takes(aParam, aParams, bParam);
     }
 
     /// Whether `functions` are declared in more than one module, so a message has to say which.
@@ -6143,7 +6090,7 @@ private final class TypeChecker
     }
 
     /// Whether `a` and `b` take the same parameter types, apart from what they name their type
-    /// parameters; one `mutable` where the other isn't makes them different.
+    /// parameters; whether they are `mutable` doesn't tell them apart.
     private bool sameParameters(Id!FunctionDecl a, Id!FunctionDecl b)
     {
         return sameParameters(Candidate(a), Candidate(b));
@@ -6160,7 +6107,7 @@ private final class TypeChecker
     {
         auto aParams = signatureOf(a).params;
         auto bParams = signatureOf(b).params;
-        if (aParams.length != bParams.length || signatureOf(a).mutables != signatureOf(b).mutables) return false;
+        if (aParams.length != bParams.length) return false;
         auto aTypeParams = typeParamsOf(a);
         auto bTypeParams = typeParamsOf(b);
         return aParams.length.iota.all!(i => sameUpToRenaming(aParams[i], bParams[i], aTypeParams, bTypeParams, renamed));
@@ -8890,8 +8837,7 @@ private final class TypeChecker
         }
         else if (receiver != _types.error)
         {
-            auto place = !safe && isMutablePlace(*object) ? Receiver.place : Receiver.value;
-            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed, place, ctx).func;
+            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed, Receiver.value, ctx).func;
         }
         if (!function_.isValid)
         {

@@ -69,11 +69,11 @@ graph["a"] = inner
 | | |
 | --- | --- |
 | Asking | `contains(d, k)`, `length(d)`, `isEmpty(d)` |
-| Changing | `without(d, k)`, `update(d, k, default, change)` |
+| Changing | `removing(d, k)`, `update(d, k, default, change)` |
 | Viewing | `keys(d)`, `values(d)` |
 | Building | `dictionary(range)` |
 
-Each function that changes a dictionary returns the new dictionary and leaves its argument alone. `without` returns the dictionary unchanged when the key isn't there.
+Each function that changes a dictionary returns the new dictionary and leaves its argument alone. `removing` returns the dictionary unchanged when the key isn't there.
 
 `dictionary` makes one from a range of `(K, V)` pairs, as `array` makes an array, with a later pair replacing an earlier one of the same key:
 
@@ -84,7 +84,7 @@ val lengths = words.map(word => (word, length(word))).dictionary()
 
 ## Order
 
-A dictionary keeps its entries in the order their keys were first added. Replacing a value keeps the key's place, and a key removed with `without` and added again goes to the end.
+A dictionary keeps its entries in the order their keys were first added. Replacing a value keeps the key's place, and a key removed with `removing` and added again goes to the end.
 
 ```silver
 mutable val d = ["b": 2, "a": 1]

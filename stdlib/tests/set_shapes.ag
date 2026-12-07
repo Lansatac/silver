@@ -79,8 +79,8 @@ test "an empty set, one element and a few" {
     expect(wellFormed(set<Int>()))
     expect(wellFormed(set([1])))
     expect(wellFormed(set([1, 2, 3])))
-    expect(wellFormed(set([1, 2, 3]).without(2).without(1)))
-    expect(wellFormed(set([1, 2, 3]).without(2).without(1).without(3)))
+    expect(wellFormed(set([1, 2, 3]).removing(2).removing(1)))
+    expect(wellFormed(set([1, 2, 3]).removing(2).removing(1).removing(3)))
 }
 
 test "thousands of elements, added and removed" {
@@ -264,8 +264,8 @@ test "an operation that leaves its first set as it was gives that set, and one t
     expect((small & big).root == small.root && (small & big).length() == 300)
     val apart = set(5000..6000)
     expect((big - apart).root == big.root && (big - apart).length() == 3000)
-    expect(agreesBoth(big, small.add(9999)))
-    expect(agreesBoth(small, big.without(2990)))
-    expect(agreesBoth(big, apart.add(2999)))
-    expect(agreesBoth(big.without(0), set([0])))
+    expect(agreesBoth(big, small.adding(9999)))
+    expect(agreesBoth(small, big.removing(2990)))
+    expect(agreesBoth(big, apart.adding(2999)))
+    expect(agreesBoth(big.removing(0), set([0])))
 }

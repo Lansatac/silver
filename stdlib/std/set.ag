@@ -20,7 +20,7 @@ def set<T>(): Set<T> {
 def set<C: Iterable<R>, R: Range<T>, T>(items: C): Set<T> {
     mutable val s = set<T>()
     for value in iterate(items) {
-        s = add(s, value)
+        s = adding(s, value)
     }
     s
 }
@@ -114,7 +114,7 @@ def length<T>(s: Set<T>): Int => s.size
 def isEmpty<T>(s: Set<T>): Bool => s.size == 0
 
 // `s` with `value`, or `s` itself when it has it already.
-def add<T>(s: Set<T>, value: T): Set<T> {
+def adding<T>(s: Set<T>, value: T): Set<T> {
     val code = hash(value)
     if has(s.root, code, 0, value) { return s }
     if value != value {
@@ -125,11 +125,11 @@ def add<T>(s: Set<T>, value: T): Set<T> {
 
 // Adds `value` to `s`, unless it has it already.
 def add<T>(mutable s: Set<T>, value: T): Unit {
-    s = add(s, value)
+    s = adding(s, value)
 }
 
 // `s` without `value`, or `s` itself when it doesn't have it.
-def without<T>(s: Set<T>, value: T): Set<T> {
+def removing<T>(s: Set<T>, value: T): Set<T> {
     val code = hash(value)
     if !has(s.root, code, 0, value) { return s }
     Set(take(s.root, code, 0, value) ?? set<T>().root, s.size - 1)
@@ -137,7 +137,7 @@ def without<T>(s: Set<T>, value: T): Set<T> {
 
 // Removes `value` from `s`, if it has it.
 def remove<T>(mutable s: Set<T>, value: T): Unit {
-    s = without(s, value)
+    s = removing(s, value)
 }
 
 // The operations on two sets walk both tries together, a level at a time, keeping or dropping
@@ -303,7 +303,7 @@ def union<T>(a: Set<T>, b: Set<T>): Set<T> {
 }
 
 // The elements of both sets.
-def intersect<T>(a: Set<T>, b: Set<T>): Set<T> {
+def intersection<T>(a: Set<T>, b: Set<T>): Set<T> {
     if a.size == 0 { return a }
     if b.size == 0 { return b }
     combinedSets(Intersect, a, b)
@@ -326,7 +326,7 @@ def unionWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
     s = union(s, other)
 }
 def intersectWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
-    s = intersect(s, other)
+    s = intersection(s, other)
 }
 def exceptWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
     s = except(s, other)
@@ -336,7 +336,7 @@ def symmetricExceptWith<T>(mutable s: Set<T>, other: Set<T>): Unit {
 }
 
 def opOr<T>(a: Set<T>, b: Set<T>): Set<T> => union(a, b)
-def opAnd<T>(a: Set<T>, b: Set<T>): Set<T> => intersect(a, b)
+def opAnd<T>(a: Set<T>, b: Set<T>): Set<T> => intersection(a, b)
 def opSub<T>(a: Set<T>, b: Set<T>): Set<T> => except(a, b)
 def opXor<T>(a: Set<T>, b: Set<T>): Set<T> => symmetricExcept(a, b)
 
