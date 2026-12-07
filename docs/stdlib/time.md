@@ -18,7 +18,7 @@
 import std.time
 
 val d = date(2026, 11, 23)!
-printl(d.addDays(10))                 // 2026-12-03
+printl(d.addingDays(10))                 // 2026-12-03
 printl(weekday(d))                    // Monday
 val due = DateTime(d, time(17, 0, 0)!)
 val meeting = parseOffsetDateTime("2026-11-23T14:05:00-08:00")!
@@ -47,12 +47,12 @@ Every field is public, so the constructors can build a value that isn't right, s
 
 | | `Date` | `DateTime` | `OffsetDateTime` | `Instant` | `Duration` |
 | --- | --- | --- | --- | --- | --- |
-| `plus(x, d: Duration)`, `subtract(x, d)` | | ✓ | ✓ | ✓ | ✓ |
+| `adding(x, d: Duration)`, `subtracting(x, d)` | | ✓ | ✓ | ✓ | ✓ |
 | `since(later, earlier): Duration` | | ✓ | ✓ | ✓ | |
-| `addDays`, `addMonths`, `addYears` | ✓ | ✓ | ✓ | | |
+| `addingDays`, `addingMonths`, `addingYears` | ✓ | ✓ | ✓ | | |
 | `daysSince(later, earlier): Int` | ✓ | | | | |
 
-- `addMonths` keeps the day, or takes the month's last when it's shorter: 2026-01-31 plus a month is 2026-02-28. `addYears` is twelve months, so 2024-02-29 plus a year is 2025-02-28.
+- `addingMonths` keeps the day, or takes the month's last when it's shorter: 2026-01-31 plus a month is 2026-02-28. `addingYears` is twelve months, so 2024-02-29 plus a year is 2025-02-28.
 - `since` on two `DateTime`s reads both on one clock. On `OffsetDateTime`s it's the time between their moments.
 - An `OffsetDateTime` keeps its offset through arithmetic.
 - A `Duration` holds about 292 years either way, and `since` panics past that.
