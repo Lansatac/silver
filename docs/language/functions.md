@@ -139,7 +139,7 @@ val node = make(p, start, function)
 - It applies within one call, its receiver included: an argument that reads a place, anywhere inside it, can't come before an argument that holds a call changing that place or one overlapping it, whether that call marks it `mutable` or has it as its receiver.
 - A place a call inside an earlier argument changes, as a `mutable` argument or its receiver, isn't read there: that call starts from the place as it is and leaves it changed for the next. So `make(p.parseA(), p.parseB())` and `pair(next(mutable p), next(mutable p))` are fine, each call seeing what the one before left.
 - The call's own `mutable` arguments don't count, since the function changes them after every argument has been evaluated: `advance(mutable c, c.value)` is fine, and `c.value` is what `c` held when the call started.
-- A lambda in an argument doesn't read anything where it's written.
+- A lambda in an argument reads only the mutable places it captures, which it copies where it's written, so `fn(x => x + p.d, get(mutable p))` is reported at `p.d`. What the lambda does when it's called isn't read there.
 
 ## Method-call syntax
 
@@ -173,7 +173,7 @@ The receiver is the thing the call is about, and it has to be something that can
 - Only the receiver goes unmarked. A later argument the function changes is still written `mutable`, as in `deck.dealTo(mutable hand)`.
 - Everything else about a [mutable argument](#mutable-parameters) holds: the type is exactly the parameter's, and the receiver can't overlap another `mutable` argument of the call.
 - `x?.f(args)` can't reach a function that changes its first argument, since what's before `?.` isn't a place.
-- Which function a method call reaches never depends on whether the receiver is a place: it's chosen as `f(x, args)` would be, by the types alone, and only then, if the function changes its first argument, does the receiver have to be a place. So a function that changes its receiver and one that doesn't can't share a name and parameter types, and the pure and in-place forms of one operation are named apart, as `sorted` and `sort` are in Swift. A `val` and a `mutable val` of one type reach the same function, and a `val` that reaches an in-place one is the error above.
+- Which function a method call reaches never depends on whether the receiver is a place: it's chosen as `f(x, args)` would be, by the types alone, and only then, if the function changes its first argument, does the receiver have to be a place. So a function that changes its receiver and one that doesn't can't share a name and parameter types, and the pure and in-place forms of one operation are named apart, as `sorted` and `sort` are in Swift. A `val` and a `mutable val` of one type reach the same function, and a `val` that reaches an in-place one is the error above. Inside a lambda a captured `mutable val` is still a place, so a call on it that reaches a function changing its receiver is [`AG0037`](#lambdas), since the change would be to the lambda's copy.
 
 `x?.f(args)` calls `f` on `x`'s value when `x` is an option or error union, and is otherwise `None` or `x`'s error, without evaluating `args`. Its type follows the [`?.` rule](options.md#through-a-value-), and on an error union, the errors of `x` and `f` are [listed together](errors.md#where-errors-meet):
 
@@ -500,7 +500,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 
 ## Current implementation
 
-- A lambda or nested `def` reading a `mutable val` or mutable parameter captures its value as it is when the closure is made, which for a nested `def` is where it's declared. Writing one there is `AG0037`.
+- A lambda or nested `def` reading a `mutable val` or mutable parameter captures its value as it is when the closure is made, which for a nested `def` is where it's declared (decided, 7 December 2026: a `def` reading a mutable that changes after it is declared sees the value at the declaration). Writing one there, a call whose receiver it is included, is `AG0037`.
 - A nested function can call itself and those declared before it, but not one declared after it.
 - An `opEquals`, `opHash` or `opString` for `Ref` isn't used.
 - Nested `def`s of one name in a block are overloads of each other, and are the only functions of the name a call in their scope considers (see the open question): a nested `def` hides the module's functions and imports of its name even when none of the block's fits. They are never found by a method call `x.f()` or by an operator, as a single nested `def` isn't. A nested `def` has no type parameters, so the choice is by the arguments alone, as for any call of non-generic functions. Two that take the same parameter types are `AG0082`, a `def` beside a `val` or parameter of the name is `AG0019`. As a value, an overloaded nested `def` needs the exact function type expected, as module-level overloads do.

@@ -3275,7 +3275,7 @@ unittest
     analyzed(decls ~ "    val r = fn(x => x + pp.d, pp.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
     analyzed(decls ~ "    val r = fn(x => (() => x + pp.d)(), get(mutable pp))\n}")
         .shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
-    analyzed(decls ~ "    val r = fn(x => { mutable val pp = P(x); pp.d }, pp.get())\n}").shouldHaveNoDiagnostics();
+    analyzed(decls ~ "    val r = fn(x => { mutable val q = P(x); q.d }, pp.get())\n}").shouldHaveNoDiagnostics();
 }
 
 @("a later mutable argument of x.f(...) is fine, and still has to be marked")

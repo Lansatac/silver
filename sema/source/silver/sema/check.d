@@ -2817,7 +2817,8 @@ private final class TypeChecker
     }
 
     /// Adds to `uses` the places `e` reads and those the calls in it change, as `mutable`
-    /// arguments or as receivers, outside any lambda, which doesn't run where it's written.
+    /// arguments or as receivers. A lambda only reads, the places it captures, since what it changes
+    /// isn't changed where it's written.
     private void usesIn(ref const Expr e, ref ArgumentUses uses)
     {
         PlaceUse place;
@@ -2828,7 +2829,12 @@ private final class TypeChecker
             return;
         }
         e.kind.match!(
-            (const Lambda _) {},
+            (const Lambda lambda) {
+                // It reads the mutable places it captures where it's written, and changes nothing there.
+                ArgumentUses inside;
+                usesIn(*lambda.body, inside);
+                uses.reads ~= inside.reads;
+            },
             (const CallExpr written) {
                 bool withCallee;
                 auto call = asMade(e, written, withCallee);
