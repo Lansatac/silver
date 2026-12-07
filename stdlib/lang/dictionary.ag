@@ -239,7 +239,7 @@ def length<K, V>(d: Dictionary<K, V>): Int => d.size
 def isEmpty<K, V>(d: Dictionary<K, V>): Bool => d.size == 0
 
 // `d` without `key`, or `d` itself when it has no such key.
-def without<K, V>(d: Dictionary<K, V>, key: K): Dictionary<K, V> {
+def removing<K, V>(d: Dictionary<K, V>, key: K): Dictionary<K, V> {
     val code = hash(key)
     if val held = find(d.slots, code, 0, key) {
         val none: [Slot<K, V>] = []

@@ -47,7 +47,7 @@ Every field is public, so the constructors can build a value that isn't right, s
 
 | | `Date` | `DateTime` | `OffsetDateTime` | `Instant` | `Duration` |
 | --- | --- | --- | --- | --- | --- |
-| `add(x, d: Duration)`, `subtract(x, d)` | | ✓ | ✓ | ✓ | ✓ |
+| `plus(x, d: Duration)`, `subtract(x, d)` | | ✓ | ✓ | ✓ | ✓ |
 | `since(later, earlier): Duration` | | ✓ | ✓ | ✓ | |
 | `addDays`, `addMonths`, `addYears` | ✓ | ✓ | ✓ | | |
 | `daysSince(later, earlier): Int` | ✓ | | | | |

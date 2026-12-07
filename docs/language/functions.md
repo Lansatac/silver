@@ -235,6 +235,8 @@ describe([true])   // describe<T>([T])
   g.draw()           // the same call, unmarked, on a `mutable val`
   ```
 
+  The standard library names the two forms by one rule: an imperative verb changes what its receiver holds, through a `mutable` parameter or, for a `Ref`, the cell every copy shares (`set`, `update`), and a form named for its result, a participle, a noun or a preposition, gives back a new value and leaves the receiver as it was. That says nothing about other effects: a function without `mutable` can still print or call a native. So `sort` and `sorted`, `add` and `adding`, `remove` and `removing`, `unionWith` and `union`, `exceptWith` and `except`. A program is free to name its own as it likes, but a reader who knows the rule can tell which form a call reaches from its name.
+
   A generator that is also a `Range` keeps `next` for the range and names the in-place draw otherwise. Two forms sharing `next` would have made `g.next()` reach a different function by how `g` was declared, and a string hole, `print`, `==` and an unconstrained generic parameter take either result, so nothing at the call caught the wrong one.
 - A local or parameter holding a function wins outright and isn't overloaded. Nested `def`s are the exception: those of one name in a block are overloads of each other, chosen as module-level functions are, and each closes over what it uses.
 

@@ -54,7 +54,7 @@ def seconds(n: Int): Duration => Duration(n * nanosPerSecond)
 def minutes(n: Int): Duration => Duration(n * 60 * nanosPerSecond)
 def hours(n: Int): Duration => Duration(n * 3600 * nanosPerSecond)
 
-def add(a: Duration, b: Duration): Duration => Duration(a.nanos + b.nanos)
+def plus(a: Duration, b: Duration): Duration => Duration(a.nanos + b.nanos)
 def subtract(a: Duration, b: Duration): Duration => Duration(a.nanos - b.nanos)
 def negate(d: Duration): Duration => Duration(-d.nanos)
 
@@ -182,12 +182,12 @@ private def shifted(seconds: Int, nanos: Int, d: Duration): (Int, Int) {
     (seconds + floorDiv(d.nanos, nanosPerSecond) + total / nanosPerSecond, total % nanosPerSecond)
 }
 
-def add(dt: DateTime, d: Duration): DateTime {
+def plus(dt: DateTime, d: Duration): DateTime {
     val (seconds, nanos) = shifted(epochSeconds(dt), dt.time.nanos, d)
     fromEpochSeconds(seconds, nanos)
 }
 
-def subtract(dt: DateTime, d: Duration): DateTime => add(dt, negate(d))
+def subtract(dt: DateTime, d: Duration): DateTime => plus(dt, negate(d))
 
 // The time from `earlier` to `later`, reading both on one clock. It panics past about 292 years,
 // the most a Duration holds.
@@ -227,13 +227,13 @@ def localOffset(i: Instant): Duration => seconds(localOffsetSeconds(i.seconds))
 // The date and time at `i` in the system's time zone.
 def atLocalOffset(i: Instant): OffsetDateTime => atOffset(i, localOffset(i))
 
-def add(i: Instant, d: Duration): Instant {
+def plus(i: Instant, d: Duration): Instant {
     val (seconds, nanos) = shifted(i.seconds, i.nanos, d)
     inRange(fromEpochDay(floorDiv(seconds, secondsPerDay)).year)
     Instant(seconds, nanos)
 }
 
-def subtract(i: Instant, d: Duration): Instant => add(i, negate(d))
+def subtract(i: Instant, d: Duration): Instant => plus(i, negate(d))
 
 // The time from `earlier` to `later`. It panics past about 292 years, the most a Duration holds.
 def since(later: Instant, earlier: Instant): Duration =>
@@ -242,7 +242,7 @@ def since(later: Instant, earlier: Instant): Duration =>
 def compare(a: Instant, b: Instant): Ordering => derivedCompare(a, b)
 conform Instant: Ord
 
-def add(o: OffsetDateTime, d: Duration): OffsetDateTime => o with (dateTime = add(o.dateTime, d))
+def plus(o: OffsetDateTime, d: Duration): OffsetDateTime => o with (dateTime = plus(o.dateTime, d))
 def subtract(o: OffsetDateTime, d: Duration): OffsetDateTime => o with (dateTime = subtract(o.dateTime, d))
 def since(later: OffsetDateTime, earlier: OffsetDateTime): Duration => since(toInstant(later), toInstant(earlier))
 def addDays(o: OffsetDateTime, days: Int): OffsetDateTime => o with (dateTime = addDays(o.dateTime, days))
