@@ -1209,12 +1209,23 @@ version (unittest)
                 auto context = new SourceContext();
                 Program program;
                 Analysis analysis;
-                if (loadAndAnalyze(c, context, program, analysis) !is null)
+                try
                 {
-                    auto first = context.collector.errors.front;
-                    // An error about the packages is at no file.
-                    text ~= "expect " ~ cast(string) first.code ~ " " ~ (first.span.file.length == 0 ? "-" : slashes(first.span.file)) ~ " "
-                        ~ context.sources.locate(first.span).line.to!string ~ "\n";
+                    if (loadAndAnalyze(c, context, program, analysis) !is null)
+                    {
+                        auto first = context.collector.errors.front;
+                        // An error about the packages is at no file.
+                        text ~= "expect " ~ cast(string) first.code ~ " " ~ (first.span.file.length == 0 ? "-" : slashes(first.span.file)) ~ " "
+                            ~ context.sources.locate(first.span).line.to!string ~ "\n";
+                    }
+                }
+                catch (DiagnosticException e)
+                {
+                    // A syntax error in the case's own file is thrown rather than collected.
+                    import std.algorithm : count;
+                    auto span = e.diagnostic.span;
+                    auto line = 1 + readText(c.sourcePath)[0 .. span.start].count('\n');
+                    text ~= "expect " ~ cast(string) e.diagnostic.code ~ " " ~ slashes(c.sourcePath) ~ " " ~ line.to!string ~ "\n";
                 }
             }
             return text ~ "end\n";
