@@ -808,7 +808,7 @@ private def parseInterface(mutable p: Parser): Int ! SyntaxError {
     val typeParams = if at(p, LessThan) => p.parseTypeParameters()? else 0
     val requires = if p.accept(Colon) => p.interfacesNode()? else 0
     p.skipNewlineBefore(LeftBrace)
-    p.require(LeftBrace, "`\{`")?
+    p.require(LeftBrace, r"`{`")?
     p.skipSeparators()
     mutable val parts = [typeParams, requires]
     while !at(p, RightBrace) && !p.closing {
@@ -1149,7 +1149,7 @@ private def parseFields(mutable p: Parser): Int ! SyntaxError {
 
 // `{ statements }`.
 private def parseBlock(mutable p: Parser): Int ! SyntaxError {
-    val open = p.expect(LeftBrace, "`\{`")?
+    val open = p.expect(LeftBrace, r"`{`")?
     p.skipSeparators()
     mutable val statements: [Int] = []
     // The first statement written as a declaration's line, which the block ends before if it isn't
@@ -2015,7 +2015,7 @@ private def parseString(mutable p: Parser): Int ! SyntaxError {
                 p.pos += 1
                 if at(p, HoleEnd) {
                     p.pos += 1
-                    fail errorFrom(p, holeStart, "A string hole needs an expression; write `\\\{` for a literal brace")
+                    fail errorFrom(p, holeStart, r"A string hole needs an expression; write `\{` for a literal brace")
                 }
                 val value = p.parseExpression()?
                 p.require(HoleEnd, "`}`")?
@@ -2055,7 +2055,7 @@ private def checkChar(mutable p: Parser, t: Int): Unit {
         i += size
     }
     if count != 1 {
-        p.report(SyntaxError(start, end + 1, "A character literal holds exactly one character; a String is written with `\"`"))
+        p.report(SyntaxError(start, end + 1, r#"A character literal holds exactly one character; a String is written with `"`"#))
     }
 }
 
@@ -2224,7 +2224,7 @@ private def parseMatch(mutable p: Parser): Int ! SyntaxError {
     p.pos += 1
     val subject = p.parseCondition()?
     p.skipNewlineBefore(LeftBrace)
-    p.require(LeftBrace, "`\{`")?
+    p.require(LeftBrace, r"`{`")?
     p.skipSeparators()
     mutable val parts = [subject]
     while !at(p, RightBrace) && !p.closing {
@@ -2295,7 +2295,7 @@ private def parseSingleMatchPattern(mutable p: Parser): Int ! SyntaxError {
     if atLiteral(p) {
         val literal = p.parseLiteral()?
         if p.kinds[literal] == StringLiteral && p.childStarts[literal + 1] > p.childStarts[literal] {
-            fail errorFrom(p, start, "A string in a pattern can't have holes; write `\\\{` for a literal brace")
+            fail errorFrom(p, start, r"A string in a pattern can't have holes; write `\{` for a literal brace")
         }
         return literal
     }

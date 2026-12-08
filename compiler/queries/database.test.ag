@@ -66,7 +66,12 @@ def names(mutable db: Database, file: Int): [String] {
     found
 }
 
-val twoFunctions: String = "def f(): Int => 1\n\n// g adds one\ndef g(x: Int): Int => x + 1\n"
+val twoFunctions: String = """
+    def f(): Int => 1
+
+    // g adds one
+    def g(x: Int): Int => x + 1
+    """
 
 test "a blank line at the top parses again, and nothing that depends on an item runs" {
     mutable val db = testDatabase()
@@ -94,7 +99,12 @@ test "an edit to a comment between items changes no item" {
     val file = db.set(twoFunctions)
     db.askAll(file)
     val before = runs(db)
-    _ = db.set("def f(): Int => 1\n\n// g adds 1\ndef g(x: Int): Int => x + 1\n")
+    _ = db.set("""
+        def f(): Int => 1
+
+        // g adds 1
+        def g(x: Int): Int => x + 1
+        """)
     db.askAll(file)
     expect(since(db, before) == (1, 1, 1, 2, 0, 0))
 }
@@ -105,7 +115,12 @@ test "changing one function's body changes its syntax and no other's" {
     db.askAll(file)
     val f = db.itemNamed("f()")
     val g = db.itemNamed("g(Int)")
-    _ = db.set("def f(): Int => 1 + 1\n\n// g adds one\ndef g(x: Int): Int => x + 1\n")
+    _ = db.set("""
+        def f(): Int => 1 + 1
+
+        // g adds one
+        def g(x: Int): Int => x + 1
+        """)
     expect(!db.userRan(g))
     expect(db.userRan(f))
     val before = runs(db)
@@ -121,7 +136,15 @@ test "a body edit that moves the items below changes only the item edited" {
     val f = db.itemNamed("f()")
     val g = db.itemNamed("g(Int)")
     val before = runs(db)
-    _ = db.set("def f(): Int \{\n    val one = 1\n    one\n}\n\n// g adds one\ndef g(x: Int): Int => x + 1\n")
+    _ = db.set(r"""
+        def f(): Int {
+            val one = 1
+            one
+        }
+
+        // g adds one
+        def g(x: Int): Int => x + 1
+        """)
     db.askAll(file)
     expect(since(db, before) == (1, 1, 1, 2, 1, 0))
     expect(db.itemNamed("f()") == f)
@@ -164,7 +187,12 @@ test "renaming an item is removing one and adding another" {
     db.askAll(file)
     val f = db.itemNamed("f()")
     val g = db.itemNamed("g(Int)")
-    _ = db.set("def h(): Int => 1\n\n// g adds one\ndef g(x: Int): Int => x + 1\n")
+    _ = db.set("""
+        def h(): Int => 1
+
+        // g adds one
+        def g(x: Int): Int => x + 1
+        """)
     expect(db.names(file) == ["a.g(Int)", "a.h()"])
     expect(!db.userRan(g))
     expect(db.userRan(f))
@@ -188,7 +216,12 @@ test "reordering two overloads changes nothing" {
 }
 
 test "a function gaining an overload and losing it again runs nothing for it" {
-    val one = "def size(x: Int): Int => x\n\ndef g(x: Int): Int => x + 1\n"
+    val one = """
+        def size(x: Int): Int => x
+
+        def g(x: Int): Int => x + 1
+
+        """
     mutable val db = testDatabase()
     val file = db.set(one)
     db.askAll(file)
@@ -276,9 +309,20 @@ test "an item's syntax counts its positions from its own start" {
 
 test "an item's syntax keeps the comments inside it and leaves out those before it" {
     mutable val db = testDatabase()
-    _ = db.set("// before\nprivate def f(): Int \{\n    // inside\n    1\n}\n")
+    _ = db.set(r"""
+        // before
+        private def f(): Int {
+            // inside
+            1
+        }
+        """)
     val t = db.itemSyntax(db.itemNamed("f()")) ?? panic("no syntax")
-    expect(source(t) == "private def f(): Int \{\n    // inside\n    1\n}")
+    expect(source(t) == r"""
+        private def f(): Int {
+            // inside
+            1
+        }
+        """)
     expect(isPrivate(t, root(t)))
     expect(writeBack(t) == source(t))
 }
@@ -292,7 +336,13 @@ test "a place in the file is worked out from the item's start, so it stays right
     expect(found[0].message == "`f` already takes `()`; overloads need different parameter types" && found[0].code == "AG0082")
     expect(db.place(file, found[0]) == Some(Place(path, 2, 5)))
     val before = runs(db)
-    _ = db.set("\n\n// three lines\ndef f(): Int => 1\ndef f(): Int => 1\n")
+    _ = db.set("""
+
+
+        // three lines
+        def f(): Int => 1
+        def f(): Int => 1
+        """)
     db.askAll(file)
     // The diagnostic is the same value, and what depends on the list didn't run.
     expect(db.items(file).diagnostics == found)
@@ -325,8 +375,26 @@ test "a file that isn't set has no items" {
 
 // ---- Syntax errors ----
 
-val threeFunctions: String = "def f(): Int => 1\n\ndef g(x: Int): Int \{\n    val y = x\n    y\n}\n\ndef h(): Int => 3\n"
-val gBroken: String = "def f(): Int => 1\n\ndef g(x: Int): Int \{\n    val y = (x\n    y\n}\n\ndef h(): Int => 3\n"
+val threeFunctions: String = r"""
+    def f(): Int => 1
+
+    def g(x: Int): Int {
+        val y = x
+        y
+    }
+
+    def h(): Int => 3
+    """
+val gBroken: String = r"""
+    def f(): Int => 1
+
+    def g(x: Int): Int {
+        val y = (x
+        y
+    }
+
+    def h(): Int => 3
+    """
 
 test "an error inside one item leaves every other item there, named and with equal syntax" {
     mutable val db = testDatabase()
@@ -388,7 +456,16 @@ test "a declaration that doesn't parse isn't an item; its error is the file's, a
     val f = db.itemNamed("f()")
     val g = db.itemNamed("g(Int)")
     val h = db.itemNamed("h()")
-    val broken = "def f(): Int => 1\n\ndef g(: Int \{\n    val y = x\n    y\n}\n\ndef h(): Int => 3\n"
+    val broken = r"""
+        def f(): Int => 1
+
+        def g(: Int {
+            val y = x
+            y
+        }
+
+        def h(): Int => 3
+        """
     _ = db.set(broken)
     expect(db.names(file) == ["a.f()", "a.h()"])
     expect(db.findItem(path, "g(Int)") == None)
@@ -420,7 +497,11 @@ test "an expression left unfinished at the end of a declaration is the error of 
 
 test "a block left open is its function's error, at the function's end, and the next function is untouched" {
     mutable val db = testDatabase()
-    val file = db.set("def f(): Int \{\n    1\ndef g(): Int => 2\n")
+    val file = db.set(r"""
+        def f(): Int {
+            1
+        def g(): Int => 2
+        """)
     db.askAll(file)
     expect(db.names(file) == ["a.f()", "a.g()"])
     val f = db.itemNamed("f()")
@@ -435,7 +516,12 @@ test "a block left open is its function's error, at the function's end, and the 
     expect(db.syntaxDiagnostics(g).length() == 0)
     expect(db.fileErrors(file).length() == 0)
     // Closing the block changes f and nothing that depends on g.
-    _ = db.set("def f(): Int \{\n    1\n}\ndef g(): Int => 2\n")
+    _ = db.set(r"""
+        def f(): Int {
+            1
+        }
+        def g(): Int => 2
+        """)
     expect(!db.userRan(g))
     expect(db.userRan(f))
     expect(db.fileDiagnostics(file).length() == 0)
@@ -443,7 +529,11 @@ test "a block left open is its function's error, at the function's end, and the 
 
 test "text at the top that isn't a declaration is the file's error, and the items around it are there" {
     mutable val db = testDatabase()
-    val file = db.set("def f(): Int => 1\n@@ junk\ndef g(): Int => 2\n")
+    val file = db.set("""
+        def f(): Int => 1
+        @@ junk
+        def g(): Int => 2
+        """)
     expect(db.names(file) == ["a.f()", "a.g()"])
     expect(db.fileErrors(file).length() == 2)
     expect(db.syntaxDiagnostics(db.itemNamed("f()")).length() == 0)
@@ -453,7 +543,12 @@ test "text at the top that isn't a declaration is the file's error, and the item
 
 test "a bad token inside an item keeps its text and its error in the item's syntax" {
     mutable val db = testDatabase()
-    val file = db.set("def f(): Int \{\n    val c = 1 @ 2\n    c\n}\n")
+    val file = db.set(r"""
+        def f(): Int {
+            val c = 1 @ 2
+            c
+        }
+        """)
     val f = db.itemNamed("f()")
     val t = db.itemSyntax(f) ?? panic("no syntax")
     expect(writeBack(t) == source(t))
@@ -488,7 +583,17 @@ def syntaxErrors(mutable db: Database, name: String): Int => length(db.syntaxDia
 
 test "a block left open is its function's error even when the parser first notices at a declaration further down" {
     mutable val db = testDatabase()
-    val file = db.set("def a(x: Int): Int \{\n    if x > 1 \{\n    x\n}\n\ndef b(): Int => 2\n\ndef c(): Int => 3\nprivate def d(): Int => 4\n")
+    val file = db.set(r"""
+        def a(x: Int): Int {
+            if x > 1 {
+            x
+        }
+
+        def b(): Int => 2
+
+        def c(): Int => 3
+        private def d(): Int => 4
+        """)
     expect(db.syntaxErrors("b()") == 0)
     expect(db.syntaxErrors("c()") == 0)
     expect(db.syntaxErrors("d()") == 0)
@@ -507,7 +612,11 @@ test "a block left open at the end of the file is its function's error, with a l
 
 test "a second `native library` line is the file's error, not the item's before it" {
     mutable val db = testDatabase()
-    val file = db.set("native library \"x\"\ndef a(): Int => 1\nnative library \"y\"\n")
+    val file = db.set("""
+        native library "x"
+        def a(): Int => 1
+        native library "y"
+        """)
     expect(db.syntaxErrors("a()") == 0)
     expect(length(db.fileErrors(file)) == 1)
 }

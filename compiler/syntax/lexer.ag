@@ -411,9 +411,9 @@ private def indentMessage(data: [UInt8], line: Int, end: Int, closeLine: Int, cl
         white += 1
     }
     if white - line >= closeAt - closeLine {
-        return "This line's indentation has to be the closing `\"\"\"`'s exactly, tab for tab and space for space"
+        return r#"This line's indentation has to be the closing `"""`'s exactly, tab for tab and space for space"#
     }
-    "This line has to start with the closing `\"\"\"`'s indentation"
+    r#"This line has to start with the closing `"""`'s indentation"#
 }
 
 // What's wrong with the raw multi-line string's line starting at `line`, if anything, or "".
@@ -425,7 +425,7 @@ private def lineProblem(data: [UInt8], line: Int, closeLine: Int, closeAt: Int, 
     mutable val k = line
     while k < end {
         if closesAt(data, k, fence) {
-            return "The closing `\"\"\"` of a multi-line string has to be on a line of its own"
+            return r#"The closing `"""` of a multi-line string has to be on a line of its own"#
         }
         k += 1
     }
@@ -808,7 +808,7 @@ private def lexStringPart(mutable lx: Lexer): Unit {
         }
         lx.inString = false
         lx.holes = []
-        lx.report(start, start, "A string ends on the line it starts; this one has no closing `\"`")
+        lx.report(start, start, r#"A string ends on the line it starts; this one has no closing `"`"#)
         return
     }
     match lx.data[start] {
@@ -984,7 +984,7 @@ private def lexMultilinePart(mutable lx: Lexer): Unit {
     mutable val j = lx.i
     while j < length(lx.data) && lx.data[j] != 92 && lx.data[j] != 123 && !isLineBreak(lx.data[j]) {
         if lx.data[j] == 34 && byteAt(lx.data, j + 1) == 34 && byteAt(lx.data, j + 2) == 34 {
-            lx.failMultiline(start, "The closing `\"\"\"` of a multi-line string has to be on a line of its own")
+            lx.failMultiline(start, r#"The closing `"""` of a multi-line string has to be on a line of its own"#)
             return
         }
         j += 1

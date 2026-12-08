@@ -26,7 +26,13 @@ def countingDatabase(): Db<Tables<Counts<Unit>>> => newDb(newTables(Counts(memo(
 test "a package outside silver.queries adds a query whose table is in the slot" {
     mutable val db = countingDatabase()
     _ = db.setFile("geometry.ag", "geometry", "module geometry\nval origin: Int = 0\n")
-    val file = db.setFile("a.ag", "a", "import geometry\nimport other\ndef f(): Int \{\n    1\n}\n")
+    val file = db.setFile("a.ag", "a", r"""
+        import geometry
+        import other
+        def f(): Int {
+            1
+        }
+        """)
     expect(db.importCount(file) == 2)
     expect(executedIn(db, importCountT) == 1)
     // The queries it's built on answer in the same database.
@@ -36,12 +42,28 @@ test "a package outside silver.queries adds a query whose table is in the slot" 
 
 test "a query in the slot runs again only when what it asked for changed" {
     mutable val db = countingDatabase()
-    val file = db.setFile("a.ag", "a", "import geometry\ndef f(): Int \{\n    1\n}\n")
+    val file = db.setFile("a.ag", "a", r"""
+        import geometry
+        def f(): Int {
+            1
+        }
+        """)
     expect(db.importCount(file) == 1)
-    _ = db.setFile("a.ag", "a", "import geometry\ndef f(): Int \{\n    2\n}\n")
+    _ = db.setFile("a.ag", "a", r"""
+        import geometry
+        def f(): Int {
+            2
+        }
+        """)
     expect(db.importCount(file) == 1)
     expect(executedIn(db, importCountT) == 1)
-    _ = db.setFile("a.ag", "a", "import geometry\nimport other\ndef f(): Int \{\n    2\n}\n")
+    _ = db.setFile("a.ag", "a", r"""
+        import geometry
+        import other
+        def f(): Int {
+            2
+        }
+        """)
     expect(db.importCount(file) == 2)
     expect(executedIn(db, importCountT) == 2)
 }

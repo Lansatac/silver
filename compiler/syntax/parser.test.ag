@@ -75,8 +75,8 @@ test "what the D parser rewrites stays as it's written" {
 }
 
 test "an empty string hole is a syntax error that points at the hole and says how to write a brace" {
-    for source in ["val a: String = \"b\{}\"", "val a: String = \"b\{ }\""] {
-        expect(firstError(source) == Some((18, "A string hole needs an expression; write `\\\{` for a literal brace")), source)
+    for source in [r#"val a: String = "b{}""#, r#"val a: String = "b{ }""#] {
+        expect(firstError(source) == Some((18, r"A string hole needs an expression; write `\{` for a literal brace")), source)
     }
 }
 
@@ -90,26 +90,26 @@ test "the first error names what was expected" {
 
 test "a module names at most one native library, and a native's symbol and library and a test's name are plain strings" {
     expect(rejected("native library \"a\"\nnative library \"b\""))
-    expect(rejected("native library \"\{name}\""))
-    expect(rejected("native library \"\""))
-    expect(rejected("native(\"\") def f(): Int"))
-    expect(rejected("native(\"f\{x}\") def f(): Int"))
-    expect(rejected("test \"\" \{}"))
-    expect(rejected("test \"a\{1}\" \{}"))
+    expect(rejected(r#"native library "{name}""#))
+    expect(rejected(r#"native library """#))
+    expect(rejected(r#"native("") def f(): Int"#))
+    expect(rejected(r#"native("f{x}") def f(): Int"#))
+    expect(rejected(r#"test "" {}"#))
+    expect(rejected(r#"test "a{1}" {}"#))
     expect(!rejected("native library \"a\"\nnative(\"b\") def f(): Int"))
 }
 
 test "a character literal holds one character, and an escape names a Unicode scalar value" {
-    val one = "A character literal holds exactly one character; a String is written with `\"`"
+    val one = r#"A character literal holds exactly one character; a String is written with `"`"#
     expect(!rejected("val a: Char = 'a'"))
-    expect(!rejected("val a: Char = '\\u\{1F600}'"))
+    expect(!rejected(r"val a: Char = '\u{1F600}'"))
     expect(firstError("val a: Char = ''") == Some((14, one)))
     expect(firstError("val a: Char = 'ab'") == Some((14, one)))
-    expect(firstError("val a: Char = '\\u\{D800}'") == Some((15,
-        "`\\u\{D800}` isn't a Unicode scalar value, which is at most 10FFFF and not in D800 to DFFF")))
-    expect(!rejected("val a: String = \"\\u\{10FFFF}\\u\{D7FF}\\u\{E000}\""))
-    expect(rejected("val a: String = \"\\u\{110000}\""))
-    expect(rejected("val a: String = \"\\u\{dfff}\""))
+    expect(firstError(r"val a: Char = '\u{D800}'") == Some((15,
+        r"`\u{D800}` isn't a Unicode scalar value, which is at most 10FFFF and not in D800 to DFFF")))
+    expect(!rejected(r#"val a: String = "\u{10FFFF}\u{D7FF}\u{E000}""#))
+    expect(rejected(r#"val a: String = "\u{110000}""#))
+    expect(rejected(r#"val a: String = "\u{dfff}""#))
 }
 
 test "`if val` and `while val` joined to a condition with `&&` point at `is`" {
@@ -127,7 +127,12 @@ test "only `=` assigns to a tuple of targets" {
 test "a node's children are in the order they're written" {
     for source in ["native library \"a\"\nnative(\"b\") def f(a: Int): Int",
         "private type Shape(id: Int) = Circle(1) | Square(2)\ndef f(mutable a: [Int], b: (Int) -> Int): Int => g(mutable a)[1]",
-        "interface Show<T>: Eq & Ord \{\n    def show(a: T): String\n}\nconform<T> Box<T>: Show when T: Eq"] {
+        r"""
+            interface Show<T>: Eq & Ord {
+                def show(a: T): String
+            }
+            conform<T> Box<T>: Show when T: Eq
+            """] {
         val t = parse(source)
         expect(length(errors(t)) == 0, source)
         mutable val n = 1
@@ -188,13 +193,21 @@ def childKinds(t: Tree, node: Int): [NodeKind] {
 }
 
 test "a file with several independent errors reports each once, in order, the first as the D parser does" {
-    val source = "def a(): Int => 1 +* 2\ndef b(): Int => 2\ntype C = D |\ndef e(x: Int): Unit \{\n    val y = (x\n    " ~
-        "f(y)\n}\nval z: Char = 'zz'\n"
+    val source = r"""
+        def a(): Int => 1 +* 2
+        def b(): Int => 2
+        type C = D |
+        def e(x: Int): Unit {
+            val y = (x
+            f(y)
+        }
+        val z: Char = 'zz'
+        """
     val t = parse(source)
     expect(errorList(t) == [(offsetOf(source, "* 2"), "expected an expression, but got `*`"),
         (offsetOf(source, "def e"), "expected a type, but got `def`"),
         (offsetOf(source, "\n    f(y)"), "expected `)` or `,`, but got a new line"),
-        (offsetOf(source, "'zz'"), "A character literal holds exactly one character; a String is written with `\"`")])
+        (offsetOf(source, "'zz'"), r#"A character literal holds exactly one character; a String is written with `"`"#)])
     expect(firstError(source) == Some((offsetOf(source, "* 2"), "expected an expression, but got `*`")))
     expect(childKinds(t, root(t)) == [Malformed, Function, Malformed, Function, Constant])
     expect(writeBack(t) == source)
@@ -202,9 +215,19 @@ test "a file with several independent errors reports each once, in order, the fi
 
 test "a declaration with no error in it has the tree it has in a correct file" {
     val good = ["import a.b: c", "def f(x: Int): Int => x + 1", "type C = D | E(n: Int)",
-        "def g(): Unit \{\n    h(1)\n    k()\n}", "test \"t\" \{\n    expect(true)\n}"]
+        r"""
+            def g(): Unit {
+                h(1)
+                k()
+            }
+            """, "test \"t\" \{\n    expect(true)\n}"]
     val bad = ["import a.b: c", "def f(x: Int: Int => x + 1", "type C = D | E(n: Int)",
-        "def g(): Unit \{\n    h(1 +* 2)\n    k()\n}", "test \"t\" \{\n    expect(true)\n}"]
+        r"""
+            def g(): Unit {
+                h(1 +* 2)
+                k()
+            }
+            """, "test \"t\" \{\n    expect(true)\n}"]
     mutable val goodSource = ""
     mutable val badSource = ""
     for i in 0..length(good) {
@@ -229,19 +252,34 @@ test "a declaration with no error in it has the tree it has in a correct file" {
 
 test "one mistake gives one error, where it's made" {
     // A missing closing bracket: the line ends the call, and the next statement parses.
-    val bracket = "def f(): Unit \{\n    g(1, 2\n    h()\n}\n"
+    val bracket = r"""
+        def f(): Unit {
+            g(1, 2
+            h()
+        }
+        """
     val b = parse(bracket)
     expect(errorList(b) == [(offsetOf(bracket, "\n    h()"), "expected `)` or `,`, but got a new line")])
     expect(childKinds(b, child(b, child(b, root(b), 0), 3)) == [Malformed, Call])
 
     // A missing `=>` in a match arm: the other arms parse.
-    val arrow = "def f(x: Int): String => match x \{\n    1 \"one\"\n    _ => \"other\"\n}\n"
+    val arrow = r"""
+        def f(x: Int): String => match x {
+            1 "one"
+            _ => "other"
+        }
+        """
     val a = parse(arrow)
-    expect(errorList(a) == [(offsetOf(arrow, "\"one"), "expected `=>`, but got `\"`")])
+    expect(errorList(a) == [(offsetOf(arrow, r#""one"#), r#"expected `=>`, but got `"`"#)])
     expect(childKinds(a, child(a, child(a, root(a), 0), 3)) == [Identifier, Malformed, Arm])
 
     // An expression left unfinished at the end of a line, in a block and at the top.
-    val inBlock = "def f(): Unit \{\n    val x = 1 +\n}\ndef g(): Int => 2\n"
+    val inBlock = r"""
+        def f(): Unit {
+            val x = 1 +
+        }
+        def g(): Int => 2
+        """
     val i = parse(inBlock)
     expect(errorList(i) == [(offsetOf(inBlock, "}"), "expected an expression, but got `}`")])
     expect(childKinds(i, root(i)) == [Function, Function])
@@ -260,14 +298,25 @@ test "one mistake gives one error, where it's made" {
     }
 
     // An unterminated string: the line ends it, and the next statement parses.
-    val text = "def f(): Unit \{\n    print(\"abc)\n    g()\n}\n"
+    val text = r"""
+        def f(): Unit {
+            print("abc)
+            g()
+        }
+        """
     val u = parse(text)
-    expect(errorList(u) == [(offsetOf(text, "\n    g()"), "A string ends on the line it starts; this one has no closing `\"`")])
+    expect(errorList(u) == [(offsetOf(text, "\n    g()"), r#"A string ends on the line it starts; this one has no closing `"`"#)])
     expect(childKinds(u, child(u, child(u, root(u), 0), 3)) == [Malformed, Call])
 }
 
 test "an expression left unfinished at the end of a line doesn't take the next statement with it" {
-    val source = "def f(): Int \{\n    val a = b +\n    val c = d\n    c\n}\n"
+    val source = r"""
+        def f(): Int {
+            val a = b +
+            val c = d
+            c
+        }
+        """
     val t = parse(source)
     expect(errorList(t) == [(offsetOf(source, "val c"), "expected an expression, but got `val`")])
     expect(childKinds(t, child(t, child(t, root(t), 0), 3)) == [Malformed, Val, Identifier])
@@ -275,7 +324,15 @@ test "an expression left unfinished at the end of a line doesn't take the next s
 }
 
 test "a declaration's line closes what an error left open, and what follows parses at the top" {
-    val source = "def f(): Unit \{\n    if x \{\n        g()\n}\n\ntype T = A | B\ndef h(): Int => 1\n"
+    val source = r"""
+        def f(): Unit {
+            if x {
+                g()
+        }
+
+        type T = A | B
+        def h(): Int => 1
+        """
     val t = parse(source)
     expect(errorList(t) == [(offsetOf(source, "type"), "expected an expression, but got `type`")])
     expect(childKinds(t, root(t)) == [Function, TypeDecl, Function])
@@ -283,7 +340,13 @@ test "a declaration's line closes what an error left open, and what follows pars
 
     // A `def` that fails in a block that wasn't closed is parsed again as a declaration, and the
     // block is said to be missing its `}`.
-    val nested = "def f(): Unit \{\n    g()\n\ndef h(): Int => 1 +* 2\ndef k(): Int => 3\n"
+    val nested = r"""
+        def f(): Unit {
+            g()
+
+        def h(): Int => 1 +* 2
+        def k(): Int => 3
+        """
     val n = parse(nested)
     expect(errorList(n) == [(offsetOf(nested, "* 2"), "expected an expression, but got `*`"),
         (offsetOf(nested, "def h"), "expected `}`, but got `def`")])
@@ -293,8 +356,18 @@ test "a declaration's line closes what an error left open, and what follows pars
 test "a block left open ends before its first line written as a declaration" {
     // The functions after a missing `}` aren't nested in the one missing it. The first error stays
     // the D parser's, at the end of the file, and the second says where the `}` was wanted.
-    val source = "def f(): Unit \{\n    if a \{\n        g()\n    }\n    h()\n\ndef g(x: Int): Int => x\n" ~
-        "def h(): Int \{\n    1\n}\n"
+    val source = r"""
+        def f(): Unit {
+            if a {
+                g()
+            }
+            h()
+
+        def g(x: Int): Int => x
+        def h(): Int {
+            1
+        }
+        """
     val t = parse(source)
     expect(errorList(t) == [(length(bytes(source)), "expected a new line or `;`, but got the end of the file"),
         (offsetOf(source, "def g"), "expected `}`, but got `def`")])
@@ -304,28 +377,56 @@ test "a block left open ends before its first line written as a declaration" {
 
     // Generic functions after it: the D parser's first error, that the first is a nested `def` with
     // type parameters, stays first, but the others aren't said to be.
-    val generic = "def f(): Unit \{\n    h()\n\ndef g<T>(x: T): T => x\ndef k<T>(x: T): T => x\n"
+    val generic = r"""
+        def f(): Unit {
+            h()
+
+        def g<T>(x: T): T => x
+        def k<T>(x: T): T => x
+        """
     val g = parse(generic)
     expect(errorList(g) == [(offsetOf(generic, "T>(x: T): T => x\ndef k") , "A nested `def` can't take type parameters, " ~
         "but it can use those of the function around it"), (offsetOf(generic, "def g"), "expected `}`, but got `def`")])
     expect(childKinds(g, root(g)) == [Function, Function, Function])
 
     // An inner block left open: the outer one ends there too.
-    val inner = "def f(): Unit \{\n    if a \{\n        g()\n    h()\n}\n\ndef g(): Int => 1\n"
+    val inner = r"""
+        def f(): Unit {
+            if a {
+                g()
+            h()
+        }
+
+        def g(): Int => 1
+        """
     val i = parse(inner)
     expect(length(errors(i)) == 2)
     expect(childKinds(i, root(i)) == [Function, Function])
 
     // A `val` written in the first column in a block is taken for a constant at the top.
-    val column = "def f(): Unit \{\n    g()\nval x = 1\n    h()\n"
+    val column = r"""
+        def f(): Unit {
+            g()
+        val x = 1
+            h()
+        """
     val c = parse(column)
     expect(childKinds(c, root(c)) == [Function, Constant, Malformed])
     expect(writeBack(c) == column)
 }
 
 test "a check made once a construct is parsed doesn't stop the parse" {
-    val source = "native library \"a\"\nnative library \"b\"\nval c: Char = 'cc'\nprivate conform Int: Eq\n" ~
-        "def f(): Unit \{\n    mutable val x: Int\n    (a, b) += (1, 2)\n    a + 1 = 2\n}\n"
+    val source = r"""
+        native library "a"
+        native library "b"
+        val c: Char = 'cc'
+        private conform Int: Eq
+        def f(): Unit {
+            mutable val x: Int
+            (a, b) += (1, 2)
+            a + 1 = 2
+        }
+        """
     val t = parse(source)
     expect(length(errors(t)) == 6)
     expect(childKinds(t, root(t)) == [NativeLibrary, NativeLibrary, Constant, Conform, Function])
@@ -334,7 +435,11 @@ test "a check made once a construct is parsed doesn't stop the parse" {
 
 test "the text written back from the tree is the source whatever the errors" {
     for source in ["val s: String = \"a\\qb\" + c\nval t: Int = 1\n", "val c: Char = '\\q' + d\n", "def f(\n",
-        "def f(): Unit \{\n    g(\"\{x\n}\n", "/* unclosed\ndef f(): Int => 1", "type T = \u{1F600} | A\n", "}}}\n)))"] {
+        r"""
+            def f(): Unit {
+                g("{x
+            }
+            """, "/* unclosed\ndef f(): Int => 1", "type T = \u{1F600} | A\n", "}}}\n)))"] {
         val t = parse(source)
         expect(length(errors(t)) > 0, source)
         expect(writeBack(t) == source, source)
@@ -381,14 +486,27 @@ def declarationsOfErrors(t: Tree): [String] {
 
 test "each error records what the parser was reading at the top when it found it" {
     expect(declarationsOfErrors(parse("def f(): Int => 1\ndef g(: Int => 2\n")) == ["def"])
-    val library = parse("def f(): Int => 1\nnative library \"a\"\nnative library \"b\"\n")
+    val library = parse("""
+        def f(): Int => 1
+        native library "a"
+        native library "b"
+        """)
     expect(errorDeclaration(library, 0) == firstToken(library, children(library, root(library))[2]))
     // The stray `2` is read after f is finished, as part of no declaration.
     expect(errorDeclaration(parse("def f(): Int => 1 2\n"), 0) == -1)
     // A block left open: what's found while the declarations below are read as nested in it is its
     // function's, the end of the file and the missing `}` included.
-    expect(declarationsOfErrors(parse("def a(): Int \{\n    1\ndef b(): Int => 2\n")) == ["a", "a"])
+    expect(declarationsOfErrors(parse(r"""
+        def a(): Int {
+            1
+        def b(): Int => 2
+        """)) == ["a", "a"])
     // An error found again when its declaration is read at the top is that declaration's.
-    expect(declarationsOfErrors(parse("def a(): Int \{\n    1\ndef b(): Int => 2\ndef c(: Int => 3\n")) ==
+    expect(declarationsOfErrors(parse(r"""
+        def a(): Int {
+            1
+        def b(): Int => 2
+        def c(: Int => 3
+        """)) ==
         ["def", "a"])
 }

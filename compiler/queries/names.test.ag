@@ -96,7 +96,7 @@ test "a file's conformances and tests are apart from its names" {
     val file = db.add("shapes", shapes)
     val declared = db.declared(file)
     expect(length(declared.conformances) == 1 && itemName(db, declared.conformances[0]) == "shapes.conform Point: Drawn")
-    expect(length(declared.tests) == 1 && itemName(db, declared.tests[0]) == "shapes.test \"area\"")
+    expect(length(declared.tests) == 1 && itemName(db, declared.tests[0]) == r#"shapes.test "area""#)
 }
 
 test "a name a file declares means that declaration, a private one included" {
@@ -123,7 +123,11 @@ test "a sum doesn't declare a member it refers to with a colon" {
 
 test "a function and a constant of one name are a duplicate at the second" {
     mutable val db = newDatabase()
-    val file = db.add("a", "val f: Int = 1\ndef f(): Int => 2\ndef f(x: Int): Int => x\n")
+    val file = db.add("a", """
+        val f: Int = 1
+        def f(): Int => 2
+        def f(x: Int): Int => x
+        """)
     expect(db.problems(file) == ["AG0019 2:5", "AG0019 3:5"])
     val other = db.add("b", "def g(): Int => 2\nval g: Int = 1\n")
     expect(db.problems(other) == ["AG0019 2:5"])
@@ -158,17 +162,21 @@ test "a private main is an error" {
 
 // ---- Imports ----
 
-val geometry: String = "module geometry\n" ~
-    "val origin: Int = 0\n" ~
-    "def draw(x: Int): Unit \{ }\n" ~
-    "type Shape = Circle | Square\n" ~
-    "private val hidden: Int = 1\n"
+val geometry: String = r"""
+    module geometry
+    val origin: Int = 0
+    def draw(x: Int): Unit { }
+    type Shape = Circle | Square
+    private val hidden: Int = 1
+    """
 
-val graphics: String = "module graphics\n" ~
-    "val origin: Int = 1\n" ~
-    "def draw(x: Float): Unit \{ }\n" ~
-    "def scale(x: Float): Float => x\n" ~
-    "def scale(x: Int): Int => x\n"
+val graphics: String = r"""
+    module graphics
+    val origin: Int = 1
+    def draw(x: Float): Unit { }
+    def scale(x: Float): Float => x
+    def scale(x: Int): Int => x
+    """
 
 test "a blanket import brings every public name, at the farther level" {
     mutable val db = newDatabase()
@@ -258,7 +266,11 @@ test "functions are never hidden by name: a file's own and the imported ones are
     mutable val db = newDatabase()
     _ = db.add("geometry", geometry)
     _ = db.add("graphics", graphics)
-    val file = db.add("a", "import geometry\nimport graphics : draw\ndef draw(x: String): Unit \{ }\n")
+    val file = db.add("a", r"""
+        import geometry
+        import graphics : draw
+        def draw(x: String): Unit { }
+        """)
     expect(db.means(file, "draw") == "a.draw(String), graphics.draw(Float) | geometry.draw(Int)")
     expect(!db.ambiguous(file, "draw"))
     expect(db.problems(file) == [])
@@ -267,7 +279,11 @@ test "functions are never hidden by name: a file's own and the imported ones are
 test "a constant at the nearer level hides functions at the farther, and functions hide constants" {
     mutable val db = newDatabase()
     _ = db.add("geometry", geometry)
-    val file = db.add("a", "import geometry\nval draw: Int = 1\ndef origin(): Int => 2\n")
+    val file = db.add("a", """
+        import geometry
+        val draw: Int = 1
+        def origin(): Int => 2
+        """)
     expect(db.means(file, "draw") == "a.draw | ")
     expect(db.means(file, "origin") == "a.origin() | ")
 }
@@ -283,7 +299,11 @@ test "a function and a constant that two blanket imports bring are both" {
 test "a file's own declaration and an import that lists its name are a duplicate at the listed name" {
     mutable val db = newDatabase()
     _ = db.add("graphics", graphics)
-    val file = db.add("a", "import graphics : scale, origin\n\nval origin: Int = 3\n")
+    val file = db.add("a", """
+        import graphics : scale, origin
+
+        val origin: Int = 3
+        """)
     expect(db.problems(file) == ["AG0019 1:26"])
 }
 
@@ -294,7 +314,11 @@ test "two imports that list a name for different declarations are a duplicate at
     val file = db.add("a", "import geometry : origin\nimport graphics : origin\n")
     expect(db.problems(file) == ["AG0021 2:19"])
     // Beside the file's own, each is a duplicate of that.
-    val owning = db.add("b", "import geometry : origin\nimport graphics : origin\nval origin: Int = 2\n")
+    val owning = db.add("b", """
+        import geometry : origin
+        import graphics : origin
+        val origin: Int = 2
+        """)
     expect(db.problems(owning) == ["AG0019 1:19", "AG0019 2:19"])
 }
 
@@ -321,13 +345,15 @@ test "a listed constant beside a file's own function of the name is a duplicate"
 
 // ---- Forwarding ----
 
-val circle: String = "module shapes.circle\n" ~
-    "type Shape = Circle(r: Float) | Square | :Dot\n" ~
-    "type Dot\n" ~
-    "def area(s: Shape): Float => 1.0\n" ~
-    "def perimeter(s: Shape): Float => 2.0\n" ~
-    "val unit: Int = 1\n" ~
-    "private val secret: Int = 2\n"
+val circle: String = """
+    module shapes.circle
+    type Shape = Circle(r: Float) | Square | :Dot
+    type Dot
+    def area(s: Shape): Float => 1.0
+    def perimeter(s: Shape): Float => 2.0
+    val unit: Int = 1
+    private val secret: Int = 2
+    """
 
 test "a selective forward passes on the names it lists, and the forwarding module sees them" {
     mutable val db = newDatabase()
@@ -379,8 +405,17 @@ test "forwarding a sum forwards its members with it, to importers and to the for
 
 test "a module's own public declaration beats what it forwards blanket, and functions merge" {
     mutable val db = newDatabase()
-    _ = db.add("lists", "module lists\ndef first(xs: [Int]): Int => 0\nval limit: Int = 1\n")
-    val ranges = db.add("ranges", "module ranges\nforward import lists\nval limit: Int = 10\ndef first(r: String): Int => 1\n")
+    _ = db.add("lists", """
+        module lists
+        def first(xs: [Int]): Int => 0
+        val limit: Int = 1
+        """)
+    val ranges = db.add("ranges", """
+        module ranges
+        forward import lists
+        val limit: Int = 10
+        def first(r: String): Int => 1
+        """)
     val file = db.add("a", "import ranges\n")
     expect(db.offers(ranges, "limit") == "ranges.limit | ")
     expect(db.means(file, "limit") == " | ranges.limit")
@@ -390,7 +425,11 @@ test "a module's own public declaration beats what it forwards blanket, and func
 test "beside a blanket forward a private declaration is the name inside, and importers get the forwarded one" {
     mutable val db = newDatabase()
     _ = db.add("lists", "module lists\nval limit: Int = 1\n")
-    val ranges = db.add("ranges", "module ranges\nforward import lists\nprivate val limit: Int = 10\n")
+    val ranges = db.add("ranges", """
+        module ranges
+        forward import lists
+        private val limit: Int = 10
+        """)
     val file = db.add("a", "import ranges\n")
     expect(db.means(ranges, "limit") == "ranges.limit | ")
     expect(db.means(file, "limit") == " | lists.limit")
@@ -402,7 +441,11 @@ test "a declaration reached through two imports is one declaration" {
     _ = db.add("shapes.circle", circle)
     _ = db.add("shapes", "module shapes\nforward import shapes.circle\n")
     _ = db.add("kit", "module kit\nforward import shapes.circle : unit\n")
-    val file = db.add("a", "import shapes\nimport shapes.circle\nimport kit\n")
+    val file = db.add("a", """
+        import shapes
+        import shapes.circle
+        import kit
+        """)
     expect(db.means(file, "unit") == " | shapes.circle.unit")
     expect(!db.ambiguous(file, "unit"))
     val listing = db.add("b", "import shapes : unit\nimport kit : unit\n")
@@ -413,7 +456,11 @@ test "what two blanket forwards bring by one name is both, to an importer" {
     mutable val db = newDatabase()
     _ = db.add("geometry", geometry)
     _ = db.add("graphics", graphics)
-    val kit = db.add("kit", "module kit\nforward import geometry\nforward import graphics\n")
+    val kit = db.add("kit", """
+        module kit
+        forward import geometry
+        forward import graphics
+        """)
     val file = db.add("a", "import kit\n")
     expect(db.problems(kit) == [])
     expect(db.ambiguous(file, "origin"))
@@ -424,8 +471,20 @@ test "what two blanket forwards bring by one name is both, to an importer" {
 test "a forward that lists a name the module declares is a duplicate, private or not" {
     mutable val db = newDatabase()
     _ = db.add("shapes.circle", circle)
-    val open = db.add("one", "module one\n\nforward import shapes.circle : area, unit\n\nval unit: Int = 9\n")
-    val closed = db.add("two", "module two\n\nforward import shapes.circle : area, unit\n\nprivate val unit: Int = 9\n")
+    val open = db.add("one", """
+        module one
+
+        forward import shapes.circle : area, unit
+
+        val unit: Int = 9
+        """)
+    val closed = db.add("two", """
+        module two
+
+        forward import shapes.circle : area, unit
+
+        private val unit: Int = 9
+        """)
     expect(db.problems(open) == ["AG0019 3:38"])
     expect(db.problems(closed) == ["AG0019 3:38"])
 }
@@ -441,9 +500,23 @@ test "a forward or an import can't list a name the module doesn't have or keeps 
 
 test "forwards that lead back to the module are an error at the forward, and plain imports that do aren't" {
     mutable val db = newDatabase()
-    val a = db.add("loopa", "module loopa\n\nforward import loopb\n")
-    val b = db.add("loopb", "module loopb\nforward import loopc\nval sooner: Int = 1\n")
-    val c = db.add("loopc", "module loopc\nimport loopa\n\n\nforward import loopa\n")
+    val a = db.add("loopa", """
+        module loopa
+
+        forward import loopb
+        """)
+    val b = db.add("loopb", """
+        module loopb
+        forward import loopc
+        val sooner: Int = 1
+        """)
+    val c = db.add("loopc", """
+        module loopc
+        import loopa
+
+
+        forward import loopa
+        """)
     expect(db.problems(a) == ["AG0046 3:1"])
     expect(db.problems(b) == ["AG0046 2:1"])
     expect(db.problems(c) == ["AG0046 5:1"])
@@ -455,27 +528,57 @@ test "forwards that lead back to the module are an error at the forward, and pla
     expect(db.means(c, "sooner") == " | ")
     expect(db.problems(user) == [])
     mutable val other = newDatabase()
-    _ = other.add("loopc", "module loopc\nimport loopa\n\n\nforward import loopa\n")
-    _ = other.add("loopb", "module loopb\nforward import loopc\nval sooner: Int = 1\n")
-    val first = other.add("loopa", "module loopa\n\nforward import loopb\n")
+    _ = other.add("loopc", """
+        module loopc
+        import loopa
+
+
+        forward import loopa
+        """)
+    _ = other.add("loopb", """
+        module loopb
+        forward import loopc
+        val sooner: Int = 1
+        """)
+    val first = other.add("loopa", """
+        module loopa
+
+        forward import loopb
+        """)
     expect(other.offers(first, "sooner") == " | ")
 }
 
 test "once forwards no longer lead back, the names they pass on are found" {
     mutable val db = newDatabase()
     val a = db.add("loopa", "module loopa\nforward import loopb\n")
-    _ = db.add("loopb", "module loopb\nforward import loopc\nval sooner: Int = 1\n")
-    val c = db.add("loopc", "module loopc\nforward import loopa\nval later: Int = 2\n")
+    _ = db.add("loopb", """
+        module loopb
+        forward import loopc
+        val sooner: Int = 1
+        """)
+    val c = db.add("loopc", """
+        module loopc
+        forward import loopa
+        val later: Int = 2
+        """)
     val user = db.add("user", "import loopa\n")
     expect(db.means(user, "sooner") == " | " && db.means(user, "later") == " | ")
-    _ = db.add("loopc", "module loopc\nimport loopa\nval later: Int = 2\n")
+    _ = db.add("loopc", """
+        module loopc
+        import loopa
+        val later: Int = 2
+        """)
     expect(db.means(user, "sooner") == " | loopb.sooner" && db.means(user, "later") == " | loopc.later")
     expect(db.problems(a) == [] && db.problems(c) == [])
 }
 
 test "a module that forwards itself forwards nothing by it" {
     mutable val db = newDatabase()
-    val file = db.add("selfish", "module selfish\nforward import selfish\nval own: Int = 1\n")
+    val file = db.add("selfish", """
+        module selfish
+        forward import selfish
+        val own: Int = 1
+        """)
     expect(db.problems(file) == ["AG0046 2:1"])
     expect(db.offers(file, "own") == "selfish.own | ")
     expect(db.means(file, "own") == "selfish.own | ")
@@ -483,8 +586,16 @@ test "a module that forwards itself forwards nothing by it" {
 
 test "modules that import each other see each other's names" {
     mutable val db = newDatabase()
-    val one = db.add("one", "module one\nimport two\nval a: Int = 1\n")
-    val two = db.add("two", "module two\nimport one\nval b: Int = 2\n")
+    val one = db.add("one", """
+        module one
+        import two
+        val a: Int = 1
+        """)
+    val two = db.add("two", """
+        module two
+        import one
+        val b: Int = 2
+        """)
     expect(db.means(one, "b") == " | two.b")
     expect(db.means(two, "a") == " | one.a")
     expect(db.problems(one) == [] && db.problems(two) == [])
@@ -492,8 +603,16 @@ test "modules that import each other see each other's names" {
 
 test "a module may import one that forwards it" {
     mutable val db = newDatabase()
-    val part = db.add("kit.part", "module kit.part\nimport kit\nval piece: Int = 1\n")
-    val kit = db.add("kit", "module kit\nforward import kit.part\nforward import kit.other\n")
+    val part = db.add("kit.part", """
+        module kit.part
+        import kit
+        val piece: Int = 1
+        """)
+    val kit = db.add("kit", """
+        module kit
+        forward import kit.part
+        forward import kit.other
+        """)
     _ = db.add("kit.other", "module kit.other\nval extra: Int = 2\n")
     expect(db.means(part, "extra") == " | kit.other.extra")
     expect(db.means(part, "piece") == "kit.part.piece | ")
@@ -505,10 +624,19 @@ test "a module may import one that forwards it" {
 def withLang(mutable db: Database): Unit {
     db.setProject(["lang", "std", ""], Some("std.prelude"))
     _ = db.addIn("lang", "lang", "module lang\nforward import lang.io\n")
-    _ = db.addIn("lang", "lang.io", "module lang.io\ndef print(x: Int): Unit \{ }\nval newline: Int = 10\n")
+    _ = db.addIn("lang", "lang.io", r"""
+        module lang.io
+        def print(x: Int): Unit { }
+        val newline: Int = 10
+        """)
     _ = db.addIn("lang", "lang.bits", "module lang.bits\ndef shift(x: Int): Int => x\n")
     _ = db.addIn("std", "std.prelude", "module std.prelude\nforward import std.range : map\n")
-    _ = db.addIn("std", "std.range", "module std.range\ndef map(x: Int): Int => x\ndef filter(x: Int): Int => x\nval newline: Int = 13\n")
+    _ = db.addIn("std", "std.range", """
+        module std.range
+        def map(x: Int): Int => x
+        def filter(x: Int): Int => x
+        val newline: Int = 13
+        """)
 }
 
 test "every module sees what lang forwards and what the prelude does, as blanket imports" {
@@ -547,7 +675,11 @@ test "a module of lang sees lang and not the prelude, and the prelude's modules 
 test "a module of lang can't import outside lang" {
     mutable val db = newDatabase()
     db.withLang()
-    val file = db.addIn("lang", "lang.more", "module lang.more\nimport lang.io\nimport std.range\n")
+    val file = db.addIn("lang", "lang.more", """
+        module lang.more
+        import lang.io
+        import std.range
+        """)
     expect(db.problems(file) == ["AG0006 3:1"])
 }
 
@@ -568,7 +700,14 @@ def withPackages(mutable db: Database): Unit {
 test "a package imports from itself, what it lists, lang and the prelude's package" {
     mutable val db = newDatabase()
     db.withPackages()
-    val file = db.addIn("app", "app.main", "module app.main\nimport shapes\nimport shapes.circle\nimport std.math\nimport lang\nimport app.other\n")
+    val file = db.addIn("app", "app.main", """
+        module app.main
+        import shapes
+        import shapes.circle
+        import std.math
+        import lang
+        import app.other
+        """)
     _ = db.addIn("app", "app.other", "module app.other\n")
     expect(db.problems(file) == [])
     expect(db.means(file, "unit") == " | shapes.circle.unit")
@@ -587,21 +726,34 @@ test "a module is found by the package whose name is the longest start of its na
     mutable val db = newDatabase()
     db.withPackages()
     // `shapes.render.text` is in shapes.render, which app doesn't list, though it lists shapes.
-    val file = db.addIn("app", "app.main", "module app.main\nimport shapes.render.text\nimport shapes.render\n")
+    val file = db.addIn("app", "app.main", """
+        module app.main
+        import shapes.render.text
+        import shapes.render
+        """)
     expect(db.problems(file) == ["AG0011 2:1", "AG0011 3:1"])
 }
 
 test "an import of a module that isn't there, or that no package could hold, isn't found" {
     mutable val db = newDatabase()
     db.withPackages()
-    val file = db.addIn("app", "app.main", "module app.main\nimport shapes.square\nimport nowhere.at.all\nimport shapes.package\n")
+    val file = db.addIn("app", "app.main", """
+        module app.main
+        import shapes.square
+        import nowhere.at.all
+        import shapes.package
+        """)
     expect(db.problems(file) == ["AG0002 2:1", "AG0002 3:1", "AG0002 4:1"])
 }
 
 test "a package's own name is a module only when it has a root module" {
     mutable val db = newDatabase()
     db.withPackages()
-    val file = db.addIn("app", "app.main", "module app.main\nimport shapes\nimport app\n")
+    val file = db.addIn("app", "app.main", """
+        module app.main
+        import shapes
+        import app
+        """)
     expect(db.problems(file) == ["AG0002 3:1"])
 }
 
@@ -627,7 +779,11 @@ test "a package with a main in any of its modules is a program, and one that lis
     db.withPackages()
     expect(db.projectProblems() == [])
     // No import reaches the module that declares it.
-    _ = db.addIn("shapes", "shapes.cli", "module shapes.cli\n\ndef main(): Unit \{ }\n")
+    _ = db.addIn("shapes", "shapes.cli", r"""
+        module shapes.cli
+
+        def main(): Unit { }
+        """)
     expect(db.projectProblems() == ["AG0012 shapes.cli.ag 3:5", "AG0012 shapes.cli.ag 3:5"])
     db.setUses("shapes.render", [])
     expect(db.projectProblems() == ["AG0012 shapes.cli.ag 3:5"])
@@ -673,7 +829,11 @@ test "a package's files are its modules, in the order of their paths, whatever o
 test "intrinsic is allowed only in lang" {
     mutable val db = newDatabase()
     db.withLang()
-    val inside = db.addIn("lang", "lang.more", "module lang.more\nintrinsic def low(x: Int): Int\nintrinsic alias Word\n")
+    val inside = db.addIn("lang", "lang.more", """
+        module lang.more
+        intrinsic def low(x: Int): Int
+        intrinsic alias Word
+        """)
     val outside = db.add("a", "intrinsic def low(x: Int): Int\nintrinsic alias Word\n")
     expect(db.problems(inside) == [])
     expect(db.problems(outside) == ["AG0042 1:15", "AG0042 2:17"])
@@ -726,19 +886,25 @@ test "a script uses what the package the client put it in uses" {
 
 // ---- A companion test file ----
 
-val tested: String = "module geo.shape\n" ~
-    "import geometry\n" ~
-    "private def side(): Int => 4\n" ~
-    "def area(): Int => side() * side()\n" ~
-    "type Shape = Round | Flat\n" ~
-    "test \"area\" \{ }\n"
+val tested: String = r"""
+    module geo.shape
+    import geometry
+    private def side(): Int => 4
+    def area(): Int => side() * side()
+    type Shape = Round | Flat
+    test "area" { }
+    """
 
 test "a companion sees its module's declarations, private ones included, and not its imports" {
     mutable val db = newDatabase()
     _ = db.add("geometry", geometry)
     _ = db.add("fixtures", "module fixtures\ndef fixtureSide(): Int => 4\n")
     val file = db.add("geo.shape", tested)
-    val companion = db.setCompanion("geo.shape.test.ag", "geo.shape.ag", "import fixtures\ndef square(): Int => fixtureSide()\ntest \"square\" \{ }\n")
+    val companion = db.setCompanion("geo.shape.test.ag", "geo.shape.ag", r"""
+        import fixtures
+        def square(): Int => fixtureSide()
+        test "square" { }
+        """)
     expect(db.means(companion, "side") == "geo.shape.side() | ")
     expect(db.means(companion, "Round") == "geo.shape.Shape.Round | ")
     expect(db.means(companion, "square") == "geo.shape.square() | ")
@@ -755,7 +921,11 @@ test "a companion sees its module's declarations, private ones included, and not
 test "a companion's declaration with the name of one of its module's is a duplicate, a function whatever its parameters" {
     mutable val db = newDatabase()
     _ = db.add("geo.shape", tested)
-    val companion = db.setCompanion("geo.shape.test.ag", "geo.shape.ag", "def area(x: Int): Int => x\nval side: Int = 1\ntype Flat\n")
+    val companion = db.setCompanion("geo.shape.test.ag", "geo.shape.ag", """
+        def area(x: Int): Int => x
+        val side: Int = 1
+        type Flat
+        """)
     expect(db.problems(companion) == ["AG0051 1:5", "AG0019 2:5", "AG0019 3:6"])
 }
 
@@ -764,7 +934,12 @@ test "a companion can't have a module line, a forward, a main or a conformance" 
     _ = db.add("geometry", geometry)
     _ = db.add("geo.shape", tested)
     val companion = db.setCompanion("geo.shape.test.ag", "geo.shape.ag",
-        "module geo.shape\nforward import geometry\ndef main(): Unit \{ }\nconform Shape: Eq\n")
+        r"""
+            module geo.shape
+            forward import geometry
+            def main(): Unit { }
+            conform Shape: Eq
+            """)
     expect(db.problems(companion) == ["AG0008 1:1", "AG0008 2:1", "AG0008 3:5", "AG0008 4:1"])
 }
 
@@ -792,8 +967,19 @@ test "a file that was never set has no names and nothing wrong" {
 
 test "a file with syntax errors declares what the parser could read" {
     mutable val db = newDatabase()
-    _ = db.add("geometry", "module geometry\nval origin: Int = \ndef draw(x: Int): Unit \{ }\ntype = \nimport\n")
-    val file = db.add("a", "import geometry\nimport\nimport geometry :\nval x: Int = origin +\n")
+    _ = db.add("geometry", r"""
+        module geometry
+        val origin: Int = 
+        def draw(x: Int): Unit { }
+        type = 
+        import
+        """)
+    val file = db.add("a", """
+        import geometry
+        import
+        import geometry :
+        val x: Int = origin +
+        """)
     expect(db.means(file, "draw") == " | geometry.draw(Int)")
     expect(db.means(file, "x") == " | ")
     _ = db.check(file)
@@ -833,11 +1019,14 @@ test "a file that becomes another module stops being the one it was" {
 
 // ---- What an edit runs ----
 
-val library: String = "module library\n" ~
-    "def twice(x: Int): Int \{\n" ~
-    "    x * 2\n" ~
-    "}\n" ~
-    "val limit: Int = 10\n"
+val library: String = r"""
+    module library
+    def twice(x: Int): Int {
+        x * 2
+    }
+    val limit: Int = 10
+
+    """
 
 def askNames(mutable db: Database, files: [Int], names: [String]): Unit {
     for file in files {
@@ -854,7 +1043,14 @@ test "a body edit runs none of the queries about names" {
     val user = db.add("user", "import library\nval mine: Int = 1\n")
     db.askNames([lib, user], ["twice", "limit", "mine", "foo"])
     val before = ran(db)
-    _ = db.add("library", "module library\ndef twice(x: Int): Int \{\n    val y = x\n    y + y\n}\nval limit: Int = 10\n")
+    _ = db.add("library", r"""
+        module library
+        def twice(x: Int): Int {
+            val y = x
+            y + y
+        }
+        val limit: Int = 10
+        """)
     db.askNames([lib, user], ["twice", "limit", "mine", "foo"])
     expect(ranSince(db, before, treeT) == 1 && ranSince(db, before, shapeT) == 1)
     for table in [declaredT, declaresT, importsT, memberForwardsT, exportsT, lookupT, checkT] {
@@ -904,7 +1100,13 @@ test "a function that gains a parameter reruns only the lookups of its name" {
     val user = db.add("user", "import library\nval mine: Int = 1\n")
     db.askNames([lib, user], ["twice", "limit", "mine"])
     val before = ran(db)
-    _ = db.add("library", "module library\ndef twice(x: Int, y: Int): Int \{\n    x * 2\n}\nval limit: Int = 10\n")
+    _ = db.add("library", r"""
+        module library
+        def twice(x: Int, y: Int): Int {
+            x * 2
+        }
+        val limit: Int = 10
+        """)
     db.askNames([lib, user], ["twice", "limit", "mine"])
     expect(ranSince(db, before, lookupT) == 2)
     expect(db.means(user, "twice") == " | library.twice(Int, Int)")
@@ -917,7 +1119,11 @@ test "an import added to a file reruns that file's lookups and no other file's" 
     val user = db.add("user", "import library\nval mine: Int = 1\n")
     db.askNames([lib, user], ["twice", "origin"])
     val before = ran(db)
-    _ = db.add("user", "import library\nimport geometry\nval mine: Int = 1\n")
+    _ = db.add("user", """
+        import library
+        import geometry
+        val mine: Int = 1
+        """)
     db.askNames([lib, user], ["twice", "origin"])
     expect(ranSince(db, before, lookupT) == 2)
     expect(db.means(user, "origin") == " | geometry.origin")
@@ -929,7 +1135,13 @@ test "moving a declaration reruns nothing about what names mean" {
     val user = db.add("user", "import library\n")
     db.askNames([lib, user], ["twice", "limit"])
     val before = ran(db)
-    _ = db.add("library", "module library\nval limit: Int = 10\ndef twice(x: Int): Int \{\n    x * 2\n}\n")
+    _ = db.add("library", r"""
+        module library
+        val limit: Int = 10
+        def twice(x: Int): Int {
+            x * 2
+        }
+        """)
     db.askNames([lib, user], ["twice", "limit"])
     expect(ranSince(db, before, declaredT) == 1)
     for table in [declaresT, exportsT, lookupT, checkT] {
@@ -990,18 +1202,56 @@ test "after each of a run of edits a database answers as a fresh one given the s
     // A module and its text, "" for a file removed.
     val steps: [(String, String)] = [
         ("kit", "module kit\nforward import parts : Shape\n"),
-        ("parts", "module parts\ntype Shape = Round | Flat\nval size: Int = 1\n"),
+        ("parts", """
+            module parts
+            type Shape = Round | Flat
+            val size: Int = 1
+            """),
         ("a", "import kit\nimport parts : size\n"),
-        ("parts", "module parts\ntype Shape = Round | Flat | Tall\nval size: Int = 1\ndef size(): Int => 2\n"),
-        ("kit", "module kit\nforward import parts\nval size: Int = 3\n"),
-        ("a", "import kit\nimport parts : size, Shape\ndef size(x: Int): Int => x\n"),
+        ("parts", """
+            module parts
+            type Shape = Round | Flat | Tall
+            val size: Int = 1
+            def size(): Int => 2
+            """),
+        ("kit", """
+            module kit
+            forward import parts
+            val size: Int = 3
+            """),
+        ("a", """
+            import kit
+            import parts : size, Shape
+            def size(x: Int): Int => x
+            """),
         ("parts", ""),
-        ("b", "module b\nforward import kit\nforward import a\n"),
-        ("parts", "module parts\nforward import b\ntype Shape = Round\n"),
-        ("kit", "module kit\nimport parts\nval size: Int = 3\nprivate type Tall\n"),
-        ("a", "module a\nimport b : size\nimport kit : size, Tall\n"),
+        ("b", """
+            module b
+            forward import kit
+            forward import a
+            """),
+        ("parts", """
+            module parts
+            forward import b
+            type Shape = Round
+            """),
+        ("kit", """
+            module kit
+            import parts
+            val size: Int = 3
+            private type Tall
+            """),
+        ("a", """
+            module a
+            import b : size
+            import kit : size, Tall
+            """),
         ("b", ""),
-        ("parts", "module parts\ntype Shape = Round | Flat\nval size: Int = 1\n"),
+        ("parts", """
+            module parts
+            type Shape = Round | Flat
+            val size: Int = 1
+            """),
         ("kit", "module kit\nforward import parts : Shape\n"),
         ("a", "import kit\nimport parts : size\n")
     ]
@@ -1084,7 +1334,11 @@ test "a file with no module line that has a package's name doesn't take the plac
 test "a sum forwarded by name whose member the forwarding module declares too is a duplicate at the forward" {
     mutable val db = newDatabase()
     _ = db.add("parts", "module parts\ntype Shape = Round | Flat\n")
-    val kit = db.add("kit", "module kit\nforward import parts : Shape\ntype Round(x: Int)\n")
+    val kit = db.add("kit", """
+        module kit
+        forward import parts : Shape
+        type Round(x: Int)
+        """)
     expect(db.problems(kit) == ["AG0019 2:24"])
 }
 

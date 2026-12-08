@@ -54,7 +54,12 @@ test "a line break separates only where the token before can end a statement and
     expect(!separated("f(\n    1\n)"))
 
     // Comments between the lines don't change it, and a line break in a block comment isn't one.
-    expect(!separated("a = b ||\n\n    // why\n    c"))
+    expect(!separated("""
+        a = b ||
+
+            // why
+            c
+        """))
     expect(separated("a = 1\n// between\nb = 2"))
     expect(!separated("a = 1 /*\n*/ b = 2"))
 }
@@ -101,18 +106,18 @@ test "numbers lex as integers, radix integers and floats" {
 }
 
 test "a string's holes hold tokens, and strings nest in them" {
-    expect(kinds("\"a\{x}b\{\"c\{y}\"}\"") == [StringStart, StringText, HoleStart, Ident, HoleEnd, StringText,
+    expect(kinds(r#""a{x}b{"c{y}"}""#) == [StringStart, StringText, HoleStart, Ident, HoleEnd, StringText,
         HoleStart, StringStart, StringText, HoleStart, Ident, HoleEnd, StringEnd, HoleEnd, StringEnd, End])
-    expect(kinds("\"\{ \{a} }\"") == [StringStart, HoleStart, LeftBrace, Ident, RightBrace, HoleEnd, StringEnd, End])
-    expect(kinds("\"a\\n\\\{\\u\{1F600}\"") == [StringStart, StringText, StringEscape, StringEscape, StringEscape,
+    expect(kinds(r#""{ {a} }""#) == [StringStart, HoleStart, LeftBrace, Ident, RightBrace, HoleEnd, StringEnd, End])
+    expect(kinds(r#""a\n\{\u{1F600}""#) == [StringStart, StringText, StringEscape, StringEscape, StringEscape,
         StringEnd, End])
 }
 
 test "lexing reports unterminated strings and comments, unknown escapes and stray characters" {
     expect(length(lex("\"abc\nd").errors) == 1)
     expect(length(lex("\"a\{b\nc}\"").errors) >= 1)
-    expect(length(lex("\"\\q\"").errors) == 1)
-    expect(length(lex("'\\\{'").errors) == 1)
+    expect(length(lex(r#""\q""#).errors) == 1)
+    expect(length(lex(r"'\{'").errors) == 1)
     expect(length(lex("a /* b").errors) == 1)
     expect(length(lex("a @ b").errors) == 1)
     expect(length(lex("'ab'").errors) == 0)
@@ -123,7 +128,7 @@ test "what follows a bad escape on its line is a token the parser passes over" {
     expect(lexed.kinds == [StringStart, StringText, Bad, Skipped, Newline, Ident, End])
     expect(lexed.starts[3] == 4)
     expect(tokenEnd(bytes("\"a\\qb\" + c // d\ne"), lexed, 3) == 15)
-    expect(lex("'\\q' x").kinds == [Bad, Skipped, End])
+    expect(lex(r"'\q' x").kinds == [Bad, Skipped, End])
     expect(passedOver(Skipped) && !isComment(Skipped))
 }
 
