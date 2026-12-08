@@ -177,7 +177,7 @@ def tokenEnd(data: [UInt8], lexed: Lexed, index: Int): Int {
         CharToken => charEnd(data, start)
         StringText => textEnd(data, start)
         MultilineEnd => start + 3
-        MultilineStart => scanMultiline(data, start + 3, 0).body
+        MultilineStart => nextLine(data, lineEnd(data, start + 3))
         LineText => lineTextEnd(data, start)
         StringBreak => nextLine(data, start)
         RawString => rawStringEnd(data, start)
@@ -317,20 +317,15 @@ private def lineTextEnd(data: [UInt8], from: Int): Int {
     i
 }
 
-// What a multi-line string's text, from just after its opening `"""`, is made of: whether the rest
-// of the opening line is only spaces, whether a line with the closing `"""` and its fence follows,
-// where the first line of text starts, and where the closing line starts, its `"""` is and it ends.
-private type Multiline(opened: Bool, closed: Bool, body: Int, closeLine: Int, closeAt: Int, end: Int)
+// What a multi-line string's text, from just after its opening `"""`, is made of: whether a line
+// with the closing `"""` and its fence follows, where the first line of text starts, and where the
+// closing line starts, its `"""` is and it ends.
+private type Multiline(closed: Bool, body: Int, closeLine: Int, closeAt: Int, end: Int)
 
 // Finds a multi-line string's lines and its closing line, the first with only spaces and tabs
 // before a `"""` and `fence` `#`s.
 private def scanMultiline(data: [UInt8], from: Int, fence: Int): Multiline {
-    mutable val i = from
-    while i < length(data) && (data[i] == 32 || data[i] == 9) {
-        i += 1
-    }
-    val opened = i >= length(data) || isLineBreak(data[i])
-    val body = nextLine(data, lineEnd(data, i))
+    val body = nextLine(data, lineEnd(data, from))
     mutable val line = body
     while line < length(data) {
         mutable val j = line
@@ -338,11 +333,11 @@ private def scanMultiline(data: [UInt8], from: Int, fence: Int): Multiline {
             j += 1
         }
         if closesAt(data, j, fence) {
-            return Multiline(opened, true, body, line, j, j + 3 + fence)
+            return Multiline(true, body, line, j, j + 3 + fence)
         }
         line = nextLine(data, lineEnd(data, line))
     }
-    Multiline(opened, false, body, 0, 0, 0)
+    Multiline(false, body, 0, 0, 0)
 }
 
 // Whether `"""` and `fence` `#`s are at `at`.
@@ -399,11 +394,33 @@ private def afterIndent(data: [UInt8], from: Int, end: Int, indentFrom: Int, ind
     end
 }
 
+// Whether only spaces and tabs are between `from` and the end of its line, which is where a `"""`
+// has to be to open a multi-line string.
+private def endsLine(data: [UInt8], from: Int): Bool {
+    mutable val i = from
+    while i < length(data) && (data[i] == 32 || data[i] == 9) {
+        i += 1
+    }
+    i >= length(data) || isLineBreak(data[i])
+}
+
+// Why the line `line` to `end` doesn't start with the closing line's indentation.
+private def indentMessage(data: [UInt8], line: Int, end: Int, closeLine: Int, closeAt: Int): String {
+    mutable val white = line
+    while white < end && (data[white] == 32 || data[white] == 9) {
+        white += 1
+    }
+    if white - line >= closeAt - closeLine {
+        return "This line's indentation has to be the closing `\"\"\"`'s exactly, tab for tab and space for space"
+    }
+    "This line has to start with the closing `\"\"\"`'s indentation"
+}
+
 // What's wrong with the raw multi-line string's line starting at `line`, if anything, or "".
 private def lineProblem(data: [UInt8], line: Int, closeLine: Int, closeAt: Int, fence: Int): String {
     val end = lineEnd(data, line)
     if afterIndent(data, line, end, closeLine, closeAt) < 0 {
-        return "This line has to start with the closing `\"\"\"`'s indentation"
+        return indentMessage(data, line, end, closeLine, closeAt)
     }
     mutable val k = line
     while k < end {
@@ -625,7 +642,7 @@ private def lexToken(mutable lx: Lexer): Unit {
             }
         }
         34 => {
-            if second == 34 && third == 34 {
+            if second == 34 && third == 34 && length(lx.holes) == 0 && endsLine(lx.data, start + 3) {
                 lx.i += 3
                 lx.lexMultilineOpen(start, false, 0)
             } else {
@@ -849,7 +866,8 @@ private def lexRaw(mutable lx: Lexer): Unit {
         fence += 1
         lx.i += 1
     }
-    if byteAt(lx.data, lx.i + 1) == 34 && byteAt(lx.data, lx.i + 2) == 34 {
+    if byteAt(lx.data, lx.i + 1) == 34 && byteAt(lx.data, lx.i + 2) == 34 && length(lx.holes) == 0
+        && endsLine(lx.data, lx.i + 3) {
         lx.i += 3
         lx.lexMultilineOpen(start, true, fence)
         return
@@ -873,11 +891,6 @@ private def lexRaw(mutable lx: Lexer): Unit {
 // From just after an opening `"""`, which starts at `start` (with its `r` and fence if raw).
 private def lexMultilineOpen(mutable lx: Lexer, start: Int, raw: Bool, fence: Int): Unit {
     val scan = scanMultiline(lx.data, lx.i, fence)
-    if !scan.opened {
-        lx.i = if scan.closed => scan.end else lineEnd(lx.data, lx.i)
-        lx.report(start, lx.i, "A multi-line string's text starts on the line after its opening `\"\"\"`")
-        return
-    }
     if !scan.closed {
         lx.i = length(lx.data)
         lx.report(start, lx.i, "A multi-line string needs a closing `\"\"\"" ~ hashes(fence) ~ "` on a line of its own")
@@ -932,7 +945,7 @@ private def lexMultilinePart(mutable lx: Lexer): Unit {
         }
         val text = afterIndent(lx.data, lx.i, lineEnd(lx.data, lx.i), lx.closeLine, lx.closeAt)
         if text < 0 {
-            lx.failMultiline(lx.i, "This line has to start with the closing `\"\"\"`'s indentation")
+            lx.failMultiline(lx.i, indentMessage(lx.data, lx.i, lineEnd(lx.data, lx.i), lx.closeLine, lx.closeAt))
             return
         }
         lx.i = text

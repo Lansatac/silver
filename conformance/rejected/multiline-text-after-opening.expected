@@ -1,1 +1,1 @@
-AG0001: A multi-line string's text starts on the line after its opening `"""`
+AG0001: expected `)` or `,`, but got `"`

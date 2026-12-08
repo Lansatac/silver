@@ -165,14 +165,15 @@ test "a multi-line string has a token for each line's text and each line break b
 }
 
 test "multi-line strings report each way they can be wrong once" {
-    expect(length(lex("\"\"\"x\n  \"\"\"").errors) == 1)
+    // Text after a `"""` makes it a one-line string, here the empty string and then one that isn't closed.
+    expect(length(lex("\"\"\"x\n  \"\"\"").errors) >= 1)
     expect(length(lex("\"\"\"\n  a").errors) == 1)
     expect(length(lex("\"\"\"\n  a \"\"\"").errors) == 1)
     expect(length(lex("\"\"\"\n a\n  \"\"\"").errors) == 1)
     expect(length(lex("\"\"\"\n\ta\n  \"\"\"").errors) == 1)
     expect(length(lex("\"\"\"\n  \\q\n  \"\"\"").errors) == 1)
     expect(length(lex("\"\"\"\n  \{a\n  }\n  \"\"\"").errors) == 1)
-    expect(length(lex("r\"\"\"x\n  \"\"\"").errors) == 1)
+    expect(length(lex("r\"\"\"x\n  \"\"\"").errors) >= 1)
     expect(length(lex("r\"\"\"\n  a\n  b").errors) == 1)
     expect(length(lex("r\"\"\"\n a\n  \"\"\"").errors) == 1)
     expect(length(lex("r\"\"\"\n  a \"\"\"\n  \"\"\"").errors) == 1)
@@ -213,4 +214,24 @@ test "a multi-line string opened in a hole of one leaves every token after the o
             expect(e.start <= e.end)
         }
     }
+}
+
+test "a `\"\"\"` opens a multi-line string only at the end of its line, and otherwise the string is on one line" {
+    expect(kinds("r#\"\"\"#") == [RawString, End])
+    expect(rawStringText("r#\"\"\"#", bytes("r#\"\"\"#"), 0) == "\"")
+    expect(kinds("r#\"\"\"x\"#") == [RawString, End])
+    expect(rawStringText("r#\"\"\"x\"#", bytes("r#\"\"\"x\"#"), 0) == "\"\"x")
+    expect(kinds("r##\"\"\"#\"##") == [RawString, End])
+    expect(kinds("r\"\"\" \t\n  a\n  \"\"\"") == [RawMultiline, End])
+    expect(kinds("\"\"\"  \n  a\n  \"\"\"") == [MultilineStart, LineText, MultilineEnd, End])
+    expect(length(lex("\"\"\"").errors) >= 1)
+    // Not inside a hole, where a string stays on its line.
+    expect(length(lex("\"\"\"\n  \{\"\"\"\n  \"\"\"").errors) >= 1)
+    expect(length(lex("\"\{\"\"\"}\"").errors) >= 1)
+}
+
+test "a line indented with tabs where the closing line has spaces says so" {
+    expect(lex("\"\"\"\n\t\t\t\t\ta\n    \"\"\"").errors[0].message == "This line's indentation has to be the closing `\"\"\"`'s exactly, tab for tab and space for space")
+    expect(lex("r\"\"\"\n\t\t\t\t\ta\n    \"\"\"").errors[0].message == "This line's indentation has to be the closing `\"\"\"`'s exactly, tab for tab and space for space")
+    expect(lex("\"\"\"\n a\n    \"\"\"").errors[0].message == "This line has to start with the closing `\"\"\"`'s indentation")
 }

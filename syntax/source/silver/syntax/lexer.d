@@ -414,7 +414,7 @@ private struct Lexer
             holes = null;
             return;
         case '"':
-            if (peek(1) == '"' && peek(2) == '"')
+            if (peek(1) == '"' && peek(2) == '"' && holes.length == 0 && endsLine(source, i + 3))
             {
                 i += 3;
                 lexMultilineOpen(start, false, 0);
@@ -626,7 +626,7 @@ private struct Lexer
             fence++;
             i++;
         }
-        if (peek(1) == '"' && peek(2) == '"')
+        if (peek(1) == '"' && peek(2) == '"' && holes.length == 0 && endsLine(source, i + 3))
         {
             i += 3;
             lexMultilineOpen(start, true, fence);
@@ -654,12 +654,6 @@ private struct Lexer
     void lexMultilineOpen(size_t start, bool raw, size_t fence)
     {
         auto scan = scanMultiline(source, i, fence);
-        if (!scan.opened)
-        {
-            i = scan.closed ? scan.end : lineEnd(source, i);
-            error(start, i, "A multi-line string's text starts on the line after its opening `\"\"\"`");
-            return;
-        }
         if (!scan.closed)
         {
             i = source.length;
@@ -722,7 +716,7 @@ private struct Lexer
             auto text = afterIndent(source, i, lineEnd(source, i), indent);
             if (text == size_t.max)
             {
-                failMultiline(i, "This line has to start with the closing `\"\"\"`'s indentation");
+                failMultiline(i, indentMessage(source, i, lineEnd(source, i), indent));
                 return;
             }
             i = text;
@@ -829,8 +823,6 @@ private struct Lexer
 /// What a multi-line string's text, from just after its opening `"""`, is made of.
 struct Multiline
 {
-    /// Whether the rest of the opening line is only spaces.
-    bool opened;
     /// Whether a line with the closing `"""` and its fence follows.
     bool closed;
     /// Where the first line of text starts.
@@ -846,10 +838,7 @@ struct Multiline
 Multiline scanMultiline(string s, size_t from, size_t fence)
 {
     Multiline result;
-    auto i = from;
-    while (i < s.length && (s[i] == ' ' || s[i] == '\t')) i++;
-    result.opened = i >= s.length || s[i] == '\n' || s[i] == '\r';
-    result.body = nextLine(s, lineEnd(s, i));
+    result.body = nextLine(s, lineEnd(s, from));
     auto line = result.body;
     while (line < s.length)
     {
@@ -866,6 +855,26 @@ Multiline scanMultiline(string s, size_t from, size_t fence)
         line = nextLine(s, lineEnd(s, line));
     }
     return result;
+}
+
+/// Whether only spaces and tabs are between `from` and the end of its line, which is where a
+/// `"""` has to be to open a multi-line string.
+bool endsLine(string s, size_t from)
+{
+    while (from < s.length && (s[from] == ' ' || s[from] == '\t')) from++;
+    return from >= s.length || s[from] == '\n' || s[from] == '\r';
+}
+
+/// Why the line `line` to `end` doesn't start with the closing line's `indent`.
+string indentMessage(string s, size_t line, size_t end, string indent)
+{
+    auto white = line;
+    while (white < end && (s[white] == ' ' || s[white] == '\t')) white++;
+    if (white - line >= indent.length)
+    {
+        return "This line's indentation has to be the closing `\"\"\"`'s exactly, tab for tab and space for space";
+    }
+    return "This line has to start with the closing `\"\"\"`'s indentation";
 }
 
 /// Whether `"""` and `fence` `#`s are at `at`.
@@ -920,7 +929,7 @@ string lineProblem(string s, size_t line, size_t closeLine, size_t closeAt, size
     auto end = lineEnd(s, line);
     if (afterIndent(s, line, end, s[closeLine .. closeAt]) == size_t.max)
     {
-        return "This line has to start with the closing `\"\"\"`'s indentation";
+        return indentMessage(s, line, end, s[closeLine .. closeAt]);
     }
     foreach (k; line .. end)
     {
@@ -1147,14 +1156,15 @@ unittest
 @("multi-line strings report each way they can be wrong once")
 unittest
 {
-    assert(lex("\"\"\"x\n  \"\"\"").errors.length == 1);
+    // Text after a `"""` makes it a one-line string, here the empty string and then one that isn't closed.
+    assert(lex("\"\"\"x\n  \"\"\"").errors.length >= 1);
     assert(lex("\"\"\"\n  a").errors.length == 1);
     assert(lex("\"\"\"\n  a \"\"\"").errors.length == 1);
     assert(lex("\"\"\"\n a\n  \"\"\"").errors.length == 1);
     assert(lex("\"\"\"\n\ta\n  \"\"\"").errors.length == 1);
     assert(lex("\"\"\"\n  \\q\n  \"\"\"").errors.length == 1);
     assert(lex("\"\"\"\n  {a\n  }\n  \"\"\"").errors.length == 1);
-    assert(lex("r\"\"\"x\n  \"\"\"").errors.length == 1);
+    assert(lex("r\"\"\"x\n  \"\"\"").errors.length >= 1);
     assert(lex("r\"\"\"\n  a\n  b").errors.length == 1);
     assert(lex("r\"\"\"\n a\n  \"\"\"").errors.length == 1);
     assert(lex("r\"\"\"\n  a \"\"\"\n  \"\"\"").errors.length == 1);
@@ -1170,4 +1180,36 @@ unittest
         foreach (k; 1 .. lexed.tokens.length) assert(lexed.tokens[k].start >= lexed.tokens[k - 1].start, source);
         foreach (e; lexed.errors) assert(e.start <= e.end, source);
     }
+}
+
+@("a `\"\"\"` opens a multi-line string only at the end of its line, and otherwise the string is on one line")
+unittest
+{
+    with (TokenKind)
+    {
+        assert(kinds("r#\"\"\"#") == [rawString, end]);
+        assert(rawStringValue("r#\"\"\"#") == "\"");
+        assert(kinds("r#\"\"\"x\"#") == [rawString, end]);
+        assert(rawStringValue("r#\"\"\"x\"#") == "\"\"x");
+        assert(kinds("r##\"\"\"#\"##") == [rawString, end]);
+        assert(kinds("r\"\"\" \t\n  a\n  \"\"\"") == [rawMultiline, end]);
+        assert(kinds("\"\"\"  \n  a\n  \"\"\"") == [multilineStart, lineText, multilineEnd, end]);
+        assert(lex("\"\"\"").errors.length >= 1);
+        // Not inside a hole, where a string stays on its line.
+        assert(lex("\"\"\"\n  {\"\"\"\n  \"\"\"").errors.length >= 1);
+        assert(lex("\"{\"\"\"}\"").errors.length >= 1);
+    }
+}
+
+@("a line indented with tabs where the closing line has spaces says so")
+unittest
+{
+    import std.algorithm : canFind;
+
+    foreach (source; ["\"\"\"\n\t\t\t\t\ta\n    \"\"\"", "r\"\"\"\n\t\t\t\t\ta\n    \"\"\""])
+    {
+        auto errors = lex(source).errors;
+        assert(errors.length == 1 && errors[0].message.canFind("tab for tab"), source);
+    }
+    assert(lex("\"\"\"\n a\n    \"\"\"").errors[0].message.canFind("indentation"));
 }

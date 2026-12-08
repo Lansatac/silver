@@ -26,6 +26,12 @@ def main(): Unit {
     printl(r#"{x}"#)
     printl(r#"\"#)
 
+    // A `"""` opens a multi-line string only at the end of its line, so these are one-line strings.
+    printl(r#"""#)
+    printl(r#"""x"#)
+    printl(r##"""# and ""##)
+    printl(length(bytes(r#"""#)))
+
     // A raw string is an ordinary String.
     val name = "pat"
     printl("<{r"\d"}> {name}")
