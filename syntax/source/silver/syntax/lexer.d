@@ -1160,3 +1160,14 @@ unittest
     assert(lex("r\"\"\"\n  a \"\"\"\n  \"\"\"").errors.length == 1);
     assert(lex("\"\"\"\n  a\n  \"\"\"").errors.length == 0);
 }
+
+@("a multi-line string opened in a hole of one leaves every token after the one before")
+unittest
+{
+    foreach (source; ["f(\"\"\"\n    x {\"\"\"} y\n    \"\"\")\nval z = 1\n", "f(\"\"\"\n    x {r\"\"\"} y\n    \"\"\")\nval z = 1\n"])
+    {
+        auto lexed = lex(source);
+        foreach (k; 1 .. lexed.tokens.length) assert(lexed.tokens[k].start >= lexed.tokens[k - 1].start, source);
+        foreach (e; lexed.errors) assert(e.start <= e.end, source);
+    }
+}
