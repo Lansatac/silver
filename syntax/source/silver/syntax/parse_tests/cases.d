@@ -7,7 +7,7 @@ import silver.syntax.cases;
 
 mixin AstCases!(
     layout, continuations, comments,
-    literals, stringLiterals, radixLiterals, constructors, collectionLiterals, tupleLiterals,
+    literals, stringLiterals, rawStringLiterals, multilineStringLiterals, rawMultilineStringLiterals, radixLiterals, constructors, collectionLiterals, tupleLiterals,
     operators, precedence, associativity,
     postfix, indexing, optionalChaining, assertions,
     ifs, blocks, loops,

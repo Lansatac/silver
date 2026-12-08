@@ -63,18 +63,21 @@ def ranSince(db: Database, before: [Int], table: Int): Int => executedIn(db, tab
 
 // ---- A file's own declarations ----
 
-val shapes: String = "module shapes\n" ~
-    "type Shape = Circle(r: Float) | Square | :Point\n" ~
-    "type Point(x: Float, y: Float)\n" ~
-    "alias Length = Float\n" ~
-    "interface Drawn \{ def draw(x: Self): Unit }\n" ~
-    "val origin: Point = Point(0.0, 0.0)\n" ~
-    "private val limit: Int = 3\n" ~
-    "def area(s: Shape): Float => 1.0\n" ~
-    "def area(p: Point): Float => 0.0\n" ~
-    "conform Point: Drawn\n" ~
-    "def draw(p: Point): Unit \{ }\n" ~
-    "test \"area\" \{ }\n"
+val shapes: String = r"""
+    module shapes
+    type Shape = Circle(r: Float) | Square | :Point
+    type Point(x: Float, y: Float)
+    alias Length = Float
+    interface Drawn { def draw(x: Self): Unit }
+    val origin: Point = Point(0.0, 0.0)
+    private val limit: Int = 3
+    def area(s: Shape): Float => 1.0
+    def area(p: Point): Float => 0.0
+    conform Point: Drawn
+    def draw(p: Point): Unit { }
+    test "area" { }
+
+    """
 
 test "a file declares its types, constants, aliases, interfaces and functions, and a sum's own members" {
     mutable val db = newDatabase()

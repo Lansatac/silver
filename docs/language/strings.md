@@ -6,6 +6,56 @@ A `String` is an immutable sequence of UTF-8 bytes. It's a distinct type, not an
 
 String literals are written `"..."` on one line. The escapes are `\n`, `\r`, `\t`, `\0`, `\"`, `\\`, `\{` and `\}`, and `\u{...}` with one to six hex digits naming a Unicode scalar value, which is written as its UTF-8 bytes: `"\u{1b}[31m"` starts with the escape character, and `"caf\u{e9}"` is `"café"`. A surrogate (`D800` to `DFFF`) or anything above `10FFFF` is an error, as is any other escape.
 
+### Raw strings
+
+A raw string is written `r"..."`, with the `r` right before the quote. Its text is exactly what's between the quotes: a backslash and a brace are ordinary characters, so there are no escapes and no holes.
+
+```silver
+re(r"[0-9]{3}")              // the pattern [0-9]{3}
+re(r"\d+\.\d+")              // the pattern \d+\.\d+
+val path = r"C:\Users\me"
+```
+
+For text that holds a `"`, put the same number of `#` after the `r` and after the closing quote: the string ends at the first `"` followed by that many `#`.
+
+```silver
+r#"say "hi""#                // say "hi"
+r##"a "# isn't the end"##    // a "# isn't the end
+```
+
+A raw string ends on the line it starts, like any `"..."`. To put a value into one, join the strings: `re(r"^" ~ escape(name) ~ r"\d+")`.
+
+### Multi-line strings
+
+A multi-line string starts with `"""` at the end of a line and ends with `"""` on a line of its own. Its text is the lines between them. The whitespace before the closing `"""` is removed from the start of every line, so the text can be indented with the code around it:
+
+```silver
+def usage(): String {
+    """
+    Usage: tally [options] <file>
+      -v    say what's being counted
+    """
+}
+// usage() is "Usage: tally [options] <file>\n  -v    say what's being counted"
+```
+
+- The line break after the opening `"""` and the one before the closing `"""` aren't part of the text. For text that ends with a line break, leave an empty line before the closing `"""`.
+- Every line that isn't blank has to start with exactly the closing line's whitespace, tabs and spaces alike, or it's an error. A blank line can be shorter, and is empty in the text.
+- A line break in the source is `\n` in the text, whether the file uses `\n` or `\r\n`.
+- Space at the end of a line is kept.
+- Escapes and holes work as in `"..."`, and a hole stays on one line. A `"` needs no escape; `\"""` is three quotes rather than the end.
+
+`r"""` is the raw form, with neither escapes nor holes, and takes `#` the same way (`r#"""` ... `"""#`) for text that holds `"""`:
+
+```silver
+val source = r"""
+    def area(s: Shape): Float => 1.0
+    interface Drawn { def draw(x: Self): Unit }
+    test "area" { }
+
+    """
+```
+
 ## Interpolation
 
 Every string interpolates. `{expr}` holds one expression, of any type.
@@ -92,11 +142,6 @@ def main(): Unit ! IoError {
 - A final line needs no ending, and an empty line is `Some("")`.
 - A line that isn't UTF-8 is `NotUtf8`. It's consumed, so the next `read()` goes on after it.
 
-## Planned forms
-
-- Raw strings with a prefix, which turn off both backslashes and braces
-- `"""` multi-line strings with indentation stripped
-
 ## Open questions
 
 None for strings themselves: see [`std.string`](../stdlib/string.md#open-questions) and [`std.char`](../stdlib/char.md#open-questions).
@@ -104,4 +149,6 @@ None for strings themselves: see [`std.string`](../stdlib/string.md#open-questio
 ## Current implementation
 
 - Everything above is available on both backends, except as listed here.
-- The planned forms above aren't available.
+- [Raw strings](#raw-strings) and [multi-line strings](#multi-line-strings) are built, in both lexers (`syntax/lexer.d` and `compiler/syntax/lexer.ag`), which read each as it's described and agree on it. A raw string and a raw multi-line string are each one token, and a `"""` string is a token for its opening, one for each line's text, escape and hole, one for each line break and one for its closing, with the closing line's indentation already left out; the parser puts them together into the same `String` or interpolated string that `"..."` makes, so neither backend knows the forms exist and they work wherever a string does, in a constant too.
+- A syntax error in one of them is `AG0001` like any other, with a message that says which rule broke: an unterminated raw string (it ends on its line) or multi-line string, text after an opening `"""`, a closing `"""` that isn't on a line of its own, and a line that doesn't start with the closing line's whitespace. The error covers the string from where it went wrong to its end, so what follows is read again from there.
+- `r#"""#` is a multi-line string with text after its opening, not a raw string holding a `"`: a `"""` right after the `r` and its `#`s always opens a multi-line one.

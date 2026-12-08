@@ -33,9 +33,9 @@ test "the module's first example" {
 
 test "a brace in a pattern is a hole unless it's escaped" {
     expect(re("[0-9]{3}").pattern == "[0-9]3")
-    expect("123".matches(re("[0-9]\{3\}")))
-    expect(!"12".matches(re("[0-9]\{3\}")))
-    expect("7".matches(re("\\d")))
+    expect("123".matches(re(r"[0-9]{3}")))
+    expect(!"12".matches(re(r"[0-9]{3}")))
+    expect("7".matches(re(r"\d")))
 }
 
 test "an error says what and where" {
@@ -91,8 +91,8 @@ test "searching after a match is a new search" {
     expect(m.after == "ab")
     // `^` and \b see the start of `m.after` as the start of a text.
     expect(m.after.contains(re("^a")))
-    expect(m.after.contains(re("\\ba")))
-    expect(all("xab", "^a|\\ba") == [])
+    expect(m.after.contains(re(r"\ba")))
+    expect(all("xab", r"^a|\ba") == [])
     // findAll goes on through one text, so ^ matches once.
     expect(all("aaa", "^a") == ["a"])
 }
@@ -113,10 +113,10 @@ test "of matches that start together, the pattern's preference wins" {
     expect(first("aaaa", "a+?") == Some("a"))
     expect(first("aaaa", "a??") == Some(""))
     expect(first("aaaa", "a?") == Some("a"))
-    expect(first("aaaa", "a\{2,3\}") == Some("aaa"))
-    expect(first("aaaa", "a\{2,3\}?") == Some("aa"))
-    expect(first("aaaa", "a\{2,\}?") == Some("aa"))
-    expect(first("aaaa", "a\{2,\}") == Some("aaaa"))
+    expect(first("aaaa", r"a{2,3}") == Some("aaa"))
+    expect(first("aaaa", r"a{2,3}?") == Some("aa"))
+    expect(first("aaaa", r"a{2,}?") == Some("aa"))
+    expect(first("aaaa", r"a{2,}") == Some("aaaa"))
     expect(first("abab", "(?:ab)*?b") == Some("b"))
     expect(first("<a><b>", "<.*>") == Some("<a><b>"))
     expect(first("<a><b>", "<.*?>") == Some("<a>"))
@@ -127,15 +127,15 @@ test "of matches that start together, the pattern's preference wins" {
 test "a repetition of something that can be empty keeps the body's preference" {
     expect(first("aa", "(|a)*") == Some(""))
     expect(first("aa", "(|a)+") == Some(""))
-    expect(first("aa", "(?:|a)\{2,\}") == Some(""))
+    expect(first("aa", r"(?:|a){2,}") == Some(""))
     expect(first("aa", "(a*?)*") == Some(""))
     expect(first("aa", "(?:()|a)*") == Some(""))
-    expect(first("b\nb", "(?:b??|\\b)+") == Some(""))
+    expect(first("b\nb", r"(?:b??|\b)+") == Some(""))
     expect(first("aa", "(a|)*") == Some("aa"))
     expect(first("aa", "(a*)*") == Some("aa"))
     // A group in the last time through that matched nothing keeps an earlier time's text, as in
     // Rust's regex and unlike Perl.
-    expect("a\n".find(re("a(\\s*)+"))![1] == Some("\n"))
+    expect("a\n".find(re(r"a(\s*)+"))![1] == Some("\n"))
 }
 
 test "matches takes the whole text, whichever alternative does" {
@@ -168,8 +168,8 @@ test "a class takes one character in it, or not in it" {
     expect(all("a-b", "[a-]") == ["a", "-"])
     expect(all("a-b", "[-b]") == ["-", "b"])
     expect(all("a^b", "[b^]") == ["^", "b"])
-    expect(all("a\\b", "[\\\\]") == ["\\"])
-    expect(all("a-b^c]", "[\\-\\^\\]]") == ["-", "^", "]"])
+    expect(all("a\\b", r"[\\]") == ["\\"])
+    expect(all("a-b^c]", r"[\-\^\]]") == ["-", "^", "]"])
     expect(all("a[b", "[[]") == ["["])
     expect(all("x\u{e9}y\u{1f600}", "[\u{e9}\u{1f600}]") == ["\u{e9}", "\u{1f600}"])
     expect(all("\u{e0}\u{e9}\u{ff}\u{100}", "[\u{e0}-\u{ff}]") == ["\u{e0}", "\u{e9}", "\u{ff}"])
@@ -179,13 +179,13 @@ test "a negated class takes whole characters" {
     expect(all("a\u{e9}\u{1f600}", "[^a]") == ["\u{e9}", "\u{1f600}"])
     expect(all("a\u{e9}\u{1f600}\u{10ffff}", "[^\u{e9}]") == ["a", "\u{1f600}", "\u{10ffff}"])
     expect(all("\u{d7ff}\u{e000}", "[^a]") == ["\u{d7ff}", "\u{e000}"])
-    expect(all("\u{d7ff}\u{e000}", "[\\u\{d7ff\}-\\u\{e000\}]") == ["\u{d7ff}", "\u{e000}"])
+    expect(all("\u{d7ff}\u{e000}", r"[\u{d7ff}-\u{e000}]") == ["\u{d7ff}", "\u{e000}"])
 }
 
 test "a class with nothing in it matches nothing" {
-    expect(all("a\n\u{e9}", "[^\\s\\S]") == [])
-    expect(!"".contains(re("[^\\d\\D]")))
-    expect(all("ab", "a|[^\\w\\W]") == ["a"])
+    expect(all("a\n\u{e9}", r"[^\s\S]") == [])
+    expect(!"".contains(re(r"[^\d\D]")))
+    expect(all("ab", r"a|[^\w\W]") == ["a"])
 }
 
 test "x leaves a class as it is" {
@@ -200,33 +200,33 @@ test "dot is any character but a new line" {
 }
 
 test "the class escapes" {
-    expect(all("a1 b22\tc", "\\d+") == ["1", "22"])
-    expect(all("a1 b22\tc", "\\D+") == ["a", " b", "\tc"])
-    expect(all("ab_1 c-d\u{e9}", "\\w+") == ["ab_1", "c", "d"])
-    expect(all("ab_1 c-d\u{e9}", "\\W+") == [" ", "-", "\u{e9}"])
-    expect(all("a b\tc\nd\u{a0}e\u{3000}f", "\\s") == [" ", "\t", "\n", "\u{a0}", "\u{3000}"])
-    expect(all("a b\u{3000}c", "\\S+") == ["a", "b", "c"])
+    expect(all("a1 b22\tc", r"\d+") == ["1", "22"])
+    expect(all("a1 b22\tc", r"\D+") == ["a", " b", "\tc"])
+    expect(all("ab_1 c-d\u{e9}", r"\w+") == ["ab_1", "c", "d"])
+    expect(all("ab_1 c-d\u{e9}", r"\W+") == [" ", "-", "\u{e9}"])
+    expect(all("a b\tc\nd\u{a0}e\u{3000}f", r"\s") == [" ", "\t", "\n", "\u{a0}", "\u{3000}"])
+    expect(all("a b\u{3000}c", r"\S+") == ["a", "b", "c"])
     // \d is ASCII, as std.char's isDigit is: an Arabic-Indic digit isn't one.
-    expect(all("1\u{661}2", "\\d") == ["1", "2"])
-    expect(all("a1 b-", "[\\d\\s]") == ["1", " "])
-    expect(all("a1 b-", "[^\\w]") == [" ", "-"])
-    expect(all("ab1", "[\\Wb]") == ["b"])
+    expect(all("1\u{661}2", r"\d") == ["1", "2"])
+    expect(all("a1 b-", r"[\d\s]") == ["1", " "])
+    expect(all("a1 b-", r"[^\w]") == [" ", "-"])
+    expect(all("ab1", r"[\Wb]") == ["b"])
 }
 
 test "the character escapes" {
-    expect(all("a\nb\rc\td\0", "\\n|\\r|\\t|\\0") == ["\n", "\r", "\t", "\0"])
-    expect(all("caf\u{e9}", "\\u\{e9\}") == ["\u{e9}"])
-    expect(all("x\u{1f600}", "\\u\{1F600\}") == ["\u{1f600}"])
-    expect(all("a\u{e9}", "[\\u\{61\}-\\u\{ff\}]") == ["a", "\u{e9}"])
-    expect(all("\t ", "[\\t]") == ["\t"])
+    expect(all("a\nb\rc\td\0", r"\n|\r|\t|\0") == ["\n", "\r", "\t", "\0"])
+    expect(all("caf\u{e9}", r"\u{e9}") == ["\u{e9}"])
+    expect(all("x\u{1f600}", r"\u{1F600}") == ["\u{1f600}"])
+    expect(all("a\u{e9}", r"[\u{61}-\u{ff}]") == ["a", "\u{e9}"])
+    expect(all("\t ", r"[\t]") == ["\t"])
 }
 
 test "punctuation after a backslash is itself" {
-    expect("a.b*c".split(re("\\.|\\*")) == ["a", "b", "c"])
-    expect("(x)".matches(re("\\(x\\)")))
-    expect("a\\b".matches(re("a\\\\b")))
-    expect("$^|?+\{\}".matches(re("\\$\\^\\|\\?\\+\\\{\\\}")))
-    expect("# ".matches(re("\\#\\ ")))
+    expect("a.b*c".split(re(r"\.|\*")) == ["a", "b", "c"])
+    expect("(x)".matches(re(r"\(x\)")))
+    expect("a\\b".matches(re(r"a\\b")))
+    expect("$^|?+\{\}".matches(re(r"\$\^\|\?\+\{\}")))
+    expect("# ".matches(re(r"\#\ ")))
 }
 
 test "a brace that isn't a repetition, and a bracket that closes nothing" {
@@ -237,15 +237,15 @@ test "a brace that isn't a repetition, and a bracket that closes nothing" {
 // ---- Assertions ----
 
 test "word boundaries" {
-    expect(all("a cat concat cats", "\\bcat\\b") == ["cat"])
-    expect(all("a cat concat cats", "\\Bcat") == ["cat"])
-    expect(first("concat", "\\Bcat\\b") == Some("cat"))
-    expect(all("ab cd", "\\b") == ["", "", "", ""])
-    expect(all("ab", "\\B") == [""])
-    expect(all("", "\\b") == [])
-    expect(all("", "\\B") == [""])
+    expect(all("a cat concat cats", r"\bcat\b") == ["cat"])
+    expect(all("a cat concat cats", r"\Bcat") == ["cat"])
+    expect(first("concat", r"\Bcat\b") == Some("cat"))
+    expect(all("ab cd", r"\b") == ["", "", "", ""])
+    expect(all("ab", r"\B") == [""])
+    expect(all("", r"\b") == [])
+    expect(all("", r"\B") == [""])
     // \w is ASCII, so a letter with an accent isn't a word character.
-    expect(all("\u{e9}t\u{e9}", "\\b\\w") == ["t"])
+    expect(all("\u{e9}t\u{e9}", r"\b\w") == ["t"])
 }
 
 test "start and end without m" {
@@ -254,8 +254,8 @@ test "start and end without m" {
     expect(first("ab\nab", "ab$")! == "ab")
     expect("ab\nab".find(re("ab$"))!.before == "ab\n")
     expect(!"ab\n".contains(re("b$")))
-    expect(all("ab\nab", "\\Aab") == ["ab"])
-    expect(all("ab\nab", "ab\\z") == ["ab"])
+    expect(all("ab\nab", r"\Aab") == ["ab"])
+    expect(all("ab\nab", r"ab\z") == ["ab"])
 }
 
 test "start and end of lines under m" {
@@ -264,8 +264,8 @@ test "start and end of lines under m" {
     expect(all("a\n\nb", "(?m)^$") == [""])
     expect(all("a\n", "(?m)$") == ["", ""])
     // \A and \z don't change under m.
-    expect(all("ab\nab", "(?m)\\Aab") == ["ab"])
-    expect(all("ab\nab", "(?m)ab\\z") == ["ab"])
+    expect(all("ab\nab", r"(?m)\Aab") == ["ab"])
+    expect(all("ab\nab", r"(?m)ab\z") == ["ab"])
 }
 
 // ---- Flags ----
@@ -302,8 +302,8 @@ test "s lets dot match a new line, and can be turned off" {
 
 test "x ignores white space and comments" {
     expect("abc".matches(re("(?x) a b # a comment\n c")))
-    expect("a b".matches(re("(?x) a \\  b")))
-    expect("a#".matches(re("(?x) a \\#")))
+    expect("a b".matches(re(r"(?x) a \  b")))
+    expect("a#".matches(re(r"(?x) a \#")))
     expect("a b".matches(re("(?x) a [ ] b")))
     expect("aaa".matches(re("(?x) a + ")))
     expect("ab c".matches(re("(?x: a b ) c")))
@@ -322,7 +322,7 @@ test "groups are numbered by their opening parenthesis" {
 }
 
 test "named groups are numbered too" {
-    val m = "k=v".find(re("(?<key>\\w+)=(\\w+)"))!
+    val m = "k=v".find(re(r"(?<key>\w+)=(\w+)"))!
     expect(m["key"] == Some("k"))
     expect(m[1] == Some("k"))
     expect(m[2] == Some("v"))
@@ -337,15 +337,15 @@ test "a group that took no part is None" {
     expect(m[2] == Some("b"))
     expect("".find(re("(a)?"))![1] == None)
     expect("".find(re("(a)*"))![1] == None)
-    expect("x".find(re("x(a)\{0\}"))![1] == None)
+    expect("x".find(re(r"x(a){0}"))![1] == None)
     expect("".find(re("()"))![1] == Some(""))
 }
 
 test "a group in a repetition holds its last repetition" {
-    expect("abc".find(re("(\\w)+"))![1] == Some("c"))
+    expect("abc".find(re(r"(\w)+"))![1] == Some("c"))
     expect("ab".find(re("(?:(a)|b)+"))![1] == Some("a"))
     expect("aba".find(re("(?:(a)|(b))+"))![2] == Some("b"))
-    expect("a1b2".find(re("(?:([a-z])(\\d))\{2\}"))![1] == Some("b"))
+    expect("a1b2".find(re(r"(?:([a-z])(\d)){2}"))![1] == Some("b"))
 }
 
 test "asking for a group the pattern doesn't have panics" {
@@ -360,15 +360,15 @@ test "asking for a group the pattern doesn't have panics" {
 // ---- Repetition ----
 
 test "counted repetition" {
-    expect("aaa".matches(re("a\{3\}")))
-    expect(!"aa".matches(re("a\{3\}")))
-    expect("aaaa".matches(re("a\{3,\}")))
-    expect(!"aa".matches(re("a\{3,\}")))
-    expect("aa".matches(re("a\{1,2\}")))
-    expect(!"aaa".matches(re("a\{1,2\}")))
-    expect("".matches(re("a\{0\}")))
-    expect("".matches(re("a\{0,0\}")))
-    expect("abab".matches(re("(?:ab)\{2\}")))
+    expect("aaa".matches(re(r"a{3}")))
+    expect(!"aa".matches(re(r"a{3}")))
+    expect("aaaa".matches(re(r"a{3,}")))
+    expect(!"aa".matches(re(r"a{3,}")))
+    expect("aa".matches(re(r"a{1,2}")))
+    expect(!"aaa".matches(re(r"a{1,2}")))
+    expect("".matches(re(r"a{0}")))
+    expect("".matches(re(r"a{0,0}")))
+    expect("abab".matches(re(r"(?:ab){2}")))
 }
 
 test "a repetition is counted to 1000 at most" {
@@ -376,9 +376,9 @@ test "a repetition is counted to 1000 at most" {
     for _ in 0..1000 {
         thousand ~= "a"
     }
-    expect(thousand.matches(re("a\{1000\}")))
-    expect(!(thousand ~ "a").matches(re("a\{1000\}")))
-    expect(thousand.matches(re("a\{0,1000\}")))
+    expect(thousand.matches(re(r"a{1000}")))
+    expect(!(thousand ~ "a").matches(re(r"a{1000}")))
+    expect(thousand.matches(re(r"a{0,1000}")))
     expect(error("a\{1001\}") == Some(RegexError("a repetition is counted to 1000 at most", 2)))
     expect(error("a\{1,1001\}") != None)
     expect(error("a\{99999999999999999999999\}") != None)
@@ -453,32 +453,32 @@ test "split agrees with std.string's for a fixed string" {
 // ---- Cutting and replacing ----
 
 test "splitOnce cuts at the first match" {
-    expect("key = value".splitOnce(re("\\s*=\\s*")) == Some(("key", "value")))
-    expect("a1b2c".splitOnce(re("\\d")) == Some(("a", "b2c")))
-    expect("abc".splitOnce(re("\\d")) == None)
+    expect("key = value".splitOnce(re(r"\s*=\s*")) == Some(("key", "value")))
+    expect("a1b2c".splitOnce(re(r"\d")) == Some(("a", "b2c")))
+    expect("abc".splitOnce(re(r"\d")) == None)
 }
 
 test "split gives the pieces between matches" {
-    expect("a, b,c ,d".split(re("\\s*,\\s*")) == ["a", "b", "c", "d"])
+    expect("a, b,c ,d".split(re(r"\s*,\s*")) == ["a", "b", "c", "d"])
     expect("1a2".split(re("[a-z]")) == ["1", "2"])
-    expect("a1".split(re("\\d")) == ["a", ""])
-    expect("abc".split(re("\\d")) == ["abc"])
+    expect("a1".split(re(r"\d")) == ["a", ""])
+    expect("abc".split(re(r"\d")) == ["abc"])
     expect("".split(re("a")) == [""])
 }
 
 test "replace with a string puts it in as it is" {
-    expect("a1b22".replace(re("\\d+"), "#") == "a#b#")
-    expect("a1b22".replace(re("(\\d)"), "$1") == "a$1b$1$1")
-    expect("a1b22".replaceFirst(re("\\d+"), "#") == "a#b22")
+    expect("a1b22".replace(re(r"\d+"), "#") == "a#b#")
+    expect("a1b22".replace(re(r"(\d)"), "$1") == "a$1b$1$1")
+    expect("a1b22".replaceFirst(re(r"\d+"), "#") == "a#b22")
     expect("abc".replace(re("x"), "#") == "abc")
     expect("abc".replaceFirst(re("x"), "#") == "abc")
 }
 
 test "replace with a function" {
-    expect("a1b22".replace(re("\\d+"), m => "<{m.text}>") == "a<1>b<22>")
-    expect("John Smith".replace(re("(\\w+) (\\w+)"), m => "{m[2]!}, {m[1]!}") == "Smith, John")
-    expect("a1b22".replaceFirst(re("\\d+"), m => "{length(bytes(m.text))}") == "a1b22")
-    expect("a12b22".replaceFirst(re("\\d+"), m => "{length(bytes(m.text))}") == "a2b22")
+    expect("a1b22".replace(re(r"\d+"), m => "<{m.text}>") == "a<1>b<22>")
+    expect("John Smith".replace(re(r"(\w+) (\w+)"), m => "{m[2]!}, {m[1]!}") == "Smith, John")
+    expect("a1b22".replaceFirst(re(r"\d+"), m => "{length(bytes(m.text))}") == "a1b22")
+    expect("a12b22".replaceFirst(re(r"\d+"), m => "{length(bytes(m.text))}") == "a2b22")
     expect("ab".replace(re("(?<x>a)|b"), m => m["x"] ?? "-") == "a-")
 }
 
@@ -524,7 +524,7 @@ test "classes over many lengths of UTF-8" {
     val three = "\u{800}\u{fff}\u{1000}\u{d7ff}\u{e000}\u{ffff}"
     val four = "\u{10000}\u{3ffff}\u{40000}\u{10ffff}"
     val text = one ~ two ~ three ~ four
-    expect(text.matches(re("[\\u\{7f\}-\\u\{10ffff\}]+")))
+    expect(text.matches(re(r"[\u{7f}-\u{10ffff}]+")))
     expect(all(text, "[\\u\{80\}-\\u\{ffff\}]+") == [two ~ three])
     expect(all(text, "[\\u\{fff\}-\\u\{1000\}]") == ["\u{fff}", "\u{1000}"])
     expect(all(text, "[\\u\{3ffff\}-\\u\{40000\}]") == ["\u{3ffff}", "\u{40000}"])
@@ -570,7 +570,7 @@ test "what else a pattern can get wrong" {
     expect(error("[z-a]") == Some(RegexError("a range's end comes before its start", 3)))
     expect(error("[a-\\d]") == Some(RegexError("a range has to end in a single character, not a class", 3)))
     expect(error("[\\d-z]") == Some(RegexError("a range has to start with a single character, not a class", 4)))
-    expect(all("1-", "[\\d-]") == ["1", "-"])
+    expect(all("1-", r"[\d-]") == ["1", "-"])
     expect(error("[[:alpha:]]") != None)
     expect(error("a\{") != None)
     expect(error("a\{x\}") != None)
@@ -609,8 +609,8 @@ test "a pattern that would make a backtracker take forever doesn't" {
     for _ in 0..20000 {
         spaces ~= " "
     }
-    expect(!("x" ~ spaces ~ "x").contains(re("\\s+$")))
-    expect(("x" ~ spaces ~ "x").find(re("\\s+$")) == None)
-    expect(("x" ~ spaces).find(re("\\s+$"))!.text == spaces)
+    expect(!("x" ~ spaces ~ "x").contains(re(r"\s+$")))
+    expect(("x" ~ spaces ~ "x").find(re(r"\s+$")) == None)
+    expect(("x" ~ spaces).find(re(r"\s+$"))!.text == spaces)
     expect(!("x" ~ spaces ~ "x").contains(re(".*(?:.*=.*)")))
 }

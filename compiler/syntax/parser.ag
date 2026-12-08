@@ -196,7 +196,7 @@ private def failure(p: Parser, expected: String): SyntaxError {
     val described = match k {
         End => "the end of the file"
         Newline => "a new line"
-        StringText | StringEscape => "text"
+        StringText | StringEscape | LineText => "text"
         _ => "`{textAt(p, p.pos)}`"
     }
     SyntaxError(start, end, "expected {expected}, but got {described}")
@@ -415,7 +415,7 @@ private def startsDeclaration(p: Parser, i: Int): Bool => match kindOf(p, i) {
     KwDef | KwType | KwInterface | KwAlias | KwImport | KwNative | KwIntrinsic | KwPrivate | KwModule | KwVal => true
     Ident => {
         val word = textAt(p, i)
-        (word == "test" && kindOf(p, i + 1) == StringStart) || (word == "forward" && kindOf(p, i + 1) == KwImport)
+        (word == "test" && startsString(kindOf(p, i + 1))) || (word == "forward" && kindOf(p, i + 1) == KwImport)
             || (word == "conform" && (kindOf(p, i + 1) == TypeName || kindOf(p, i + 1) == LeftBracket
                 || kindOf(p, i + 1) == LessThan))
     }
@@ -903,11 +903,24 @@ private def parseTest(mutable p: Parser): Int ! SyntaxError {
     p.make(Test, token(p, start), token(p, start), [name, body])
 }
 
+// Whether a string literal starts with a token of this kind.
+private def startsString(k: TokenKind): Bool => k == StringStart || k == MultilineStart || k == RawString || k == RawMultiline
+
 // A string literal that has to be known as written, with no holes, and that can't be empty.
 private def plainString(mutable p: Parser, literal: Int, what: String): Unit {
     mutable val written = false
-    mutable val t = p.mains[literal] + 1
-    while p.tokens.kinds[t] != StringEnd && p.tokens.kinds[t] != HoleStart {
+    val main = p.mains[literal]
+    val open = p.tokens.kinds[main]
+    if open == RawString || open == RawMultiline {
+        val at = p.tokens.starts[main]
+        val value = if open == RawString => rawStringText(p.source, p.data, at) else rawMultilineText(p.source, p.data, at)
+        if value == "" {
+            p.report(errorAt(p, literal, what ~ " has to be a string with no holes, and can't be empty"))
+        }
+        return
+    }
+    mutable val t = main + 1
+    while p.tokens.kinds[t] != StringEnd && p.tokens.kinds[t] != MultilineEnd && p.tokens.kinds[t] != HoleStart {
         written = true
         t += 1
     }
@@ -917,10 +930,10 @@ private def plainString(mutable p: Parser, literal: Int, what: String): Unit {
 }
 
 private def parseStringLiteral(mutable p: Parser): Int ! SyntaxError {
-    if !at(p, StringStart) {
+    if !startsString(current(p)) {
         fail failure(p, "a string")
     }
-    p.parseString()
+    p.parseLiteral()
 }
 
 // `type Name`, `type Name()`, `type Name(fields)` or `type Name = members`.
@@ -1943,6 +1956,7 @@ private def parsePrimary(mutable p: Parser): Int ! SyntaxError {
 // is only reached after a prefix operator has taken the first, as in `--5`, or for `+`.
 private def atLiteral(p: Parser): Bool => match current(p) {
     KwTrue | KwFalse | Integer | HexInteger | BinaryInteger | FloatNumber | StringStart | CharToken => true
+    RawString | RawMultiline | MultilineStart => true
     PlusSign | MinusSign => (kindAt(p, 1) == Integer || kindAt(p, 1) == FloatNumber) && touches(p, p.pos)
     _ => false
 }
@@ -1962,7 +1976,11 @@ private def parseLiteral(mutable p: Parser): Int ! SyntaxError {
             p.pos += 1
             p.make(FloatLiteral, first, first, [])
         }
-        StringStart => p.parseString()
+        StringStart | MultilineStart => p.parseString()
+        RawString | RawMultiline => {
+            p.pos += 1
+            p.make(StringLiteral, first, first, [])
+        }
         CharToken => {
             p.pos += 1
             p.checkChar(first)
@@ -1983,9 +2001,9 @@ private def parseString(mutable p: Parser): Int ! SyntaxError {
     val open = token(p, p.pos)
     p.pos += 1
     mutable val holes: [Int] = []
-    while !at(p, StringEnd) {
+    while !at(p, StringEnd) && !at(p, MultilineEnd) {
         match current(p) {
-            StringText => {
+            StringText | LineText | StringBreak => {
                 p.pos += 1
             }
             StringEscape => {
@@ -2393,6 +2411,7 @@ private def isMemberName(k: TokenKind): Bool => k == Ident || k == TypeName || i
 // Whether an expression can start with a token of this kind.
 private def canBeginExpression(k: TokenKind): Bool => match k {
     Ident | TypeName | Integer | HexInteger | BinaryInteger | FloatNumber | CharToken | StringStart => true
+    RawString | RawMultiline | MultilineStart => true
     LeftParen | LeftBracket | LeftBrace | MinusSign | PlusSign | Bang | Tilde | KwTrue | KwFalse | Underscore => true
     KwMatch | KwFor | KwWhile | KwIf | KwReturn | KwFail | KwBreak | KwContinue => true
     _ => false

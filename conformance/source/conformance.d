@@ -13,7 +13,7 @@ version (unittest)
     import std.range : chunks, front;
     import std.stdio : File, stdin, writeln;
     import std.string : lineSplitter, replace, startsWith, strip;
-    import silver.ast : DiagnosticException, formatDiagnostic, Program, SourceContext;
+    import silver.ast : Diagnostic, DiagnosticException, formatDiagnostic, Program, SourceContext;
     import silver.codegen : executablePath, findToolchain, generate, linkExecutable, Optimization, Toolchain;
     import silver.core : lowerProgram, CoreProgram = Program;
     import silver.interpreter : Evaluator, panicReport, panicStatus, ProgramExited, ProgramFailed;
@@ -324,7 +324,7 @@ version (unittest)
         return casesIn("exits");
     }
 
-    /// Programs sema rejects, whose `.expected` is the first error as `code: message`, with each path
+    /// Programs the compiler rejects, in sema or at a syntax error, whose `.expected` is the first error as `code: message`, with each path
     /// relative to rejected/ and written with `/`. Neither backend sees them.
     Case[] rejectedCases()
     {
@@ -337,11 +337,26 @@ version (unittest)
         auto context = new SourceContext();
         Program program;
         Analysis analysis;
-        if (loadAndAnalyze(c, context, program, analysis) is null) return "expected `" ~ c.expected.strip ~ "`, but it was accepted";
-        auto first = context.collector.errors.front;
+        Diagnostic first;
+        try
+        {
+            if (loadAndAnalyze(c, context, program, analysis) is null) return "expected `" ~ c.expected.strip ~ "`, but it was accepted";
+            first = context.collector.errors.front;
+        }
+        catch (DiagnosticException e)
+        {
+            // A syntax error in the case's own file is thrown rather than collected.
+            first = e.diagnostic;
+        }
         auto reported = ((cast(string) first.code) ~ ": " ~ first.message).replace(dirName(c.sourcePath) ~ dirSeparator, "");
-        version (Windows) reported = reported.replace(dirSeparator, "/");
-        return reported == c.expected.strip ? null : "expected `" ~ c.expected.strip ~ "`, got `" ~ reported ~ "`";
+        auto expected = c.expected.strip;
+        // The same change on both sides, so a message with a backslash in it (an escape) still matches.
+        version (Windows)
+        {
+            reported = reported.replace(dirSeparator, "/");
+            expected = expected.replace(dirSeparator, "/");
+        }
+        return reported == expected ? null : "expected `" ~ c.expected.strip ~ "`, got `" ~ reported ~ "`";
     }
 
     /// Programs run for their tests, whose `.expected` is what `silver test` reports, with each

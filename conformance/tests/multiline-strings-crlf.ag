@@ -1,0 +1,27 @@
+import lang.string
+
+def show(text: String): Unit {
+    printl("[{text}] {length(bytes(text))}")
+}
+
+def main(): Unit {
+    val name = "Ada"
+    show("""
+        one {name}
+          two
+
+        three
+        """)
+    show(r"""
+        a\n{x}
+          b 
+        """)
+    show(r#"""
+      holds """ and "# here
+      """#)
+    show("""
+        """)
+    show("""
+
+        """)
+}

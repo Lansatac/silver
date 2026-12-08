@@ -1,0 +1,15 @@
+[def area(s: Shape): Float => 1.0
+interface Drawn { def draw(x: Self): Unit }
+test "area" { }
+] 93
+[^\d{3}-\d{4}$] 13
+[] 0
+[a\nb {x} \{ \u{e9}
+"quoted" and "" and \"] 41
+[deep
+
+  deeper] 14
+[holds """ and "# and "" and """ again
+still going] 49
+["""# isn't the end, and neither is """] 38
+[{x}] 3

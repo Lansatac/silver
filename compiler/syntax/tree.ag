@@ -235,6 +235,11 @@ def tokenEnd(t: Tree, token: Int): Int => tokenEnd(t.data, t.tokens, token)
 
 def tokenText(t: Tree, token: Int): String => slice(t.source, tokenStart(t, token), tokenEnd(t, token))
 
+// The text of a raw string token, `r"..."` or a raw multi-line one.
+def rawText(t: Tree, token: Int): String =>
+    if t.tokens.kinds[token] == RawString => rawStringText(t.source, t.data, tokenStart(t, token))
+    else rawMultilineText(t.source, t.data, tokenStart(t, token))
+
 // The token after `token` that the parser doesn't pass over.
 def nextToken(t: Tree, token: Int): Int {
     mutable val i = token + 1

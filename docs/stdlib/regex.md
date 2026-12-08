@@ -15,14 +15,14 @@ def main(): Unit ! RegexError {
         printl(m.before)                             // due
         printl(m["y"])                               // Some(2026)
     }
-    val words = regex("[a-z]+")?
+    val words = regex(r"[a-z]+")?
     printl("one two  three".findAll(words).map(m => m.text).array())   // [one, two, three]
     printl("a1b22c".split(regex("[0-9]+")?))         // [a, b, c]
     printl("x=1, y=2".replace(regex("(.)=(.)")?, m => "{m[2]!}={m[1]!}"))   // 1=x, 2=y
 }
 ```
 
-A pattern is a `String`, so Silver's own escapes and holes apply first: a backslash for the pattern is written `\\`, and a brace `\{`. `regex("[0-9]{3}")` is the pattern `[0-9]3`, since `{3}` is a hole; write `regex("[0-9]\{3\}")`, and `\\d` for `\d`.
+A pattern is a `String`, so in a plain `"..."` Silver's own escapes and holes apply first: `regex("[0-9]{3}")` is the pattern `[0-9]3`, since `{3}` is a hole, and a backslash for the pattern is written `\\`. Write a pattern as a [raw string](../language/strings.md#raw-strings), which has neither: `regex(r"[0-9]{3}")` is `[0-9]{3}`, and `r"\d+\.\d+"` is `\d+\.\d+`. A pattern that holds a `"` takes `#`s, `r#"say "hi""#`, and one that spans lines, with the `x` flag so that it can carry comments, can be a [multi-line string](../language/strings.md#multi-line-strings).
 
 ## Compiling a pattern
 
@@ -119,7 +119,6 @@ Where a match is in its text is found from `before`: its line is one more than t
 ## Open questions
 
 - An engine that also takes backreferences and lookaround, chosen for each pattern so that one without them still runs in linear time, and a way for a program that takes patterns from outside to refuse them. Until then they're errors.
-- Raw strings, so that a pattern needs no `\\` or `\{`: [Strings](../language/strings.md#planned-forms) plans them.
 - A `Regex` as a [constant](../language/compile-time.md), so it's compiled while the program is and a bad pattern is a compile error. Nothing in `std.regex` needs to change for it.
 - A pattern given as a value parameter, compiled into code of its own rather than tables.
 - Unicode classes (`\p{Letter}`), grapheme clusters (`\X`), and Unicode `\d` and `\w`, which need Unicode's tables.

@@ -177,7 +177,11 @@ private def bools(items: [Bool]): String {
 
 // A string literal's text, escapes decoded, with no holes.
 private def stringValue(d: Dump, literal: Int): String {
-    val (value, _, _) = textRun(d, mainToken(d.t, literal) + 1)
+    val main = mainToken(d.t, literal)
+    if tokenKind(d.t, main) == RawString || tokenKind(d.t, main) == RawMultiline {
+        return rawText(d.t, main)
+    }
+    val (value, _, _) = textRun(d, main + 1)
     value
 }
 
@@ -186,13 +190,19 @@ private def stringValue(d: Dump, literal: Int): String {
 private def textRun(d: Dump, from: Int): (String, (Int, Int), Int) {
     mutable val value = ""
     mutable val i = from
-    while tokenKind(d.t, i) == StringText || tokenKind(d.t, i) == StringEscape {
-        value ~= if tokenKind(d.t, i) == StringText => text(d, i) else decodeEscape(text(d, i))
+    while isStringPiece(tokenKind(d.t, i)) {
+        value ~= match tokenKind(d.t, i) {
+            StringText | LineText => text(d, i)
+            StringBreak => "\n"
+            _ => decodeEscape(text(d, i))
+        }
         i += 1
     }
     val where = if i == from => (0, 0) else (tokenStart(d.t, from), tokenEnd(d.t, i - 1))
     (value, where, i)
 }
+
+private def isStringPiece(k: TokenKind): Bool => k == StringText || k == LineText || k == StringEscape || k == StringBreak
 
 private def decodeEscape(escape: String): String {
     val data = bytes(escape)
@@ -774,7 +784,7 @@ private def dumpExpr(d: Dump, node: Int): String {
             mutable val pieces: [String] = []
             mutable val i = main + 1
             mutable val hole = 0
-            while tokenKind(d.t, i) != StringEnd {
+            while tokenKind(d.t, i) != StringEnd && tokenKind(d.t, i) != MultilineEnd {
                 val (value, runSpan, stop) = textRun(d, i)
                 if stop > i {
                     pieces ~= ["(string{span(runSpan)} {quoted(value)})"]
