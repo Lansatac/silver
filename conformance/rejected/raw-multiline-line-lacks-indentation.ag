@@ -1,0 +1,6 @@
+def main(): Unit {
+    printl(r"""
+    one
+  two
+    """)
+}

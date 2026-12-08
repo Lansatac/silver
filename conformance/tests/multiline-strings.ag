@@ -1,0 +1,97 @@
+import lang.string
+
+val banner: String = """
+    first
+      second
+    """
+val empty: String = """
+"""
+val glued: String = """
+  a
+  """ ~ "-" ~ """
+  b
+  """
+
+def usage(): String {
+    """
+    Usage: tally [options] <file>
+      -v    say what's being counted
+    """
+}
+
+def show(text: String): Unit {
+    printl("[{text}] {length(bytes(text))}")
+}
+
+def main(): Unit {
+    show(banner)
+    show(empty)
+    show(glued)
+    show(usage())
+
+    // The break after the opening and the one before the closing aren't text; an empty line before
+    // the closing makes a final line break.
+    show("""
+    x
+    """)
+    show("""
+    x
+
+    """)
+    show("""
+
+    x
+    """)
+    show("""
+
+
+    """)
+
+    // The closing line's indentation comes off every line. A blank line can be shorter, and is
+    // empty; a longer one keeps what's past the indentation. Space at a line's end stays.
+    show("""
+        a
+    
+        b
+          
+        c   
+        """)
+
+    // Tabs and spaces count alike as bytes of the prefix.
+    show("""
+	tabbed
+	  and indented
+	""")
+
+    // A quote needs no escape, `\"""` is three of them, and the other escapes work.
+    show("""
+    say "hi" and ""
+    \"""
+    tab:\t nul:\0 snow:\u{2603} quote:\" brace:\{ \}
+    """)
+
+    // Holes work, on one line each.
+    val name = "Ada"
+    val count = 3
+    show("""
+    hello {name}
+    {count} of {count + 1} {"in {name}"}
+    {name}{name}
+    """)
+    show("""
+    {name}
+    {count}
+    """)
+
+    // Spaces and tabs after the opening `"""` are no text.
+    show(""" 	 
+    x
+    """)
+
+    // As an argument, in a call chain and joined.
+    show("""
+    a
+    """ ~ """
+    b
+    """)
+}

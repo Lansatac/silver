@@ -178,7 +178,7 @@ private final class Parser
         {
         case TokenKind.end: return "the end of the file";
         case TokenKind.newline: return "a new line";
-        case TokenKind.stringText, TokenKind.stringEscape: return "text";
+        case TokenKind.stringText, TokenKind.stringEscape, TokenKind.lineText: return "text";
         default: return "`" ~ text(t) ~ "`";
         }
     }
@@ -693,8 +693,8 @@ private final class Parser
 
     private Expr parseStringLiteral()
     {
-        if (!at(TokenKind.stringStart)) throw failure("a string");
-        return parseString();
+        if (!startsString(kind)) throw failure("a string");
+        return parseLiteral();
     }
 
     /// `type Name`, `type Name()`, `type Name(fields)` or `type Name = members`, and for a sum a
@@ -1739,7 +1739,8 @@ private final class Parser
         switch (kind)
         {
         case TokenKind.kwTrue, TokenKind.kwFalse, TokenKind.integer, TokenKind.hexInteger, TokenKind.binaryInteger,
-            TokenKind.float_, TokenKind.stringStart, TokenKind.char_:
+            TokenKind.float_, TokenKind.stringStart, TokenKind.char_, TokenKind.rawString, TokenKind.rawMultiline,
+            TokenKind.multilineStart:
             return true;
         case TokenKind.plus, TokenKind.minus:
             return (kindAt(1) == TokenKind.integer || kindAt(1) == TokenKind.float_) && touches(pos);
@@ -1769,8 +1770,14 @@ private final class Parser
         case TokenKind.float_:
             pos++;
             return Expr(ids.next!Expr, spanFrom(start), ExprKind(FloatLiteral(parseFloat(text(token)), text(token))));
-        case TokenKind.stringStart:
+        case TokenKind.stringStart, TokenKind.multilineStart:
             return parseString();
+        case TokenKind.rawString:
+            pos++;
+            return Expr(ids.next!Expr, spanFrom(start), ExprKind(StringLiteral(rawStringValue(text(token)))));
+        case TokenKind.rawMultiline:
+            pos++;
+            return Expr(ids.next!Expr, spanFrom(start), ExprKind(StringLiteral(rawMultilineValue(text(token)))));
         case TokenKind.char_:
             pos++;
             return parseChar(token);
@@ -1815,9 +1822,13 @@ private final class Parser
             auto token = tokens[pos];
             switch (token.kind)
             {
-            case TokenKind.stringText:
+            case TokenKind.stringText, TokenKind.lineText:
                 pos++;
                 addText(this.text(token), spanOf(token));
+                break;
+            case TokenKind.stringBreak:
+                pos++;
+                addText("\n", spanOf(token));
                 break;
             case TokenKind.stringEscape:
                 pos++;
@@ -1835,7 +1846,7 @@ private final class Parser
                 parts ~= parseExpression();
                 expect(TokenKind.holeEnd, "`}`");
                 break;
-            case TokenKind.stringEnd:
+            case TokenKind.stringEnd, TokenKind.multilineEnd:
                 pos++;
                 if (!hasHoles) return Expr(ids.next!Expr, spanFrom(start), ExprKind(StringLiteral(text)));
                 endText();
@@ -2280,13 +2291,19 @@ private bool isValueWord(TokenKind kind) => kind == TokenKind.identifier || isKe
 /// What can follow `.`: any name at all.
 private bool isMemberName(TokenKind kind) => kind == TokenKind.identifier || kind == TokenKind.typeName || isKeyword(kind);
 
+/// Whether a string literal starts with a token of this kind.
+private bool startsString(TokenKind kind)
+    => kind == TokenKind.stringStart || kind == TokenKind.multilineStart || kind == TokenKind.rawString
+        || kind == TokenKind.rawMultiline;
+
 /// Whether an expression can start with a token of this kind.
 private bool canBeginExpression(TokenKind kind)
 {
     switch (kind)
     {
     case TokenKind.identifier, TokenKind.typeName, TokenKind.integer, TokenKind.hexInteger, TokenKind.binaryInteger,
-        TokenKind.float_, TokenKind.char_, TokenKind.stringStart, TokenKind.leftParen, TokenKind.leftBracket,
+        TokenKind.float_, TokenKind.char_, TokenKind.stringStart, TokenKind.rawString, TokenKind.rawMultiline,
+        TokenKind.multilineStart, TokenKind.leftParen, TokenKind.leftBracket,
         TokenKind.leftBrace, TokenKind.minus, TokenKind.plus, TokenKind.bang, TokenKind.tilde, TokenKind.kwTrue,
         TokenKind.kwFalse, TokenKind.underscore, TokenKind.kwMatch, TokenKind.kwFor, TokenKind.kwWhile, TokenKind.kwIf,
         TokenKind.kwReturn, TokenKind.kwFail, TokenKind.kwBreak, TokenKind.kwContinue:

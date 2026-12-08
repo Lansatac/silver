@@ -1,0 +1,7 @@
+def main(): Unit {
+    val x = 1
+    printl("""
+    {x
+    }
+    """)
+}

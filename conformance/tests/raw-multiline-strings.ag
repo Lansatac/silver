@@ -1,0 +1,47 @@
+import lang.string
+
+val source: String = r"""
+    def area(s: Shape): Float => 1.0
+    interface Drawn { def draw(x: Self): Unit }
+    test "area" { }
+
+    """
+val pattern: String = r"""
+  ^\d{3}-\d{4}$
+  """
+
+def show(text: String): Unit {
+    printl("[{text}] {length(bytes(text))}")
+}
+
+def main(): Unit {
+    show(source)
+    show(pattern)
+    show(r"""
+    """)
+
+    // No escapes and no holes, and a quote or two of any kind is text.
+    show(r"""
+    a\nb {x} \{ \u{e9}
+    "quoted" and "" and \"
+    """)
+
+    // The closing line's indentation comes off, and a blank line can be shorter.
+    show(r"""
+        deep
+
+          deeper
+        """)
+
+    // With a fence of `#`s the text can hold `"""`, and only `"""` and all the `#`s end it.
+    show(r#"""
+    holds """ and "# and "" and """ again
+    still going
+    """#)
+    show(r##"""
+    """# isn't the end, and neither is """
+    """##)
+    show(r#"""
+    {x}
+    """#)
+}

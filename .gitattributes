@@ -2,3 +2,5 @@
 * text=auto eol=lf
 # A program's input is given byte for byte, line endings and all.
 *.stdin -text
+# Its line breaks are CRLF on purpose: a multi-line string reads them as one line feed.
+conformance/tests/multiline-strings-crlf.ag -text

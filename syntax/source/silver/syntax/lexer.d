@@ -27,6 +27,19 @@ enum TokenKind : ubyte
     holeStart,
     holeEnd,
     stringEnd,
+    /// A whole raw string, `r"..."` or `r#"..."#`, on one line.
+    rawString,
+    /// A whole raw multi-line string, `r"""` to its closing `"""`, fences included.
+    rawMultiline,
+    /// A multi-line string's opening `"""`, any spaces after it and the line break.
+    multilineStart,
+    /// A run of a multi-line string's text on one line, with the closing line's indentation
+    /// already left out. It can hold `"`.
+    lineText,
+    /// A line break inside a multi-line string, which is a line feed in its text.
+    stringBreak,
+    /// A multi-line string's closing `"""`.
+    multilineEnd,
 
     // Reserved words. Keep these together: `isKeyword` relies on it.
     kwAlias,
@@ -176,7 +189,8 @@ bool canEnd(TokenKind kind)
     switch (kind)
     {
     case TokenKind.identifier, TokenKind.typeName, TokenKind.integer, TokenKind.hexInteger,
-        TokenKind.binaryInteger, TokenKind.float_, TokenKind.char_, TokenKind.stringEnd,
+        TokenKind.binaryInteger, TokenKind.float_, TokenKind.char_, TokenKind.stringEnd, TokenKind.rawString,
+        TokenKind.rawMultiline, TokenKind.multilineEnd,
         TokenKind.rightParen, TokenKind.rightBracket, TokenKind.rightBrace,
         TokenKind.question, TokenKind.bang, TokenKind.greater,
         TokenKind.kwReturn, TokenKind.kwBreak, TokenKind.kwContinue, TokenKind.kwTrue, TokenKind.kwFalse,
@@ -193,7 +207,8 @@ bool canBegin(TokenKind kind)
     switch (kind)
     {
     case TokenKind.identifier, TokenKind.typeName, TokenKind.integer, TokenKind.hexInteger,
-        TokenKind.binaryInteger, TokenKind.float_, TokenKind.char_, TokenKind.stringStart,
+        TokenKind.binaryInteger, TokenKind.float_, TokenKind.char_, TokenKind.stringStart, TokenKind.rawString,
+        TokenKind.rawMultiline, TokenKind.multilineStart,
         TokenKind.leftParen, TokenKind.leftBracket, TokenKind.leftBrace,
         TokenKind.minus, TokenKind.bang, TokenKind.tilde,
         TokenKind.kwVal, TokenKind.kwMutable, TokenKind.kwDef, TokenKind.kwType, TokenKind.kwNative,
@@ -230,6 +245,15 @@ private struct Lexer
     int[] holes;
     /// Between a string's quotes, outside any hole.
     bool inString;
+    /// In a `"""` string, which is only the outermost string: one inside a hole is on one line.
+    bool multiline;
+    /// Whether the next byte starts a line of that string, whose indentation is yet to be taken.
+    bool atLineStart;
+    /// The closing line's indentation, where that line starts, where its `"""` is, and where it ends.
+    string indent;
+    size_t closeLine;
+    size_t closeAt;
+    size_t closeEnd;
     /// Where the first line break since the last token was, if there was one.
     bool sawNewline;
     size_t newlineAt;
@@ -348,6 +372,16 @@ private struct Lexer
         auto start = i;
         auto c = source[i];
 
+        if (c == 'r' && (peek(1) == '"' || peek(1) == '#'))
+        {
+            auto quote = i + 1;
+            while (quote < source.length && source[quote] == '#') quote++;
+            if (quote < source.length && source[quote] == '"')
+            {
+                lexRaw();
+                return;
+            }
+        }
         if (isLower(c) || c == '_')
         {
             while (i < source.length && isIdentChar(source[i])) i++;
@@ -370,11 +404,22 @@ private struct Lexer
         {
         case '\n', '\r':
             // Only reached inside a string hole.
+            if (multiline)
+            {
+                failMultiline(start, "A hole in a multi-line string ends on the line it starts");
+                return;
+            }
             i++;
             error(start, i, "A string ends on the line it starts");
             holes = null;
             return;
         case '"':
+            if (peek(1) == '"' && peek(2) == '"' && holes.length == 0 && endsLine(source, i + 3))
+            {
+                i += 3;
+                lexMultilineOpen(start, false, 0);
+                return;
+            }
             i++;
             emit(TokenKind.stringStart, start, i);
             inString = true;
@@ -512,9 +557,19 @@ private struct Lexer
     /// From a string's opening quote, or the end of a hole, to its closing quote or the next hole.
     void lexStringPart()
     {
+        if (multiline && holes.length == 0)
+        {
+            lexMultilinePart();
+            return;
+        }
         auto start = i;
         if (i >= source.length || source[i] == '\n' || source[i] == '\r')
         {
+            if (multiline)
+            {
+                failMultiline(start, "A string in a hole of a multi-line string ends on the line it starts");
+                return;
+            }
             inString = false;
             holes = null;
             error(start, start, "A string ends on the line it starts; this one has no closing `\"`");
@@ -536,9 +591,15 @@ private struct Lexer
         case '\\':
             if (!skipEscape(true))
             {
+                auto message = "`" ~ source[start .. i] ~ "` isn't an escape; write `\\\\` for a backslash";
+                if (multiline)
+                {
+                    failMultiline(start, message);
+                    return;
+                }
                 inString = false;
                 holes = null;
-                error(start, i, "`" ~ source[start .. i] ~ "` isn't an escape; write `\\\\` for a backslash");
+                error(start, i, message);
                 skipToLineEnd();
                 return;
             }
@@ -552,6 +613,152 @@ private struct Lexer
             }
             emit(TokenKind.stringText, start, i);
         }
+    }
+
+    /// A `r"..."`, `r#"..."#` or `r"""` string, from the `r`.
+    void lexRaw()
+    {
+        auto start = i;
+        size_t fence;
+        i++;
+        while (peek() == '#')
+        {
+            fence++;
+            i++;
+        }
+        if (peek(1) == '"' && peek(2) == '"' && holes.length == 0 && endsLine(source, i + 3))
+        {
+            i += 3;
+            lexMultilineOpen(start, true, fence);
+            return;
+        }
+        i++;
+        while (true)
+        {
+            if (i >= source.length || source[i] == '\n' || source[i] == '\r')
+            {
+                error(start, i, "A raw string ends on the line it starts; this one has no closing `\"" ~ hashes(fence) ~ "`");
+                return;
+            }
+            if (source[i] == '"' && fenceAt(source, i + 1, fence))
+            {
+                i += 1 + fence;
+                emit(TokenKind.rawString, start, i);
+                return;
+            }
+            i++;
+        }
+    }
+
+    /// From just after an opening `"""`, which starts at `start` (with its `r` and fence if raw).
+    void lexMultilineOpen(size_t start, bool raw, size_t fence)
+    {
+        auto scan = scanMultiline(source, i, fence);
+        if (!scan.closed)
+        {
+            i = source.length;
+            error(start, i, "A multi-line string needs a closing `\"\"\"" ~ hashes(fence) ~ "` on a line of its own");
+            return;
+        }
+        if (raw)
+        {
+            for (auto line = scan.body; line < scan.closeLine; line = nextLine(source, lineEnd(source, line)))
+            {
+                auto problem = lineProblem(source, line, scan.closeLine, scan.closeAt, fence);
+                if (problem.length > 0)
+                {
+                    i = scan.end;
+                    error(start, scan.end, problem);
+                    return;
+                }
+            }
+            i = scan.end;
+            emit(TokenKind.rawMultiline, start, i);
+            return;
+        }
+        indent = source[scan.closeLine .. scan.closeAt];
+        closeLine = scan.closeLine;
+        closeAt = scan.closeAt;
+        closeEnd = scan.end;
+        multiline = true;
+        atLineStart = true;
+        inString = true;
+        i = scan.body;
+        emit(TokenKind.multilineStart, start, i);
+    }
+
+    /// An error in a multi-line string, ending it where its closing `"""` ends.
+    void failMultiline(size_t start, string message)
+    {
+        multiline = false;
+        inString = false;
+        holes = null;
+        i = closeEnd;
+        error(start, closeEnd, message);
+    }
+
+    /// From a multi-line string's opening, or the end of a hole, to its next token: a run of text,
+    /// an escape, a hole, a line break or the closing.
+    void lexMultilinePart()
+    {
+        auto start = i;
+        if (atLineStart)
+        {
+            atLineStart = false;
+            if (i == closeLine)
+            {
+                i = closeAt + 3;
+                multiline = false;
+                inString = false;
+                emit(TokenKind.multilineEnd, closeAt, i);
+                return;
+            }
+            auto text = afterIndent(source, i, lineEnd(source, i), indent);
+            if (text == size_t.max)
+            {
+                failMultiline(i, indentMessage(source, i, lineEnd(source, i), indent));
+                return;
+            }
+            i = text;
+            start = i;
+        }
+        auto c = source[i];
+        if (c == '\n' || c == '\r')
+        {
+            i = nextLine(source, i);
+            // The break before the closing line isn't part of the text.
+            if (i != closeLine) emit(TokenKind.stringBreak, start, i);
+            atLineStart = true;
+            return;
+        }
+        if (c == '{')
+        {
+            i++;
+            inString = false;
+            holes ~= 0;
+            emit(TokenKind.holeStart, start, i);
+            return;
+        }
+        if (c == '\\')
+        {
+            if (!skipEscape(true))
+            {
+                failMultiline(start, "`" ~ source[start .. i] ~ "` isn't an escape; write `\\\\` for a backslash");
+                return;
+            }
+            emit(TokenKind.stringEscape, start, i);
+            return;
+        }
+        while (i < source.length && source[i] != '\\' && source[i] != '{' && source[i] != '\n' && source[i] != '\r')
+        {
+            if (source[i] == '"' && peek(1) == '"' && peek(2) == '"')
+            {
+                failMultiline(start, "The closing `\"\"\"` of a multi-line string has to be on a line of its own");
+                return;
+            }
+            i++;
+        }
+        emit(TokenKind.lineText, start, i);
     }
 
     void skipToLineEnd()
@@ -611,6 +818,152 @@ private struct Lexer
         i++;
         emit(TokenKind.char_, start, i);
     }
+}
+
+/// What a multi-line string's text, from just after its opening `"""`, is made of.
+struct Multiline
+{
+    /// Whether a line with the closing `"""` and its fence follows.
+    bool closed;
+    /// Where the first line of text starts.
+    size_t body;
+    /// Where the closing line starts, where its `"""` is and where the closing ends.
+    size_t closeLine;
+    size_t closeAt;
+    size_t end;
+}
+
+/// Finds a multi-line string's lines and its closing line, the first with only spaces and tabs
+/// before a `"""` and `fence` `#`s.
+Multiline scanMultiline(string s, size_t from, size_t fence)
+{
+    Multiline result;
+    result.body = nextLine(s, lineEnd(s, from));
+    auto line = result.body;
+    while (line < s.length)
+    {
+        auto j = line;
+        while (j < s.length && (s[j] == ' ' || s[j] == '\t')) j++;
+        if (closesAt(s, j, fence))
+        {
+            result.closed = true;
+            result.closeLine = line;
+            result.closeAt = j;
+            result.end = j + 3 + fence;
+            return result;
+        }
+        line = nextLine(s, lineEnd(s, line));
+    }
+    return result;
+}
+
+/// Whether only spaces and tabs are between `from` and the end of its line, which is where a
+/// `"""` has to be to open a multi-line string.
+bool endsLine(string s, size_t from)
+{
+    while (from < s.length && (s[from] == ' ' || s[from] == '\t')) from++;
+    return from >= s.length || s[from] == '\n' || s[from] == '\r';
+}
+
+/// Why the line `line` to `end` doesn't start with the closing line's `indent`.
+string indentMessage(string s, size_t line, size_t end, string indent)
+{
+    auto white = line;
+    while (white < end && (s[white] == ' ' || s[white] == '\t')) white++;
+    if (white - line >= indent.length)
+    {
+        return "This line's indentation has to be the closing `\"\"\"`'s exactly, tab for tab and space for space";
+    }
+    return "This line has to start with the closing `\"\"\"`'s indentation";
+}
+
+/// Whether `"""` and `fence` `#`s are at `at`.
+bool closesAt(string s, size_t at, size_t fence)
+    => at + 3 <= s.length && s[at .. at + 3] == `"""` && fenceAt(s, at + 3, fence);
+
+/// Whether `fence` `#`s are at `at`.
+bool fenceAt(string s, size_t at, size_t fence)
+{
+    foreach (k; 0 .. fence)
+    {
+        if (at + k >= s.length || s[at + k] != '#') return false;
+    }
+    return true;
+}
+
+string hashes(size_t count)
+{
+    string result;
+    foreach (k; 0 .. count) result ~= '#';
+    return result;
+}
+
+size_t lineEnd(string s, size_t from)
+{
+    while (from < s.length && s[from] != '\n' && s[from] != '\r') from++;
+    return from;
+}
+
+/// The start of the line after the one whose break is at `at`, or the end of the source.
+size_t nextLine(string s, size_t at)
+{
+    if (at >= s.length) return s.length;
+    return s[at] == '\r' && at + 1 < s.length && s[at + 1] == '\n' ? at + 2 : at + 1;
+}
+
+/// Where the text of the line `from` to `end` starts once `indent` is taken off, or `size_t.max` if
+/// a line with text doesn't start with it. A blank line that doesn't is empty.
+size_t afterIndent(string s, size_t from, size_t end, string indent)
+{
+    if (end - from >= indent.length && s[from .. from + indent.length] == indent) return from + indent.length;
+    foreach (c; s[from .. end])
+    {
+        if (c != ' ' && c != '\t') return size_t.max;
+    }
+    return end;
+}
+
+/// What's wrong with the raw multi-line string's line starting at `line`, if anything.
+string lineProblem(string s, size_t line, size_t closeLine, size_t closeAt, size_t fence)
+{
+    auto end = lineEnd(s, line);
+    if (afterIndent(s, line, end, s[closeLine .. closeAt]) == size_t.max)
+    {
+        return indentMessage(s, line, end, s[closeLine .. closeAt]);
+    }
+    foreach (k; line .. end)
+    {
+        if (closesAt(s, k, fence))
+        {
+            return "The closing `\"\"\"` of a multi-line string has to be on a line of its own";
+        }
+    }
+    return null;
+}
+
+/// The text of a raw string token, `r"..."` or `r#"..."#`.
+string rawStringValue(string token)
+{
+    size_t fence;
+    while (token[1 + fence] == '#') fence++;
+    return token[2 + fence .. $ - 1 - fence];
+}
+
+/// The text of a raw multi-line string token: its lines with the closing line's indentation taken
+/// off and the line breaks, whichever they were, made `\n`.
+string rawMultilineValue(string token)
+{
+    size_t fence;
+    while (token[1 + fence] == '#') fence++;
+    auto scan = scanMultiline(token, 4 + fence, fence);
+    string result;
+    for (auto line = scan.body; line < scan.closeLine; line = nextLine(token, lineEnd(token, line)))
+    {
+        auto end = lineEnd(token, line);
+        if (line > scan.body) result ~= '\n';
+        result ~= token[afterIndent(token, line, end, token[scan.closeLine .. scan.closeAt]) .. end];
+    }
+    return result;
 }
 
 bool isLower(char c) => c >= 'a' && c <= 'z';
@@ -763,4 +1116,100 @@ unittest
     assert(lex("a /* b").errors.length == 1);
     assert(lex("a @ b").errors.length == 1);
     assert(lex("'ab'").errors.length == 0);
+}
+
+@("a raw string is one token, whatever it holds")
+unittest
+{
+    with (TokenKind)
+    {
+        assert(kinds(`r"[0-9]{3}" r#"a "b""# r##"a "# b"##`) == [rawString, rawString, rawString, end]);
+        assert(kinds(`r"" r#""#`) == [rawString, rawString, end]);
+        assert(kinds(`r r2`) == [identifier, identifier, end]);
+        assert(lex(`r"\d"`).errors.length == 0);
+        assert(rawStringValue(`r"\d{3}"`) == `\d{3}`);
+        assert(rawStringValue(`r##"a "# b"##`) == `a "# b`);
+        assert(lex(`r"abc`).errors.length == 1);
+        assert(lex(`r#"abc"`).errors.length == 1);
+        assert(lex("r\"a\nb\"").errors.length >= 1);
+    }
+}
+
+@("a multi-line string has a token for each line's text and each line break between")
+unittest
+{
+    with (TokenKind)
+    {
+        assert(kinds("\"\"\"\n  a\n  b\n  \"\"\"") == [multilineStart, lineText, stringBreak, lineText, multilineEnd, end]);
+        assert(kinds("\"\"\"\n\"\"\"") == [multilineStart, multilineEnd, end]);
+        assert(kinds("\"\"\"\n  a\n\n  \"\"\"") == [multilineStart, lineText, stringBreak, multilineEnd, end]);
+        assert(kinds("\"\"\"\n  a {x}\\n\"b\"\n  \"\"\"") == [multilineStart, lineText, holeStart, identifier, holeEnd,
+            stringEscape, lineText, multilineEnd, end]);
+        assert(kinds("\"\"\"\r\n  a\r\n  \"\"\"") == [multilineStart, lineText, multilineEnd, end]);
+        assert(kinds("f(\"\"\"\n  a\n  \"\"\")") == [identifier, leftParen, multilineStart, lineText, multilineEnd, rightParen, end]);
+        assert(kinds("r\"\"\"\n  a\n  \"\"\"") == [rawMultiline, end]);
+        assert(kinds("r#\"\"\"\n  \"\"\" \"#\n  \"\"\"#") == [rawMultiline, end]);
+        assert(rawMultilineValue("r\"\"\"\n  a\r\n    b\n\n  \"\"\"") == "a\n  b\n");
+    }
+}
+
+@("multi-line strings report each way they can be wrong once")
+unittest
+{
+    // Text after a `"""` makes it a one-line string, here the empty string and then one that isn't closed.
+    assert(lex("\"\"\"x\n  \"\"\"").errors.length >= 1);
+    assert(lex("\"\"\"\n  a").errors.length == 1);
+    assert(lex("\"\"\"\n  a \"\"\"").errors.length == 1);
+    assert(lex("\"\"\"\n a\n  \"\"\"").errors.length == 1);
+    assert(lex("\"\"\"\n\ta\n  \"\"\"").errors.length == 1);
+    assert(lex("\"\"\"\n  \\q\n  \"\"\"").errors.length == 1);
+    assert(lex("\"\"\"\n  {a\n  }\n  \"\"\"").errors.length == 1);
+    assert(lex("r\"\"\"x\n  \"\"\"").errors.length >= 1);
+    assert(lex("r\"\"\"\n  a\n  b").errors.length == 1);
+    assert(lex("r\"\"\"\n a\n  \"\"\"").errors.length == 1);
+    assert(lex("r\"\"\"\n  a \"\"\"\n  \"\"\"").errors.length == 1);
+    assert(lex("\"\"\"\n  a\n  \"\"\"").errors.length == 0);
+}
+
+@("a multi-line string opened in a hole of one leaves every token after the one before")
+unittest
+{
+    foreach (source; ["f(\"\"\"\n    x {\"\"\"} y\n    \"\"\")\nval z = 1\n", "f(\"\"\"\n    x {r\"\"\"} y\n    \"\"\")\nval z = 1\n"])
+    {
+        auto lexed = lex(source);
+        foreach (k; 1 .. lexed.tokens.length) assert(lexed.tokens[k].start >= lexed.tokens[k - 1].start, source);
+        foreach (e; lexed.errors) assert(e.start <= e.end, source);
+    }
+}
+
+@("a `\"\"\"` opens a multi-line string only at the end of its line, and otherwise the string is on one line")
+unittest
+{
+    with (TokenKind)
+    {
+        assert(kinds("r#\"\"\"#") == [rawString, end]);
+        assert(rawStringValue("r#\"\"\"#") == "\"");
+        assert(kinds("r#\"\"\"x\"#") == [rawString, end]);
+        assert(rawStringValue("r#\"\"\"x\"#") == "\"\"x");
+        assert(kinds("r##\"\"\"#\"##") == [rawString, end]);
+        assert(kinds("r\"\"\" \t\n  a\n  \"\"\"") == [rawMultiline, end]);
+        assert(kinds("\"\"\"  \n  a\n  \"\"\"") == [multilineStart, lineText, multilineEnd, end]);
+        assert(lex("\"\"\"").errors.length >= 1);
+        // Not inside a hole, where a string stays on its line.
+        assert(lex("\"\"\"\n  {\"\"\"\n  \"\"\"").errors.length >= 1);
+        assert(lex("\"{\"\"\"}\"").errors.length >= 1);
+    }
+}
+
+@("a line indented with tabs where the closing line has spaces says so")
+unittest
+{
+    import std.algorithm : canFind;
+
+    foreach (source; ["\"\"\"\n\t\t\t\t\ta\n    \"\"\"", "r\"\"\"\n\t\t\t\t\ta\n    \"\"\""])
+    {
+        auto errors = lex(source).errors;
+        assert(errors.length == 1 && errors[0].message.canFind("tab for tab"), source);
+    }
+    assert(lex("\"\"\"\n a\n    \"\"\"").errors[0].message.canFind("indentation"));
 }

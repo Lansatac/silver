@@ -141,3 +141,97 @@ test "each token's end is found again from its start and kind" {
     }
     expect(at == length(data))
 }
+
+test "a raw string is one token, whatever it holds" {
+    expect(kinds("r\"[0-9]\{3}\" r#\"a \"b\"\"# r##\"a \"# b\"##") == [RawString, RawString, RawString, End])
+    expect(kinds("r\"\" r#\"\"#") == [RawString, RawString, End])
+    expect(kinds("r r2") == [Ident, Ident, End])
+    expect(length(lex("r\"\\d\"").errors) == 0)
+    expect(length(lex("r\"abc").errors) == 1)
+    expect(length(lex("r#\"abc\"").errors) == 1)
+    expect(length(lex("r\"a\nb\"").errors) >= 1)
+}
+
+test "a multi-line string has a token for each line's text and each line break between" {
+    expect(kinds("\"\"\"\n  a\n  b\n  \"\"\"") == [MultilineStart, LineText, StringBreak, LineText, MultilineEnd, End])
+    expect(kinds("\"\"\"\n\"\"\"") == [MultilineStart, MultilineEnd, End])
+    expect(kinds("\"\"\"\n  a\n\n  \"\"\"") == [MultilineStart, LineText, StringBreak, MultilineEnd, End])
+    expect(kinds("\"\"\"\n  a \{x}\\n\"b\"\n  \"\"\"") == [MultilineStart, LineText, HoleStart, Ident, HoleEnd,
+        StringEscape, LineText, MultilineEnd, End])
+    expect(kinds("\"\"\"\r\n  a\r\n  \"\"\"") == [MultilineStart, LineText, MultilineEnd, End])
+    expect(kinds("f(\"\"\"\n  a\n  \"\"\")") == [Ident, LeftParen, MultilineStart, LineText, MultilineEnd, RightParen, End])
+    expect(kinds("r\"\"\"\n  a\n  \"\"\"") == [RawMultiline, End])
+    expect(kinds("r#\"\"\"\n  \"\"\" \"#\n  \"\"\"#") == [RawMultiline, End])
+}
+
+test "multi-line strings report each way they can be wrong once" {
+    // Text after a `"""` makes it a one-line string, here the empty string and then one that isn't closed.
+    expect(length(lex("\"\"\"x\n  \"\"\"").errors) >= 1)
+    expect(length(lex("\"\"\"\n  a").errors) == 1)
+    expect(length(lex("\"\"\"\n  a \"\"\"").errors) == 1)
+    expect(length(lex("\"\"\"\n a\n  \"\"\"").errors) == 1)
+    expect(length(lex("\"\"\"\n\ta\n  \"\"\"").errors) == 1)
+    expect(length(lex("\"\"\"\n  \\q\n  \"\"\"").errors) == 1)
+    expect(length(lex("\"\"\"\n  \{a\n  }\n  \"\"\"").errors) == 1)
+    expect(length(lex("r\"\"\"x\n  \"\"\"").errors) >= 1)
+    expect(length(lex("r\"\"\"\n  a\n  b").errors) == 1)
+    expect(length(lex("r\"\"\"\n a\n  \"\"\"").errors) == 1)
+    expect(length(lex("r\"\"\"\n  a \"\"\"\n  \"\"\"").errors) == 1)
+    expect(length(lex("\"\"\"\n  a\n  \"\"\"").errors) == 0)
+}
+
+test "every byte of the new string forms is in a token or between two" {
+    val source = "a = r#\"x\"y\"# \"\"\"\n  b \{c}\n\n  \\n\"\"\n  \"\"\" + r\"\"\"\n d\n \"\"\" f(r\"e\")"
+    val lexed = lex(source)
+    val data = bytes(source)
+    mutable val i = 0
+    mutable val at = 0
+    while i < length(lexed.kinds) {
+        expect(lexed.starts[i] >= at)
+        at = tokenEnd(data, lexed, i)
+        i += 1
+    }
+    expect(at == length(data))
+    expect(length(lexed.errors) == 0)
+}
+
+test "a multi-line string opened in a hole of one leaves every token after the one before" {
+    for source in ["f(\"\"\"\n    x \{\"\"\"} y\n    \"\"\")\nval z = 1\n", "f(\"\"\"\n    x \{r\"\"\"} y\n    \"\"\")\nval z = 1\n"] {
+        val lexed = lex(source)
+        val data = bytes(source)
+        mutable val i = 0
+        mutable val at = 0
+        while i < length(lexed.kinds) {
+            expect(lexed.starts[i] >= at)
+            if i > 0 {
+                expect(lexed.starts[i] >= lexed.starts[i - 1])
+            }
+            at = tokenEnd(data, lexed, i)
+            i += 1
+        }
+        expect(at == length(data))
+        for e in lexed.errors {
+            expect(e.start <= e.end)
+        }
+    }
+}
+
+test "a `\"\"\"` opens a multi-line string only at the end of its line, and otherwise the string is on one line" {
+    expect(kinds("r#\"\"\"#") == [RawString, End])
+    expect(rawStringText("r#\"\"\"#", bytes("r#\"\"\"#"), 0) == "\"")
+    expect(kinds("r#\"\"\"x\"#") == [RawString, End])
+    expect(rawStringText("r#\"\"\"x\"#", bytes("r#\"\"\"x\"#"), 0) == "\"\"x")
+    expect(kinds("r##\"\"\"#\"##") == [RawString, End])
+    expect(kinds("r\"\"\" \t\n  a\n  \"\"\"") == [RawMultiline, End])
+    expect(kinds("\"\"\"  \n  a\n  \"\"\"") == [MultilineStart, LineText, MultilineEnd, End])
+    expect(length(lex("\"\"\"").errors) >= 1)
+    // Not inside a hole, where a string stays on its line.
+    expect(length(lex("\"\"\"\n  \{\"\"\"\n  \"\"\"").errors) >= 1)
+    expect(length(lex("\"\{\"\"\"}\"").errors) >= 1)
+}
+
+test "a line indented with tabs where the closing line has spaces says so" {
+    expect(lex("\"\"\"\n\t\t\t\t\ta\n    \"\"\"").errors[0].message == "This line's indentation has to be the closing `\"\"\"`'s exactly, tab for tab and space for space")
+    expect(lex("r\"\"\"\n\t\t\t\t\ta\n    \"\"\"").errors[0].message == "This line's indentation has to be the closing `\"\"\"`'s exactly, tab for tab and space for space")
+    expect(lex("\"\"\"\n a\n    \"\"\"").errors[0].message == "This line has to start with the closing `\"\"\"`'s indentation")
+}

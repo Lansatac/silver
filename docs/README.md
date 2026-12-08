@@ -36,7 +36,7 @@ Silver is designed to be compiled a package at a time. A package compiles to its
 | [Arrays](language/arrays.md) | Arrays, slices, concatenation, `a..b` as an `Interval` | Implemented; element assignment still copies in [some cases](language/arrays.md#current-implementation) where nothing else holds the array |
 | [Ranges](language/ranges.md) | `Range`, `Iterable`, sources of your own, what `for` steps | Implemented |
 | [Dictionaries](language/dictionaries.md) | `[K: V]`, lookup and update, insertion order, keys | Implemented |
-| [Strings](language/strings.md) | Text, interpolation, characters, validity, input | Partial: no raw or multi-line strings |
+| [Strings](language/strings.md) | Text, interpolation, characters, validity, input | Implemented |
 | [Tuples](language/tuples.md) | Tuple values and destructuring | Implemented |
 | [User types](language/user-types.md) | Markers, products, sums and their shared fields, aliases, `with`, `match`, `is` | Implemented |
 | [Generics](language/generics.md) | Type parameters on functions and types, inference | Implemented |
