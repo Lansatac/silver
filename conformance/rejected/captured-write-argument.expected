@@ -1,0 +1,1 @@
+AG0037: `n` is mutable, and a lambda or nested `def` holds only a copy of its value, so it can't be passed as `mutable` there; keep state a lambda changes in a `Ref`

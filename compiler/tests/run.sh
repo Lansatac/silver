@@ -8,7 +8,7 @@
 # to the conformance suite's cases, which the conformance tests' executable lists. $SILVER is the
 # front end, else the one a build of this repository ships in out/, and $DMD the D compiler, else dmd.
 cd "$(dirname "$0")/../.." || exit 1
-root="$(pwd)"
+root="$(pwd -W 2>/dev/null || pwd)"
 silver="${SILVER:-$root/out/silver}"
 dmd="${DMD:-dmd}"
 work=build/syntax

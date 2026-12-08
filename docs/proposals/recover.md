@@ -53,7 +53,7 @@ The test runner already recovers from a panic in each test, on both backends. Th
 
 Catching a failure is unsafe in most languages because shared state may be half-changed. Silver has little state to leave that way:
 
-- `work` is a lambda, and a lambda can't capture a `mutable val` or a mutable parameter. So no variable outside it is half-updated.
+- `work` is a lambda, and a lambda can't change a `mutable val` or a mutable parameter it reads, which it holds a copy of. So no variable outside it is half-updated.
 - Values are immutable and copied, memory is collected, and there are no destructors, locks or mutable globals.
 
 Three things remain, and each needs a rule:

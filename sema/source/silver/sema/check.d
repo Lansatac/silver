@@ -2536,6 +2536,13 @@ private final class TypeChecker
         auto symbol = name.id in _resolutions.resolutions;
         // A package prefix like `std` in `std.math.pow = f` has no resolution of its own.
         if (symbol is null) return reportInvalidAssignment(name, use);
+        if (name.id in _resolutions.capturedMutableUses && isMutablePlace(name))
+        {
+            _collector.reportError(DiagnosticCode.CapturedMutable, name.span,
+                "`%s` is mutable, and a lambda or nested `def` holds only a copy of its value, so it can't be %s there; keep state a lambda changes in a `Ref`"
+                    .format(name.kind.match!((const Identifier i) => i.name, _ => ""), use));
+            return false;
+        }
         return (*symbol).match!(
             (const Id!VarDecl local) {
                 auto decl = _resolutions.declarations.locals[local];
@@ -2624,7 +2631,7 @@ private final class TypeChecker
     }
 
     /// The first place in `e` that writes the local `local`: an assignment to it or to a place in
-    /// it, or a `mutable` argument that is one. A lambda can't capture a mutable local, so its body
+    /// it, or a `mutable` argument that is one. A lambda can't write a mutable local it reads, so its body
     /// isn't looked in.
     private bool writeOf(const Expr e, SymbolId local, out Span where)
     {
@@ -2810,7 +2817,8 @@ private final class TypeChecker
     }
 
     /// Adds to `uses` the places `e` reads and those the calls in it change, as `mutable`
-    /// arguments or as receivers, outside any lambda, which doesn't run where it's written.
+    /// arguments or as receivers. A lambda only reads, the places it captures, since what it changes
+    /// isn't changed where it's written.
     private void usesIn(ref const Expr e, ref ArgumentUses uses)
     {
         PlaceUse place;
@@ -2821,7 +2829,12 @@ private final class TypeChecker
             return;
         }
         e.kind.match!(
-            (const Lambda _) {},
+            (const Lambda lambda) {
+                // It reads the mutable places it captures where it's written, and changes nothing there.
+                ArgumentUses inside;
+                usesIn(*lambda.body, inside);
+                uses.reads ~= inside.reads;
+            },
             (const CallExpr written) {
                 bool withCallee;
                 auto call = asMade(e, written, withCallee);

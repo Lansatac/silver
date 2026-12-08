@@ -99,7 +99,7 @@ powers.ag(2,5): Expectation failed: panics(() => pow(2, 3)) == "Integer overflow
 - Every panic is caught, including recursion too deep for the stack. A crash is still a crash.
 - The test carries on afterwards, and a later panic outside `panics` ends it as usual.
 - A `panics` inside `work` catches only its own panic.
-- `work` is a lambda like any other: it can't capture a `mutable val`, `?` in it returns from it, and `expect` in it records a failure.
+- `work` is a lambda like any other: it can read a `mutable val` but not change it, `?` in it returns from it, and `expect` in it records a failure.
 - A `Ref` that was in the middle of an `update` when the panic happened stays that way, so using it afterwards panics with `Ref is being updated`.
 
 ## Running tests

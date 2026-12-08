@@ -1,0 +1,98 @@
+// A lambda can read a mutable val or a mutable parameter: it holds a copy of the value from when
+// it was created, as every capture does, so a later write doesn't reach it.
+
+import range_support
+
+type Counter(value: Int)
+
+def sumTo(n: Int): Int {
+    mutable val total = 0
+    for i in 0..n {
+        total = total + i
+    }
+    [1, 2, 3].fold(0, (acc, x) => acc + x * total)
+}
+
+def midCall(mutable x: Int): Int {
+    x += 1
+    val seen = () => x
+    x += 10
+    val later = () => x
+    x += 100
+    seen() * 1000 + later()
+}
+
+def nested(): Int {
+    mutable val base = 5
+    val outer = () => (() => base + 1)()
+    base = 50
+    outer() + (() => () => base)()()
+}
+
+def bumped(mutable c: Counter): Int {
+    c.value += 1
+    val read = () => c.value
+    c.value += 1
+    read()
+}
+
+def main(): Unit {
+    // Eager calls see the value as it is.
+    mutable val registers = [10, 20, 30]
+    printl([0, 2].map(r => registers[r]).array())
+    printl([5, 20, 30].any(v => registers.fold(false, (found, w) => found || w == v)))
+    registers[1] = 25
+    printl([0, 1].map(r => registers[r]).array())
+    printl(sumTo(4))
+
+    // A lazy range kept past a later assignment shows the value at creation.
+    mutable val scale = 2
+    val scaled = [1, 2, 3].map(x => x * scale)
+    scale = 100
+    printl(scaled.array())
+    printl([1, 2, 3].map(x => x * scale).array())
+
+    // A mutable parameter captured mid-call, then changed.
+    mutable val zero = 0
+    printl(midCall(mutable zero))
+    mutable val arg = 7
+    printl(midCall(mutable arg))
+    printl(arg)
+    mutable val counter = Counter(1)
+    printl(bumped(mutable counter))
+    printl(counter.value)
+
+    // A capture in a loop holds each iteration's value.
+    mutable val n = 0
+    mutable val readers: [() -> Int] = []
+    while n < 3 {
+        readers ~= [() => n * n]
+        n += 1
+    }
+    for reader in readers {
+        printl(reader())
+    }
+    mutable val sums: [() -> Int] = []
+    for i in 0..3 {
+        mutable val acc = i
+        acc += 10
+        sums ~= [() => acc]
+        acc += 1000
+    }
+    for s in sums {
+        printl(s())
+    }
+
+    // Nested lambdas.
+    printl(nested())
+    mutable val depth = 1
+    val twoDeep = () => (y: Int) => depth + y
+    depth = 2
+    printl(twoDeep()(10))
+
+    // A nested def reads it too.
+    mutable val offset = 3
+    def shift(x: Int): Int => x + offset
+    offset = 4
+    printl(shift(1))
+}

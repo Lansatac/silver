@@ -1885,23 +1885,59 @@ unittest
     }`).shouldReport(DiagnosticCode.JumpOutsideLoop, At("break", 1));
 }
 
-@("a lambda can capture what's immutable and nothing else")
+@("a lambda can read a mutable local or parameter, and writing one in it is reported")
 unittest
 {
     analyzedMain(`val a = 1
     val f = () => a`).shouldHaveNoDiagnostics();
     analyzedMain(`mutable val a = 1
-    val f = () => a`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    val f = () => a`).shouldHaveNoDiagnostics();
     analyzedMain(`mutable val a = 1
-    val f = () => () => a`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    val f = () => () => a + 1`).shouldHaveNoDiagnostics();
     analyzedMain(`mutable val a = 1
-    def f(): Int => a`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
-    analyzedMain(`val f = (mutable x: Int) => () => x`).shouldReport(DiagnosticCode.CapturedMutable, At("x", 2));
+    def f(): Int => a`).shouldHaveNoDiagnostics();
+    analyzedMain(`val f = (mutable x: Int) => () => x`).shouldHaveNoDiagnostics();
     analyzedMain(`val f = () => {
         mutable val own = 1
         own += 1
         own
     }`).shouldHaveNoDiagnostics();
+}
+
+@("writing a mutable local from a lambda or nested def is reported, in each way a write is made")
+unittest
+{
+    analyzedMain(`mutable val a = 1
+    val f = () => { a = 2 }`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzedMain(`mutable val a = 1
+    val f = () => { a += 2 }`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzedMain(`mutable val a = [1]
+    val f = () => { a ~= [2] }`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzedMain(`mutable val a = [1]
+    val f = () => { a[0] = 2 }`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzed("type P(x: Int)
+def main(): Unit {
+    mutable val a = P(1)
+    val f = () => { a.x = 2 }
+}")
+        .shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzed("def bump(mutable n: Int): Unit { n += 1 }
+def main(): Unit {
+    mutable val a = 1
+    val f = () => { bump(mutable a) }
+}")
+        .shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzed("def push(mutable xs: [Int], x: Int): Unit { xs ~= [x] }
+def main(): Unit {
+    mutable val a = [1]
+    val f = () => { a.push(2) }
+}")
+        .shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzedMain(`mutable val a = 1
+    val f = () => () => { a = 2 }`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzedMain(`mutable val a = 1
+    def f(): Unit { a = 2 }`).shouldReport(DiagnosticCode.CapturedMutable, At("a", 2));
+    analyzedMain(`val f = (mutable x: Int) => () => { x = 2 }`).shouldReport(DiagnosticCode.CapturedMutable, At("x", 2));
 }
 
 @("a nested function sees itself and what's before it, follows the shadowing rules, and can't be native")
@@ -3229,6 +3265,17 @@ unittest
     {
         analyzed(decls ~ "    " ~ body ~ "\n}").shouldHaveNoDiagnostics();
     }
+}
+
+@("a lambda in an argument reads the mutable place it captures where it's written")
+unittest
+{
+    enum decls = "type P(d: Int)\ndef get(mutable p: P): Int => 1\ndef fn(f: (Int) -> Int, b: Int): Int => 1\n"
+        ~ "def main(): Unit {\n    mutable val pp = P(0)\n";
+    analyzed(decls ~ "    val r = fn(x => x + pp.d, pp.get())\n}").shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = fn(x => (() => x + pp.d)(), get(mutable pp))\n}")
+        .shouldReport(DiagnosticCode.ReadBeforeChange, At("pp", 2));
+    analyzed(decls ~ "    val r = fn(x => { mutable val q = P(x); q.d }, pp.get())\n}").shouldHaveNoDiagnostics();
 }
 
 @("a later mutable argument of x.f(...) is fine, and still has to be marked")

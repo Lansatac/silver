@@ -144,6 +144,10 @@ package struct Resolution
     /// The names and member accesses that name a module, or a package prefix like `std`, or were
     /// reported as unknown, where a value would otherwise be expected.
     SideTable!(Id!Expr, bool) modulePaths;
+    /// The names that use a mutable local or parameter from inside a lambda or nested `def` it
+    /// isn't declared in, where the closure holds a copy of its value, so the type checker can
+    /// reject writing one.
+    SideTable!(Id!Expr, bool) capturedMutableUses;
 
     /// The type parameters of `func`: those it declares, then its hidden ones.
     const(TypeParam)[] typeParamsOf(Id!FunctionDecl func) const
@@ -690,6 +694,7 @@ private final class NameResolver
     private SideTable!(Id!Expr, Test) _tests;
     private SideTable!(Id!Expr, string) _hiddenModules;
     private SideTable!(Id!Expr, bool) _modulePaths;
+    private SideTable!(Id!Expr, bool) _capturedMutableUses;
     private SideTable!(Id!VarDecl, Id!VarDecl[]) _earlierLocalOverloads;
     /// The module-level function whose body is being resolved.
     private Id!FunctionDecl _bodyOf;
@@ -755,7 +760,7 @@ private final class NameResolver
         return Resolution(_resolutions, _typeResolutions, _callees, _constructions, _captures, _conversions, _methodLookups, _overloads,
             _operatorLookups, _declarations, _nativeLibraries, cast(const(Scope)[string]) _moduleScopes, _hiddenParams, _sugarParams,
             _resultFloors, _lambdaFloors, _boundFunctions, _requirements, _forwards, _aliasedInstances, _forwardImports, _listedImports, _conformances, _tests,
-            _hiddenModules, _earlierLocalOverloads, _modulePaths);
+            _hiddenModules, _earlierLocalOverloads, _modulePaths, _capturedMutableUses);
     }
 
     /// Works out what every module forwards. A blanket forward passes on what its module forwards
@@ -2847,13 +2852,13 @@ private final class NameResolver
             auto nested = scopeTable.localFunctionsNamed(name);
             if (nested.length > 1)
             {
-                foreach (sibling; nested) recordCapture(SymbolId(sibling), name, expr.span, scopeTable);
+                foreach (sibling; nested) recordCapture(SymbolId(sibling), name, expr.id, scopeTable);
                 Candidates candidates;
                 candidates.nested = nested;
                 _overloads[expr.id] = candidates;
                 return Path(Path.Kind.Value);
             }
-            recordCapture(*local, name, expr.span, scopeTable);
+            recordCapture(*local, name, expr.id, scopeTable);
             return recordValue(expr, name, *local);
         }
         if (supplied.length > 0) return recordFunctions(expr, name, candidatesFor(name, supplied, scopeTable));
@@ -2969,8 +2974,9 @@ private final class NameResolver
         return false;
     }
 
-    /// Notes `symbol`, just found from `from`, as captured by each lambda between the two.
-    private void recordCapture(SymbolId symbol, string name, Span span, const Scope from)
+    /// Notes `symbol`, just found from `from` by the name `use`, as captured by each lambda between the
+    /// two.
+    private void recordCapture(SymbolId symbol, string name, Id!Expr use, const Scope from)
     {
         import std.typecons : Rebindable;
 
@@ -2985,12 +2991,7 @@ private final class NameResolver
         for (Rebindable!(const Scope) current = from; current.resolveLocal(name) is null; current = current.parent)
         {
             if (!current.lambda.isValid || symbol == SymbolId(current.selfBinding)) continue;
-            if (mutable)
-            {
-                _collector.reportError(DiagnosticCode.CapturedMutable, span,
-                    "A lambda can't capture `%s`, which is mutable; copy it into a `val` first, or pass it as an argument".format(name));
-                return;
-            }
+            if (mutable) _capturedMutableUses[use] = true;
             if (!_captures.get(current.lambda, null).canFind(symbol)) _captures[current.lambda] ~= symbol;
         }
     }

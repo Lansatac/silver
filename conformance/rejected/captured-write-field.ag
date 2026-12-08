@@ -1,0 +1,8 @@
+// A lambda holds a copy of a mutable val, so it can read one but not write it.
+type Counter(value: Int)
+
+def main(): Unit {
+    mutable val c = Counter(0)
+    val f = () => { c.value = 1 }
+    f()
+}
