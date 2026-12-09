@@ -4,7 +4,16 @@
 
 A block `{ ... }` is an expression. Its value is its last expression statement, or `()` if it has none.
 
-Where a block's value lands somewhere `Unit` is expected, any type is accepted and the value is dropped. Those places are a `Unit` function body, a `while` or `for` body, and an `if` without `else`. This reaches through nested blocks and `if` arms, which then need no common type. It doesn't apply to an ordinary expected type, so `val x: Unit = { 1 }` is an error.
+A value that nothing uses is an error, wherever it is: a statement in the middle of a block, and also an expression whose value lands where `Unit` is expected, which is the body of a `Unit` function or lambda, a `while` or `for` body, and an `if` without `else`. That reaches through nested blocks and `if` and `match` arms, so each arm is held to it, and the arms need no common type. A value is dropped on purpose with [`_ = ...`](bindings.md#discarding).
+
+```silver
+for x in xs { s.add(x) }       // error: `add` gives back a new set, which is unused
+for x in xs { s&.add(x) }      // changes `s`
+def log(): Unit => s.add(x)    // error, the same
+_ = s.add(x)                   // dropped on purpose
+```
+
+A call that gives an option of `Unit` through `?.`, as `maybe?.close()`, isn't a value for this. When the unused value has the type of a place the call could change, as `s.add(x)` on a `mutable val s`, the error says to write [`s&.add(x)`](functions.md#a-mutable-receiver). An ordinary expected type isn't `Unit` landing anywhere, so `val x: Unit = { 1 }` is a type error.
 
 ## if
 
@@ -20,7 +29,7 @@ if isReady {
 }
 ```
 
-`if` is an expression. Its arms must have a common type unless the value is dropped. An `if` without `else` has value `()`.
+`if` is an expression. Its arms must have a common type unless its value lands where `Unit` is expected. An `if` without `else` has value `()`.
 
 `if val` unwraps an option, or the success of an [error union](errors.md#the-option-operators). It takes a name and nothing else, which is immutable and is in scope only in the then-branch:
 
@@ -198,5 +207,6 @@ Otherwise `-O` is meant to change only speed: a program that stays within the st
 
 ## Current implementation
 
+- A value that lands where `Unit` is expected is still dropped silently rather than being an error; only a statement in the middle of a block is `AG0066` so far. The hint about `&.` isn't built either.
 - [`is`](user-types.md#is) is built as described, in `if` and `while` conditions alike; see [User types](user-types.md#current-implementation).
 - An array and an `Interval` each have a loop of their own, which does what their `next` would. A generic function given one for a type parameter steps it through `next`.
