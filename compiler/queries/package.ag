@@ -9,4 +9,5 @@ forward import silver.queries.database
 forward import silver.queries.names
 forward import silver.queries.types
 forward import silver.queries.headers
+forward import silver.queries.conformances
 forward import silver.queries.layers

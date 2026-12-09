@@ -930,7 +930,7 @@ test "a companion's declaration with the name of one of its module's is a duplic
     expect(db.problems(companion) == ["AG0051 1:5", "AG0019 2:5", "AG0019 3:6"])
 }
 
-test "a companion can't have a module line, a forward, a main or a conformance" {
+test "a companion can't have a module line, a forward or a main, and can have a conformance" {
     mutable val db = newDatabase()
     _ = db.add("geometry", geometry)
     _ = db.add("geo.shape", tested)
@@ -941,7 +941,7 @@ test "a companion can't have a module line, a forward, a main or a conformance" 
             def main(): Unit { }
             conform Shape: Eq
             """)
-    expect(db.problems(companion) == ["AG0008 1:1", "AG0008 2:1", "AG0008 3:5", "AG0008 4:1", "AG0024 4:16"])
+    expect(db.problems(companion) == ["AG0008 1:1", "AG0008 2:1", "AG0008 3:5", "AG0024 4:16"])
 }
 
 test "no import finds a companion" {

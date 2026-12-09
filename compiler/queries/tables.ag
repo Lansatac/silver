@@ -1,7 +1,7 @@
 // The answers the compiler's queries keep, a table to a query, and the numbers given to what they're
 // keyed by: files, items, modules, packages and a file with a name. `database.ag` has the inputs and
 // the queries up to an item's syntax, `names.ag` the ones from there to what a name means, `headers.ag` a
-// declaration's types, and `layers.ag` puts them together.
+// declaration's types, `conformances.ag` which conformance applies, and `layers.ag` puts them together.
 //
 // `Tables<X>` ends in a slot, `more`, for the tables of a package that adds queries of its own: its
 // tables are a type of its own in the slot, its queries take `Db<Tables<ItsTables<Y>>>`, and its
@@ -41,8 +41,15 @@ val declarationT: Int = 23
 val headerT: Int = 24
 val aliasTypeT: Int = 25
 val headerCheckT: Int = 26
+val seenT: Int = 27
+val scopeConformancesT: Int = 28
+val scopeIndexT: Int = 29
+val visibleT: Int = 30
+val conformsT: Int = 31
+val conformanceCheckT: Int = 32
+val overlapsT: Int = 33
 // Queries a client adds after these are numbered from here.
-val tableCount: Int = 27
+val tableCount: Int = 34
 
 // ---- What a client says of a file and of the project ----
 
@@ -221,6 +228,32 @@ type TypeFacts(size: Int, hasParams: Bool, hasSelf: Bool, hasInterface: Bool, ha
 // following them leads back to it.
 type AliasTarget(of: Int, cyclic: Bool)
 
+// ---- The conformance layer ----
+
+// A conformance item's `index`th interface, which is one conformance of a type to an interface.
+type ConformAt(item: Int, index: Int)
+
+// One conformance a package or a file declares: the interface's item, and the head of the type that
+// conforms (`headOf`), "*" when that is a type parameter alone.
+type ConformEntry(at: ConformAt, iface: Int, head: String)
+
+// Where a type's conformance comes from: a conformance, with what its type parameters are for the
+// type asked about; or a bound on a type parameter, the `param`th of the item `owner`, or an
+// interface such a bound requires.
+type ConformSource = FromConformance(at: ConformAt, args: [Int]) | FromBound(owner: Int, param: Int)
+
+// The conformance of a type to an interface as a package or a file sees it: none; one, with the
+// interface as it gives it, so with the arguments only the interface's results mention filled in;
+// two, which overlap, or which the question can't tell apart since it leaves an argument the
+// interface's parameters mention open; or a search through `when` bounds that went deeper than
+// `conformDepth` and was given up.
+type Conformance = NoConformance | OneConformance(source: ConformSource, iface: Int)
+    | TwoConformances(first: ConformSource, second: ConformSource) | TooDeep
+
+// What a conformance query is keyed by: a viewpoint, a package's or a file's (`conformances.ag`),
+// and a type, an interface's item or an interface type, and a head.
+type ConformKey(view: Int, of: Int, iface: Int, head: String)
+
 // The answers of each query, then the numbers given to files, items, modules, packages and pairs of
 // a file and a name. An item's number is given the first time its file's split names it, and stands
 // for that name in that file from then on; `itemFiles`, `itemModules` and `itemNames` are indexed by
@@ -253,6 +286,13 @@ type Tables<X>(
     headers: Memo<Header?>,
     aliasTypes: Memo<AliasTarget>,
     headerChecks: Memo<[Problem]>,
+    seen: Memo<[Int]>,
+    scopeConformances: Memo<[ConformEntry]>,
+    scopeIndexes: Memo<[ConformAt]>,
+    visible: Memo<[ConformAt]>,
+    conforms: Memo<Conformance>,
+    conformanceChecks: Memo<[Problem]>,
+    overlaps: Memo<[Problem]>,
     files: Interner,
     itemKeys: Interner,
     itemFiles: [Int],
@@ -266,6 +306,8 @@ type Tables<X>(
     types: Interner,
     typeData: [TypeData],
     typeFacts: [TypeFacts],
+    conformKeys: Interner,
+    conformKeyData: [ConformKey],
     more: X
 )
 
@@ -278,9 +320,11 @@ def newTables<X>(more: X): Tables<X> => Tables(
     memo(FileHead(None, [])), memo([]), memo(None), memo(Declared([], [], [], [])), memo([]),
     memo(ModuleHome(-1, -1)), memo(Imports([], -1, -1, [])), memo([]), memo(Names([], [])), memo(Names([], [])), memo([]), memo(MainOf(-1, -1)), memo([]),
     memo(None), memo(None), memo(AliasTarget(-1, true)), memo([]),
+    memo([]), memo([]), memo([]), memo([]), memo(NoConformance), memo([]), memo([]),
     newInterner(), newInterner(), [], [], [],
     newInterner(), newInterner(), newInterner(), [], [],
     newInterner(), [], [],
+    newInterner(), [],
     more
 )
 
@@ -302,6 +346,15 @@ def pair<X>(mutable tables: Tables<X>, file: Int, name: String): Int {
         tables.pairNames ~= [name]
     }
     key
+}
+
+// The number of a conformance query's key.
+def conformKey<X>(mutable tables: Tables<X>, kind: String, k: ConformKey): Int {
+    val number = tables.conformKeys.intern("{kind} {k.view} {k.of} {k.iface} {k.head}")
+    if number == length(tables.conformKeyData) {
+        tables.conformKeyData ~= [k]
+    }
+    number
 }
 
 // `items` in the order of their keys, `keys[i]` being the key of `items[i]`.

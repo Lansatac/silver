@@ -1,6 +1,7 @@
 // Loads every file a list names into one database and asks for every item's syntax and header,
 // with what's wrong with its types, every file's declared names and what's wrong with its imports,
-// which resolves each name an import lists:
+// which resolves each name an import lists, and what's wrong with each file's conformances, which
+// asks whether each conformance's type conforms to what its interface requires and which overlap:
 // checks that every declaration is an item with a name no other item of its file has, and prints
 // how long the first build took, then the time and the queries run after a line is added at the
 // top of a file and after a line is added inside one of its functions. Each edit has to run the
@@ -130,7 +131,7 @@ private def give(mutable db: Database, path: String, home: String, modulePath: S
     if home == scripts => db.setScript(path, home, modulePath, text) else db.setFileIn(path, home, modulePath, text)
 
 // Asks for every file's items, every item's syntax, the names each file declares and what's wrong
-// with its imports, and says how many items there are.
+// with its imports and its conformances, and says how many items there are.
 private def askAll(mutable db: Database, files: [Int]): Int {
     mutable val count = 0
     for file in files {
@@ -142,6 +143,7 @@ private def askAll(mutable db: Database, files: [Int]): Int {
         }
         _ = db.declared(file)
         _ = db.check(file)
+        _ = db.conformanceProblems(file)
     }
     count
 }

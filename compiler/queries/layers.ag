@@ -7,18 +7,20 @@ import silver.queries.tables
 import silver.queries.database
 import silver.queries.names
 import silver.queries.headers
+import silver.queries.conformances
 
 // Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
 // appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
-def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ nameComputes() ~ headerComputes()
+def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ nameComputes() ~ headerComputes() ~
+    conformanceComputes()
 
 def newDatabase(): Database => newDb(newTables(()), computes())
 
 // Every message about a file, where it is now, in the order of their places: its syntax errors and
-// what `items` says, and what's wrong with its names and its declarations' types, an earlier
-// layer's first where two are at one place.
+// what `items` says, and what's wrong with its names, its declarations' types and its conformances,
+// an earlier layer's first where two are at one place.
 def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
-    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file))
+    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file) ~ db.conformanceProblems(file))
     mutable val ordered: [Located] = []
     mutable val next = 0
     for e in db.fileDiagnostics(file) {
@@ -28,7 +30,24 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
         }
         ordered ~= [e]
     }
-    ordered ~ names[next..length(names)]
+    ordered ~= names[next..length(names)]
+    // What only this file sees that's placed in another, after its own.
+    for p in db.overlapsElsewhere(file) {
+        ordered ~= db.located(placedIn(db, p), [p])
+    }
+    ordered
+}
+
+// What's wrong that a package sees and that's in no file of its own, so in no file's `diagnostics`
+// for it: two conformances of packages it uses that overlap, for each package of the project.
+def usedDiagnostics<X>(mutable db: Db<Tables<X>>): [Located] {
+    mutable val found: [Located] = []
+    for home in db.project().packages {
+        for p in db.usedOverlaps(home) {
+            found ~= db.located(placedIn(db, p), [p])
+        }
+    }
+    found
 }
 
 private def before(a: Place, b: Place): Bool => a.line < b.line || (a.line == b.line && a.column < b.column)

@@ -808,9 +808,6 @@ private def leadsBack<X>(mutable db: Db<Tables<X>>, from: Int, goal: Int): Strin
 private def companionProblems<X>(mutable db: Db<Tables<X>>, file: Int, tested: Int): [Problem] {
     mutable val problems: [Problem] = []
     val own = db.declared(file)
-    for item in own.conformances {
-        problems ~= [Problem(notInCompanion, "A companion test file can't declare a conformance", InItem(item, 0, 7))]
-    }
     for d in own.names {
         if d.entity.member != "" {
             continue

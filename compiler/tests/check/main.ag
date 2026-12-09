@@ -1,7 +1,7 @@
 // Holds the queries built so far to the conformance suite. Each case a list names is given to one
 // database as a client would give it: every file of every package it has, what each package uses,
 // its prelude, and the file it starts from. What's wrong with the files the starting file reaches
-// through imports is then asked for, and:
+// through imports, and between the packages, is then asked for, and:
 //
 //   - a case the D compiler accepts has to have nothing wrong;
 //   - a case it rejects with a code these queries report (`reportedCodes`) has to have that code at
@@ -334,6 +334,7 @@ private def reached(mutable db: Database, c: Case): [Int] {
 // Why a case isn't as expected, or "" when it is.
 private def verdict(mutable db: Database, c: Case): String {
     mutable val found = db.projectDiagnostics()
+    found ~= db.usedDiagnostics()
     for file in db.reached(c) {
         found ~= db.diagnostics(file)
     }
