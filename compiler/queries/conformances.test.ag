@@ -1,3 +1,4 @@
+import lang.time : monotonicNanos
 import std.string
 import silver.db
 import silver.syntax
@@ -376,4 +377,44 @@ test "a conformance added reruns only the questions it could answer" {
     expect(db.askAll(file) == ["conform Point: Json <> as Json", "conform<T> [T]: Json <Point> as Json", "none"])
     // Point's question and [Point]'s, which asks Point's through its `when` bound; not Line's.
     expect(executedIn(db, conformsT) == runs + 2)
+}
+
+test "a conformance of every type that meets a bound overlaps one whose type could meet it, whatever that type's when bounds" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        interface Range<T> { def next(range: Self): (T, Self)? }
+        interface Iterable<R> { def iterate(value: Self): R }
+        interface Foo { def foo(value: Self): Int }
+        type Box<T>(value: T)
+        type Bag<T>(value: T)
+        conform<R, T> R: Iterable<R> when R: Range<T>
+        conform<T> Box<T>: Range<T> when T: Foo
+        conform<T> Box<T>: Iterable<[Int]>
+        conform<T> Bag<T>: Range<T> when T: Foo
+        conform Bag<String>: Iterable<[Int]>
+        """)
+    // As the D compiler has it: `Box<T>` and `Bag<String>` could be ranges, so each has the blanket `Iterable`.
+    expect(db.problems(file) == ["AG0097 9", "AG0097 11"])
+    // Once `Int` is a `Foo`, `Box<Int>` has two `Iterable`s, which can't be without an error.
+    _ = db.add("a", replace(db.source(file) ?? "", "type Bag", "conform Int: Foo\ntype Bag"))
+    val box = db.typeNamed(file, "Box", [db.builtin("Int")])
+    expect(startsWith(db.asks(file, box, db.typeNamed(file, "Iterable", [db.errorType()])), "two: "))
+    expect(length(db.problems(file)) > 0)
+}
+
+test "a question through when bounds asks each smaller question once, so a type of aliases that doubles at each step is quick" {
+    // `A16` names a type of 2^16 leaves, but only 17 different types.
+    mutable val text = "module a\ninterface Sized \{ def size(value: Self): Int }\n" ~
+        "interface Indexed<T>: Sized \{ def at(value: Self, i: Int): T }\ntype P<A, B>(a: A, b: B)\nconform Int: Sized\n" ~
+        "conform<A, B> P<A, B>: Sized when A: Sized, B: Sized\nalias A0 = Int\n"
+    for k in 1..17 {
+        text = "{text}alias A{k} = P<A{k - 1}, A{k - 1}>\n"
+    }
+    text = "{text}conform A16: Indexed<Int>\n"
+    mutable val db = newDatabase()
+    val file = db.add("a", text)
+    val start = monotonicNanos()
+    expect(db.problems(file) == [])
+    expect((monotonicNanos() - start) / 1000000 < 500)
 }
