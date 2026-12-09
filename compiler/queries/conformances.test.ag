@@ -426,3 +426,41 @@ test "a question through when bounds asks each smaller question once, so a type 
     expect(db.problems(file) == [])
     expect((monotonicNanos() - start) / 1000000 < 500)
 }
+
+test "whether a question through when bounds is too deep doesn't depend on the order its smaller questions are asked in" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        interface Json { def toJson(value: Self): String }
+        interface Foo { def foo(value: Self): Int }
+        type Box<T>(value: T)
+        type P<A, B>(a: A, b: B)
+        type Q<A, B>(a: A, b: B)
+        type R<A, B>(a: A, b: B)
+        type S<A, B>(a: A, b: B)
+        conform Int: Json
+        conform<T> Box<T>: Json when T: Json
+        conform<A, B> P<A, B>: Json when A: Json, B: Json
+        conform<A, B> Q<A, B>: Json when B: Json, A: Json
+        conform<A, B> R<A, B>: Json when A: Foo, B: Json
+        conform<A, B> S<A, B>: Json when B: Json, A: Foo
+        """)
+    val json = db.typeNamed(file, "Json", [])
+    // `c` needs 31 questions in turn, and `Box<c>` 32.
+    mutable val c = db.builtin("Int")
+    for _ in 0..31 {
+        c = db.typeNamed(file, "Box", [c])
+    }
+    val boxed = db.typeNamed(file, "Box", [c])
+    val p = db.asks(file, db.typeNamed(file, "P", [c, boxed]), json)
+    // The same two smaller questions, asked in the other order.
+    expect(db.asks(file, db.typeNamed(file, "Q", [c, boxed]), json) == p)
+    expect(db.asks(file, db.typeNamed(file, "P", [boxed, c]), json) == p)
+    // An `Int` isn't a `Foo`, whichever bound is asked first.
+    mutable val deep = c
+    for _ in 0..10 {
+        deep = db.typeNamed(file, "Box", [deep])
+    }
+    expect(db.asks(file, db.typeNamed(file, "R", [db.builtin("Int"), deep]), json) ==
+        db.asks(file, db.typeNamed(file, "S", [db.builtin("Int"), deep]), json))
+}
