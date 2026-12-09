@@ -1,6 +1,7 @@
 // The answers the compiler's queries keep, a table to a query, and the numbers given to what they're
 // keyed by: files, items, modules, packages and a file with a name. `database.ag` has the inputs and
-// the queries up to an item's syntax, `names.ag` the ones from there to what a name means.
+// the queries up to an item's syntax, `names.ag` the ones from there to what a name means, `headers.ag` a
+// declaration's types, and `layers.ag` puts them together.
 //
 // `Tables<X>` ends in a slot, `more`, for the tables of a package that adds queries of its own: its
 // tables are a type of its own in the slot, its queries take `Db<Tables<ItsTables<Y>>>`, and its
@@ -89,8 +90,10 @@ type FileHead(moduleLine: String?, imports: [ImportLine])
 type ItemKind = FunctionItem | ConstantItem | TypeItem | AliasItem | InterfaceItem | ConformItem | TestItem
 
 // A member of a sum that can be reached by a name: one the sum declares (`owned`), or an existing
-// type written `:Name` with no module path and no type arguments.
-type SumMember(name: String, start: Int, end: Int, owned: Bool)
+// type written `:Name` with no module path and no type arguments. `params` are the indices of the
+// sum's type parameters that an owned member's fields mention, in the sum's order, which are the
+// member's own type parameters.
+type SumMember(name: String, start: Int, end: Int, owned: Bool, params: [Int])
 
 // What an item declares, read from its header: nothing here changes when its body does. Offsets are
 // counted from the item's start. `typeParams` are the names of a function's, type's or interface's.
@@ -208,6 +211,12 @@ type Header(form: NodeKind, typeParams: [TypeParameter], params: [Parameter], re
     fields: [FieldType], members: [MemberType], target: Int, requires: [Int], functions: [RequiredType], conforming: Int,
     interfaces: [Int], when: [WhenBound], problems: [Problem])
 
+// What every type is known to be from the moment it's interned, so that asking costs nothing:
+// how many types make it up, itself included (capped, as a type made of shared parts can be
+// larger than anything worth counting), and whether it mentions a type parameter, a `Self`, an
+// interface (a joined one included), or a type that isn't known.
+type TypeFacts(size: Int, hasParams: Bool, hasSelf: Bool, hasInterface: Bool, hasUnknown: Bool)
+
 // The type an alias names, with the aliases it names followed, or `UnknownType` and `cyclic` when
 // following them leads back to it.
 type AliasTarget(of: Int, cyclic: Bool)
@@ -256,6 +265,7 @@ type Tables<X>(
     pairNames: [String],
     types: Interner,
     typeData: [TypeData],
+    typeFacts: [TypeFacts],
     more: X
 )
 
@@ -270,7 +280,7 @@ def newTables<X>(more: X): Tables<X> => Tables(
     memo(None), memo(None), memo(AliasTarget(-1, true)), memo([]),
     newInterner(), newInterner(), [], [], [],
     newInterner(), newInterner(), newInterner(), [], [],
-    newInterner(), [],
+    newInterner(), [], [],
     more
 )
 

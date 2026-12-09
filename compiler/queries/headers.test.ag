@@ -1,3 +1,4 @@
+import lang.time : monotonicNanos
 import std.string
 import silver.db
 import silver.syntax
@@ -6,6 +7,7 @@ import silver.queries.tables
 import silver.queries.codes
 import silver.queries.database
 import silver.queries.names
+import silver.queries.layers
 import silver.queries.types
 
 def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
@@ -288,7 +290,7 @@ test "a type that can't be built, and one that grows" {
         type F<T>(f: (T) -> F<[T]>?)
         type Never2(x: Never)
         """)
-    expect(db.problems(file) == ["AG0075 2:6", "AG0075 6:13", "AG0092 7:6", "AG0092 9:6", "AG0075 10:6"])
+    expect(db.problems(file) == ["AG0075 2:6", "AG0075 6:13", "AG0092 7:6", "AG0092 9:14"])
 }
 
 test "`main` takes nothing or the program's arguments" {
@@ -405,4 +407,69 @@ test "a public interface can't name a private type" {
         private interface L { def l(x: Self, s: S): Int }
         """)
     expect(db.lines(file) == ["AG0039 4", "AG0039 5"])
+}
+
+test "a member a sum declares that can't be built is reported at it, and a product that grows at the field" {
+    mutable val db = newDatabase()
+    val file = db.add("a", "module a\ntype S = X(x: X) | Nothing\ntype G<T>(a: Int, b: G<[T]>?)\n")
+    expect(db.problems(file) == ["AG0075 2:10", "AG0092 3:22"])
+}
+
+// ---- What the checks cost ----
+
+// Nanoseconds for a plain loop of array reads and writes, the fastest of five, to say how fast this
+// build runs code at all: the interpreter is a hundred times slower than optimized code, and the
+// limits below are a multiple of this so the same tests serve every backend.
+def loopNanos(): Int {
+    mutable val fastest = 0
+    for round in 0..5 {
+        mutable val xs = [0, 1, 2, 3, 4, 5, 6, 7]
+        val started = monotonicNanos()
+        for i in 0..200000 {
+            xs[i % 8] = xs[(i + 1) % 8] + i
+        }
+        val spent = monotonicNanos() - started
+        if xs[0] >= 0 && (round == 0 || spent < fastest) {
+            fastest = spent
+        }
+    }
+    fastest
+}
+
+// What's wrong with a file, and how long a fresh database takes to say so, as a multiple of `loopNanos`.
+def loopsToCheck(text: String): ([String], Float) {
+    val baseline = loopNanos()
+    val started = monotonicNanos()
+    mutable val db = newDatabase()
+    val file = db.add("a", text)
+    val found = db.problems(file)
+    (found, Float(monotonicNanos() - started) / Float(baseline))
+}
+
+// Each type holds the next one twice, so there are 2^40 ways down to the last: what each needs is
+// worked out once, not once for each way to it, as it is whether one grows.
+test "whether a type can be built, or grows, is worked out once for each type it reaches" {
+    mutable val text = "module a\n"
+    for i in 0..40 {
+        text ~= "type T{i}(a: T{i + 1}, b: T{i + 1}?)\ntype G{i}<A>(a: G{i + 1}<A>, b: G{i + 1}<[A]>?)\n"
+    }
+    text ~= "type T40(x: Int)\ntype G40<A>(x: A)\n"
+    val (found, loops) = loopsToCheck(text)
+    expect(found == [])
+    // About 5 loops interpreted, 15 compiled and 80 optimized, where the loop gains more than this;
+    // done once for each way down, it would never finish.
+    expect(loops < 1000.0, "took {loops} loops")
+}
+
+// Each alias pairs the one before with itself, so the last is a type of 2^30 parts, all shared.
+test "a type made of shared parts is worked on once for each part" {
+    mutable val text = "module a\nalias A0 = Int\n"
+    for i in 1..31 {
+        text ~= "alias A{i} = (A{i - 1}, A{i - 1})\n"
+    }
+    text ~= "type T(x: A30)\ntype G<U>(x: A30, u: U, g: G<U>?)\ntype H(g: G<A30>, h: [H])\n"
+    val (found, loops) = loopsToCheck(text)
+    expect(found == [])
+    // About 1 loop interpreted, 2 compiled and 20 optimized; done once for each part, it would never finish.
+    expect(loops < 300.0, "took {loops} loops")
 }

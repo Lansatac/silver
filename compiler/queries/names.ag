@@ -32,15 +32,10 @@ import silver.queries.naming
 import silver.queries.tables
 import silver.queries.codes
 import silver.queries.database
-import silver.queries.headers
 
-// Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
-// appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
-def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ [computeHead, computeSequence, computeShape,
-    computeDeclared, computeDeclares, computeModuleHome, computeImports, computeMemberForwards, computeExports,
-    computeLookup, computeCheck, computeProgram, computeForwarding] ~ headerComputes()
-
-def newDatabase(): Database => newDb(newTables(()), computes())
+def nameComputes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => [computeHead, computeSequence, computeShape, computeDeclared,
+    computeDeclares, computeModuleHome, computeImports, computeMemberForwards, computeExports, computeLookup, computeCheck,
+    computeProgram, computeForwarding]
 
 // ---- Asking ----
 
@@ -199,21 +194,6 @@ private def computeShape<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
     val n = root(t)
     val k = kind(t, n)
     val main = mainToken(t, n)
-    mutable val members: [SumMember] = []
-    if k == TypeDecl && child(t, n, 2) != 0 {
-        for m in children(t, child(t, n, 2)) {
-            val mk = kind(t, m)
-            if mk == ValuesMember || mk == InlineMember {
-                members ~= [SumMember(tokenText(t, mainToken(t, m)), tokenStart(t, mainToken(t, m)), tokenEnd(t, mainToken(t, m)), true)]
-            } else if mk == NamedType && isPlain(t, m) {
-                members ~= [SumMember(tokenText(t, mainToken(t, m)), nodeStart(t, m), nodeEnd(t, m), true)]
-            } else if mk == ExistingMember && kind(t, child(t, m, 0)) == NamedType && isPlain(t, child(t, m, 0)) {
-                val named = child(t, m, 0)
-                members ~= [SumMember(tokenText(t, mainToken(t, named)), nodeStart(t, named), nodeEnd(t, named), false)]
-            }
-        }
-    }
-    val name = if k == Test || k == Conform => bareName(t, n) else tokenText(t, main)
     val isIntrinsic = k == IntrinsicFunction || k == IntrinsicType || k == IntrinsicAlias
     mutable val typeParams: [String] = []
     if (k == Function || k == IntrinsicFunction || k == TypeDecl || k == IntrinsicType || k == Interface) && child(t, n, 0) != 0 {
@@ -221,8 +201,56 @@ private def computeShape<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
             typeParams ~= [tokenText(t, mainToken(t, p))]
         }
     }
+    mutable val members: [SumMember] = []
+    if k == TypeDecl && child(t, n, 2) != 0 {
+        for m in children(t, child(t, n, 2)) {
+            val mk = kind(t, m)
+            if mk == ValuesMember {
+                members ~= [SumMember(tokenText(t, mainToken(t, m)), tokenStart(t, mainToken(t, m)), tokenEnd(t, mainToken(t, m)), true, [])]
+            } else if mk == InlineMember {
+                mutable val mentioned: [Bool] = []
+                for _ in typeParams {
+                    mentioned ~= [false]
+                }
+                mentions(t, child(t, m, 0), typeParams, mutable mentioned)
+                mutable val params: [Int] = []
+                for i in 0..length(mentioned) {
+                    if mentioned[i] {
+                        params ~= [i]
+                    }
+                }
+                members ~= [SumMember(tokenText(t, mainToken(t, m)), tokenStart(t, mainToken(t, m)), tokenEnd(t, mainToken(t, m)), true,
+                    params)]
+            } else if mk == NamedType && isPlain(t, m) {
+                members ~= [SumMember(tokenText(t, mainToken(t, m)), nodeStart(t, m), nodeEnd(t, m), true, [])]
+            } else if mk == ExistingMember && kind(t, child(t, m, 0)) == NamedType && isPlain(t, child(t, m, 0)) {
+                val named = child(t, m, 0)
+                members ~= [SumMember(tokenText(t, mainToken(t, named)), nodeStart(t, named), nodeEnd(t, named), false, [])]
+            }
+        }
+    }
+    val name = if k == Test || k == Conform => bareName(t, n) else tokenText(t, main)
     db.tables.shapes.store(item, Some(Shape(itemKind(k), name, isPrivate(t, n), isIntrinsic, tokenStart(t, main), tokenEnd(t, main),
         members, typeParams)))
+}
+
+// Which of a sum's type parameters the types under a node name: a type named by one word is a type
+// parameter when the sum has one of that name, as nothing in a member's fields can hide it.
+private def mentions(t: Tree, n: Int, typeParams: [String], mutable mentioned: [Bool]): Unit {
+    if n == 0 {
+        return
+    }
+    if kind(t, n) == NamedType && firstToken(t, n) == mainToken(t, n) {
+        val name = tokenText(t, mainToken(t, n))
+        for i in 0..length(typeParams) {
+            if typeParams[i] == name {
+                mentioned[i] = true
+            }
+        }
+    }
+    for c in children(t, n) {
+        mentions(t, c, typeParams, mutable mentioned)
+    }
 }
 
 // Whether a NamedType is one name: no module path before it and no type arguments.
@@ -845,23 +873,6 @@ private def hasEntity(entities: [Entity], e: Entity): Bool {
 // What's wrong with a file's names: between its own declarations, then what `check` found.
 def nameProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] => db.declared(file).problems ~ db.check(file)
 
-// Every message about a file, where it is now, in the order of their places: its syntax errors and
-// what `items` says, and what's wrong with its names, an earlier layer's first where two are at one
-// place.
-def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
-    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file))
-    mutable val ordered: [Located] = []
-    mutable val next = 0
-    for e in db.fileDiagnostics(file) {
-        while next < length(names) && before(names[next].place, e.place) {
-            ordered ~= [names[next]]
-            next += 1
-        }
-        ordered ~= [e]
-    }
-    ordered ~ names[next..length(names)]
-}
-
 // What's wrong between the packages, which is in no one file's answer: a package that lists a
 // program, at the program's `main`; and, at no place, which is a Place with no path, packages whose
 // lists lead back to themselves and a prelude that isn't there.
@@ -922,4 +933,3 @@ private def usesLeadBack<X>(mutable db: Db<Tables<X>>, home: Int): String? {
     None
 }
 
-private def before(a: Place, b: Place): Bool => a.line < b.line || (a.line == b.line && a.column < b.column)

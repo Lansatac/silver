@@ -7,14 +7,54 @@ module silver.queries.types
 import silver.db
 import silver.queries.tables
 
-// The number of a type, given it the first time.
+// The number of a type, given it the first time, when its facts are worked out from its parts'.
 def typeNumber<X>(mutable tables: Tables<X>, data: TypeData): Int {
     val number = tables.types.intern(typeKey(data))
     if number == length(tables.typeData) {
         tables.typeData ~= [data]
+        tables.typeFacts ~= [factsOf(tables.typeFacts, data)]
     }
     number
 }
+
+private val sizeCap: Int = 1000000000
+
+private def factsOf(known: [TypeFacts], data: TypeData): TypeFacts {
+    mutable val size = 1
+    mutable val hasParams = false
+    mutable val hasSelf = false
+    mutable val hasInterface = false
+    mutable val hasUnknown = false
+    match data {
+        ParamOf(_, _, _) => {
+            hasParams = true
+        }
+        SelfOf(_) => {
+            hasSelf = true
+        }
+        NamedOf(_, _, _, _, isInterface) => {
+            hasInterface = isInterface
+        }
+        JoinedOf(_) => {
+            hasInterface = true
+        }
+        UnknownType => {
+            hasUnknown = true
+        }
+        _ => ()
+    }
+    for p in partsOfData(data) {
+        val f = known[p]
+        size = if size + f.size > sizeCap => sizeCap else size + f.size
+        hasParams = hasParams || f.hasParams
+        hasSelf = hasSelf || f.hasSelf
+        hasInterface = hasInterface || f.hasInterface
+        hasUnknown = hasUnknown || f.hasUnknown
+    }
+    TypeFacts(size, hasParams, hasSelf, hasInterface, hasUnknown)
+}
+
+private def factsAbout<X>(db: Db<Tables<X>>, t: Int): TypeFacts => if t < 0 => TypeFacts(1, false, false, false, true) else db.tables.typeFacts[t]
 
 def typeOf<X>(db: Db<Tables<X>>, t: Int): TypeData => if t < 0 => UnknownType else db.tables.typeData[t]
 
@@ -117,6 +157,9 @@ private def grouped<X>(db: Db<Tables<X>>, t: Int): String => match typeOf(db, t)
 
 // A type with the type parameters of `owner` replaced by `args`, the `index`th by `args[index]`.
 def substitute<X>(mutable db: Db<Tables<X>>, t: Int, owner: Int, args: [Int]): Int {
+    if !hasParams(db, t) {
+        return t
+    }
     val data = typeOf(db, t)
     match data {
         ParamOf(o, index, _) => if o == owner && index < length(args) => args[index] else t
@@ -155,7 +198,9 @@ def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [Int], owner: Int, args: [In
 }
 
 // The types directly inside a type: its arguments, elements, parameters and result, and the like.
-def partsOf<X>(db: Db<Tables<X>>, t: Int): [Int] => match typeOf(db, t) {
+def partsOf<X>(db: Db<Tables<X>>, t: Int): [Int] => partsOfData(typeOf(db, t))
+
+private def partsOfData(data: TypeData): [Int] => match data {
     NamedOf(_, _, _, args, _) => args
     OptionOf(inner) => [inner]
     ArrayOf(element) => [element]
@@ -167,23 +212,34 @@ def partsOf<X>(db: Db<Tables<X>>, t: Int): [Int] => match typeOf(db, t) {
     _ => []
 }
 
-// How many types make up a type, itself included.
-def typeSize<X>(db: Db<Tables<X>>, t: Int): Int {
-    mutable val size = 1
-    for p in partsOf(db, t) {
-        size += typeSize(db, p)
-    }
-    size
-}
+// How many types make up a type, itself included, up to a billion.
+def typeSize<X>(db: Db<Tables<X>>, t: Int): Int => factsAbout(db, t).size
+
+// Whether a type mentions a type parameter of anything.
+def hasParams<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasParams
+
+// Whether a type names an interface anywhere in it.
+def namesInterface<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasInterface
+
+// Whether a type is, or has in it, a type that isn't known.
+def mentionsUnknown<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasUnknown
+
+// Whether a type mentions `Self`.
+def mentionsSelf<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasSelf
 
 // The indices of `owner`'s type parameters a type mentions, each once, in the order met.
 def paramsIn<X>(db: Db<Tables<X>>, t: Int, owner: Int): [Int] {
     mutable val found: [Int] = []
-    db.collectParams(t, owner, mutable found)
+    mutable val seen: [Int: Bool] = [:]
+    db.collectParams(t, owner, mutable found, mutable seen)
     found
 }
 
-private def collectParams<X>(db: Db<Tables<X>>, t: Int, owner: Int, mutable found: [Int]): Unit {
+private def collectParams<X>(db: Db<Tables<X>>, t: Int, owner: Int, mutable found: [Int], mutable seen: [Int: Bool]): Unit {
+    if !hasParams(db, t) || seen[t] != None {
+        return
+    }
+    seen[t] = true
     match typeOf(db, t) {
         ParamOf(o, index, _) => {
             if o == owner && !contains(found, index) {
@@ -192,47 +248,10 @@ private def collectParams<X>(db: Db<Tables<X>>, t: Int, owner: Int, mutable foun
         }
         _ => {
             for p in partsOf(db, t) {
-                db.collectParams(p, owner, mutable found)
+                db.collectParams(p, owner, mutable found, mutable seen)
             }
         }
     }
-}
-
-// Whether a type names an interface anywhere in it.
-def namesInterface<X>(db: Db<Tables<X>>, t: Int): Bool {
-    match typeOf(db, t) {
-        NamedOf(_, _, _, _, isInterface) => {
-            if isInterface {
-                return true
-            }
-        }
-        JoinedOf(_) => {
-            return true
-        }
-        _ => ()
-    }
-    for p in partsOf(db, t) {
-        if namesInterface(db, p) {
-            return true
-        }
-    }
-    false
-}
-
-// Whether a type mentions `Self`.
-def mentionsSelf<X>(db: Db<Tables<X>>, t: Int): Bool {
-    match typeOf(db, t) {
-        SelfOf(_) => {
-            return true
-        }
-        _ => ()
-    }
-    for p in partsOf(db, t) {
-        if mentionsSelf(db, p) {
-            return true
-        }
-    }
-    false
 }
 
 def contains(xs: [Int], x: Int): Bool {

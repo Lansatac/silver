@@ -1,0 +1,34 @@
+// The database with every layer's queries, and every message about a file. Each layer imports only
+// the ones below it; this module is above them all.
+module silver.queries.layers
+
+import silver.db
+import silver.queries.tables
+import silver.queries.database
+import silver.queries.names
+import silver.queries.headers
+
+// Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
+// appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
+def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ nameComputes() ~ headerComputes()
+
+def newDatabase(): Database => newDb(newTables(()), computes())
+
+// Every message about a file, where it is now, in the order of their places: its syntax errors and
+// what `items` says, and what's wrong with its names and its declarations' types, an earlier
+// layer's first where two are at one place.
+def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
+    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file))
+    mutable val ordered: [Located] = []
+    mutable val next = 0
+    for e in db.fileDiagnostics(file) {
+        while next < length(names) && before(names[next].place, e.place) {
+            ordered ~= [names[next]]
+            next += 1
+        }
+        ordered ~= [e]
+    }
+    ordered ~ names[next..length(names)]
+}
+
+private def before(a: Place, b: Place): Bool => a.line < b.line || (a.line == b.line && a.column < b.column)

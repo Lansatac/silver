@@ -65,7 +65,9 @@ def headerProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
 
 // For each type parameter of an interface, the item `iface` with header `h`, whether only its
 // functions' results mention it, which makes it something a conformance says rather than part of
-// what it's for.
+// what it's for. The interfaces it requires aren't read: a parameter one of them takes in an argument
+// still can't tell two conformances apart, since this interface's functions, found by their
+// arguments, would differ only in what they return.
 def resultsOnly<X>(db: Db<Tables<X>>, iface: Int, h: Header): [Bool] {
     mutable val inResults: [Int] = []
     mutable val inParams: [Int] = []
@@ -270,8 +272,14 @@ type Scope(item: Int, file: Int, params: [String], iface: Int, following: [Int],
 type Allowed = NoInterface | WholeParameter | InResult | WholeResult
 
 // The problems found while resolving, and whether to keep them: an alias followed by another's
-// resolution is reported by its own header.
-type Found(problems: [Problem], report: Bool, cyclic: Bool, intoCycle: Bool)
+// resolution is reported by its own header. `followed` holds what each alias met while following a
+// chain came to, so that one named twice is followed once.
+type Found(problems: [Problem], report: Bool, cyclic: Bool, intoCycle: Bool, followed: [Int: Followed])
+
+// What following an alias came to: its type, whether it led into a cycle, and whether to the alias
+// being worked out. Neither depends on the chain it was met on: an alias that leads back to one
+// on the chain is on a cycle with it, and leads into that cycle wherever it's met.
+type Followed(of: Int, intoCycle: Bool, cyclic: Bool)
 
 private def problem(mutable found: Found, scope: Scope, code: String, message: String, start: Int, end: Int): Unit {
     if found.report {
@@ -396,6 +404,17 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
             w.start, w.end)
     }
     if e.member != "" {
+        mutable val params: [Int] = []
+        for m in shape.members {
+            if m.owned && m.name == e.member {
+                params = m.params
+            }
+        }
+        if length(args) != length(params) {
+            problem(mutable found, scope, wrongTypeArgumentCount, argumentCountMessage(shown, length(params), length(args)), w.start,
+                w.end)
+            return db.errorType()
+        }
         return db.tables.typeNumber(NamedOf(e.item, e.member, e.member, args, false))
     }
     if shape.kind == AliasItem {
@@ -410,10 +429,8 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
     }
     val isInterface = shape.kind == InterfaceItem
     if length(args) != length(shape.typeParams) {
-        val wanted = length(shape.typeParams)
-        val message = if wanted == 0 => "`{shown}` takes no type arguments" else
-            "`{shown}` takes {wanted} type argument{if wanted == 1 => "" else "s"}, and {length(args)} {if length(args) == 1 => "is" else "are"} given"
-        problem(mutable found, scope, wrongTypeArgumentCount, message, w.start, w.end)
+        problem(mutable found, scope, wrongTypeArgumentCount, argumentCountMessage(shown, length(shape.typeParams), length(args)),
+            w.start, w.end)
         return db.errorType()
     }
     val t = db.tables.typeNumber(NamedOf(e.item, "", shape.name, args, isInterface))
@@ -424,6 +441,10 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
     }
     t
 }
+
+private def argumentCountMessage(shown: String, wanted: Int, given: Int): String => if wanted == 0 =>
+    "`{shown}` takes no type arguments" else
+    "`{shown}` takes {wanted} type argument{if wanted == 1 => "" else "s"}, and {given} {if given == 1 => "is" else "are"} given"
 
 private def noArguments<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, mutable found: Found): Unit {
     if length(w.parts) > 0 {
@@ -450,17 +471,24 @@ private def follow<X>(mutable db: Db<Tables<X>>, item: Int, following: [Int], mu
         found.intoCycle = true
         return db.errorType()
     }
+    if val known = found.followed[item] {
+        found.cyclic = found.cyclic || known.cyclic
+        found.intoCycle = found.intoCycle || known.intoCycle
+        return known.of
+    }
     val d = db.declaration(item) ?? return db.errorType()
     val scope = Scope(item, itemFile(db, item), [], -1, following ~ [item], false)
-    mutable val quiet = Found([], false, false, false)
+    mutable val quiet = Found([], false, false, false, found.followed)
     val t = db.resolve(scope, d.target, NoInterface, mutable quiet)
+    found.followed = quiet.followed
+    found.followed[item] = Followed(t, quiet.intoCycle, quiet.cyclic)
     found.cyclic = found.cyclic || quiet.cyclic
     found.intoCycle = found.intoCycle || quiet.intoCycle
     t
 }
 
 private def computeAliasType<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    mutable val found = Found([], false, false, false)
+    mutable val found = Found([], false, false, false, [:])
     val t = db.follow(item, [], mutable found)
     db.tables.aliasTypes.store(item, if found.intoCycle => AliasTarget(db.errorType(), found.cyclic) else AliasTarget(t, false))
 }
@@ -474,10 +502,10 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         return db.tables.headers.store(item, None)
     }
     val file = itemFile(db, item)
-    mutable val found = Found([], true, false, false)
+    mutable val found = Found([], true, false, false, [:])
     // Nothing imports a companion test file, so what it declares is never seen outside it.
-    val exposes = !d.isPrivate && db.fileInfo(file).companionOf < 0 && (k == Function || k == NativeFunction || k == IntrinsicFunction || k == Constant || k == TypeDecl
-        || k == NativeType || k == Alias)
+    val exposes = !d.isPrivate && db.fileInfo(file).companionOf < 0 && (k == Function || k == NativeFunction || k == IntrinsicFunction
+        || k == Constant || k == TypeDecl || k == NativeType || k == Alias || k == Interface)
     mutable val names: [String] = []
     for p in d.typeParams {
         names ~= [p.name]
@@ -505,30 +533,28 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         result = db.resolve(scope, d.result, if hasBody => WholeResult else NoInterface, mutable found)
         interfaceResult = result >= 0 && namesInterface(db, result)
         if d.name == "main" && hasBody {
-            db.checkMain(scope, d, params, mutable found)
+            db.checkMain(scope, d, params, result, mutable found)
         }
     } else if k == TypeDecl || k == NativeType || k == IntrinsicType {
         fields = db.fieldTypes(scope, d.fields, mutable found)
+        val own = db.shape(item) ?? return db.tables.headers.store(item, None)
         for m in d.members {
             if !m.owned {
                 members ~= [MemberType(m.name, db.resolve(scope, m.written, NoInterface, mutable found), false, [])]
             } else {
-                val own = db.fieldTypes(scope, m.fields, mutable found)
-                mutable val mentioned: [Int] = []
-                for f in own {
-                    for i in paramsIn(db, f.of, item) {
-                        if !contains(mentioned, i) {
-                            mentioned ~= [i]
-                        }
-                    }
-                }
+                // The member's type parameters are the ones its shape says its fields mention, as
+                // what names it is held to.
                 mutable val args: [Int] = []
-                for i in 0..length(names) {
-                    if contains(mentioned, i) {
-                        args ~= [db.tables.typeNumber(ParamOf(item, i, names[i]))]
+                for s in own.members {
+                    if s.owned && s.name == m.name {
+                        for i in s.params {
+                            args ~= [db.tables.typeNumber(ParamOf(item, i, names[i]))]
+                        }
+                        break
                     }
                 }
-                members ~= [MemberType(m.name, db.tables.typeNumber(NamedOf(item, m.name, m.name, args, false)), true, own)]
+                members ~= [MemberType(m.name, db.tables.typeNumber(NamedOf(item, m.name, m.name, args, false)), true,
+                    db.fieldTypes(scope, m.fields, mutable found))]
             }
         }
     } else if k == Alias {
@@ -686,8 +712,22 @@ private def declaresType<X>(mutable db: Db<Tables<X>>, file: Int, name: String):
     false
 }
 
-// `main` takes nothing, or the program's arguments as a `[String]` it doesn't change.
-private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration, params: [Parameter], mutable found: Found): Unit {
+// `main` takes nothing, or the program's arguments as a `[String]` it doesn't change, and returns
+// `Unit` or `Unit ! E`.
+private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration, params: [Parameter], result: Int,
+    mutable found: Found): Unit {
+    if result >= 0 {
+        val unit = db.builtinType("Unit")
+        val fallible = match typeOf(db, result) {
+            UnionOf(success, _) => success == unit
+            UnknownType => true
+            _ => false
+        }
+        if result != unit && !fallible {
+            problem(mutable found, scope, mainInvalidDefinition, "`main` must return `Unit`, or `Unit ! E` for an error type `E`",
+                d.nameStart, d.nameEnd)
+        }
+    }
     if length(params) > 1 {
         problem(mutable found, scope, mainInvalidDefinition, "`main` takes no parameters, or one, the program's arguments, as " ~
             "`main(args: [String])`", d.nameStart, d.nameEnd)
@@ -711,21 +751,13 @@ private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration
 private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
     val h = db.header(item) ?? return db.tables.headerChecks.store(item, [])
     val d = db.declaration(item) ?? return db.tables.headerChecks.store(item, [])
-    mutable val found = Found([], true, false, false)
+    mutable val found = Found([], true, false, false, [:])
     val scope = Scope(item, itemFile(db, item), [], -1, [], false)
     val k = h.form
     if k == TypeDecl || k == NativeType {
-        val self = db.selfType(item, h, d.name)
-        if !db.buildable(self, []) {
-            db.reportUnbuildable(scope, h, d, mutable found)
-        }
+        db.checkBuildable(scope, h, d, mutable found)
         if length(h.typeParams) > 0 {
-            if val larger = db.grows(item, h) {
-                val again = db.substitute(larger, item, partsOf(db, larger))
-                problem(mutable found, scope, polymorphicRecursion, "`{d.name}` can't be instantiated, as it would need endlessly many " ~
-                    "types, each holding a larger one: `{typeText(db, self)}`, then `{typeText(db, larger)}`, then " ~
-                    "`{typeText(db, again)}`, and so on", d.nameStart, d.nameEnd)
-            }
+            db.checkGrowth(scope, h, d, mutable found)
         }
     } else if k == Interface {
         if val through = db.requirementCycle(item, h) {
@@ -744,149 +776,402 @@ private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
     db.tables.headerChecks.store(item, found.problems)
 }
 
-// The type a type declaration declares, at its own parameters.
-private def selfType<X>(mutable db: Db<Tables<X>>, item: Int, h: Header, name: String): Int {
+// The arguments that are a generic type's own parameters.
+private def ownParams<X>(mutable db: Db<Tables<X>>, item: Int, h: Header): [Int] {
     mutable val args: [Int] = []
     for i in 0..length(h.typeParams) {
         args ~= [db.tables.typeNumber(ParamOf(item, i, h.typeParams[i].name))]
     }
-    db.tables.typeNumber(NamedOf(item, "", name, args, false))
+    args
 }
 
-// Whether a value of a type can be built, with a type parameter taken to be one that can. `trying`
-// holds the declared types being worked out further up, which can't be built by needing themselves.
-private def buildable<X>(mutable db: Db<Tables<X>>, t: Int, trying: [Int]): Bool {
+// For a member a sum declares, written `NamedOf` with the sum's parameters it takes, the indices
+// of those parameters.
+private def memberPositions<X>(db: Db<Tables<X>>, t: Int): [Int] {
+    mutable val positions: [Int] = []
     match typeOf(db, t) {
-        BuiltinType(name) => name != "Never"
+        NamedOf(_, _, _, args, _) => {
+            for a in args {
+                match typeOf(db, a) {
+                    ParamOf(_, index, _) => {
+                        positions ~= [index]
+                    }
+                    _ => ()
+                }
+            }
+        }
+        _ => ()
+    }
+    positions
+}
+
+// ---- Whether a value of a type can be built ----
+
+// What building a value of each declared type reached from one needs, worked out together as the D
+// compiler does for a whole program: for a type, and for each member a sum declares, the sets of
+// its type parameters, as bits by index, any one of which being buildable is enough; none at all
+// means it can't be built. Each starts at none and grows until nothing changes, so a type that
+// could only be built from a value of itself is left with none. A slot is an item reached, with
+// its header and its nodes from `bases[slot]`: the type's, then one for each member in order.
+type Building(slots: [Int: Int], items: [Int], headers: [Header], bases: [Int], needs: [[Int]], dependents: [[Int]],
+    queued: [Bool], queue: [Int])
+
+private def checkBuildable<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d: Declaration, mutable found: Found): Unit {
+    mutable val b = Building([:], [], [], [], [], [], [], [])
+    _ = db.slotOf(mutable b, scope.item)
+    mutable val next = 0
+    while next < length(b.queue) {
+        val s = b.queue[next]
+        next += 1
+        b.queued[s] = false
+        if db.workOut(mutable b, s) {
+            for other in b.dependents[s] {
+                if !b.queued[other] {
+                    b.queued[other] = true
+                    b.queue ~= [other]
+                }
+            }
+        }
+    }
+    val base = b.bases[0]
+    val ending = if d.form == NativeType => "; a native type holds a structure by value, so it can't contain itself"
+        else "; an option or array field would end the recursion"
+    if length(b.needs[base]) == 0 {
+        val why = if length(h.members) == 0 => db.unbuildableField(mutable b, scope.item, h.fields) else "none of its members can be"
+        problem(mutable found, scope, uninhabitedType, "No value of `{d.name}` can ever be built, because {why}{ending}", d.nameStart,
+            d.nameEnd)
+        return
+    }
+    for j in 0..length(h.members) {
+        val m = h.members[j]
+        if m.owned && length(b.needs[base + 1 + j]) == 0 {
+            val why = db.unbuildableField(mutable b, scope.item, h.fields ~ m.fields)
+            problem(mutable found, scope, uninhabitedType, "No value of `{m.name}` can ever be built, because {why}{ending}",
+                d.members[j].start, d.members[j].end)
+        }
+    }
+}
+
+// The slot of an item, given it and queued to be worked out the first time; -1 for one that isn't a
+// declared type, whose values need nothing.
+private def slotOf<X>(mutable db: Db<Tables<X>>, mutable b: Building, item: Int): Int {
+    if val known = b.slots[item] {
+        return known
+    }
+    mutable val s = -1
+    if val h = db.header(item) {
+        if h.form == TypeDecl || h.form == NativeType {
+            s = length(b.items)
+            b.items ~= [item]
+            b.headers ~= [h]
+            b.bases ~= [length(b.needs)]
+            for _ in 0..length(h.members) + 1 {
+                b.needs ~= [[]]
+            }
+            b.dependents ~= [[]]
+            b.queued ~= [true]
+            b.queue ~= [s]
+        }
+    }
+    b.slots[item] = s
+    s
+}
+
+// Works a slot's needs out again from what's known of the others, and says whether they changed.
+private def workOut<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int): Bool {
+    val item = b.items[s]
+    val h = b.headers[s]
+    val base = b.bases[s]
+    mutable val memo: [Int: [Int]] = [:]
+    mutable val changed = false
+    mutable val sets: [Int] = []
+    if length(h.members) == 0 {
+        sets = db.fieldNeeds(mutable b, s, item, h.fields, mutable memo)
+    } else {
+        for j in 0..length(h.members) {
+            val m = h.members[j]
+            if m.owned {
+                val one = db.fieldNeeds(mutable b, s, item, h.fields ~ m.fields, mutable memo)
+                if one != b.needs[base + 1 + j] {
+                    b.needs[base + 1 + j] = one
+                    changed = true
+                }
+                sets ~= one
+            } else {
+                sets ~= db.canBuild(mutable b, s, item, m.of, mutable memo)
+            }
+        }
+        sets = minimal(sets)
+    }
+    if sets != b.needs[base] {
+        b.needs[base] = sets
+        changed = true
+    }
+    changed
+}
+
+private def fieldNeeds<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: Int, fields: [FieldType],
+    mutable memo: [Int: [Int]]): [Int] {
+    mutable val sets = [0]
+    for f in fields {
+        sets = both(sets, db.canBuild(mutable b, s, within, f.of, mutable memo))
+    }
+    sets
+}
+
+// The sets of `within`'s type parameters any one of which being buildable makes a value of a type
+// buildable, by what's known so far, recording that the slot `s` (or -1 for none) depends on the
+// types it names. A type is worked out once for each time a slot is.
+private def canBuild<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: Int, t: Int, mutable memo: [Int: [Int]]): [Int] {
+    if t < 0 {
+        return [0]
+    }
+    if val known = memo[t] {
+        return known
+    }
+    mutable val sets = [0]
+    match typeOf(db, t) {
+        ParamOf(owner, index, _) => {
+            if owner == within && index < 62 {
+                sets = [1 << index]
+            }
+        }
         TupleOf(elements) => {
             for e in elements {
-                if !db.buildable(e, trying) {
-                    return false
-                }
+                sets = both(sets, db.canBuild(mutable b, s, within, e, mutable memo))
             }
-            true
-        }
-        UnionOf(success, errors) => {
-            if db.buildable(success, trying) {
-                return true
-            }
-            for e in errors {
-                if db.buildable(e, trying) {
-                    return true
-                }
-            }
-            false
         }
         NamedOf(item, member, _, args, isInterface) => {
-            if isInterface || member != "" {
-                return true
+            if !isInterface {
+                sets = db.namedNeeds(mutable b, s, within, item, member, args, mutable memo)
             }
-            // A type that needs itself, at any type arguments, before it can be built can't be built
-            // that way: at the same ones it never ends, and at others it grows without end.
-            if contains(trying, item) {
-                return false
-            }
-            val h = db.header(item) ?? return true
-            val inner = trying ~ [item]
-            if h.form != TypeDecl && h.form != NativeType {
-                return true
-            }
-            if length(h.members) == 0 {
-                return db.fieldsBuildable(h.fields, item, args, inner)
-            }
-            for m in h.members {
-                val can = if m.owned => db.fieldsBuildable(m.fields, item, args, inner)
-                    else db.buildable(db.substitute(m.of, item, args), inner)
-                if can {
-                    return true
-                }
-            }
-            false
         }
-        _ => true
+        _ => ()
     }
+    memo[t] = sets
+    sets
 }
 
-private def fieldsBuildable<X>(mutable db: Db<Tables<X>>, fields: [FieldType], owner: Int, args: [Int], trying: [Int]): Bool {
+private def namedNeeds<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: Int, item: Int, member: String, args: [Int],
+    mutable memo: [Int: [Int]]): [Int] {
+    val named = db.slotOf(mutable b, item)
+    if named < 0 {
+        return [0]
+    }
+    if s >= 0 && !contains(b.dependents[named], s) {
+        b.dependents[named] ~= [s]
+    }
+    val h = b.headers[named]
+    mutable val node = b.bases[named]
+    mutable val positions: [Int] = []
+    for k in 0..length(args) {
+        positions ~= [k]
+    }
+    if member != "" {
+        mutable val j = -1
+        for i in 0..length(h.members) {
+            if h.members[i].owned && h.members[i].name == member {
+                j = i
+            }
+        }
+        if j < 0 {
+            return [0]
+        }
+        node += 1 + j
+        positions = memberPositions(db, h.members[j].of)
+    }
+    val needed = b.needs[node]
+    mutable val sets: [Int] = []
+    for set in needed {
+        mutable val met = [0]
+        for k in 0..length(args) {
+            if k < length(positions) && positions[k] < 62 && (set >> positions[k]) & 1 == 1 {
+                met = both(met, db.canBuild(mutable b, s, within, args[k], mutable memo))
+            }
+        }
+        sets ~= met
+    }
+    minimal(sets)
+}
+
+// The first of some fields whose type can't be built, as a reason, once the needs are known.
+private def unbuildableField<X>(mutable db: Db<Tables<X>>, mutable b: Building, item: Int, fields: [FieldType]): String {
     for f in fields {
-        if !db.buildable(db.substitute(f.of, owner, args), trying) {
-            return false
+        mutable val memo: [Int: [Int]] = [:]
+        if length(db.canBuild(mutable b, -1, item, f.of, mutable memo)) == 0 {
+            return "its field `{f.name}: {typeText(db, f.of)}` can't be"
         }
     }
-    true
+    "its fields can't be"
 }
 
-private def reportUnbuildable<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d: Declaration, mutable found: Found): Unit {
-    val self = db.selfType(scope.item, h, d.name)
-    mutable val why = ""
-    if length(h.members) == 0 {
-        for f in h.fields {
-            if why == "" && !db.buildable(f.of, [scope.item]) {
-                why = ", because its field `{f.name}: {typeText(db, f.of)}` can't be"
+// Each union of a set from `a` and one from `b`.
+private def both(a: [Int], b: [Int]): [Int] {
+    mutable val sets: [Int] = []
+    for x in a {
+        for y in b {
+            sets ~= [x | y]
+        }
+    }
+    minimal(sets)
+}
+
+// The sets none of the others is inside, in increasing order, each once.
+private def minimal(sets: [Int]): [Int] {
+    mutable val ordered: [Int] = []
+    for set in sets {
+        mutable val at = 0
+        while at < length(ordered) && ordered[at] < set {
+            at += 1
+        }
+        if at == length(ordered) || ordered[at] != set {
+            ordered = ordered[0..at] ~ [set] ~ ordered[at..length(ordered)]
+        }
+    }
+    mutable val kept: [Int] = []
+    for set in ordered {
+        mutable val inside = false
+        for k in kept {
+            inside = inside || (k & set) == k
+        }
+        if !inside {
+            kept ~= [set]
+        }
+    }
+    kept
+}
+
+// ---- Whether a generic type grows ----
+
+// A use, in the declared type `from`, of the generic type `to` (a sum, for a member it declares) with
+// `args` in terms of `from`'s parameters, `positions[k]` being the parameter of `to` that `args[k]`
+// is for; and `field`, the field of `from` it's in when `from` is a product, else -1.
+type Use(from: Int, to: Int, member: String, name: String, args: [Int], positions: [Int], field: Int)
+
+// An edge from a type parameter to one of a type it uses, whose argument mentions the first; it grows
+// unless the argument is the parameter itself.
+type Edge(to: Int, use: Int, grows: Bool)
+
+// The type parameters a generic type's own lead to by its uses and theirs, each a node: the slot of
+// an item reached has its header and its parameters' nodes from `bases[slot]`.
+type Growth(slots: [Int: Int], items: [Int], headers: [Header], bases: [Int], uses: [Use], edges: [[Edge]])
+
+// A generic type grows when following its uses leads from one of its parameters, through an edge
+// that grows, back to that parameter: around such a cycle the arguments get larger every time. With
+// none, around every cycle they only pass parameters along or swap them, and there are finitely
+// many instances. This is the D compiler's check, from one type's parameters.
+private def checkGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d: Declaration, mutable found: Found): Unit {
+    mutable val g = Growth([:], [], [], [], [], [])
+    _ = db.growthSlot(mutable g, scope.item)
+    mutable val next = 0
+    while next < length(g.items) {
+        db.loadUses(mutable g, next)
+        next += 1
+    }
+    for p in 0..length(h.typeParams) {
+        val source = g.bases[0] + p
+        for e in g.edges[source] {
+            if !e.grows {
+                continue
+            }
+            if val path = way(g, e.to, source) {
+                db.reportGrowth(scope, h, d, g, [e.use] ~ path, mutable found)
+                return
             }
         }
     }
-    val byValue = if d.form == NativeType => "; a native type holds a structure by value, so it can't contain itself" else ""
-    problem(mutable found, scope, uninhabitedType, "No value of `{d.name}` can ever be built{why}{byValue}", d.nameStart, d.nameEnd)
 }
 
-// The first instance of a generic type that holding it leads back to at larger type arguments, or None.
-private def grows<X>(mutable db: Db<Tables<X>>, item: Int, h: Header): Int? {
-    mutable val start: [Int] = []
-    for i in 0..length(h.typeParams) {
-        start ~= [db.tables.typeNumber(ParamOf(item, i, h.typeParams[i].name))]
+private def growthSlot<X>(mutable db: Db<Tables<X>>, mutable g: Growth, item: Int): Int {
+    if val known = g.slots[item] {
+        return known
     }
-    mutable val explored: [Int] = []
-    db.growsFrom(item, item, start, sizeOfAll(db, start), mutable explored)
+    mutable val s = -1
+    if val h = db.header(item) {
+        if (h.form == TypeDecl || h.form == NativeType) && length(h.typeParams) > 0 {
+            s = length(g.items)
+            g.items ~= [item]
+            g.headers ~= [h]
+            g.bases ~= [length(g.edges)]
+            for _ in h.typeParams {
+                g.edges ~= [[]]
+            }
+        }
+    }
+    g.slots[item] = s
+    s
 }
 
-// Each type is explored once, at the first type arguments it's reached with.
-private def growsFrom<X>(mutable db: Db<Tables<X>>, goal: Int, at: Int, args: [Int], size: Int, mutable explored: [Int]): Int? {
-    explored ~= [at]
-    val h = db.header(at) ?? return None
-    mutable val held: [Int] = []
-    for f in h.fields {
-        held ~= [db.substitute(f.of, at, args)]
+// The uses in a slot's fields and members, and the edges they give.
+private def loadUses<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int): Unit {
+    val h = g.headers[s]
+    for i in 0..length(h.fields) {
+        db.usesIn(mutable g, s, h.fields[i].of, if length(h.members) == 0 => i else -1)
     }
     for m in h.members {
         if m.owned {
             for f in m.fields {
-                held ~= [db.substitute(f.of, at, args)]
+                db.usesIn(mutable g, s, f.of, -1)
             }
         } else {
-            held ~= [db.substitute(m.of, at, args)]
+            db.usesIn(mutable g, s, m.of, -1)
         }
     }
+}
+
+private def usesIn<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int, t: Int, field: Int): Unit {
+    val from = g.items[s]
     mutable val named: [Int] = []
-    for t in held {
-        db.namedIn(t, mutable named)
-    }
+    mutable val seen: [Int: Bool] = [:]
+    db.namedIn(t, mutable named, mutable seen)
     for n in named {
         match typeOf(db, n) {
-            NamedOf(next, member, _, nextArgs, isInterface) => {
-                if isInterface || member != "" || length(nextArgs) == 0 {
+            NamedOf(to, member, name, args, isInterface) => {
+                if isInterface || mentionsUnknown(db, n) {
                     continue
                 }
-                if next == goal {
-                    if sizeOfAll(db, nextArgs) > size {
-                        return Some(n)
+                val target = db.growthSlot(mutable g, to)
+                if target < 0 {
+                    continue
+                }
+                mutable val positions: [Int] = []
+                if member == "" {
+                    for k in 0..length(args) {
+                        positions ~= [k]
                     }
-                    continue
+                } else {
+                    for m in g.headers[target].members {
+                        if m.owned && m.name == member {
+                            positions = memberPositions(db, m.of)
+                        }
+                    }
                 }
-                if contains(explored, next) {
-                    continue
-                }
-                if val larger = db.growsFrom(goal, next, nextArgs, size, mutable explored) {
-                    return Some(larger)
+                val use = length(g.uses)
+                g.uses ~= [Use(from, to, member, name, args, positions, field)]
+                for k in 0..length(args) {
+                    if k >= length(positions) {
+                        break
+                    }
+                    for p in paramsIn(db, args[k], from) {
+                        val grows = match typeOf(db, args[k]) {
+                            ParamOf(owner, index, _) => owner != from || index != p
+                            _ => true
+                        }
+                        g.edges[g.bases[s] + p] ~= [Edge(g.bases[target] + positions[k], use, grows)]
+                    }
                 }
             }
             _ => ()
         }
     }
-    None
 }
 
-private def namedIn<X>(db: Db<Tables<X>>, t: Int, mutable found: [Int]): Unit {
+// The declared types in a type that mention a type parameter, outermost first, each once.
+private def namedIn<X>(db: Db<Tables<X>>, t: Int, mutable found: [Int], mutable seen: [Int: Bool]): Unit {
+    if !hasParams(db, t) || seen[t] != None {
+        return
+    }
+    seen[t] = true
     match typeOf(db, t) {
         NamedOf(_, _, _, _, _) => {
             found ~= [t]
@@ -894,16 +1179,78 @@ private def namedIn<X>(db: Db<Tables<X>>, t: Int, mutable found: [Int]): Unit {
         _ => ()
     }
     for p in partsOf(db, t) {
-        db.namedIn(p, mutable found)
+        db.namedIn(p, mutable found, mutable seen)
     }
 }
 
-private def sizeOfAll<X>(db: Db<Tables<X>>, ts: [Int]): Int {
-    mutable val size = 0
-    for t in ts {
-        size += typeSize(db, t)
+// The uses on a shortest way from one node to another, or None when there's none.
+private def way(g: Growth, start: Int, goal: Int): [Int]? {
+    if start == goal {
+        return Some([])
     }
-    size
+    mutable val reachedBy: [Int: Int] = [:]
+    mutable val previous: [Int: Int] = [:]
+    mutable val frontier = [start]
+    mutable val seen: [Int: Bool] = [:]
+    seen[start] = true
+    while length(frontier) > 0 {
+        mutable val further: [Int] = []
+        for node in frontier {
+            for e in g.edges[node] {
+                if seen[e.to] != None {
+                    continue
+                }
+                seen[e.to] = true
+                reachedBy[e.to] = e.use
+                previous[e.to] = node
+                if e.to == goal {
+                    mutable val path: [Int] = []
+                    mutable val at = goal
+                    while at != start {
+                        path = [reachedBy[at] ?? 0] ~ path
+                        at = previous[at] ?? start
+                    }
+                    return Some(path)
+                }
+                further ~= [e.to]
+            }
+        }
+        frontier = further
+    }
+    None
+}
+
+// Reported at the field a product's cycle starts in, or at a sum's name, with the instances
+// following the cycle leads to: around it twice, or once when it's long.
+private def reportGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d: Declaration, g: Growth, cycle: [Int],
+    mutable found: Found): Unit {
+    mutable val current = db.ownParams(scope.item, h)
+    val self = db.tables.typeNumber(NamedOf(scope.item, "", d.name, current, false))
+    mutable val shown = "`{typeText(db, self)}`"
+    val laps = if length(cycle) > 2 => 1 else 2
+    for _ in 0..laps {
+        for u in cycle {
+            val use = g.uses[u]
+            mutable val args: [Int] = []
+            for a in use.args {
+                args ~= [db.substitute(a, use.from, current)]
+            }
+            val instance = db.tables.typeNumber(NamedOf(use.to, use.member, use.name, args, false))
+            shown ~= ", then `{typeText(db, instance)}`"
+            val toHeader = g.headers[g.slots[use.to] ?? 0]
+            current = db.ownParams(use.to, toHeader)
+            for k in 0..length(args) {
+                if k < length(use.positions) {
+                    current[use.positions[k]] = args[k]
+                }
+            }
+        }
+    }
+    val first = g.uses[cycle[0]]
+    val (start, end) = if first.field >= 0 => (d.fields[first.field].annotation.start, d.fields[first.field].annotation.end)
+        else (d.nameStart, d.nameEnd)
+    problem(mutable found, scope, polymorphicRecursion, "`{d.name}` can't be instantiated, as it would need endlessly many types, " ~
+        "each holding a larger one: {shown}, and so on", start, end)
 }
 
 // The interfaces an interface's requirements lead through back to it, as ", through `B`", or None.

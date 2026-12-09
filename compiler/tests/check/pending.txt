@@ -28,6 +28,9 @@ rejected/nested-overload-duplicate
 rejected/nested-overload-mutable-duplicate
 rejected/overload-mutable-duplicate
 
+# Errors in bodies under codes the header layer reports in declarations, which the layer that types
+# bodies (silver-ynm4.3) takes out of this list.
+#
 # An interface name, or a type an interface-named result hides, in a body: a `val`'s annotation,
 # a pattern's binding, a lambda's parameter, and what a body returns through an interface name.
 rejected/interface-floor-pattern

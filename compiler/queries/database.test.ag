@@ -4,6 +4,7 @@ import silver.syntax
 import silver.queries.naming
 import silver.queries.tables
 import silver.queries.names
+import silver.queries.layers
 
 // Two queries standing for what a later layer works out, one from an item's syntax and one from a
 // file's list of items. They keep no answer, so all that's seen of them is how often they run.

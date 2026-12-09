@@ -3,6 +3,7 @@ import silver.syntax
 import silver.queries.naming
 import silver.queries.tables
 import silver.queries.database
+import silver.queries.layers
 
 // A file of the package "", at the path its module's name gives.
 def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
