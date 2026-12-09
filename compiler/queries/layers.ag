@@ -38,12 +38,14 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
     ordered
 }
 
-// What's wrong that a package sees and that's in no file of its own, so in no file's `diagnostics`
-// for it: two conformances of packages it uses that overlap, for each package of the project.
-def usedDiagnostics<X>(mutable db: Db<Tables<X>>): [Located] {
+// What's wrong that a package sees and that no file's `diagnostics` has for it: two conformances
+// that overlap where a package it sees (itself, or one it uses, directly or through others) uses
+// both, placed in a file of a package that one uses. Each overlap is worked out once, by the lowest
+// package that sees it, and every package that sees that one has it here.
+def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: Int): [Located] {
     mutable val found: [Located] = []
-    for home in db.project().packages {
-        for p in db.usedOverlaps(home) {
+    for scope in db.seen(packageView(home)) {
+        for p in db.usedOverlaps(scope / 2) {
             found ~= db.located(placedIn(db, p), [p])
         }
     }

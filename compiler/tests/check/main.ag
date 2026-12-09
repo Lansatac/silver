@@ -334,7 +334,12 @@ private def reached(mutable db: Database, c: Case): [Int] {
 // Why a case isn't as expected, or "" when it is.
 private def verdict(mutable db: Database, c: Case): String {
     mutable val found = db.projectDiagnostics()
-    found ~= db.usedDiagnostics()
+    if val start = db.fileOf(c.start) {
+        val home = db.fileInfo(start).home
+        if home >= 0 {
+            found ~= db.packageDiagnostics(home)
+        }
+    }
     for file in db.reached(c) {
         found ~= db.diagnostics(file)
     }

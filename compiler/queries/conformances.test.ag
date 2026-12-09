@@ -222,10 +222,13 @@ test "two used packages that conform one pair overlap where both are used, and n
     val json = db.typeNamed(jsonFile, "Json", [])
     expect(startsWith(db.seenAs("both", point, json), "two: "))
     expect(db.seenAs("glue2", point, json) == "conform Point: Json <> as Json")
-    val found = db.usedDiagnostics()
+    val found = db.packageDiagnostics(db.packageOf("both") ?? -1)
     expect(length(found) == 1)
     expect(found[0].code == overlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
     expect(endsWith(found[0].message, "'both' sees both, from 'glue2' and 'glue'"))
+    for home in ["glue", "glue2", "app", "geometry"] {
+        expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
+    }
     for path in ["glue.ag", "glue2.ag", "both.ag"] {
         val file = db.fileOf(path) ?? panic("no {path}")
         expect(db.problems(file) == [])
@@ -274,11 +277,16 @@ test "a type that meets a bound only where both of two packages are used has two
     expect(db.seenAs("iter", both, iterable) == "conform Both: Iterable<[Int]> <> as Iterable<[Int]>")
     expect(db.seenAs("rng", both, iterable) == "conform<R,T> R: Iterable<R> <Both, Int> as Iterable<Both>")
     expect(startsWith(db.seenAs("app", both, iterable), "two: "))
-    // Reported by app, the lowest that sees it, and not again by top.
-    val found = db.usedDiagnostics()
-    expect(length(found) == 1)
-    expect(found[0].code == overlappingConformance && found[0].place.path == "lib.ag")
-    expect(endsWith(found[0].message, "'app' sees both, from 'lib' and 'iter'"))
+    // Worked out by app, the lowest that sees it, and reported for app and for top, which sees app.
+    for home in ["app", "top"] {
+        val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
+        expect(length(found) == 1)
+        expect(found[0].code == overlappingConformance && found[0].place.path == "lib.ag")
+        expect(endsWith(found[0].message, "'app' sees both, from 'lib' and 'iter'"))
+    }
+    for home in ["lib", "geo", "iter", "rng"] {
+        expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
+    }
 }
 
 // ---- Overlaps and requirements ----

@@ -131,7 +131,7 @@ private def give(mutable db: Database, path: String, home: String, modulePath: S
     if home == scripts => db.setScript(path, home, modulePath, text) else db.setFileIn(path, home, modulePath, text)
 
 // Asks for every file's items, every item's syntax, the names each file declares and what's wrong
-// with its imports and its conformances, and says how many items there are.
+// with its imports and its conformances, and each package's, and says how many items there are.
 private def askAll(mutable db: Database, files: [Int]): Int {
     mutable val count = 0
     for file in files {
@@ -144,6 +144,9 @@ private def askAll(mutable db: Database, files: [Int]): Int {
         _ = db.declared(file)
         _ = db.check(file)
         _ = db.conformanceProblems(file)
+    }
+    for home in db.project().packages {
+        _ = db.packageDiagnostics(home)
     }
     count
 }
