@@ -2149,9 +2149,9 @@ private final class TypeChecker
         }
     }
 
-    /// Checks an expression whose value lands where Unit is expected, so any type will do and
-    /// the value is dropped: a Unit function's body, a `while` body, an `if` without an `else`.
-    /// That reaches through blocks and `if` arms, so `if c => 1 else "a"` needs no common type.
+    /// Checks an expression whose value lands where Unit is expected: a Unit function's body, a
+    /// `while` body, an `if` without an `else`. Each leaf is held to the unused-value rule, through
+    /// blocks and `if` and `match` arms, which need no common type.
     private Type checkDiscarded(const Expr expr, BodyContext ctx)
     {
         Type dropped(Type type) => type == _types.never ? type : _types.unit;

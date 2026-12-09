@@ -1,0 +1,15 @@
+def f(): Int? => None
+def main(): Unit {
+    _ = None
+    _ = Some(1)
+    _ = f()
+    _ = if true => None else None
+    _ = if true => Some(1) else None
+    _ = { None }
+    mutable val i = 0
+    while i < 1 {
+        i += 1
+        _ = f()
+    }
+    printl("ok")
+}

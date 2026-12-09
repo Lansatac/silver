@@ -792,6 +792,8 @@ unittest
         .shouldReport(DiagnosticCode.UnusedValue, At("x", 2));
     analyzed("def g(): Unit {\n    val k = (x: Int): Unit => x\n}\ndef main(): Unit => ()")
         .shouldReport(DiagnosticCode.UnusedValue, At("x", 2));
+    analyzed(number ~ "def each(xs: [Int], f: (Int) -> Unit): Unit {\n    for x in xs { f(x) }\n}\ndef k(): Unit {\n    each([1], x => number())\n}\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("number()", 2));
     analyzed(number ~ "def h(x: Int): Unit {\n    match x {\n        1 => number()\n        _ => ()\n    }\n}\ndef main(): Unit => ()")
         .shouldReport(DiagnosticCode.UnusedValue, At("number()", 2));
     analyzed(number ~ `def a(): Unit { _ = number() }

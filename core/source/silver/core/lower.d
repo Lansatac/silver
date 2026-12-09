@@ -3483,7 +3483,7 @@ private final class Lowering
     // so these supply the types.
 
     /// `value` as a value of `type`: dropped when `type` is `Unit` and `value` has another type,
-    /// as a Unit function's body is, and otherwise unchanged.
+    /// and otherwise unchanged. Sema leaves only the `Unit?` of a `?.` call to be dropped this way.
     private Expr coerce(Expr value, Type type)
     {
         if (type != types.unit || value.type == types.unit || value.type == types.never) return value;
