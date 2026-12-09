@@ -2,11 +2,6 @@
 # compiler/tests/check reads: one to a line, as its directory and name. A case named here that
 # comes out as expected fails the stage, so this only shrinks.
 
-# What `main` can take is decided by its parameters' types.
-rejected/main-mutable-parameter
-rejected/main-parameter-type
-rejected/main-two-parameters
-
 # A name that two blanket imports bring is an error where it's used, in a body or a header.
 rejected/forward-blanket-clash
 rejected/import-blanket-clash
@@ -33,9 +28,15 @@ rejected/nested-overload-duplicate
 rejected/nested-overload-mutable-duplicate
 rejected/overload-mutable-duplicate
 
-# What a conformance may declare as a type parameter, and a second `when` on one, are decided
-# with a declaration's types.
-rejected/conform-parameter-builtin
-rejected/conform-parameter-module-type
-rejected/conform-parameter-twice
-rejected/conform-when-twice
+# An interface name, or a type an interface-named result hides, in a body: a `val`'s annotation,
+# a pattern's binding, a lambda's parameter, and what a body returns through an interface name.
+rejected/interface-floor-pattern
+rejected/interface-floor-private
+rejected/interface-floor-private-inside
+rejected/interface-floor-val
+rejected/interface-lambda-parameter
+
+# A call in a body that makes a generic function need itself at a larger type, and an `if type`
+# whose bound can't hold beside the function's.
+rejected/generic-growing-call
+rejected/if-type-impossible

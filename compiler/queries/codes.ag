@@ -20,10 +20,25 @@ val intrinsicOutsideLang: String = "AG0042"
 val forwardCycle: String = "AG0046"
 val companionOverload: String = "AG0051"
 val duplicateOverload: String = "AG0082"
+val unknownType: String = "AG0024"
+val privateTypeExposed: String = "AG0039"
+val recursiveAlias: String = "AG0040"
+val interfaceIsNotAType: String = "AG0044"
+val notAnInterface: String = "AG0045"
+val conformsTypeParameter: String = "AG0047"
+val requiresItself: String = "AG0048"
+val unknownWhenParameter: String = "AG0049"
+val uninhabitedType: String = "AG0075"
+val wrongTypeArgumentCount: String = "AG0077"
+val invalidBound: String = "AG0087"
+val polymorphicRecursion: String = "AG0092"
+val undecidedConformParameter: String = "AG0162"
 
 // Every code a query here reports, which is what the check against the conformance suite holds
 // them to: a case the D compiler rejects with one of these has to be rejected here with it.
 def reportedCodes(): [String] => [parseError, moduleNotFound, missingModuleDeclaration, moduleDeclarationMismatch,
     langImportsOutside, notInCompanion, importOutsideUses, usesProgram, packageCycle, duplicateDeclaration, ambiguousName,
     unknownModuleMember, mainInvalidDefinition, privateMember, intrinsicOutsideLang, forwardCycle, companionOverload,
-    duplicateOverload]
+    duplicateOverload, unknownType, privateTypeExposed, recursiveAlias, interfaceIsNotAType, notAnInterface, conformsTypeParameter,
+    requiresItself, unknownWhenParameter, uninhabitedType, wrongTypeArgumentCount, invalidBound, polymorphicRecursion,
+    undecidedConformParameter]

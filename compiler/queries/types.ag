@@ -1,0 +1,245 @@
+// The type table: every type a header names is a number here, given the first time the type is
+// seen and kept from then on, as items' numbers are. A type is interned by what it is, with its
+// parts as their numbers, so one type is one number and comparing two is comparing numbers. No
+// answer may turn on the order numbers were given: nothing is ordered by a type's number.
+module silver.queries.types
+
+import silver.db
+import silver.queries.tables
+
+// The number of a type, given it the first time.
+def typeNumber<X>(mutable tables: Tables<X>, data: TypeData): Int {
+    val number = tables.types.intern(typeKey(data))
+    if number == length(tables.typeData) {
+        tables.typeData ~= [data]
+    }
+    number
+}
+
+def typeOf<X>(db: Db<Tables<X>>, t: Int): TypeData => if t < 0 => UnknownType else db.tables.typeData[t]
+
+def errorType<X>(mutable db: Db<Tables<X>>): Int => db.tables.typeNumber(UnknownType)
+
+def builtinType<X>(mutable db: Db<Tables<X>>, name: String): Int => db.tables.typeNumber(BuiltinType(name))
+
+private def typeKey(data: TypeData): String => match data {
+    BuiltinType(name) => "b {name}"
+    NamedOf(item, member, name, args, isInterface) => "n {item} {member} {name} {numbers(args)} {isInterface}"
+    ParamOf(owner, index, name) => "p {owner} {index} {name}"
+    SelfOf(owner) => "s {owner}"
+    OptionOf(inner) => "o {inner}"
+    ArrayOf(element) => "a {element}"
+    DictionaryOf(key, value) => "d {key} {value}"
+    TupleOf(elements) => "t {numbers(elements)}"
+    FunctionOf(params, mutables, result) => "f {numbers(params)} {mutables} {result}"
+    UnionOf(success, errors) => "u {success} {numbers(errors)}"
+    JoinedOf(parts) => "j {numbers(parts)}"
+    UnknownType => "?"
+}
+
+private def numbers(xs: [Int]): String {
+    mutable val out = ""
+    for x in xs {
+        out ~= "{x},"
+    }
+    out
+}
+
+// The built-in types by the names they're written with, and what each is: `Int64` is `Int`,
+// `UInt64` is `UInt` and `Float64` is `Float`.
+def builtinNamed(name: String): String? => match name {
+    "Never" | "Unit" | "Bool" | "Int" | "Float" | "Float32" | "String" | "Char" | "Int8" | "Int16" | "Int32" | "UInt" | "UInt8"
+        | "UInt16" | "UInt32" => Some(name)
+    "Int64" => Some("Int")
+    "UInt64" => Some("UInt")
+    "Float64" => Some("Float")
+    _ => None
+}
+
+// A name no declaration can take: a built-in type's, `Self`, and the option's and error union's members.
+def isBuiltinName(name: String): Bool => builtinNamed(name) != None || name == "Self" || name == "Some" || name == "None"
+    || name == "Ok" || name == "Error"
+
+// A type as the D compiler writes it in messages: `Int?`, `[Int]`, `[String: Int]`, `(Int, Bool)`,
+// `(mutable Int) -> Int`, `Int ! A | B`, `Box<Int>`, `Range<Int> & Sized`.
+def typeText<X>(db: Db<Tables<X>>, t: Int): String => match typeOf(db, t) {
+    BuiltinType(name) => name
+    NamedOf(_, _, name, args, _) => if length(args) == 0 => name else "{name}<{texts(db, args, ", ")}>"
+    ParamOf(_, _, name) => name
+    SelfOf(_) => "Self"
+    OptionOf(inner) => if needsParensInOption(db, inner) => "({typeText(db, inner)})?" else "{typeText(db, inner)}?"
+    ArrayOf(element) => "[{typeText(db, element)}]"
+    DictionaryOf(key, value) => "[{typeText(db, key)}: {typeText(db, value)}]"
+    TupleOf(elements) => "({texts(db, elements, ", ")})"
+    FunctionOf(params, mutables, result) => {
+        mutable val out = ""
+        for i in 0..length(params) {
+            if i > 0 {
+                out ~= ", "
+            }
+            out ~= if mutables[i] => "mutable {typeText(db, params[i])}" else typeText(db, params[i])
+        }
+        "({out}) -> {typeText(db, result)}"
+    }
+    UnionOf(success, errors) => {
+        mutable val out = grouped(db, success)
+        mutable val first = true
+        for e in errors {
+            out ~= if first => " ! {grouped(db, e)}" else " | {grouped(db, e)}"
+            first = false
+        }
+        out
+    }
+    JoinedOf(parts) => texts(db, parts, " & ")
+    UnknownType => "Error"
+}
+
+private def texts<X>(db: Db<Tables<X>>, ts: [Int], between: String): String {
+    mutable val out = ""
+    for i in 0..length(ts) {
+        if i > 0 {
+            out ~= between
+        }
+        out ~= typeText(db, ts[i])
+    }
+    out
+}
+
+private def needsParensInOption<X>(db: Db<Tables<X>>, t: Int): Bool => match typeOf(db, t) {
+    OptionOf(_) | FunctionOf(_, _, _) | UnionOf(_, _) | JoinedOf(_) => true
+    _ => false
+}
+
+private def grouped<X>(db: Db<Tables<X>>, t: Int): String => match typeOf(db, t) {
+    UnionOf(_, _) | FunctionOf(_, _, _) => "({typeText(db, t)})"
+    _ => typeText(db, t)
+}
+
+// A type with the type parameters of `owner` replaced by `args`, the `index`th by `args[index]`.
+def substitute<X>(mutable db: Db<Tables<X>>, t: Int, owner: Int, args: [Int]): Int {
+    val data = typeOf(db, t)
+    match data {
+        ParamOf(o, index, _) => if o == owner && index < length(args) => args[index] else t
+        BuiltinType(_) | SelfOf(_) | UnknownType => t
+        NamedOf(item, member, name, inner, isInterface) => {
+            if length(inner) == 0 {
+                return t
+            }
+            db.tables.typeNumber(NamedOf(item, member, name, db.substituteAll(inner, owner, args), isInterface))
+        }
+        OptionOf(inner) => db.tables.typeNumber(OptionOf(db.substitute(inner, owner, args)))
+        ArrayOf(element) => db.tables.typeNumber(ArrayOf(db.substitute(element, owner, args)))
+        DictionaryOf(key, value) => {
+            val k = db.substitute(key, owner, args)
+            db.tables.typeNumber(DictionaryOf(k, db.substitute(value, owner, args)))
+        }
+        TupleOf(elements) => db.tables.typeNumber(TupleOf(db.substituteAll(elements, owner, args)))
+        FunctionOf(params, mutables, result) => {
+            val ps = db.substituteAll(params, owner, args)
+            db.tables.typeNumber(FunctionOf(ps, mutables, db.substitute(result, owner, args)))
+        }
+        UnionOf(success, errors) => {
+            val s = db.substitute(success, owner, args)
+            db.tables.typeNumber(UnionOf(s, db.substituteAll(errors, owner, args)))
+        }
+        JoinedOf(parts) => db.tables.typeNumber(JoinedOf(db.substituteAll(parts, owner, args)))
+    }
+}
+
+def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [Int], owner: Int, args: [Int]): [Int] {
+    mutable val out: [Int] = []
+    for t in ts {
+        out ~= [db.substitute(t, owner, args)]
+    }
+    out
+}
+
+// The types directly inside a type: its arguments, elements, parameters and result, and the like.
+def partsOf<X>(db: Db<Tables<X>>, t: Int): [Int] => match typeOf(db, t) {
+    NamedOf(_, _, _, args, _) => args
+    OptionOf(inner) => [inner]
+    ArrayOf(element) => [element]
+    DictionaryOf(key, value) => [key, value]
+    TupleOf(elements) => elements
+    FunctionOf(params, _, result) => params ~ [result]
+    UnionOf(success, errors) => [success] ~ errors
+    JoinedOf(parts) => parts
+    _ => []
+}
+
+// How many types make up a type, itself included.
+def typeSize<X>(db: Db<Tables<X>>, t: Int): Int {
+    mutable val size = 1
+    for p in partsOf(db, t) {
+        size += typeSize(db, p)
+    }
+    size
+}
+
+// The indices of `owner`'s type parameters a type mentions, each once, in the order met.
+def paramsIn<X>(db: Db<Tables<X>>, t: Int, owner: Int): [Int] {
+    mutable val found: [Int] = []
+    db.collectParams(t, owner, mutable found)
+    found
+}
+
+private def collectParams<X>(db: Db<Tables<X>>, t: Int, owner: Int, mutable found: [Int]): Unit {
+    match typeOf(db, t) {
+        ParamOf(o, index, _) => {
+            if o == owner && !contains(found, index) {
+                found ~= [index]
+            }
+        }
+        _ => {
+            for p in partsOf(db, t) {
+                db.collectParams(p, owner, mutable found)
+            }
+        }
+    }
+}
+
+// Whether a type names an interface anywhere in it.
+def namesInterface<X>(db: Db<Tables<X>>, t: Int): Bool {
+    match typeOf(db, t) {
+        NamedOf(_, _, _, _, isInterface) => {
+            if isInterface {
+                return true
+            }
+        }
+        JoinedOf(_) => {
+            return true
+        }
+        _ => ()
+    }
+    for p in partsOf(db, t) {
+        if namesInterface(db, p) {
+            return true
+        }
+    }
+    false
+}
+
+// Whether a type mentions `Self`.
+def mentionsSelf<X>(db: Db<Tables<X>>, t: Int): Bool {
+    match typeOf(db, t) {
+        SelfOf(_) => {
+            return true
+        }
+        _ => ()
+    }
+    for p in partsOf(db, t) {
+        if mentionsSelf(db, p) {
+            return true
+        }
+    }
+    false
+}
+
+def contains(xs: [Int], x: Int): Bool {
+    for y in xs {
+        if y == x {
+            return true
+        }
+    }
+    false
+}

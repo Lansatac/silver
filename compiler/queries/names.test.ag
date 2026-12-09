@@ -940,7 +940,7 @@ test "a companion can't have a module line, a forward, a main or a conformance" 
             def main(): Unit { }
             conform Shape: Eq
             """)
-    expect(db.problems(companion) == ["AG0008 1:1", "AG0008 2:1", "AG0008 3:5", "AG0008 4:1"])
+    expect(db.problems(companion) == ["AG0008 1:1", "AG0008 2:1", "AG0008 3:5", "AG0008 4:1", "AG0024 4:16"])
 }
 
 test "no import finds a companion" {

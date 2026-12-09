@@ -36,8 +36,12 @@ val lookupT: Int = 19
 val checkT: Int = 20
 val programT: Int = 21
 val forwardingT: Int = 22
+val declarationT: Int = 23
+val headerT: Int = 24
+val aliasTypeT: Int = 25
+val headerCheckT: Int = 26
 // Queries a client adds after these are numbered from here.
-val tableCount: Int = 23
+val tableCount: Int = 27
 
 // ---- What a client says of a file and of the project ----
 
@@ -89,8 +93,9 @@ type ItemKind = FunctionItem | ConstantItem | TypeItem | AliasItem | InterfaceIt
 type SumMember(name: String, start: Int, end: Int, owned: Bool)
 
 // What an item declares, read from its header: nothing here changes when its body does. Offsets are
-// counted from the item's start.
-type Shape(kind: ItemKind, name: String, isPrivate: Bool, isIntrinsic: Bool, nameStart: Int, nameEnd: Int, members: [SumMember])
+// counted from the item's start. `typeParams` are the names of a function's, type's or interface's.
+type Shape(kind: ItemKind, name: String, isPrivate: Bool, isIntrinsic: Bool, nameStart: Int, nameEnd: Int, members: [SumMember],
+    typeParams: [String])
 
 // A declaration a name can mean: an item, or with `member` the type a sum's item declares by that name.
 type Entity(item: Int, member: String)
@@ -127,6 +132,86 @@ type Imports(targets: [Int], lang: Int, prelude: Int, problems: [Problem])
 // which are overloads; anything else is two declarations, and whoever uses the name says so.
 type Names(near: [Entity], far: [Entity])
 
+// ---- The header layer ----
+
+// How a type is written, read from an item's syntax with no name resolved: a named type, with its
+// module path (empty for none) and its type arguments in `parts`; an option, an array or a
+// dictionary of `parts`; a tuple; `()`; a function type, its parameters then its result in `parts`
+// and which parameters are `mutable`; an error union, its success then its errors; interfaces
+// joined with `&`; or nothing written. `start` and `end` are counted from the item's start.
+type WrittenForm = WNamed | WOption | WArray | WDictionary | WTuple | WUnit | WFunction | WUnion | WJoined | WMissing
+
+type Written(form: WrittenForm, path: String, name: String, parts: [Written], mutables: [Bool], start: Int, end: Int)
+
+// A type parameter as written, with its bounds; also a `when` bound, named by its parameter.
+type WrittenParam(name: String, bounds: [Written], start: Int, end: Int)
+
+// A parameter or a field as written: its name, its type, whether it's `mutable`, and where its name is.
+type WrittenValue(name: String, annotation: Written, isMutable: Bool, start: Int, end: Int)
+
+// A sum's member: one it declares, with its fields when it has them, or an existing type after `:`,
+// or a type named bare, which is an error unless it's a plain name; `values` is how many values a
+// marker gives the shared fields, or -1 for none.
+type WrittenMember(name: String, owned: Bool, written: Written, fields: [WrittenValue], hasFields: Bool, values: Int, start: Int, end: Int)
+
+// A function an interface requires.
+type WrittenFunction(name: String, params: [WrittenValue], result: Written, start: Int, end: Int)
+
+// What an item's declaration says above its body, as written: what `header` resolves. A function's
+// body, a constant's value and a test's body aren't in it, so editing them leaves it equal. `form`
+// is the item's node kind; `fields` are a product's or a native type's, and a sum's shared fields.
+type Declaration(form: NodeKind, name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, typeParams: [WrittenParam],
+    params: [WrittenValue], result: Written, fields: [WrittenValue], hasFields: Bool, members: [WrittenMember],
+    hasMembers: Bool, target: Written, requires: [Written], functions: [WrittenFunction], when: [WrittenParam])
+
+// A type in the type table: a built-in one by its name; a declared type, interface, or a member a
+// sum declares (`member`), with its name as written for messages and its type arguments; a type
+// parameter, the `index`th of the item that declares it; an interface's `Self`; an option, array,
+// dictionary, tuple or function type; an error union, its success and then its errors; interfaces
+// joined with `&`; and a type that isn't known, which every check passes over so that one mistake
+// is reported once.
+type TypeData = BuiltinType(name: String)
+    | NamedOf(item: Int, member: String, name: String, args: [Int], isInterface: Bool)
+    | ParamOf(owner: Int, index: Int, name: String)
+    | SelfOf(owner: Int)
+    | OptionOf(inner: Int)
+    | ArrayOf(element: Int)
+    | DictionaryOf(key: Int, value: Int)
+    | TupleOf(elements: [Int])
+    | FunctionOf(params: [Int], mutables: [Bool], result: Int)
+    | UnionOf(success: Int, errors: [Int])
+    | JoinedOf(parts: [Int])
+    | UnknownType
+
+// A type parameter and its bounds, each an interface; a `when` bound of a conformance, `param`
+// being the index of the parameter it's on.
+type TypeParameter(name: String, bounds: [Int])
+type WhenBound(param: Int, bounds: [Int])
+type Parameter(name: String, of: Int, isMutable: Bool)
+type FieldType(name: String, of: Int)
+// A member of a sum: the type it is, whether the sum declares it, and its fields if it's a product
+// the sum declares.
+type MemberType(name: String, of: Int, owned: Bool, fields: [FieldType])
+type RequiredType(name: String, params: [Parameter], result: Int)
+
+// A declaration's written types resolved, as numbers in the type table; -1 where nothing is written.
+// Which fields mean something is by `form`, the item's node kind:
+//   - a function (ordinary, native or intrinsic): `typeParams`, `params`, `result`, and
+//     `interfaceResult` when the result names an interface, whose type is then the body's;
+//   - a type (product, sum, native or intrinsic): `typeParams`, `fields` (a sum's shared fields), `members`;
+//   - an alias: `target`, the type it names with every alias in it followed;
+//   - an interface: `typeParams`, `requires`, `functions`, in which `Self` is `SelfOf(item)`;
+//   - a constant: `target`, its type;
+//   - a conformance: `typeParams`, `conforming`, its `interfaces` and its `when` bounds.
+// `problems` are what's wrong with the declaration that its own text and what its names mean show.
+type Header(form: NodeKind, typeParams: [TypeParameter], params: [Parameter], result: Int, interfaceResult: Bool,
+    fields: [FieldType], members: [MemberType], target: Int, requires: [Int], functions: [RequiredType], conforming: Int,
+    interfaces: [Int], when: [WhenBound], problems: [Problem])
+
+// The type an alias names, with the aliases it names followed, or `UnknownType` and `cyclic` when
+// following them leads back to it.
+type AliasTarget(of: Int, cyclic: Bool)
+
 // The answers of each query, then the numbers given to files, items, modules, packages and pairs of
 // a file and a name. An item's number is given the first time its file's split names it, and stands
 // for that name in that file from then on; `itemFiles`, `itemModules` and `itemNames` are indexed by
@@ -155,6 +240,10 @@ type Tables<X>(
     checks: Memo<[Problem]>,
     programs: Memo<MainOf>,
     forwarding: Memo<[Bool]>,
+    declarations: Memo<Declaration?>,
+    headers: Memo<Header?>,
+    aliasTypes: Memo<AliasTarget>,
+    headerChecks: Memo<[Problem]>,
     files: Interner,
     itemKeys: Interner,
     itemFiles: [Int],
@@ -165,6 +254,8 @@ type Tables<X>(
     pairs: Interner,
     pairFiles: [Int],
     pairNames: [String],
+    types: Interner,
+    typeData: [TypeData],
     more: X
 )
 
@@ -176,8 +267,10 @@ def newTables<X>(more: X): Tables<X> => Tables(
     memo(-1), memo([]), memo(Project([], -1)), memo([]),
     memo(FileHead(None, [])), memo([]), memo(None), memo(Declared([], [], [], [])), memo([]),
     memo(ModuleHome(-1, -1)), memo(Imports([], -1, -1, [])), memo([]), memo(Names([], [])), memo(Names([], [])), memo([]), memo(MainOf(-1, -1)), memo([]),
+    memo(None), memo(None), memo(AliasTarget(-1, true)), memo([]),
     newInterner(), newInterner(), [], [], [],
     newInterner(), newInterner(), newInterner(), [], [],
+    newInterner(), [],
     more
 )
 

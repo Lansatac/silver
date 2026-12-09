@@ -1,10 +1,11 @@
-// Loads every file a list names into one database and asks for every item's syntax, every file's
-// declared names and what's wrong with its imports, which resolves each name an import lists:
+// Loads every file a list names into one database and asks for every item's syntax and header,
+// with what's wrong with its types, every file's declared names and what's wrong with its imports,
+// which resolves each name an import lists:
 // checks that every declaration is an item with a name no other item of its file has, and prints
 // how long the first build took, then the time and the queries run after a line is added at the
 // top of a file and after a line is added inside one of its functions. Each edit has to run the
 // parse, the split, the list, the head, the sequence and each of that file's items' syntax, the
-// second the edited function's shape too, and nothing more. It exits with 1 when a check fails or a
+// second the edited function's shape and declaration too, and nothing more: no header. It exits with 1 when a check fails or a
 // file can't be read.
 //
 // A file is the module its `module` line names, in the package its name's first word is (its first
@@ -108,7 +109,7 @@ def main(args: [String]): Unit ! IoError {
             val inBody = monotonicNanos()
             _ = db.give(path, homes[target], modules[target], edited)
             _ = db.askAll(files)
-            if !ran("a line added inside a function of {path}", mutable db, inBody, again, expected + 1) {
+            if !ran("a line added inside a function of {path}", mutable db, inBody, again, expected + 2) {
                 holds = false
             }
         }
@@ -135,6 +136,8 @@ private def askAll(mutable db: Database, files: [Int]): Int {
     for file in files {
         for item in db.items(file).items {
             _ = db.itemSyntax(item)
+            _ = db.header(item)
+            _ = db.headerCheck(item)
             count += 1
         }
         _ = db.declared(file)

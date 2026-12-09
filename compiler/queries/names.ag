@@ -32,12 +32,13 @@ import silver.queries.naming
 import silver.queries.tables
 import silver.queries.codes
 import silver.queries.database
+import silver.queries.headers
 
 // Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
 // appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
 def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ [computeHead, computeSequence, computeShape,
     computeDeclared, computeDeclares, computeModuleHome, computeImports, computeMemberForwards, computeExports,
-    computeLookup, computeCheck, computeProgram, computeForwarding]
+    computeLookup, computeCheck, computeProgram, computeForwarding] ~ headerComputes()
 
 def newDatabase(): Database => newDb(newTables(()), computes())
 
@@ -214,8 +215,14 @@ private def computeShape<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
     }
     val name = if k == Test || k == Conform => bareName(t, n) else tokenText(t, main)
     val isIntrinsic = k == IntrinsicFunction || k == IntrinsicType || k == IntrinsicAlias
+    mutable val typeParams: [String] = []
+    if (k == Function || k == IntrinsicFunction || k == TypeDecl || k == IntrinsicType || k == Interface) && child(t, n, 0) != 0 {
+        for p in children(t, child(t, n, 0)) {
+            typeParams ~= [tokenText(t, mainToken(t, p))]
+        }
+    }
     db.tables.shapes.store(item, Some(Shape(itemKind(k), name, isPrivate(t, n), isIntrinsic, tokenStart(t, main), tokenEnd(t, main),
-        members)))
+        members, typeParams)))
 }
 
 // Whether a NamedType is one name: no module path before it and no type arguments.
@@ -842,7 +849,7 @@ def nameProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] => db.decla
 // what `items` says, and what's wrong with its names, an earlier layer's first where two are at one
 // place.
 def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
-    val names = db.located(file, db.nameProblems(file))
+    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file))
     mutable val ordered: [Located] = []
     mutable val next = 0
     for e in db.fileDiagnostics(file) {

@@ -7,3 +7,5 @@ forward import silver.queries.tables
 forward import silver.queries.codes
 forward import silver.queries.database
 forward import silver.queries.names
+forward import silver.queries.types
+forward import silver.queries.headers
