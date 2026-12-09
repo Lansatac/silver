@@ -464,3 +464,25 @@ test "whether a question through when bounds is too deep doesn't depend on the o
     expect(db.asks(file, db.typeNamed(file, "R", [db.builtin("Int"), deep]), json) ==
         db.asks(file, db.typeNamed(file, "S", [db.builtin("Int"), deep]), json))
 }
+
+test "an overlap two packages report, neither using the other, is listed once for a package that uses both" {
+    mutable val db = newDatabase()
+    db.setProject(["geometry", "json", "glue", "glue2", "p1", "p2", "top"], None)
+    db.setUses("glue", ["geometry", "json"])
+    db.setUses("glue2", ["geometry", "json"])
+    db.setUses("p1", ["glue", "glue2"])
+    db.setUses("p2", ["glue", "glue2"])
+    db.setUses("top", ["p1", "p2"])
+    _ = db.addIn("geometry", "geometry", "module geometry\ntype Point(x: Int)\n")
+    _ = db.addIn("json", "json", "module json\ninterface Json \{ def toJson(value: Self): String }\n")
+    _ = db.addIn("glue", "glue", "module glue\nimport geometry\nimport json\ndef toJson(p: Point): String => \"\"\nconform Point: Json\n")
+    _ = db.addIn("glue2", "glue2", "module glue2\nimport geometry\nimport json\ndef toJson(p: Point): String => \"\"\nconform Point: Json\n")
+    _ = db.addIn("p1", "p1", "module p1\n")
+    _ = db.addIn("p2", "p2", "module p2\n")
+    _ = db.addIn("top", "top", "module top\n")
+    for home in ["p1", "p2", "top"] {
+        val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
+        expect(length(found) == 1)
+        expect(found[0].code == overlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
+    }
+}

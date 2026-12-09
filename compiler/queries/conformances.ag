@@ -268,8 +268,8 @@ private def computeVisible<X>(mutable db: Db<Tables<X>>, key: Int): Bool {
 
 private def computeConforms<X>(mutable db: Db<Tables<X>>, key: Int): Bool {
     val k = db.tables.conformKeyData[key]
-    mutable val asked: [String: Conformance] = [:]
-    val found = db.solve(k.view, k.of, k.iface, 0, mutable asked)
+    mutable val asked: [String: Asked] = [:]
+    val found = db.solve(k.view, k.of, k.iface, conformDepth, mutable asked).answer
     db.tables.conforms.store(key, found)
 }
 
@@ -278,38 +278,60 @@ type Candidate(source: ConformSource, iface: Int)
 
 // What applying one conformance to a type comes to: it applies, giving the interface type `iface`
 // with its parameters `args`; it doesn't; or a `when` bound needed too deep a search.
-type Applied = Applies(args: [Int], iface: Int) | DoesNotApply | AppliedTooDeep
+// `height` is how many questions in turn the answer needed below the one asked.
+type Applied = Applies(args: [Int], iface: Int, height: Int) | DoesNotApply(height: Int) | AppliedTooDeep
+
+// An answer and how many questions in turn it needed below the one asked; a `TooDeep` one needed
+// more than the question had left.
+type Solved(answer: Conformance, height: Int)
+
+// What a question within one top-level question has come to: an answer and its height, more than
+// `budget` questions in turn, or still being worked out.
+type Asked = Known(answer: Conformance, height: Int) | Beyond(budget: Int) | Asking
 
 // `asked` has the answers to the smaller questions this one has asked so far, so a type with shared
-// parts asks each once; one still being worked out is `TooDeep`, since a question that comes back
-// to itself never ends.
-private def solve<X>(mutable db: Db<Tables<X>>, view: Int, t: Int, iface: Int, depth: Int,
-        mutable asked: [String: Conformance]): Conformance {
-    if depth > conformDepth {
-        return TooDeep
+// parts asks each once. `budget` is how many questions in turn may still follow this one, and an
+// answer that needs more is `TooDeep`; an answer is kept with its height, so whether it's too deep
+// doesn't depend on where it was first asked. One still being worked out is `TooDeep`, since a
+// question that comes back to itself never ends.
+private def solve<X>(mutable db: Db<Tables<X>>, view: Int, t: Int, iface: Int, budget: Int,
+        mutable asked: [String: Asked]): Solved {
+    if budget < 0 {
+        return Solved(TooDeep, 0)
     }
     val key = "{t} {iface}"
-    if val known = asked[key] {
-        return known
+    match asked[key] {
+        Some(Known(answer, height)) => return if height <= budget => Solved(answer, height) else Solved(TooDeep, 0)
+        Some(Beyond(had)) => {
+            if budget <= had {
+                return Solved(TooDeep, 0)
+            }
+        }
+        Some(Asking) => return Solved(TooDeep, 0)
+        None => ()
     }
-    asked[key] = TooDeep
-    val found = db.solveOnce(view, t, iface, depth, mutable asked)
-    asked[key] = found
+    asked[key] = Asking
+    val found = db.solveOnce(view, t, iface, budget, mutable asked)
+    asked[key] = match found.answer {
+        TooDeep => Beyond(budget)
+        _ => Known(found.answer, found.height)
+    }
     found
 }
 
-private def solveOnce<X>(mutable db: Db<Tables<X>>, view: Int, t: Int, iface: Int, depth: Int,
-        mutable asked: [String: Conformance]): Conformance {
+private def solveOnce<X>(mutable db: Db<Tables<X>>, view: Int, t: Int, iface: Int, budget: Int,
+        mutable asked: [String: Asked]): Solved {
     val (ifaceItem, wanted) = match typeOf(db, iface) {
         NamedOf(item, _, _, args, true) => (item, args)
-        _ => return NoConformance
+        _ => return Solved(NoConformance, 0)
     }
     if mentionsUnknown(db, t) {
-        return NoConformance
+        return Solved(NoConformance, 0)
     }
-    val ih = db.header(ifaceItem) ?? return NoConformance
+    val ih = db.header(ifaceItem) ?? return Solved(NoConformance, 0)
     val only = resultsOnly(db, ifaceItem, ih)
     mutable val found: [Candidate] = []
+    mutable val height = 0
     val isParam = match typeOf(db, t) {
         ParamOf(owner, index, _) => {
             for b in db.boundsOf(owner, index) {
@@ -327,25 +349,28 @@ private def solveOnce<X>(mutable db: Db<Tables<X>>, view: Int, t: Int, iface: In
         val heads = if isParam => ["*"] else [headOf(db, t), "*"]
         for head in heads {
             for at in db.visible(view, ifaceItem, head) {
-                match db.apply(view, at, t, depth, mutable asked) {
-                    Applies(args, given) => {
+                match db.apply(view, at, t, budget, mutable asked) {
+                    Applies(args, given, h) => {
+                        height = max(height, h)
                         if db.chooses(given, ifaceItem, wanted, only) {
                             found ~= [Candidate(FromConformance(at, args), given)]
                         }
                     }
-                    DoesNotApply => ()
-                    AppliedTooDeep => return TooDeep
+                    DoesNotApply(h) => {
+                        height = max(height, h)
+                    }
+                    AppliedTooDeep => return Solved(TooDeep, 0)
                 }
             }
         }
     }
     if length(found) == 0 {
-        return NoConformance
+        return Solved(NoConformance, height)
     }
     if length(found) == 1 {
-        return OneConformance(found[0].source, found[0].iface)
+        return Solved(OneConformance(found[0].source, found[0].iface), height)
     }
-    TwoConformances(found[0].source, found[1].source)
+    Solved(TwoConformances(found[0].source, found[1].source), height)
 }
 
 // Whether an interface type a conformance or a bound gives is the one asked for: the same interface,
@@ -406,19 +431,20 @@ def boundsOf<X>(mutable db: Db<Tables<X>>, owner: Int, index: Int): [Int] {
 
 // A conformance applied to a type: its type matched against the type, which gives the parameters
 // it mentions, then its `when` bounds, each asked of what its parameter is, which give the
-// parameters only they decide.
-private def apply<X>(mutable db: Db<Tables<X>>, view: Int, at: ConformAt, t: Int, depth: Int,
-        mutable asked: [String: Conformance]): Applied {
-    val h = db.header(at.item) ?? return DoesNotApply
+// parameters only they decide. A bound that isn't met keeps it from applying even when another
+// needed too deep a search, so which is written first doesn't matter.
+private def apply<X>(mutable db: Db<Tables<X>>, view: Int, at: ConformAt, t: Int, budget: Int,
+        mutable asked: [String: Asked]): Applied {
+    val h = db.header(at.item) ?? return DoesNotApply(0)
     if at.index >= length(h.interfaces) || h.conforming < 0 {
-        return DoesNotApply
+        return DoesNotApply(0)
     }
     mutable val bindings: [Int] = []
     for _ in h.typeParams {
         bindings ~= [-1]
     }
     if !db.matches(h.conforming, t, at.item, mutable bindings) {
-        return DoesNotApply
+        return DoesNotApply(0)
     }
     mutable val params: [Int] = []
     mutable val bounds: [Int] = []
@@ -432,6 +458,8 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: Int, at: ConformAt, t: Int
     for _ in bounds {
         done ~= [false]
     }
+    mutable val height = 0
+    mutable val tooDeep = false
     mutable val progress = true
     while progress {
         progress = false
@@ -443,32 +471,43 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: Int, at: ConformAt, t: Int
             progress = true
             val (boundItem, boundArgs) = match typeOf(db, bounds[i]) {
                 NamedOf(item, _, _, args, true) => (item, args)
-                _ => return DoesNotApply
+                _ => return DoesNotApply(height)
             }
             val question = db.withBindings(bounds[i], at.item, bindings)
-            match db.solve(view, bindings[params[i]], question, depth + 1, mutable asked) {
+            val solved = db.solve(view, bindings[params[i]], question, budget - 1, mutable asked)
+            match solved.answer {
+                TooDeep => {
+                    tooDeep = true
+                    continue
+                }
+                _ => ()
+            }
+            height = max(height, solved.height + 1)
+            match solved.answer {
                 OneConformance(_, given) => {
                     val givenArgs = match typeOf(db, given) {
-                        NamedOf(item, _, _, args, true) => if item == boundItem => args else return DoesNotApply
-                        _ => return DoesNotApply
+                        NamedOf(item, _, _, args, true) => if item == boundItem => args else return DoesNotApply(height)
+                        _ => return DoesNotApply(height)
                     }
                     for j in 0..length(boundArgs) {
                         if j >= length(givenArgs) || !db.matches(boundArgs[j], givenArgs[j], at.item, mutable bindings) {
-                            return DoesNotApply
+                            return DoesNotApply(height)
                         }
                     }
                 }
-                TooDeep => return AppliedTooDeep
-                _ => return DoesNotApply
+                _ => return DoesNotApply(height)
             }
         }
     }
+    if tooDeep {
+        return AppliedTooDeep
+    }
     for b in bindings {
         if b < 0 {
-            return DoesNotApply
+            return DoesNotApply(height)
         }
     }
-    Applies(bindings, db.substitute(h.interfaces[at.index], at.item, bindings))
+    Applies(bindings, db.substitute(h.interfaces[at.index], at.item, bindings), height)
 }
 
 // A type with `owner`'s parameters replaced by what they're bound to, and the unknown type for one

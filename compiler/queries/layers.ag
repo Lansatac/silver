@@ -41,12 +41,20 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
 // What's wrong that a package sees and that no file's `diagnostics` has for it: two conformances
 // that overlap where a package it sees (itself, or one it uses, directly or through others) uses
 // both, placed in a file of a package that one uses. Each overlap is worked out once, by the lowest
-// package that sees it, and every package that sees that one has it here.
+// package that sees it, and every package that sees that one has it here. Two packages neither of
+// which uses the other can each report one; it's listed once, as the first reports it.
 def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: Int): [Located] {
     mutable val found: [Located] = []
+    mutable val listed: [String: Bool] = [:]
     for scope in db.seen(packageView(home)) {
         for p in db.usedOverlaps(scope / 2) {
-            found ~= db.located(placedIn(db, p), [p])
+            for d in db.located(placedIn(db, p), [p]) {
+                val key = "{d.code} {d.place.path}:{d.place.line}:{d.place.column}"
+                if listed[key] == None {
+                    listed[key] = true
+                    found ~= [d]
+                }
+            }
         }
     }
     found
