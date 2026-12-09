@@ -1,0 +1,8 @@
+// A value that lands where `Unit` is expected is unused, as one in the middle of a block is: here the body of a `for`.
+def count(x: Int): Int => x
+
+def main(): Unit {
+    for x in [1, 2] {
+        count(x)
+    }
+}

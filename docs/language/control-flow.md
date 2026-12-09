@@ -207,6 +207,6 @@ Otherwise `-O` is meant to change only speed: a program that stays within the st
 
 ## Current implementation
 
-- A value that lands where `Unit` is expected is still dropped silently rather than being an error; only a statement in the middle of a block is `AG0066` so far. The hint about `&.` isn't built either.
+- An unused value is `AG0066` wherever it is, statements and `Unit` positions alike. The hint about `&.` isn't built yet.
 - [`is`](user-types.md#is) is built as described, in `if` and `while` conditions alike; see [User types](user-types.md#current-implementation).
 - An array and an `Interval` each have a loop of their own, which does what their `next` would. A generic function given one for a type parameter steps it through `next`.

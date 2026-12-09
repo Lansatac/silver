@@ -17,7 +17,7 @@ private Analyzed tested(string declarations)
 @("a test is checked as a function returning Unit, and needs no main to run")
 unittest
 {
-    tested("def double(x: Int): Int => x * 2\ntest \"doubles\" {\n    val x = double(2)\n    x\n}\ntest \"short\" => double(1)")
+    tested("def double(x: Int): Int => x * 2\ntest \"doubles\" {\n    val x = double(2)\n    _ = x\n}\ntest \"short\" {\n    _ = double(1)\n}")
         .shouldHaveNoDiagnostics();
     tested("test \"a\" => undefined()").shouldReport(DiagnosticCode.UnknownName, At("undefined", 1));
     analyzed("test \"a\" => ()").shouldReport(DiagnosticCode.MissingMain, At("test", 1));
@@ -40,7 +40,7 @@ unittest
     tested("test \"a\" {\n    val message: String? = panics(() => 1 / 0)\n    val unit = panics((): Unit => panic(\"x\"))\n"
         ~ "    val check: (() -> Int) -> String? = panics\n    def nested(): String? => panics(() => ())\n}")
         .shouldHaveNoDiagnostics();
-    tested("test \"a\" => panics(7)").shouldReport(DiagnosticCode.TypeMismatch, At("7", 1));
+    tested("test \"a\" {\n    _ = panics(7)\n}").shouldReport(DiagnosticCode.TypeMismatch, At("7", 1));
     tested("def check(): String? => panics(() => 1)").shouldReport(DiagnosticCode.PanicsOutsideTest, At("panics", 1));
     tested("def check(): (() -> Int) -> String? => panics").shouldReport(DiagnosticCode.PanicsOutsideTest, At("panics", 1));
 }

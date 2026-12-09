@@ -20,6 +20,6 @@ def main(): Unit {
     if opt is Some(n) => printl(n)
     if opt is None => printl("no") else printl("has one")
 
-    val dropped = if Word("x") is Word(w) { w }
+    val dropped = if Word("x") is Word(w) { _ = w }
     printl(dropped)
 }

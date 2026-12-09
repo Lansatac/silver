@@ -1,0 +1,6 @@
+// The body of a `Unit` function written with `=>` is held to it too.
+def count(x: Int): Int => x
+
+def log(x: Int): Unit => count(x)
+
+def main(): Unit => log(1)

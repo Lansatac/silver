@@ -1,0 +1,7 @@
+// An `if` without an `else` has no value, so its arm's is unused.
+def count(x: Int): Int => x
+
+def main(): Unit {
+    val c = true
+    if c => count(1)
+}

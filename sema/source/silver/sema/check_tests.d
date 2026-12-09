@@ -774,18 +774,33 @@ unittest
 
 // Values dropped where Unit is expected
 
-@("type checking drops a block's value where Unit is expected")
+@("type checking reports a value dropped where Unit is expected, wherever it lands")
 unittest
 {
-    analyzed(`def number(): Int => 1
-def a(): Unit { number() }
-def b(): Unit => number()
+    enum number = "def number(): Int => 1\n";
+    analyzed(number ~ "def a(): Unit { number() }\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("number()", 2));
+    analyzed(number ~ "def b(): Unit => number()\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("number()", 2));
+    analyzed("def c(x: Bool): Unit {\n    if x { 1 } else { () }\n}\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("1", 1));
+    analyzed(number ~ "def d(x: Bool): Unit {\n    if x => number()\n}\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("number()", 2));
+    analyzed(number ~ "def e(x: Bool): Unit {\n    while x { number() }\n}\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("number()", 2));
+    analyzed("def f(): Unit {\n    for x in [1] { x }\n}\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("x", 2));
+    analyzed("def g(): Unit {\n    val k = (x: Int): Unit => x\n}\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("x", 2));
+    analyzed(number ~ "def h(x: Int): Unit {\n    match x {\n        1 => number()\n        _ => ()\n    }\n}\ndef main(): Unit => ()")
+        .shouldReport(DiagnosticCode.UnusedValue, At("number()", 2));
+    analyzed(number ~ `def a(): Unit { _ = number() }
 def c(x: Bool): Unit {
-    if x { 1 } else { "text" }
+    if x { _ = 1 } else { _ = "text" }
 }
 def d(x: Bool): Unit {
-    if x => number()
-    while x { number() }
+    if x { _ = number() }
+    while x { _ = number() }
 }
 def main(): Unit => ()`).shouldHaveNoDiagnostics();
 }
@@ -2365,7 +2380,7 @@ unittest
     for y in [[1]] {
         print(y)
     }
-    val u = for z in xs { z }
+    val u = for z in xs { _ = z }
     print(u)`);
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("x", 2, "Int?");
@@ -2633,19 +2648,19 @@ unittest
     print(y)`).shouldReport(DiagnosticCode.UnusedValue, At("- 1", 1));
 }
 
-@("a block's last expression is its value, and a Unit position still drops one")
+@("a block's last expression is its value, and a Unit position drops one only with `_ =`")
 unittest
 {
     analyzed(`def f(): Int => 1
-def g(): Unit { f() }
-def h(): Unit => f()
+def g(): Unit { _ = f() }
+def h(): Unit => ()
 def main(): Unit {
     print(1)
-    if true { f() }
+    if true { _ = f() }
     if true => print(1) else print(2)
-    while false { f() }
+    while false { _ = f() }
     val a = { print(1); 1 }
-    f()
+    _ = f()
 }`).shouldHaveNoDiagnostics();
     analyzed(`def f(): Int {
     return 1

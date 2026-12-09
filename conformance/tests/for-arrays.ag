@@ -99,6 +99,6 @@ def main(): Unit {
     printl(firstSome([Some(5)]))
     printl(firstSome([None, Some(5)]))
 
-    val unit = for x in [1] { x }
+    val unit = for x in [1] { _ = x }
     printl(unit)
 }
