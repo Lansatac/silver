@@ -345,3 +345,64 @@ test "a field added reruns the type's own header and the checks that look inside
     val point = db.header(db.named(file, "Point")) ?? return
     expect(length(point.fields) == 2)
 }
+
+// ---- Found in review: these fail until the defects they show are fixed ----
+
+// Each problem as its code and line, for a place the D compiler gives only by line.
+def lines(mutable db: Database, file: Int): [String] {
+    mutable val out: [String] = []
+    for d in db.diagnostics(file) {
+        out ~= ["{d.code} {d.place.line}"]
+    }
+    out
+}
+
+test "a type that holds itself at fixed type arguments doesn't grow" {
+    mutable val db = newDatabase()
+    // X<T> needs X<[Int]>, which needs X<[Int]> again: two types, not endlessly many.
+    expect(db.problems(db.add("a", "module a\ntype X<T>(a: X<[Int]>?, t: T)\n")) == [])
+    expect(db.problems(db.add("b", "module b\ntype X<T>(a: Y<Int>?, t: T)\ntype Y<U>(back: X<[U]>?)\n")) == [])
+}
+
+test "a type that grows through another is found whichever instance of the other is met first" {
+    mutable val db = newDatabase()
+    // X<T> needs Y<[T]>, which needs X<[T]>: X grows, though it meets Y<Int> first.
+    val file = db.add("a", "module a\ntype X<T>(a: Y<Int>?, b: Y<[T]>?)\ntype Y<U>(c: X<U>?)\n")
+    expect(contains(db.lines(file), "AG0092 2"))
+}
+
+test "a field of a type that can't finish is a type, as the D compiler has it" {
+    mutable val db = newDatabase()
+    expect(db.problems(db.add("a", "module a\ntype N(x: Never)\ntype Box<T>(v: T)\ntype M(x: Box<Never>)\n")) == [])
+}
+
+test "`main` returns Unit, or Unit with errors" {
+    mutable val db = newDatabase()
+    expect(db.problems(db.add("a", "module a\ndef main(): Int => 1\n")) == ["AG0027 2:5"])
+    expect(db.problems(db.add("b", "module b\ntype Oops\ndef main(): Unit ! Oops => ()\n")) == [])
+}
+
+test "a member a generic sum declares takes the sum's parameters it mentions" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        type S<T> = A(x: T) | B
+        def f(a: A): Int => 1
+        def g(b: B<Int>): Int => 1
+        def h(a: A<Int>, b: B): Int => 1
+        """)
+    expect(db.problems(file) == ["AG0077 3:10", "AG0077 4:10"])
+}
+
+test "a public interface can't name a private type" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        private type S(x: Int)
+        private interface Hidden { def h(x: Self): Int }
+        interface J { def f(x: Self, s: S): Int }
+        interface K: Hidden { def k(x: Self): Int }
+        private interface L { def l(x: Self, s: S): Int }
+        """)
+    expect(db.lines(file) == ["AG0039 4", "AG0039 5"])
+}
