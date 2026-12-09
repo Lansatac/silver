@@ -3831,7 +3831,7 @@ def id<T>(x: T): T => x
 
 def f(): Unit {
     val a: ` ~ deep ~ ` = []
-    id(a)
+    _ = id(a)
 }
 `, "f"));
     assert(error !is null, "expected the nesting limit");
