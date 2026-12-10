@@ -73,7 +73,7 @@ def asks(mutable db: Database, file: Int, of: Int, iface: Int): String {
 def problems(mutable db: Database, file: Int): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
-        out ~= ["{d.code} {d.place.line}"]
+        out ~= ["{d.code.number} {d.place.line}"]
     }
     out
 }
@@ -224,7 +224,7 @@ test "two used packages that conform one pair overlap where both are used, and n
     expect(db.seenAs("glue2", point, json) == "conform Point: Json <> as Json")
     val found = db.packageDiagnostics(db.packageOf("both") ?? -1)
     expect(length(found) == 1)
-    expect(found[0].code == overlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
+    expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
     expect(endsWith(found[0].message, "'both' sees both, from 'glue2' and 'glue'"))
     for home in ["glue", "glue2", "app", "geometry"] {
         expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
@@ -281,7 +281,7 @@ test "a type that meets a bound only where both of two packages are used has two
     for home in ["app", "top"] {
         val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
         expect(length(found) == 1)
-        expect(found[0].code == overlappingConformance && found[0].place.path == "lib.ag")
+        expect(found[0].code == OverlappingConformance && found[0].place.path == "lib.ag")
         expect(endsWith(found[0].message, "'app' sees both, from 'lib' and 'iter'"))
     }
     for home in ["lib", "geo", "iter", "rng"] {
@@ -483,6 +483,6 @@ test "an overlap two packages report, neither using the other, is listed once fo
     for home in ["p1", "p2", "top"] {
         val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
         expect(length(found) == 1)
-        expect(found[0].code == overlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
+        expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
     }
 }

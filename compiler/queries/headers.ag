@@ -282,7 +282,7 @@ type Found(problems: [Problem], report: Bool, cyclic: Bool, intoCycle: Bool, fol
 // on the chain is on a cycle with it, and leads into that cycle wherever it's met.
 type Followed(of: Int, intoCycle: Bool, cyclic: Bool)
 
-private def problem(mutable found: Found, scope: Scope, code: String, message: String, start: Int, end: Int): Unit {
+private def problem(mutable found: Found, scope: Scope, code: Code, message: String, start: Int, end: Int): Unit {
     if found.report {
         found.problems ~= [Problem(code, message, InItem(scope.item, start, end))]
     }
@@ -322,29 +322,29 @@ private def resolve<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allo
                 match typeOf(db, parts[i]) {
                     NamedOf(_, _, _, _, isInterface) => {
                         if !isInterface {
-                            problem(mutable found, scope, notAnInterface, "`{typeText(db, parts[i])}` is a type, and `&` joins interfaces",
+                            problem(mutable found, scope, NotAnInterface, "`{typeText(db, parts[i])}` is a type, and `&` joins interfaces",
                                 w.parts[i].start, w.parts[i].end)
                         }
                     }
-                    UnknownType => ()
+                    UnresolvedType => ()
                     OptionOf(_) => {
-                        problem(mutable found, scope, notAnInterface, "`?` here is on `{typeText(db, parts[i])}` alone, and `&` " ~
+                        problem(mutable found, scope, NotAnInterface, "`?` here is on `{typeText(db, parts[i])}` alone, and `&` " ~
                             "joins interfaces; for an option of them together, put the joined interfaces in parentheses",
                             w.parts[i].start, w.parts[i].end)
                     }
                     _ => {
-                        problem(mutable found, scope, notAnInterface, "`{typeText(db, parts[i])}` isn't an interface, and `&` joins " ~
+                        problem(mutable found, scope, NotAnInterface, "`{typeText(db, parts[i])}` isn't an interface, and `&` joins " ~
                             "interfaces", w.parts[i].start, w.parts[i].end)
                     }
                 }
                 if contains(parts[0..i], parts[i]) {
-                    problem(mutable found, scope, invalidBound, "`{typeText(db, parts[i])}` is joined to itself here; name each " ~
+                    problem(mutable found, scope, InvalidBound, "`{typeText(db, parts[i])}` is joined to itself here; name each " ~
                         "interface once", w.parts[i].start, w.parts[i].end)
                 }
             }
             val joined = db.tables.typeNumber(JoinedOf(parts))
             if allowed == NoInterface {
-                problem(mutable found, scope, interfaceIsNotAType, "`{typeText(db, joined)}` joins interfaces, which only a `def`'s " ~
+                problem(mutable found, scope, InterfaceIsNotAType, "`{typeText(db, joined)}` joins interfaces, which only a `def`'s " ~
                     "result type or the whole type of a module-level `def`'s parameter can; use a type parameter with the bounds",
                     w.start, w.end)
             }
@@ -390,18 +390,18 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
     }
     val shown = if w.path == "" => w.name else "{w.path}.{w.name}"
     if length(types) == 0 {
-        problem(mutable found, scope, unknownType, "Unknown type `{shown}`", w.start, w.end)
+        problem(mutable found, scope, UnknownType, "Unknown type `{shown}`", w.start, w.end)
         return db.errorType()
     }
     if length(types) > 1 {
-        problem(mutable found, scope, ambiguousName, "`{shown}` is ambiguous: {length(types)} imports bring a type of this name",
+        problem(mutable found, scope, AmbiguousName, "`{shown}` is ambiguous: {length(types)} imports bring a type of this name",
             w.start, w.end)
         return db.errorType()
     }
     val e = types[0]
     val shape = db.shape(e.item) ?? return db.errorType()
     if scope.public && shape.isPrivate {
-        problem(mutable found, scope, privateTypeExposed, "`{shown}` is private, so it can't appear in a public declaration's types",
+        problem(mutable found, scope, PrivateTypeExposed, "`{shown}` is private, so it can't appear in a public declaration's types",
             w.start, w.end)
     }
     if e.member != "" {
@@ -412,7 +412,7 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
             }
         }
         if length(args) != length(params) {
-            problem(mutable found, scope, wrongTypeArgumentCount, argumentCountMessage(shown, length(params), length(args)), w.start,
+            problem(mutable found, scope, WrongTypeArgumentCount, argumentCountMessage(shown, length(params), length(args)), w.start,
                 w.end)
             return db.errorType()
         }
@@ -430,13 +430,13 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
     }
     val isInterface = shape.kind == InterfaceItem
     if length(args) != length(shape.typeParams) {
-        problem(mutable found, scope, wrongTypeArgumentCount, argumentCountMessage(shown, length(shape.typeParams), length(args)),
+        problem(mutable found, scope, WrongTypeArgumentCount, argumentCountMessage(shown, length(shape.typeParams), length(args)),
             w.start, w.end)
         return db.errorType()
     }
     val t = db.tables.typeNumber(NamedOf(e.item, "", shape.name, args, isInterface))
     if isInterface && allowed == NoInterface {
-        problem(mutable found, scope, interfaceIsNotAType, "`{typeText(db, t)}` is an interface, which stands for a type only as a " ~
+        problem(mutable found, scope, InterfaceIsNotAType, "`{typeText(db, t)}` is an interface, which stands for a type only as a " ~
             "`def`'s result type or the whole type of a module-level `def`'s parameter; use a type parameter with a bound",
             w.start, w.end)
     }
@@ -449,7 +449,7 @@ private def argumentCountMessage(shown: String, wanted: Int, given: Int): String
 
 private def noArguments<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, mutable found: Found): Unit {
     if length(w.parts) > 0 {
-        problem(mutable found, scope, wrongTypeArgumentCount, "`{w.name}` takes no type arguments", w.start, w.end)
+        problem(mutable found, scope, WrongTypeArgumentCount, "`{w.name}` takes no type arguments", w.start, w.end)
     }
 }
 
@@ -561,7 +561,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
     } else if k == Alias {
         target = db.resolve(scope, d.target, NoInterface, mutable found)
         if db.aliasType(item).cyclic {
-            problem(mutable found, scope, recursiveAlias, "The alias `{d.name}` names itself, through what it names", d.nameStart,
+            problem(mutable found, scope, RecursiveAlias, "The alias `{d.name}` names itself, through what it names", d.nameStart,
                 d.nameEnd)
         }
     } else if k == Constant {
@@ -577,7 +577,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
                 ps ~= [Parameter(p.name, t, p.isMutable)]
             }
             if !takesSelf {
-                problem(mutable found, scope, invalidBound, "`{f.name}` has to take a `Self`, since a function is found by what it's " ~
+                problem(mutable found, scope, InvalidBound, "`{f.name}` has to take a `Self`, since a function is found by what it's " ~
                     "given; for one that only returns a `Self`, take `of: Of<Self>` to say which type is meant", f.start, f.end)
             }
             functions ~= [RequiredType(f.name, ps, db.resolve(scope, f.result, NoInterface, mutable found))]
@@ -593,7 +593,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
                 }
             }
             if index < 0 {
-                problem(mutable found, scope, unknownWhenParameter, "`{w.name}` isn't a type parameter of this conformance; " ~
+                problem(mutable found, scope, UnknownWhenParameter, "`{w.name}` isn't a type parameter of this conformance; " ~
                     "declare it in the `<>` after `conform`", w.start, w.end)
                 continue
             }
@@ -602,7 +602,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
                 already = already || b.param == index
             }
             if already {
-                problem(mutable found, scope, duplicateDeclaration, "`{w.name}` has a `when` bound already; join its interfaces " ~
+                problem(mutable found, scope, DuplicateDeclaration, "`{w.name}` has a `when` bound already; join its interfaces " ~
                     "with `&`, as `{w.name}: A & B`", w.start, w.end)
                 continue
             }
@@ -620,7 +620,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
                     }
                 }
                 if !own {
-                    problem(mutable found, scope, conformsTypeParameter, "`{name}` is a type parameter, so this would conform every " ~
+                    problem(mutable found, scope, ConformsTypeParameter, "`{name}` is a type parameter, so this would conform every " ~
                         "type that meets its `when` bounds, which only the module that declares the interface can do",
                         d.target.start, d.target.end)
                 }
@@ -648,13 +648,13 @@ private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Writte
         match typeOf(db, t) {
             NamedOf(_, _, _, _, isInterface) => {
                 if !isInterface {
-                    problem(mutable found, scope, notAnInterface, "`{typeText(db, t)}` is a type, and a bound names an interface",
+                    problem(mutable found, scope, NotAnInterface, "`{typeText(db, t)}` is a type, and a bound names an interface",
                         w.start, w.end)
                 }
             }
-            UnknownType => ()
+            UnresolvedType => ()
             _ => {
-                problem(mutable found, scope, notAnInterface, "`{typeText(db, t)}` isn't an interface, and a bound names one",
+                problem(mutable found, scope, NotAnInterface, "`{typeText(db, t)}` isn't an interface, and a bound names one",
                     w.start, w.end)
             }
         }
@@ -667,7 +667,7 @@ private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Writte
 private def checkDeclaredName<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration, mutable found: Found): Unit {
     val k = d.form
     if (k == TypeDecl || k == NativeType || k == Alias || k == Interface) && isBuiltinName(d.name) {
-        problem(mutable found, scope, duplicateDeclaration, "'{d.name}' is a built-in name", d.nameStart, d.nameEnd)
+        problem(mutable found, scope, DuplicateDeclaration, "'{d.name}' is a built-in name", d.nameStart, d.nameEnd)
     }
 }
 
@@ -682,12 +682,12 @@ private def typeParameters<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declar
             before = before || d.typeParams[j].name == p.name
         }
         if before {
-            problem(mutable found, scope, duplicateDeclaration, "`{p.name}` is already a type parameter of this declaration", p.start,
+            problem(mutable found, scope, DuplicateDeclaration, "`{p.name}` is already a type parameter of this declaration", p.start,
                 p.end)
         } else if isBuiltinName(p.name) {
-            problem(mutable found, scope, duplicateDeclaration, "'{p.name}' is a built-in name", p.start, p.end)
+            problem(mutable found, scope, DuplicateDeclaration, "'{p.name}' is a built-in name", p.start, p.end)
         } else if db.declaresType(scope.file, p.name) {
-            problem(mutable found, scope, duplicateDeclaration, "`{p.name}` is already a type in this module, so it can't also name " ~
+            problem(mutable found, scope, DuplicateDeclaration, "`{p.name}` is already a type in this module, so it can't also name " ~
                 "a type parameter", p.start, p.end)
         }
         if length(p.bounds) > 0 && d.form != Function && d.form != IntrinsicFunction {
@@ -696,7 +696,7 @@ private def typeParameters<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declar
                 Interface => "An interface's type parameter can't have a bound"
                 _ => "A type's parameter can't have a bound yet; put the bound on the functions that need it"
             }
-            problem(mutable found, scope, invalidBound, message, p.start, p.end)
+            problem(mutable found, scope, InvalidBound, message, p.start, p.end)
         }
         out ~= [TypeParameter(p.name, db.interfacesOf(scope, p.bounds, mutable found))]
     }
@@ -721,16 +721,16 @@ private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration
         val unit = db.builtinType("Unit")
         val fallible = match typeOf(db, result) {
             UnionOf(success, _) => success == unit
-            UnknownType => true
+            UnresolvedType => true
             _ => false
         }
         if result != unit && !fallible {
-            problem(mutable found, scope, mainInvalidDefinition, "`main` must return `Unit`, or `Unit ! E` for an error type `E`",
+            problem(mutable found, scope, MainInvalidDefinition, "`main` must return `Unit`, or `Unit ! E` for an error type `E`",
                 d.nameStart, d.nameEnd)
         }
     }
     if length(params) > 1 {
-        problem(mutable found, scope, mainInvalidDefinition, "`main` takes no parameters, or one, the program's arguments, as " ~
+        problem(mutable found, scope, MainInvalidDefinition, "`main` takes no parameters, or one, the program's arguments, as " ~
             "`main(args: [String])`", d.nameStart, d.nameEnd)
         return
     }
@@ -739,10 +739,10 @@ private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration
     }
     val strings = db.tables.typeNumber(ArrayOf(db.builtinType("String")))
     if params[0].isMutable {
-        problem(mutable found, scope, mainInvalidDefinition, "`main`'s arguments can't be `mutable`, since nothing reads them back",
+        problem(mutable found, scope, MainInvalidDefinition, "`main`'s arguments can't be `mutable`, since nothing reads them back",
             d.params[0].start, d.params[0].end)
-    } else if params[0].of != strings && typeOf(db, params[0].of) != UnknownType {
-        problem(mutable found, scope, mainInvalidDefinition, "`main`'s parameter is the program's arguments, a `[String]`, not " ~
+    } else if params[0].of != strings && typeOf(db, params[0].of) != UnresolvedType {
+        problem(mutable found, scope, MainInvalidDefinition, "`main`'s parameter is the program's arguments, a `[String]`, not " ~
             "`{typeText(db, params[0].of)}`", d.params[0].start, d.params[0].end)
     }
 }
@@ -762,7 +762,7 @@ private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         }
     } else if k == Interface {
         if val through = db.requirementCycle(item, h) {
-            problem(mutable found, scope, requiresItself, "`{d.name}` requires itself{through}", d.nameStart, d.nameEnd)
+            problem(mutable found, scope, RequiresItself, "`{d.name}` requires itself{through}", d.nameStart, d.nameEnd)
         }
     } else if k == Conform {
         db.checkDecided(scope, h, d, mutable found)
@@ -839,7 +839,7 @@ private def checkBuildable<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header
         else "; an option or array field would end the recursion"
     if length(b.needs[base]) == 0 {
         val why = if length(h.members) == 0 => db.unbuildableField(mutable b, scope.item, h.fields) else "none of its members can be"
-        problem(mutable found, scope, uninhabitedType, "No value of `{d.name}` can ever be built, because {why}{ending}", d.nameStart,
+        problem(mutable found, scope, UninhabitedType, "No value of `{d.name}` can ever be built, because {why}{ending}", d.nameStart,
             d.nameEnd)
         return
     }
@@ -847,7 +847,7 @@ private def checkBuildable<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header
         val m = h.members[j]
         if m.owned && length(b.needs[base + 1 + j]) == 0 {
             val why = db.unbuildableField(mutable b, scope.item, h.fields ~ m.fields)
-            problem(mutable found, scope, uninhabitedType, "No value of `{m.name}` can ever be built, because {why}{ending}",
+            problem(mutable found, scope, UninhabitedType, "No value of `{m.name}` can ever be built, because {why}{ending}",
                 d.members[j].start, d.members[j].end)
         }
     }
@@ -1250,7 +1250,7 @@ private def reportGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, 
     val first = g.uses[cycle[0]]
     val (start, end) = if first.field >= 0 => (d.fields[first.field].annotation.start, d.fields[first.field].annotation.end)
         else (d.nameStart, d.nameEnd)
-    problem(mutable found, scope, polymorphicRecursion, "`{d.name}` can't be instantiated, as it would need endlessly many types, " ~
+    problem(mutable found, scope, PolymorphicRecursion, "`{d.name}` can't be instantiated, as it would need endlessly many types, " ~
         "each holding a larger one: {shown}, and so on", start, end)
 }
 
@@ -1335,7 +1335,7 @@ private def checkDecided<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, 
     for i in 0..length(h.typeParams) {
         if !contains(decided, i) {
             val p = d.typeParams[i]
-            problem(mutable found, scope, undecidedConformParameter, "`{p.name}` isn't in the conforming type, and no `when` bound " ~
+            problem(mutable found, scope, UndecidedConformParameter, "`{p.name}` isn't in the conforming type, and no `when` bound " ~
                 "decides it; it has to be an argument of a bound's interface that only the interface's results mention, as `T` is " ~
                 "in `S: Range<T>`", p.start, p.end)
         }
@@ -1361,7 +1361,7 @@ private def checkBounds<X>(mutable db: Db<Tables<X>>, scope: Scope, p: WrittenPa
                         }
                     }
                     if sameElsewhere {
-                        problem(mutable found, scope, invalidBound, "`{p.name}` can't be both a `{typeText(db, bounds[j])}` and a " ~
+                        problem(mutable found, scope, InvalidBound, "`{p.name}` can't be both a `{typeText(db, bounds[j])}` and a " ~
                             "`{typeText(db, bounds[i])}`: a type has one conformance to `{name}`", p.start, p.end)
                     }
                 }

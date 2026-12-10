@@ -14,7 +14,10 @@
 // shrinks. The case list is written by the conformance tests (`caseList` in conformance.d), since
 // only they know how a case's packages are found. It exits with 1 when a case isn't as expected.
 //
-//     check <case list> <pending list>
+//     check <case list> <pending list> <errorcodes.d>
+//
+// It also holds `Code`, the codes these queries report, to the D compiler's `errorcodes.d`: each member's name
+// and number has to be a code there with that name and number.
 module silver.check.main
 
 import lang.process : exit
@@ -34,8 +37,8 @@ type Case(name: String, start: String, prelude: String?, companion: String?, pac
     scriptHomes: [(String, String)], rejected: Bool, first: Expected?)
 
 def main(args: [String]): Unit ! IoError {
-    if length(args) != 2 {
-        eprintl("usage: check <case list> <pending list>")
+    if length(args) != 3 {
+        eprintl("usage: check <case list> <pending list> <errorcodes.d>")
         exit(2)
     }
     val (langFiles, cases) = readCases(readFile(args[0])?)
@@ -44,11 +47,11 @@ def main(args: [String]): Unit ! IoError {
         eprintl("{args[0]} lists no cases, or no files of lang")
         exit(2)
     }
+    mutable val failures = codeMismatches(readFile(args[2])?)
     mutable val db = newDatabase()
     mutable val texts: [String: String] = [:]
     db.setFiles("lang", directoryOf(langFiles[0]), langFiles, mutable texts)
     mutable val loaded: [String] = []
-    mutable val failures = 0
     mutable val accepted = 0
     mutable val matched = 0
     mutable val later = 0
@@ -88,10 +91,35 @@ def main(args: [String]): Unit ! IoError {
     }
 }
 
+// What `Code` has that `errorcodes.d` doesn't: each member's name, decapitalized, with the same number.
+private def codeMismatches(source: String): Int {
+    mutable val numbers: [String: String] = [:]
+    for line in lines(source) {
+        val (name, rest) = splitOnce(trim(line), " = \"") ?? continue
+        val (number, _) = splitOnce(rest, "\"") ?? continue
+        if length(split(name, " ")) == 1 && startsWith(number, "AG") {
+            numbers[name] = number
+        }
+    }
+    mutable val bad = 0
+    for code in reportedCodes() {
+        val name = "{code}"
+        val there = numbers[name]
+        if there == None {
+            printl("{name}: is a code here and no code of errorcodes.d")
+            bad += 1
+        } else if there != Some(code.number) {
+            printl("{name}: is {code.number} here, and {there ?? ""} in errorcodes.d")
+            bad += 1
+        }
+    }
+    bad
+}
+
 private def ours(c: Case): Bool {
     val first = c.first ?? return false
     for code in reportedCodes() {
-        if code == first.code {
+        if code.number == first.code {
             return true
         }
     }
@@ -360,7 +388,7 @@ private def verdict(mutable db: Database, c: Case): String {
     for d in found {
         // An error about the packages is at no file.
         val nowhere = first.path == "-" && d.place.path == ""
-        if d.code == first.code && (nowhere || (d.place.path == first.path && d.place.line == first.line)) {
+        if d.code.number == first.code && (nowhere || (d.place.path == first.path && d.place.line == first.line)) {
             return ""
         }
     }
@@ -371,4 +399,4 @@ private def verdict(mutable db: Database, c: Case): String {
     "{first.code} is expected at {first.path}({first.line}), and what's found is {if got == "" => "nothing" else got}"
 }
 
-private def shown(d: Located): String => "{d.code} at {d.place.path}({d.place.line},{d.place.column}): {d.message}"
+private def shown(d: Located): String => "{d.code.number} at {d.place.path}({d.place.line},{d.place.column}): {d.message}"

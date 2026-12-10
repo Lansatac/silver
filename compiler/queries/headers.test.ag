@@ -45,7 +45,7 @@ def signature(mutable db: Database, file: Int, name: String): String {
 def problems(mutable db: Database, file: Int): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
-        out ~= ["{d.code} {d.place.line}:{d.place.column}"]
+        out ~= ["{d.code.number} {d.place.line}:{d.place.column}"]
     }
     out
 }
@@ -354,7 +354,7 @@ test "a field added reruns the type's own header and the checks that look inside
 def lines(mutable db: Database, file: Int): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
-        out ~= ["{d.code} {d.place.line}"]
+        out ~= ["{d.code.number} {d.place.line}"]
     }
     out
 }

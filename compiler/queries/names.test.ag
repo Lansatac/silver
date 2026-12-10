@@ -2,6 +2,7 @@ import silver.db
 import silver.syntax
 import silver.queries.naming
 import silver.queries.tables
+import silver.queries.codes
 import silver.queries.database
 import silver.queries.layers
 
@@ -47,7 +48,7 @@ def qualifiedMeans(mutable db: Database, file: Int, modulePath: String, name: St
 def problems(mutable db: Database, file: Int): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
-        out ~= ["{d.code} {d.place.line}:{d.place.column}"]
+        out ~= ["{d.code.number} {d.place.line}:{d.place.column}"]
     }
     out
 }
@@ -770,7 +771,7 @@ test "a module line that isn't the name the file's package and path give is an e
 def projectProblems(mutable db: Database): [String] {
     mutable val out: [String] = []
     for d in db.projectDiagnostics() {
-        out ~= ["{d.code} {d.place.path} {d.place.line}:{d.place.column}"]
+        out ~= ["{d.code.number} {d.place.path} {d.place.line}:{d.place.column}"]
     }
     out
 }
@@ -1348,9 +1349,9 @@ test "the module a prelude names that isn't there is an error" {
     db.setProject(["lang", "std", ""], Some("std.prelude"))
     _ = db.addIn("lang", "lang", "module lang\n")
     val file = db.add("a", "val x: Int = 1\n")
-    mutable val codes: [String] = []
+    mutable val codes: [Code] = []
     for d in db.projectDiagnostics() ~ db.diagnostics(file) {
         codes ~= [d.code]
     }
-    expect(codes == ["AG0002"])
+    expect(codes == [ModuleNotFound])
 }

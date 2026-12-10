@@ -165,7 +165,7 @@ def headOf<X>(db: Db<Tables<X>>, t: Int): String => match typeOf(db, t) {
     FunctionOf(params, _, _) => "f{length(params)}"
     UnionOf(_, errors) => "!{length(errors)}"
     JoinedOf(_) => "&"
-    UnknownType => "u"
+    UnresolvedType => "u"
 }
 
 // ---- Working them out ----
@@ -605,12 +605,12 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bo
             val w = d.requires[k]
             match db.conforms(view, h.conforming, required) {
                 NoConformance => {
-                    found ~= [Problem(missingRequiredConformance, "`{typeText(db, iface)}` requires a `{name}`, and no conformance " ~
+                    found ~= [Problem(MissingRequiredConformance, "`{typeText(db, iface)}` requires a `{name}`, and no conformance " ~
                         "makes `{typeText(db, h.conforming)}` one; declare it too, on this line or another", InItem(item, w.start, w.end))]
                 }
                 OneConformance(_, given) => {
                     if given != required {
-                        found ~= [Problem(missingRequiredConformance, "`{typeText(db, iface)}` requires a `{typeText(db, required)}`, " ~
+                        found ~= [Problem(MissingRequiredConformance, "`{typeText(db, iface)}` requires a `{typeText(db, required)}`, " ~
                             "and `{typeText(db, h.conforming)}` is a `{typeText(db, given)}` instead", InItem(item, w.start, w.end))]
                     }
                 }
@@ -905,7 +905,7 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: Int, a: Seen, b: Seen): 
     val d = db.declaration(reported.entry.at.item) ?? return None
     val index = reported.entry.at.index
     val (start, end) = if index < length(d.requires) => (d.requires[index].start, d.requires[index].end) else (0, 0)
-    Some(Problem(overlappingConformance, message, InItem(reported.entry.at.item, start, end)))
+    Some(Problem(OverlappingConformance, message, InItem(reported.entry.at.item, start, end)))
 }
 
 // Whether a type, with `owner`'s parameters in it, could conform to an interface as a viewpoint sees

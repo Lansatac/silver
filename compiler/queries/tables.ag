@@ -14,6 +14,7 @@ import std.set
 import silver.db
 import silver.syntax
 import silver.queries.naming
+import silver.queries.codes
 
 val sourceT: Int = 0
 val infoT: Int = 1
@@ -72,7 +73,7 @@ type Project(packages: [Int], prelude: Int)
 type Where = InItem(item: Int, start: Int, end: Int) | InImport(index: Int, name: Int) | AtModuleLine
 
 // Something wrong, with its code.
-type Problem(code: String, message: String, at: Where)
+type Problem(code: Code, message: String, at: Where)
 
 // A file's items in the order they're written, each with its node in the file's tree, its start and
 // its syntax errors, then the file's own syntax errors; every offset is the file's.
@@ -85,7 +86,7 @@ type ItemList(items: [Int], diagnostics: [Problem])
 type Place(path: String, line: Int, column: Int)
 
 // What a client shows: a message, its code and where.
-type Located(place: Place, code: String, message: String)
+type Located(place: Place, code: Code, message: String)
 
 // ---- The names layer ----
 
@@ -192,7 +193,7 @@ type TypeData = BuiltinType(name: String)
     | FunctionOf(params: [Int], mutables: [Bool], result: Int)
     | UnionOf(success: Int, errors: [Int])
     | JoinedOf(parts: [Int])
-    | UnknownType
+    | UnresolvedType
 
 // A type parameter and its bounds, each an interface; a `when` bound of a conformance, `param`
 // being the index of the parameter it's on.
@@ -225,7 +226,7 @@ type Header(form: NodeKind, typeParams: [TypeParameter], params: [Parameter], re
 // interface (a joined one included), or a type that isn't known.
 type TypeFacts(size: Int, hasParams: Bool, hasSelf: Bool, hasInterface: Bool, hasUnknown: Bool)
 
-// The type an alias names, with the aliases it names followed, or `UnknownType` and `cyclic` when
+// The type an alias names, with the aliases it names followed, or `UnresolvedType` and `cyclic` when
 // following them leads back to it.
 type AliasTarget(of: Int, cyclic: Bool)
 

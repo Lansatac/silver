@@ -39,7 +39,7 @@ private def factsOf(known: [TypeFacts], data: TypeData): TypeFacts {
         JoinedOf(_) => {
             hasInterface = true
         }
-        UnknownType => {
+        UnresolvedType => {
             hasUnknown = true
         }
         _ => ()
@@ -57,9 +57,9 @@ private def factsOf(known: [TypeFacts], data: TypeData): TypeFacts {
 
 private def factsAbout<X>(db: Db<Tables<X>>, t: Int): TypeFacts => if t < 0 => TypeFacts(1, false, false, false, true) else db.tables.typeFacts[t]
 
-def typeOf<X>(db: Db<Tables<X>>, t: Int): TypeData => if t < 0 => UnknownType else db.tables.typeData[t]
+def typeOf<X>(db: Db<Tables<X>>, t: Int): TypeData => if t < 0 => UnresolvedType else db.tables.typeData[t]
 
-def errorType<X>(mutable db: Db<Tables<X>>): Int => db.tables.typeNumber(UnknownType)
+def errorType<X>(mutable db: Db<Tables<X>>): Int => db.tables.typeNumber(UnresolvedType)
 
 def builtinType<X>(mutable db: Db<Tables<X>>, name: String): Int => db.tables.typeNumber(BuiltinType(name))
 
@@ -75,7 +75,7 @@ private def typeKey(data: TypeData): String => match data {
     FunctionOf(params, mutables, result) => "f {numbers(params)} {mutables} {result}"
     UnionOf(success, errors) => "u {success} {numbers(errors)}"
     JoinedOf(parts) => "j {numbers(parts)}"
-    UnknownType => "?"
+    UnresolvedType => "?"
 }
 
 private def numbers(xs: [Int]): String {
@@ -132,7 +132,7 @@ def typeText<X>(db: Db<Tables<X>>, t: Int): String => match typeOf(db, t) {
         out
     }
     JoinedOf(parts) => texts(db, parts, " & ")
-    UnknownType => "Error"
+    UnresolvedType => "Error"
 }
 
 private def texts<X>(db: Db<Tables<X>>, ts: [Int], between: String): String {
@@ -164,7 +164,7 @@ def substitute<X>(mutable db: Db<Tables<X>>, t: Int, owner: Int, args: [Int]): I
     val data = typeOf(db, t)
     match data {
         ParamOf(o, index, _) => if o == owner && index < length(args) => args[index] else t
-        BuiltinType(_) | SelfOf(_) | UnknownType => t
+        BuiltinType(_) | SelfOf(_) | UnresolvedType => t
         NamedOf(item, member, name, inner, isInterface) => {
             if length(inner) == 0 {
                 return t

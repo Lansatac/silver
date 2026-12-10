@@ -50,7 +50,7 @@ def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: Int): [Located] {
     for scope in db.seen(packageView(home)) {
         for p in db.usedOverlaps(scope / 2) {
             for d in db.located(placedIn(db, p), [p]) {
-                val key = "{d.code} {d.place.path}:{d.place.line}:{d.place.column}"
+                val key = "{d.code.number} {d.place.path}:{d.place.line}:{d.place.column}"
                 if !listed.contains(key) {
                     listed.add(key)
                     found ~= [d]

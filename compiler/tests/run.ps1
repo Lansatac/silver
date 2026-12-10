@@ -64,7 +64,7 @@ try
     if ($listed -ne 0) { exit 1 }
     & $silver build -O -o "$work\check.exe" compiler/tests/check
     if ($LASTEXITCODE -ne 0) { exit 1 }
-    & "$work\check.exe" "$work\cases.txt" compiler/tests/check/pending.txt
+    & "$work\check.exe" "$work\cases.txt" compiler/tests/check/pending.txt errorcodes/source/silver/errorcodes.d
     if ($LASTEXITCODE -ne 0) { $status = 1 }
 }
 finally
