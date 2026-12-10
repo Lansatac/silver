@@ -1,0 +1,7 @@
+// A lambda that gives `Unit` can't end in a value.
+def count(x: Int): Int => x
+
+def main(): Unit {
+    val log: (Int) -> Unit = x => count(x)
+    log(1)
+}

@@ -1,38 +1,35 @@
 def number(): Int => 5
 
-def viaBlock(): Unit {
-    number()
-}
+def maybe(): Int? => None
 
-def viaExpression(): Unit => number()
+def viaBlock(): Unit {
+    _ = number()
+}
 
 def viaIf(c: Bool): Unit {
     if c {
-        1
+        _ = 1
     } else {
-        "text"
+        _ = "text"
     }
 }
 
-def viaNone(): Unit => None
+def viaOption(): Unit {
+    _ = maybe()
+    _ = None
+}
 
 def main(): Unit {
-    // The caller sees (), whatever the body ended in
+    // The caller sees (), whatever was dropped on purpose
     printl(viaBlock())
-    printl(viaExpression())
     printl(viaIf(true))
     printl(viaIf(false))
-    printl(viaNone())
+    printl(viaOption())
 
     mutable val i = 0
     while i < 2 {
         i += 1
-        number()
+        _ = number()
     }
     printl(i)
-
-    printl(if true => 1)
-    printl(if false => 1)
-    val dropped = if true => "text"
-    printl(dropped)
 }

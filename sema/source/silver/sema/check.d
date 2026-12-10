@@ -2149,9 +2149,9 @@ private final class TypeChecker
         }
     }
 
-    /// Checks an expression whose value lands where Unit is expected, so any type will do and
-    /// the value is dropped: a Unit function's body, a `while` body, an `if` without an `else`.
-    /// That reaches through blocks and `if` arms, so `if c => 1 else "a"` needs no common type.
+    /// Checks an expression whose value lands where Unit is expected: a Unit function's body, a
+    /// `while` body, an `if` without an `else`. Each leaf is held to the unused-value rule, through
+    /// blocks and `if` and `match` arms, which need no common type.
     private Type checkDiscarded(const Expr expr, BodyContext ctx)
     {
         Type dropped(Type type) => type == _types.never ? type : _types.unit;
@@ -2171,7 +2171,7 @@ private final class TypeChecker
             (const MatchExpr match_) => checkDiscardedMatch(match_, expr.span, ctx),
             (_) {
                 auto type = synthesize(expr, ctx);
-                if (_types.isErrorUnion(type)) reportUnhandled(expr.span, type);
+                reportDropped(expr, type);
                 return type;
             },
         );
@@ -2185,6 +2185,23 @@ private final class TypeChecker
         _collector.reportError(DiagnosticCode.UnusedValue, span,
             "This `%s` could be an error, which would be lost here; pass it on with `?`, assert that it worked with `!`, or drop it with `_ = ...`"
                 .format(_types.describe(type)));
+    }
+
+    /// Reports a value dropped without being used: an error union, which would lose its error,
+    /// or any other value but `Unit`, `Never` and the `Unit?` of a `?.` call.
+    private void reportDropped(const Expr expr, Type type)
+    {
+        if (_types.isErrorUnion(type))
+        {
+            reportUnhandled(expr.span, type);
+        }
+        else if (type != _types.unit && type != _types.never && type != _types.error
+            && !(type == _types.option(_types.unit) && givesUnit(expr)))
+        {
+            _collector.reportError(DiagnosticCode.UnusedValue, expr.span,
+                "This value of type `%s` is unused; bind it with `val`, or drop it with `_ = ...`"
+                    .format(_types.describe(type)));
+        }
     }
 
     private void checkStmt(const Stmt stmt, BodyContext ctx)
@@ -2202,20 +2219,7 @@ private final class TypeChecker
             },
             // Only a block's last expression is its value, so anything else here was dropped by
             // mistake, as with `val y = x` and `-1` from a `- 1` that started a line.
-            (const ExprStmt expr) {
-                auto type = synthesize(expr.expr, ctx);
-                if (_types.isErrorUnion(type))
-                {
-                    reportUnhandled(expr.expr.span, type);
-                }
-                else if (type != _types.unit && type != _types.never && type != _types.error
-                    && !(type == _types.option(_types.unit) && givesUnit(expr.expr)))
-                {
-                    _collector.reportError(DiagnosticCode.UnusedValue, expr.expr.span,
-                        "This value of type `%s` is unused; bind it with `val`, or drop it with `_ = ...`"
-                            .format(_types.describe(type)));
-                }
-            },
+            (const ExprStmt expr) => reportDropped(expr.expr, synthesize(expr.expr, ctx)),
             // A nested `def` lowers to a VarDecl, and name resolution reports a nested native or intrinsic.
             (const FunctionDecl _) {},
         );

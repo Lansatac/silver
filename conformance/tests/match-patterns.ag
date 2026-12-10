@@ -71,8 +71,8 @@ def firstBelow(limit: Int, xs: [Shape]): Int {
 }
 
 def dropsArms(r: Int): Unit => match r {
-    3 => 1
-    _ => "ignored"
+    3 => { _ = 1 }
+    _ => { _ = "ignored" }
 }
 
 def noisy(): Shape {

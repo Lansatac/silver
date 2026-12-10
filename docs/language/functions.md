@@ -13,7 +13,7 @@ def describe(value: Int): String {
 
 `=>` introduces one expression, and a block's last expression is its value. A named function always declares its parameter types and return type. A named function's return type is required even when it's `Unit`. It can be an [interface](interfaces.md#an-interface-name-as-a-result-type), and then the type returned is the body's, which has to satisfy it.
 
-When a `Unit` function's body produces a value of another type, the value is dropped.
+A `Unit` function's body can't leave a value of another type unused: that's [an error](control-flow.md#blocks) unless it's dropped with `_ = ...`.
 
 A parameter named `_` takes an argument and binds nothing, for a function that has to have a signature but doesn't need every argument: `def onKey(_: Key, mutable state: State): Unit`. Any number of parameters can be `_`, in a `def` or a lambda, and each still has its type, so the function's type is unchanged.
 
@@ -87,7 +87,7 @@ scale = 100
 scaled.array()   // [2, 4, 6]
 ```
 
-Writing one inside a lambda is an error, whether by assignment, compound assignment, `~=`, assigning an element or a field, passing it as `mutable` or calling a function that changes it as `x.f()`. The change would be to the lambda's copy and nobody would see it; state that a lambda changes belongs in a [`Ref`](refs.md). A nested `def` follows the same rule, and a lambda inside another captures through it.
+Writing one inside a lambda is an error, whether by assignment, compound assignment, `~=`, assigning an element or a field, passing it as `&x` or calling a function on it as `x&.f()`. The change would be to the lambda's copy and nobody would see it; state that a lambda changes belongs in a [`Ref`](refs.md). A nested `def` follows the same rule, and a lambda inside another captures through it.
 
 ## Function values
 
@@ -105,7 +105,7 @@ A constructor can also be used as a function value. Two function values are equa
 
 ## Mutable parameters
 
-A parameter marked `mutable` can be assigned by the function, and the final value is written back to the caller. `mutable` is required at the call as well, so a write is visible where it happens. The one argument that isn't marked is the receiver of a [method call](#a-mutable-receiver).
+A parameter marked `mutable` can be assigned by the function, and the final value is written back to the caller. The call marks the argument with `&`, so a write is visible where it happens, and a method call marks its receiver with [`&.`](#a-mutable-receiver).
 
 ```silver
 def advance(mutable c: Counter, by: Int): Int {
@@ -114,12 +114,14 @@ def advance(mutable c: Counter, by: Int): Int {
 }
 
 mutable val counter = Counter(0)
-val now = advance(mutable counter, 2)
+val now = advance(&counter, 2)
+val then = counter&.advance(2)     // the same call
 ```
 
-- The argument must be a place: a `mutable val`, a mutable parameter, or a field path rooted at one (`mutable state.counter`). An array element or a `?.` path isn't a place.
+- `&` marks an argument only: it isn't an operator, so `val r = &x` is an error, and `a && b` is still logical and.
+- The argument must be a place: a `mutable val`, a mutable parameter, or a field path rooted at one (`&state.counter`). An array element or a `?.` path isn't a place.
 - Its type must be exactly the parameter's type.
-- A place is read when the call starts, after all arguments are evaluated, and is written when the call returns, including through `return` and `?`. So in `f(mutable c, g(mutable c))`, `f` sees `g`'s write. A plain argument naming the same variable is a snapshot, and one that comes before a call changing the variable is [an error](#reading-a-place-before-its-changed).
+- A place is read when the call starts, after all arguments are evaluated, and is written when the call returns, including through `return` and `?`. So in `f(&c, g(&c))`, `f` sees `g`'s write. A plain argument naming the same variable is a snapshot, and one that comes before a call changing the variable is [an error](#reading-a-place-before-its-changed).
 - Two `mutable` arguments of one call can't overlap, which means neither path may be a prefix of the other. Disjoint fields are fine.
 - Mutability is part of a function type: `(mutable Counter) -> Int`. A lambda can take a mutable parameter: `(mutable c) => ...`.
 - A native function can't take one.
@@ -129,17 +131,17 @@ val now = advance(mutable counter, 2)
 Arguments are evaluated left to right, so an argument that reads a place sees it as it was before any later argument changes it. That is almost never what was meant, so it's an error:
 
 ```silver
-val node = make(p, start, p.parseFunction()?)       // error: `p` is read before `parseFunction` changes it
-val span = make(spanFrom(p, start), parse(mutable p))    // error, the same
+val node = make(p, start, p&.parseFunction()?)      // error: `p` is read before `parseFunction` changes it
+val span = make(spanFrom(p, start), parse(&p))      // error, the same
 
-val function = p.parseFunction()?                    // name the result first
+val function = p&.parseFunction()?                   // name the result first
 val node = make(p, start, function)
 ```
 
-- It applies within one call, its receiver included: an argument that reads a place, anywhere inside it, can't come before an argument that holds a call changing that place or one overlapping it, whether that call marks it `mutable` or has it as its receiver.
-- A place a call inside an earlier argument changes, as a `mutable` argument or its receiver, isn't read there: that call starts from the place as it is and leaves it changed for the next. So `make(p.parseA(), p.parseB())` and `pair(next(mutable p), next(mutable p))` are fine, each call seeing what the one before left.
-- The call's own `mutable` arguments don't count, since the function changes them after every argument has been evaluated: `advance(mutable c, c.value)` is fine, and `c.value` is what `c` held when the call started.
-- A lambda in an argument reads only the mutable places it captures, which it copies where it's written, so `fn(x => x + p.d, get(mutable p))` is reported at `p.d`. What the lambda does when it's called isn't read there.
+- It applies within one call, its receiver included: an argument that reads a place, anywhere inside it, can't come before an argument that holds a call changing that place or one overlapping it, whether that call marks it `&` or has it as its receiver with `&.`.
+- A place a call inside an earlier argument changes, as a `&` argument or its receiver, isn't read there: that call starts from the place as it is and leaves it changed for the next. So `make(p&.parseA(), p&.parseB())` and `pair(next(&p), next(&p))` are fine, each call seeing what the one before left.
+- The call's own `&` arguments don't count, since the function changes them after every argument has been evaluated: `advance(&c, c.value)` is fine, and `c.value` is what `c` held when the call started.
+- A lambda in an argument reads only the mutable places it captures, which it copies where it's written, so `fn(x => x + p.d, get(&p))` is reported at `p.d`. What the lambda does when it's called isn't read there.
 
 ## Method-call syntax
 
@@ -157,23 +159,33 @@ The receiver behaves as any first argument does. It takes part in overload selec
 
 ### A mutable receiver
 
-A function that changes its first argument can be called on it, with nothing more written:
+`x&.f(args)` passes the receiver as a `&` argument, so it means `f(&x, args)`:
 
 ```silver
 def bump(mutable c: Counter): Unit { c.value += 1 }
 
 mutable val counter = Counter(0)
-counter.bump()               // bump(mutable counter)
-game.score.bump()            // bump(mutable game.score)
+counter&.bump()              // bump(&counter)
+game.score&.bump()           // bump(&game.score)
 ```
 
-The receiver is the thing the call is about, and it has to be something that can change, so the call already says what `mutable` would.
+When no function of the name fits with the receiver as a `mutable` argument, `x&.f(args)` means `x = x.f(args)`, as `a += b` means `a = a + b`. So any operation that gives back a new value of the receiver's type can be applied in place:
 
-- The receiver must be a place, as any `mutable` argument must: a `mutable val`, a mutable parameter, or a field path rooted at one. On a `val` it's the error passing it as `mutable` is, and on anything else, as `make().bump()` or `xs[0].bump()`, the error says the receiver has to be a place.
-- Only the receiver goes unmarked. A later argument the function changes is still written `mutable`, as in `deck.dealTo(mutable hand)`.
-- Everything else about a [mutable argument](#mutable-parameters) holds: the type is exactly the parameter's, and the receiver can't overlap another `mutable` argument of the call.
-- `x?.f(args)` can't reach a function that changes its first argument, since what's before `?.` isn't a place.
-- Which function a method call reaches never depends on whether the receiver is a place: it's chosen as `f(x, args)` would be, by the types alone, and only then, if the function changes its first argument, does the receiver have to be a place. So a function that changes its receiver and one that doesn't can't share a name and parameter types, and the pure and in-place forms of one operation are named apart, as `sorted` and `sort` are in Swift. A `val` and a `mutable val` of one type reach the same function, and a `val` that reaches an in-place one is the error above. Inside a lambda a captured `mutable val` is still a place, so a call on it that reaches a function changing its receiver is [`AG0037`](#lambdas), since the change would be to the lambda's copy.
+```silver
+mutable val tags = set(["red"])
+val more = tags.add("blue")      // a new set, and `tags` is unchanged
+tags&.add("blue")                // tags = tags.add("blue")
+xs&.sort()                       // xs = xs.sort()
+xs&.map(double)                  // error: `map` gives a `Mapped`, not an `[Int]`
+```
+
+- `x.f(args)` never changes `x`. It's chosen as `f(x, args)` is, and when the only function that fits changes its first argument, the error says to write `x&.f(args)`.
+- `x&.f(args)` is chosen as `f(&x, args)` is: a function that changes its first argument comes first, and only when none fits does the call mean `x = x.f(args)`, which then has to type-check as that assignment would. Its value is the function's result in the first case (`rng&.next()` is a `UInt64`) and `()` in the second. `f(&x, args)` written out, with `&` on the first argument, is the same call.
+- So the two forms of an operation share its name, and the call says which it means: `xs.sort()` is a sorted copy and `xs&.sort()` sorts `xs`. A function that changes its receiver, beside one of the same name that gives back a new value of the receiver's type, is expected to leave the receiver as `x = x.f(args)` would. It's there to be faster, or to give back something more.
+- The receiver must be a place, as any `&` argument must: a `mutable val`, a mutable parameter, or a field path rooted at one. On a `val` it's the error passing it with `&` is, and on anything else, as `make()&.bump()` or `xs[0]&.bump()`, the error says the receiver has to be a place.
+- Everything else about a [mutable argument](#mutable-parameters) holds: the type is exactly the parameter's, the receiver can't overlap another `&` argument of the call, and a later argument the function changes is marked too, as in `deck&.dealTo(&hand)`. Where the call means `x = x.f(args)`, the place is read and written as [compound assignment](#operator-functions) reads and writes it, so an argument can't write the local the receiver starts at.
+- `?.` and `&.` don't combine: what's before `?.` isn't a place (see the open questions).
+- Inside a lambda a captured `mutable val` is still a place, so `x&.f()` on one is [`AG0037`](#lambdas), since the change would be to the lambda's copy.
 
 `x?.f(args)` calls `f` on `x`'s value when `x` is an option or error union, and is otherwise `None` or `x`'s error, without evaluating `args`. Its type follows the [`?.` rule](options.md#through-a-value-), and on an error union, the errors of `x` and `f` are [listed together](errors.md#where-errors-meet):
 
@@ -232,21 +244,19 @@ describe("a")      // describe(String)
 describe([true])   // describe<T>([T])
 ```
 
-- Two `def`s of one name in a scope are allowed when their parameter types differ. A different return type doesn't make them differ, and neither does an alias of the same type, other names for the type parameters, or which parameters are `mutable`.
-- An argument passed as `mutable` fits only a `mutable` parameter, and one passed without it only a parameter that isn't. That is a check of the call against the one function chosen, not a way to tell functions apart, so the pure and in-place forms of one operation are named apart:
+- Two `def`s of one name in a scope are allowed when their parameter types differ, or when they differ in which parameters are `mutable`. A different return type doesn't make them differ, and neither does an alias of the same type or other names for the type parameters.
+- An argument marked `&` fits only a `mutable` parameter, and one without it only a parameter that isn't, so the call says which of two such functions it means, whatever the place was declared as:
 
   ```silver
   def next(g: Gen): (UInt64, Gen)?      // as a range: the value and the generator after it
-  def draw(mutable g: Gen): UInt64      // in place
+  def next(mutable g: Gen): UInt64      // in place
 
-  next(g)
-  draw(mutable g)
-  g.draw()           // the same call, unmarked, on a `mutable val`
+  g.next()           // the first, on a `val` or a `mutable val` alike
+  g&.next()          // the second
+  next(&g)           // the second
   ```
 
-  The standard library names the two forms by one rule: an imperative verb changes what its receiver holds, through a `mutable` parameter or, for a `Ref`, the cell every copy shares (`set`, `update`), and a form named for its result, a participle, a noun or a preposition, gives back a new value and leaves the receiver as it was. That says nothing about other effects: a function without `mutable` can still print or call a native. So `sort` and `sorted`, `add` and `adding`, `remove` and `removing`, `unionWith` and `union`, `exceptWith` and `except`. A program is free to name its own as it likes, but a reader who knows the rule can tell which form a call reaches from its name.
-
-  A generator that is also a `Range` keeps `next` for the range and names the in-place draw otherwise. Two forms sharing `next` would have made `g.next()` reach a different function by how `g` was declared, and a string hole, `print`, `==` and an unconstrained generic parameter take either result, so nothing at the call caught the wrong one.
+  So the standard library gives an operation one name and lets the call say which form it reaches: `xs.sort()` and `xs&.sort()`, `s.add(x)` and `s&.add(x)`, `d.remove(k)` and `d&.remove(k)`. Most operations are written once, giving back a new value, and their in-place form is [the call that assigns it back](#a-mutable-receiver). A `Ref` is the one value changed without `&`: `set` and `update` change the cell every copy of it shares, which is what a `Ref` is for.
 - A local or parameter holding a function wins outright and isn't overloaded. Nested `def`s are the exception: those of one name in a block are overloads of each other, chosen as module-level functions are, and each closes over what it uses.
 
   ```silver
@@ -479,8 +489,9 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 
 ## Open questions
 
-- Whether a place read before it's changed is an error outside a call's arguments too: in a tuple, an array literal, or the operands of an operator, as `p.pos + bump(mutable p)`, or in the callee, as a function held in a field of the place in `p.handler(p.parse())`.
+- Whether a place read before it's changed is an error outside a call's arguments too: in a tuple, an array literal, or the operands of an operator, as `p.pos + bump(&p)`, or in the callee, as a function held in a field of the place in `p.handler(p&.parse())`.
 - Whether `x.f()` can drop its parentheses.
+- Whether `?.` and `&.` combine, so that a call can change the value inside an option held in a place, as `cache?&.add(x)` might.
 - The fields `lang`'s own types are built from, as an `Interval`'s `from` and a dictionary's, are fields like any other, so they win over a function of the same name called as a method. Whether a type can keep its fields to its module is with [private construction](user-types.md#checking-a-condition).
 - Whether a nested `def` can be called as `x.f()`.
 - Whether a generic or overloaded function's name can take the parameter types from a function type whose result isn't known yet, as a lambda does, so that `map(xs, dbl)` chooses `dbl(Int)` and its result decides the rest.
@@ -509,7 +520,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - An operator finds the module-level functions and a bound's, as `x[i]` does, so a nested `def opAdd` or a local `val opMul` holding a function is found by a written call `opAdd(a, b)` but not by `a + b`, and likewise for the bitwise operators. An `opAdd` of another arity is an ordinary function, and a nested `def` of an operator function's name isn't checked for taking only numbers.
 - Two native functions of one name in a module have to bind different C symbols, and two intrinsics can't share a name.
 - [Reading a place before it's changed](#reading-a-place-before-its-changed) is `AG0107`, reported at the read. Only a call changes a place for it, so an assignment in a block written as an argument doesn't count.
-- Two functions that take the same parameter types apart from which are `mutable` are `AG0082`, nested `def`s included.
+- The call-site marks aren't built yet. Today an argument is marked `mutable x` rather than `&x`, a method call passes its receiver as `mutable` unmarked whenever the function chosen changes its first argument, there's no `&.`, and so no call means `x = x.f(args)`. Two functions that take the same parameter types apart from which are `mutable` are `AG0082`, nested `def`s included, and the standard library still names the two forms of an operation apart (`adding` and `add`, `union` and `unionWith`, `sorted`).
 - A receiver that a call would change and that isn't a place is `AG0028` when it's a `val` or a parameter that isn't `mutable`, and `AG0029` otherwise, through `?.` included.
 - `tail` isn't available.
 - Type functions aren't built. A function for a type only in its result takes a parameter of the marker type `Of<T>` from `std.of`, as [Interfaces](interfaces.md#current-implementation) describes, and `Point.describe()` is still a method call with `Point`'s constructor as its receiver.

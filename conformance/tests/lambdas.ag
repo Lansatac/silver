@@ -101,8 +101,8 @@ def main(): Unit {
     printl(early(3))
     printl(early(30))
 
-    // A Unit lambda drops its value.
-    val sink: (Int) -> Unit = x => x + 1
+    // A Unit lambda drops a value only on purpose.
+    val sink: (Int) -> Unit = x => { _ = x + 1 }
     sink(1)
     val log = (x: Int) => print("{x}\n")
     log(5)
