@@ -6,6 +6,7 @@ module silver.queries.types
 
 import silver.db
 import silver.queries.tables
+import std.set
 
 // The number of a type, given it the first time, when its facts are worked out from its parts'.
 def typeNumber<X>(mutable tables: Tables<X>, data: TypeData): Int {
@@ -230,16 +231,16 @@ def mentionsSelf<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasSel
 // The indices of `owner`'s type parameters a type mentions, each once, in the order met.
 def paramsIn<X>(db: Db<Tables<X>>, t: Int, owner: Int): [Int] {
     mutable val found: [Int] = []
-    mutable val seen: [Int: Bool] = [:]
+    mutable val seen = set<Int>()
     db.collectParams(t, owner, mutable found, mutable seen)
     found
 }
 
-private def collectParams<X>(db: Db<Tables<X>>, t: Int, owner: Int, mutable found: [Int], mutable seen: [Int: Bool]): Unit {
-    if !hasParams(db, t) || seen[t] != None {
+private def collectParams<X>(db: Db<Tables<X>>, t: Int, owner: Int, mutable found: [Int], mutable seen: Set<Int>): Unit {
+    if !hasParams(db, t) || seen.contains(t) {
         return
     }
-    seen[t] = true
+    seen.add(t)
     match typeOf(db, t) {
         ParamOf(o, index, _) => {
             if o == owner && !contains(found, index) {

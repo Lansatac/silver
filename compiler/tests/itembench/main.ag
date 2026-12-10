@@ -23,6 +23,7 @@ import lang.string : slice
 import lang.time : monotonicNanos
 import std.file
 import std.string
+import std.set
 import silver.db
 import silver.syntax
 import silver.queries
@@ -59,14 +60,14 @@ def main(args: [String]): Unit ! IoError {
     mutable val modules: [String] = []
     mutable val homes: [String] = []
     mutable val packages: [String] = []
-    mutable val known: [String: Bool] = [:]
+    mutable val known = set<String>()
     for i in 0..length(paths) {
         val named = moduleLine(texts[i]) ?? paths[i]
         val home = packageOfModule(named)
         modules ~= [named]
         homes ~= [home]
-        if known[home] == None {
-            known[home] = true
+        if !known.contains(home) {
+            known.add(home)
             packages ~= [home]
         }
     }
@@ -252,14 +253,14 @@ private def namesHold(mutable db: Database, files: [Int]): Bool {
             eprintl("{pathOf(db, file)}: {declared} declarations but {length(listed)} items")
             holds = false
         }
-        mutable val seen: [String: Bool] = [:]
+        mutable val seen = set<String>()
         for item in listed {
             val name = itemName(db, item)
-            if seen[name] != None {
+            if seen.contains(name) {
                 eprintl("{pathOf(db, file)}: two items are named {name}")
                 holds = false
             }
-            seen[name] = true
+            seen.add(name)
             if itemNameOf(db, item).copy > 0 {
                 printl("    {pathOf(db, file)}: {name}")
                 numbered += 1

@@ -31,6 +31,7 @@ import silver.queries.database
 import silver.queries.names
 import silver.queries.types
 import silver.queries.headers
+import std.set
 
 // How many conformances in turn a search through `when` bounds can need, as the D compiler has it.
 val conformDepth: Int = 32
@@ -185,15 +186,15 @@ private def computeSeen<X>(mutable db: Db<Tables<X>>, view: Int): Bool {
     }
     val home = view / 2
     mutable val found: [Int] = [home]
-    mutable val reached: [Int: Bool] = [:]
-    reached[home] = true
+    mutable val reached = set<Int>()
+    reached.add(home)
     mutable val next = 0
     while next < length(found) {
         val at = found[next]
         next += 1
         for p in db.directUses(at) {
-            if reached[p] == None {
-                reached[p] = true
+            if !reached.contains(p) {
+                reached.add(p)
                 found ~= [p]
             }
         }
@@ -629,7 +630,7 @@ type Seen(entry: ConformEntry, scope: Int)
 // interface and head, and the others by `belowPairs`.
 private def computeOverlaps<X>(mutable db: Db<Tables<X>>, view: Int): Bool {
     mutable val found: [Problem] = []
-    mutable val done: [String: Bool] = [:]
+    mutable val done = set<String>()
     val own = db.scopeConformances(view)
     for e in own {
         val a = Seen(e, view)
@@ -654,10 +655,10 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, view: Int): Bool {
                 continue
             }
             val key = if b.scope == view => pairKey(e.at, b.entry.at) else "{e.at.item} {e.at.index}  {b.entry.at.item} {b.entry.at.index}"
-            if done[key] != None {
+            if done.contains(key) {
                 continue
             }
-            done[key] = true
+            done.add(key)
             if val p = db.overlap(view, a, b) {
                 found ~= [p]
             }

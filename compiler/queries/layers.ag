@@ -8,6 +8,7 @@ import silver.queries.database
 import silver.queries.names
 import silver.queries.headers
 import silver.queries.conformances
+import std.set
 
 // Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
 // appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
@@ -45,13 +46,13 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
 // which uses the other can each report one; it's listed once, as the first reports it.
 def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: Int): [Located] {
     mutable val found: [Located] = []
-    mutable val listed: [String: Bool] = [:]
+    mutable val listed = set<String>()
     for scope in db.seen(packageView(home)) {
         for p in db.usedOverlaps(scope / 2) {
             for d in db.located(placedIn(db, p), [p]) {
                 val key = "{d.code} {d.place.path}:{d.place.line}:{d.place.column}"
-                if listed[key] == None {
-                    listed[key] = true
+                if !listed.contains(key) {
+                    listed.add(key)
                     found ~= [d]
                 }
             }

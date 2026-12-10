@@ -23,6 +23,7 @@ import silver.queries.codes
 import silver.queries.database
 import silver.queries.names
 import silver.queries.types
+import std.set
 
 def headerComputes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => [computeDeclaration, computeHeader, computeAliasType,
     computeHeaderCheck]
@@ -1122,7 +1123,7 @@ private def loadUses<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int): U
 private def usesIn<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int, t: Int, field: Int): Unit {
     val from = g.items[s]
     mutable val named: [Int] = []
-    mutable val seen: [Int: Bool] = [:]
+    mutable val seen = set<Int>()
     db.namedIn(t, mutable named, mutable seen)
     for n in named {
         match typeOf(db, n) {
@@ -1167,11 +1168,11 @@ private def usesIn<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int, t: I
 }
 
 // The declared types in a type that mention a type parameter, outermost first, each once.
-private def namedIn<X>(db: Db<Tables<X>>, t: Int, mutable found: [Int], mutable seen: [Int: Bool]): Unit {
-    if !hasParams(db, t) || seen[t] != None {
+private def namedIn<X>(db: Db<Tables<X>>, t: Int, mutable found: [Int], mutable seen: Set<Int>): Unit {
+    if !hasParams(db, t) || seen.contains(t) {
         return
     }
-    seen[t] = true
+    seen.add(t)
     match typeOf(db, t) {
         NamedOf(_, _, _, _, _) => {
             found ~= [t]
@@ -1191,16 +1192,16 @@ private def way(g: Growth, start: Int, goal: Int): [Int]? {
     mutable val reachedBy: [Int: Int] = [:]
     mutable val previous: [Int: Int] = [:]
     mutable val frontier = [start]
-    mutable val seen: [Int: Bool] = [:]
-    seen[start] = true
+    mutable val seen = set<Int>()
+    seen.add(start)
     while length(frontier) > 0 {
         mutable val further: [Int] = []
         for node in frontier {
             for e in g.edges[node] {
-                if seen[e.to] != None {
+                if seen.contains(e.to) {
                     continue
                 }
-                seen[e.to] = true
+                seen.add(e.to)
                 reachedBy[e.to] = e.use
                 previous[e.to] = node
                 if e.to == goal {

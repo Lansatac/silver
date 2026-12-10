@@ -20,6 +20,7 @@ module silver.check.main
 import lang.process : exit
 import lang.string : slice
 import std.file
+import std.set
 import std.string
 import silver.db
 import silver.syntax
@@ -52,9 +53,9 @@ def main(args: [String]): Unit ! IoError {
     mutable val matched = 0
     mutable val later = 0
     mutable val waiting = 0
-    mutable val named: [String: Bool] = [:]
+    mutable val named = set<String>()
     for c in cases {
-        named[c.name] = true
+        named.add(c.name)
         loaded = db.give(c, loaded, mutable texts)
         val wrong = db.verdict(c)
         val listed = pending[c.name] != None
@@ -75,7 +76,7 @@ def main(args: [String]): Unit ! IoError {
         }
     }
     for name in keys(pending) {
-        if named[name] == None {
+        if !named.contains(name) {
             printl("{name}: is in the pending list, and is no case")
             failures += 1
         }
@@ -242,21 +243,21 @@ private def scriptPackage(name: String): String => "({name})"
 // they use, their files, its prelude and the file it starts from. `loaded` is the files the case
 // before had, and the answer is this one's.
 private def give(mutable db: Database, c: Case, loaded: [String], mutable texts: [String: String]): [String] {
-    mutable val now: [String: Bool] = [:]
+    mutable val now = set<String>()
     mutable val paths: [String] = [c.start]
-    now[c.start] = true
+    now.add(c.start)
     for p in c.packages {
         for path in p.files {
-            now[path] = true
+            now.add(path)
             paths ~= [path]
         }
     }
     if val companion = c.companion {
-        now[companion] = true
+        now.add(companion)
         paths ~= [companion]
     }
     for path in loaded {
-        if now[path] == None {
+        if !now.contains(path) {
             db.removeFile(path)
         }
     }
@@ -308,12 +309,12 @@ private def isProgram(mutable db: Database, home: String): Bool {
 // import reaches from them, `lang` and the prelude included.
 private def reached(mutable db: Database, c: Case): [Int] {
     mutable val files: [Int] = []
-    mutable val seen: [Int: Bool] = [:]
+    mutable val seen = set<Int>()
     for path in [Some(c.start), c.companion] {
         if val given = path {
             if val file = db.fileOf(given) {
                 files ~= [file]
-                seen[file] = true
+                seen.add(file)
             }
         }
     }
@@ -321,8 +322,8 @@ private def reached(mutable db: Database, c: Case): [Int] {
     while next < length(files) {
         val followed = db.imports(files[next])
         for target in followed.targets ~ [followed.lang, followed.prelude] {
-            if target >= 0 && seen[target] == None {
-                seen[target] = true
+            if target >= 0 && !seen.contains(target) {
+                seen.add(target)
                 files ~= [target]
             }
         }

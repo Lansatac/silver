@@ -10,6 +10,7 @@
 module silver.queries.tables
 
 import std.range
+import std.set
 import silver.db
 import silver.syntax
 import silver.queries.naming
