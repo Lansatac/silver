@@ -117,12 +117,12 @@ conform<R, T> R: Iterable<R> when R: Range<T>   // every range is an `Iterable` 
 ```
 
 - Only the interface's own module can write one, so every other conformance to the interface is checked against a declaration that's known, and no module can make everyone's types conform to an interface it didn't declare. Anywhere else it's an error.
-- A type that meets the bounds can't declare a conformance of its own to the interface: it has this one, and a type has one. A type that doesn't meet them declares its own as usual.
+- A type that could meet the bounds can't declare a conformance of its own to the interface: it has this one, and a type has one. It could meet them when a conformance to each bound has a type that could be it, whatever that conformance's `when`, so `conform<T> Box<T>: Iterable<[Int]>` is an error beside `conform<T> Box<T>: Range<T> when T: Foo`. A type that couldn't meet them declares its own as usual.
 - The function is found as for any conformance: the one a call with the type parameter as its argument would choose where the declaration is written.
 
 ### One conformance for a type and an interface
 
-Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`.
+Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as possibly met, so a conformance under a bound overlaps one that would apply if the bound were met.
 
 - A parameter of the interface that's only in a result is part of the conformance, so an array is a `Range` of one element type: `conform<T> [T]: Range<T>` and `conform [Int]: Range<String>` are two for one type and interface.
 - A parameter in an argument is part of what the conformance is for. With `interface Add<Rhs> { def add(a: Self, b: Rhs): Self }`, a `Vec` can be an `Add<Vec>` and an `Add<Float>`, each declared.

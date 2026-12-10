@@ -24,7 +24,7 @@ Code under test is the code that ships. There's no conditional compilation for t
 - The companion sees the module's declarations as the module does, private ones included, unqualified or qualified.
 - A declaration in the companion with the name of one of the module's is a duplicate, as is a test with the name of one of the module's tests. This covers functions too, whatever their parameters, so a test calling one of the module's functions calls what the module's code would.
 - The companion has its own imports and helpers, and doesn't see the module's imports.
-- Neither the module's code nor its importers see what the companion declares or imports. No import can name a companion, and `silver build` and running a program never read it.
+- Neither the module's code nor its importers see what the companion declares or imports. No import can name a companion, and `silver build` and running a program never read it. So the companion's public declarations may name the module's private ones, which [visibility](modules.md#visibility) forbids elsewhere, since nothing outside the companion sees them.
 - A conformance the companion declares is [seen](interfaces.md#who-sees-a-conformance) by the companion and not by the module, so a fake range for a test can't change what the module's code means.
 
 ```silver

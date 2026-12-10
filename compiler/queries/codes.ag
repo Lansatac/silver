@@ -1,29 +1,43 @@
 // The codes of the errors these queries report, which are the D compiler's for the same errors
-// (`errorcodes/source/silver/errorcodes.d`), named as they are there.
+// (`errorcodes/source/silver/errorcodes.d`), named as they are there and holding its number. The check program
+// holds this list to that file.
 module silver.queries.codes
 
-val parseError: String = "AG0001"
-val moduleNotFound: String = "AG0002"
-val missingModuleDeclaration: String = "AG0003"
-val moduleDeclarationMismatch: String = "AG0004"
-val langImportsOutside: String = "AG0006"
-val notInCompanion: String = "AG0008"
-val importOutsideUses: String = "AG0011"
-val usesProgram: String = "AG0012"
-val packageCycle: String = "AG0013"
-val duplicateDeclaration: String = "AG0019"
-val ambiguousName: String = "AG0021"
-val unknownModuleMember: String = "AG0022"
-val mainInvalidDefinition: String = "AG0027"
-val privateMember: String = "AG0038"
-val intrinsicOutsideLang: String = "AG0042"
-val forwardCycle: String = "AG0046"
-val companionOverload: String = "AG0051"
-val duplicateOverload: String = "AG0082"
+type Code(number: String) =
+    ParseError("AG0001")
+    | ModuleNotFound("AG0002")
+    | MissingModuleDeclaration("AG0003")
+    | ModuleDeclarationMismatch("AG0004")
+    | LangImportsOutside("AG0006")
+    | NotInCompanion("AG0008")
+    | ImportOutsideUses("AG0011")
+    | UsesProgram("AG0012")
+    | PackageCycle("AG0013")
+    | DuplicateDeclaration("AG0019")
+    | AmbiguousName("AG0021")
+    | UnknownModuleMember("AG0022")
+    | MainInvalidDefinition("AG0027")
+    | PrivateMember("AG0038")
+    | IntrinsicOutsideLang("AG0042")
+    | ForwardCycle("AG0046")
+    | CompanionOverload("AG0051")
+    | DuplicateOverload("AG0082")
+    | UnknownType("AG0024")
+    | PrivateTypeExposed("AG0039")
+    | RecursiveAlias("AG0040")
+    | InterfaceIsNotAType("AG0044")
+    | NotAnInterface("AG0045")
+    | ConformsTypeParameter("AG0047")
+    | RequiresItself("AG0048")
+    | UnknownWhenParameter("AG0049")
+    | UninhabitedType("AG0075")
+    | WrongTypeArgumentCount("AG0077")
+    | InvalidBound("AG0087")
+    | PolymorphicRecursion("AG0092")
+    | UndecidedConformParameter("AG0162")
+    | MissingRequiredConformance("AG0096")
+    | OverlappingConformance("AG0097")
 
 // Every code a query here reports, which is what the check against the conformance suite holds
 // them to: a case the D compiler rejects with one of these has to be rejected here with it.
-def reportedCodes(): [String] => [parseError, moduleNotFound, missingModuleDeclaration, moduleDeclarationMismatch,
-    langImportsOutside, notInCompanion, importOutsideUses, usesProgram, packageCycle, duplicateDeclaration, ambiguousName,
-    unknownModuleMember, mainInvalidDefinition, privateMember, intrinsicOutsideLang, forwardCycle, companionOverload,
-    duplicateOverload]
+def reportedCodes(): [Code] => [ParseError, ModuleNotFound, MissingModuleDeclaration, ModuleDeclarationMismatch, LangImportsOutside, NotInCompanion, ImportOutsideUses, UsesProgram, PackageCycle, DuplicateDeclaration, AmbiguousName, UnknownModuleMember, MainInvalidDefinition, PrivateMember, IntrinsicOutsideLang, ForwardCycle, CompanionOverload, DuplicateOverload, UnknownType, PrivateTypeExposed, RecursiveAlias, InterfaceIsNotAType, NotAnInterface, ConformsTypeParameter, RequiresItself, UnknownWhenParameter, UninhabitedType, WrongTypeArgumentCount, InvalidBound, PolymorphicRecursion, UndecidedConformParameter, MissingRequiredConformance, OverlappingConformance]

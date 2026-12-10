@@ -3,7 +3,9 @@ import silver.db
 import silver.syntax
 import silver.queries.naming
 import silver.queries.tables
+import silver.queries.codes
 import silver.queries.names
+import silver.queries.layers
 
 // Two queries standing for what a later layer works out, one from an item's syntax and one from a
 // file's list of items. They keep no answer, so all that's seen of them is how often they run.
@@ -333,7 +335,7 @@ test "a place in the file is worked out from the item's start, so it stays right
     db.askAll(file)
     val found = db.items(file).diagnostics
     expect(length(found) == 1)
-    expect(found[0].message == "`f` already takes `()`; overloads need different parameter types" && found[0].code == "AG0082")
+    expect(found[0].message == "`f` already takes `()`; overloads need different parameter types" && found[0].code == DuplicateOverload)
     expect(db.place(file, found[0]) == Some(Place(path, 2, 5)))
     val before = runs(db)
     _ = db.set("""
@@ -475,7 +477,7 @@ test "a declaration that doesn't parse isn't an item; its error is the file's, a
     expect(db.userRan(g))
     val errors = db.fileErrors(file)
     expect(length(errors) == 1)
-    expect(db.fileDiagnostics(file) == [Located(Place(path, 3, 7), "AG0001", errors[0].message)])
+    expect(db.fileDiagnostics(file) == [Located(Place(path, 3, 7), ParseError, errors[0].message)])
     // Fixed, it's the item it was.
     _ = db.set(threeFunctions)
     expect(db.itemNamed("g(Int)") == g)

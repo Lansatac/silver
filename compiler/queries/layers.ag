@@ -1,0 +1,64 @@
+// The database with every layer's queries, and every message about a file. Each layer imports only
+// the ones below it; this module is above them all.
+module silver.queries.layers
+
+import silver.db
+import silver.queries.tables
+import silver.queries.database
+import silver.queries.names
+import silver.queries.headers
+import silver.queries.conformances
+import std.set
+
+// Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
+// appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
+def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ nameComputes() ~ headerComputes() ~
+    conformanceComputes()
+
+def newDatabase(): Database => newDb(newTables(()), computes())
+
+// Every message about a file, where it is now, in the order of their places: its syntax errors and
+// what `items` says, and what's wrong with its names, its declarations' types and its conformances,
+// an earlier layer's first where two are at one place.
+def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
+    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file) ~ db.conformanceProblems(file))
+    mutable val ordered: [Located] = []
+    mutable val next = 0
+    for e in db.fileDiagnostics(file) {
+        while next < length(names) && before(names[next].place, e.place) {
+            ordered ~= [names[next]]
+            next += 1
+        }
+        ordered ~= [e]
+    }
+    ordered ~= names[next..length(names)]
+    // What only this file sees that's placed in another, after its own.
+    for p in db.overlapsElsewhere(file) {
+        ordered ~= db.located(placedIn(db, p), [p])
+    }
+    ordered
+}
+
+// What's wrong that a package sees and that no file's `diagnostics` has for it: two conformances
+// that overlap where a package it sees (itself, or one it uses, directly or through others) uses
+// both, placed in a file of a package that one uses. Each overlap is worked out once, by the lowest
+// package that sees it, and every package that sees that one has it here. Two packages neither of
+// which uses the other can each report one; it's listed once, as the first reports it.
+def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: Int): [Located] {
+    mutable val found: [Located] = []
+    mutable val listed = set<String>()
+    for scope in db.seen(packageView(home)) {
+        for p in db.usedOverlaps(scope / 2) {
+            for d in db.located(placedIn(db, p), [p]) {
+                val key = "{d.code.number} {d.place.path}:{d.place.line}:{d.place.column}"
+                if !listed.contains(key) {
+                    listed.add(key)
+                    found ~= [d]
+                }
+            }
+        }
+    }
+    found
+}
+
+private def before(a: Place, b: Place): Bool => a.line < b.line || (a.line == b.line && a.column < b.column)

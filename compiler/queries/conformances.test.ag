@@ -1,0 +1,488 @@
+import lang.time : monotonicNanos
+import std.string
+import silver.db
+import silver.syntax
+import silver.queries.naming
+import silver.queries.tables
+import silver.queries.codes
+import silver.queries.database
+import silver.queries.names
+import silver.queries.headers
+import silver.queries.layers
+import silver.queries.types
+import silver.queries.conformances
+
+def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
+
+def addIn(mutable db: Database, home: String, modulePath: String, text: String): Int =>
+    db.setFileIn("{modulePath}.ag", home, modulePath, text)
+
+// The item a file declares by a name, the first of its overloads.
+def named(mutable db: Database, file: Int, name: String): Int {
+    for item in db.items(file).items {
+        val shape = db.shape(item) ?? continue
+        if shape.name == name {
+            return item
+        }
+    }
+    -1
+}
+
+// A declared type or an interface of a file, with type arguments.
+def typeNamed(mutable db: Database, file: Int, name: String, args: [Int]): Int {
+    val item = db.named(file, name)
+    val shape = db.shape(item) ?? panic("no {name}")
+    db.tables.typeNumber(NamedOf(item, "", name, args, shape.kind == InterfaceItem))
+}
+
+// The type of a function's parameter.
+def parameterType(mutable db: Database, file: Int, function: String, index: Int): Int {
+    val h = db.header(db.named(file, function)) ?? panic("no {function}")
+    h.params[index].of
+}
+
+def builtin(mutable db: Database, name: String): Int => db.builtinType(name)
+
+def texts(db: Database, ts: [Int]): String {
+    mutable val out: [String] = []
+    for t in ts {
+        out ~= [typeText(db, t)]
+    }
+    join(out, ", ")
+}
+
+def sourceText(db: Database, s: ConformSource): String => match s {
+    FromConformance(at, args) => "{text(db.tables.itemNames[at.item])} <{texts(db, args)}>"
+    FromBound(owner, param) => "bound {param} of {text(db.tables.itemNames[owner])}"
+}
+
+def described(db: Database, c: Conformance): String => match c {
+    NoConformance => "none"
+    OneConformance(source, iface) => "{sourceText(db, source)} as {typeText(db, iface)}"
+    TwoConformances(first, second) => "two: {sourceText(db, first)}; {sourceText(db, second)}"
+    TooDeep => "too deep"
+}
+
+// How a file sees a type's conformance to an interface.
+def asks(mutable db: Database, file: Int, of: Int, iface: Int): String {
+    val view = db.viewOf(file)
+    val c = db.conforms(view, of, iface)
+    described(db, c)
+}
+
+def problems(mutable db: Database, file: Int): [String] {
+    mutable val out: [String] = []
+    for d in db.diagnostics(file) {
+        out ~= ["{d.code.number} {d.place.line}"]
+    }
+    out
+}
+
+val generic: String = r"""
+    module a
+    interface Json { def toJson(value: Self): String }
+    interface Sized { def size(value: Self): Int }
+    interface Indexed<T>: Sized { def at(value: Self, i: Int): T }
+    type Box<T>(value: T)
+    type Point(x: Int)
+    conform Int: Json
+    conform<T> Box<T>: Json when T: Json
+    def twice<T: Json>(b: Box<T>, p: Box<Point>, n: Box<Box<Int>>, t: T): Unit => ()
+    def last<R: Indexed<Int>>(r: R): Unit => ()
+    """
+
+test "a real type, one through when, and one built from a function's type parameters under its bounds" {
+    mutable val db = newDatabase()
+    val file = db.add("a", generic)
+    val json = db.typeNamed(file, "Json", [])
+    val sized = db.typeNamed(file, "Sized", [])
+    expect(db.asks(file, db.builtin("Int"), json) == "conform Int: Json <> as Json")
+    expect(db.asks(file, db.builtin("String"), json) == "none")
+    expect(db.asks(file, db.parameterType(file, "twice", 0), json) == "conform<T> Box<T>: Json <T> as Json")
+    expect(db.asks(file, db.parameterType(file, "twice", 1), json) == "none")
+    expect(db.asks(file, db.parameterType(file, "twice", 2), json) == "conform<T> Box<T>: Json <Box<Int>> as Json")
+    expect(db.asks(file, db.parameterType(file, "twice", 3), json) == "bound 0 of twice(Box<T>, Box<Point>, Box<Box<Int>>, T) as Json")
+    // A bound supplies what its interface requires; a real type's conformance doesn't.
+    val r = db.parameterType(file, "last", 0)
+    expect(db.asks(file, r, sized) == "bound 0 of last(R) as Sized")
+    expect(db.asks(file, r, json) == "none")
+    expect(db.problems(file) == [])
+}
+
+test "an interface's argument in a parameter chooses the conformance, and one only in a result is what it says" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        interface Add<Rhs> { def add(a: Self, b: Rhs): Self }
+        interface Range<T> { def next(range: Self): (T, Self)? }
+        type Vec(x: Float)
+        conform Vec: Add<Vec> & Add<Float>
+        conform<T> [T]: Range<T>
+        """)
+    val vec = db.typeNamed(file, "Vec", [])
+    val float = db.builtin("Float")
+    val int = db.builtin("Int")
+    expect(db.asks(file, vec, db.typeNamed(file, "Add", [float])) == "conform Vec: Add<Vec> & Add<Float> <> as Add<Float>")
+    expect(db.asks(file, vec, db.typeNamed(file, "Add", [vec])) == "conform Vec: Add<Vec> & Add<Float> <> as Add<Vec>")
+    expect(db.asks(file, vec, db.typeNamed(file, "Add", [int])) == "none")
+    // An argument the asker doesn't know yet is given by the type's one conformance, and here it has two.
+    val open = db.typeNamed(file, "Add", [db.errorType()])
+    expect(startsWith(db.asks(file, vec, open), "two: "))
+    val ints = db.tables.typeNumber(ArrayOf(int))
+    expect(db.asks(file, ints, db.typeNamed(file, "Range", [db.builtin("String")])) == "conform<T> [T]: Range<T> <Int> as Range<Int>")
+    expect(db.problems(file) == [])
+}
+
+val ranges: String = r"""
+    module a
+    interface Range<T> { def next(range: Self): (T, Self)? }
+    interface Iterable<R> { def iterate(value: Self): R }
+    type Point(x: Int)
+    type Shelf(books: [String])
+    conform<R, T> R: Iterable<R> when R: Range<T>
+    conform<T> [T]: Range<T>
+    conform Shelf: Iterable<[String]>
+    def walk<R: Range<Int>>(r: R): Unit => ()
+    """
+
+test "a conformance of every type that meets a bound, for a real type and for a type parameter" {
+    mutable val db = newDatabase()
+    val file = db.add("a", ranges)
+    val ints = db.tables.typeNumber(ArrayOf(db.builtin("Int")))
+    val iterable = db.typeNamed(file, "Iterable", [db.errorType()])
+    expect(db.asks(file, ints, iterable) == "conform<R,T> R: Iterable<R> <[Int], Int> as Iterable<[Int]>")
+    expect(db.asks(file, db.typeNamed(file, "Point", []), iterable) == "none")
+    expect(db.asks(file, db.typeNamed(file, "Shelf", []), iterable) == "conform Shelf: Iterable<[String]> <> as Iterable<[String]>")
+    expect(db.asks(file, db.parameterType(file, "walk", 0), iterable) == "conform<R,T> R: Iterable<R> <R, Int> as Iterable<R>")
+    expect(db.problems(file) == [])
+}
+
+test "a search through when bounds that names a larger type each time is given up" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        interface Json { def toJson(value: Self): String }
+        interface Range<T> { def next(range: Self): (T, Self)? }
+        type G<S>(s: S)
+        conform<S> G<S>: Range<G<G<S>>>
+        conform<S, T> G<S>: Json when S: Range<T>, T: Json
+        """)
+    val g = db.typeNamed(file, "G", [db.typeNamed(file, "G", [db.builtin("Int")])])
+    expect(db.asks(file, g, db.typeNamed(file, "Json", [])) == "too deep")
+}
+
+// ---- Who sees a conformance ----
+
+def withGlue(mutable db: Database): Unit {
+    db.setProject(["geometry", "json", "glue", "glue2", "app", "both", "report"], None)
+    db.setUses("glue", ["geometry", "json"])
+    db.setUses("glue2", ["geometry", "json"])
+    db.setUses("app", ["glue"])
+    db.setUses("both", ["glue", "glue2"])
+    db.setUses("report", ["geometry", "json"])
+    _ = db.addIn("geometry", "geometry", "module geometry\ntype Point(x: Int)\ninterface Shape \{ def area(s: Self): Int }\n")
+    _ = db.addIn("json", "json", "module json\ninterface Json \{ def toJson(value: Self): String }\n")
+    _ = db.addIn("glue", "glue", "module glue\nimport geometry\nimport json\ndef toJson(p: Point): String => \"\"\nconform Point: Json\n")
+    _ = db.addIn("glue2", "glue2", "module glue2\nimport geometry\nimport json\ndef toJson(p: Point): String => \"\"\nconform Point: Json\n")
+    _ = db.addIn("app", "app", "module app\nimport glue\n")
+    _ = db.addIn("both", "both", "module both\nimport glue\nimport glue2\n")
+    _ = db.addIn("report", "report", "module report\nimport geometry\n")
+}
+
+def view(mutable db: Database, home: String): Int => packageView(db.packageOf(home) ?? panic("no {home}"))
+
+// How a package sees a type's conformance to an interface.
+def seenAs(mutable db: Database, home: String, of: Int, iface: Int): String {
+    val c = db.conforms(db.view(home), of, iface)
+    described(db, c)
+}
+
+test "a library conforming a pair it declares neither of is seen by a user, and not by the type's own package" {
+    mutable val db = newDatabase()
+    db.withGlue()
+    val geometry = db.fileOf("geometry.ag") ?? panic("no geometry")
+    val jsonFile = db.fileOf("json.ag") ?? panic("no json")
+    val point = db.typeNamed(geometry, "Point", [])
+    val json = db.typeNamed(jsonFile, "Json", [])
+    expect(db.seenAs("glue", point, json) == "conform Point: Json <> as Json")
+    expect(db.seenAs("app", point, json) == "conform Point: Json <> as Json")
+    expect(db.seenAs("geometry", point, json) == "none")
+    expect(db.seenAs("json", point, json) == "none")
+    expect(db.seenAs("report", point, json) == "none")
+    // What overlaps is only where glue and glue2 are both used.
+    expect(db.usedOverlaps(db.packageOf("app") ?? -1) == [])
+}
+
+test "two used packages that conform one pair overlap where both are used, and nowhere else" {
+    mutable val db = newDatabase()
+    db.withGlue()
+    val geometry = db.fileOf("geometry.ag") ?? panic("no geometry")
+    val jsonFile = db.fileOf("json.ag") ?? panic("no json")
+    val point = db.typeNamed(geometry, "Point", [])
+    val json = db.typeNamed(jsonFile, "Json", [])
+    expect(startsWith(db.seenAs("both", point, json), "two: "))
+    expect(db.seenAs("glue2", point, json) == "conform Point: Json <> as Json")
+    val found = db.packageDiagnostics(db.packageOf("both") ?? -1)
+    expect(length(found) == 1)
+    expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
+    expect(endsWith(found[0].message, "'both' sees both, from 'glue2' and 'glue'"))
+    for home in ["glue", "glue2", "app", "geometry"] {
+        expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
+    }
+    for path in ["glue.ag", "glue2.ag", "both.ag"] {
+        val file = db.fileOf(path) ?? panic("no {path}")
+        expect(db.problems(file) == [])
+    }
+}
+
+test "a companion sees its own conformances, which its module and the packages that use it don't" {
+    mutable val db = newDatabase()
+    db.withGlue()
+    val geometry = db.fileOf("geometry.ag") ?? panic("no geometry")
+    val companion = db.setCompanion("geometry.test.ag", "geometry.ag", "def area(p: Point): Int => 0\nconform Point: Shape\n")
+    val point = db.typeNamed(geometry, "Point", [])
+    val shape = db.typeNamed(geometry, "Shape", [])
+    expect(db.asks(companion, point, shape) == "conform Point: Shape <> as Shape")
+    expect(db.asks(geometry, point, shape) == "none")
+    expect(db.seenAs("app", point, shape) == "none")
+    // One its module's package declares too is two for it, and the error is the companion's.
+    _ = db.addIn("geometry", "geometry", "module geometry\ntype Point(x: Int)\ninterface Shape \{ def area(s: Self): Int }\n" ~
+        "conform Point: Shape\n")
+    expect(db.problems(companion) == ["AG0097 2"])
+    expect(db.problems(geometry) == [])
+}
+
+test "a type that meets a bound only where both of two packages are used has two conformances there" {
+    mutable val db = newDatabase()
+    db.setProject(["lib", "geo", "iter", "rng", "app", "top"], None)
+    db.setUses("geo", ["lib"])
+    db.setUses("iter", ["geo", "lib"])
+    db.setUses("rng", ["geo", "lib"])
+    db.setUses("app", ["iter", "rng"])
+    db.setUses("top", ["app"])
+    _ = db.addIn("lib", "lib", r"""
+        module lib
+        interface Range<T> { def next(range: Self): (T, Self)? }
+        interface Iterable<R> { def iterate(value: Self): R }
+        conform<R, T> R: Iterable<R> when R: Range<T>
+        """)
+    _ = db.addIn("geo", "geo", "module geo\ntype Both(n: Int)\n")
+    _ = db.addIn("iter", "iter", "module iter\nimport geo\nimport lib\nconform Both: Iterable<[Int]>\n")
+    _ = db.addIn("rng", "rng", "module rng\nimport geo\nimport lib\nconform Both: Range<Int>\n")
+    _ = db.addIn("app", "app", "module app\n")
+    _ = db.addIn("top", "top", "module top\n")
+    val lib = db.fileOf("lib.ag") ?? panic("no lib")
+    val both = db.typeNamed(db.fileOf("geo.ag") ?? -1, "Both", [])
+    val iterable = db.typeNamed(lib, "Iterable", [db.errorType()])
+    expect(db.seenAs("iter", both, iterable) == "conform Both: Iterable<[Int]> <> as Iterable<[Int]>")
+    expect(db.seenAs("rng", both, iterable) == "conform<R,T> R: Iterable<R> <Both, Int> as Iterable<Both>")
+    expect(startsWith(db.seenAs("app", both, iterable), "two: "))
+    // Worked out by app, the lowest that sees it, and reported for app and for top, which sees app.
+    for home in ["app", "top"] {
+        val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
+        expect(length(found) == 1)
+        expect(found[0].code == OverlappingConformance && found[0].place.path == "lib.ag")
+        expect(endsWith(found[0].message, "'app' sees both, from 'lib' and 'iter'"))
+    }
+    for home in ["lib", "geo", "iter", "rng"] {
+        expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
+    }
+}
+
+// ---- Overlaps and requirements ----
+
+test "two conformances that could apply to one type and interface are an error at the later" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        interface Json { def toJson(value: Self): String }
+        interface Range<T> { def next(range: Self): (T, Self)? }
+        interface Iterable<R> { def iterate(value: Self): R }
+        interface Add<Rhs> { def add(a: Self, b: Rhs): Self }
+        type Vec(x: Float)
+        type Both(n: Int)
+        type Shelf(n: Int)
+        conform Int: Json
+        conform<T> [T]: Json when T: Json
+        conform [Int]: Json
+        conform<T> [T]: Range<T>
+        conform [Int]: Range<String>
+        conform Vec: Add<Vec> & Add<Float>
+        conform<R, T> R: Iterable<R> when R: Range<T>
+        conform Both: Range<Int> & Iterable<[Int]>
+        conform Shelf: Iterable<[Int]>
+        """)
+    expect(db.problems(file) == ["AG0097 11", "AG0097 13", "AG0097 16"])
+    val found = db.diagnostics(file)
+    expect(found[0].message == "`[T]` already conforms to `Json`, and this conformance would apply to `[Int]` too; a type has one " ~
+        "conformance to an interface")
+    expect(found[2].message == "`Both` conforms to `Iterable` already, as every `Range` does; a type has one conformance to an interface")
+}
+
+test "a conformance needs one to each interface its interface requires, as its package sees them" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        interface Json { def toJson(value: Self): String }
+        interface Sized { def size(value: Self): Int }
+        interface Indexed<T>: Sized { def at(value: Self, i: Int): T }
+        type Grid(n: Int)
+        type Box<T>(value: T)
+        type Bag<T>(value: T)
+        conform Grid: Indexed<Int>
+        conform<T> [T]: Sized & Indexed<T>
+        conform<T> Box<T>: Sized when T: Json
+        conform<T> Box<T>: Indexed<T> when T: Json
+        conform<T> Bag<T>: Sized when T: Sized
+        conform<T> Bag<T>: Indexed<T> when T: Json
+        """)
+    expect(db.problems(file) == ["AG0096 8", "AG0096 13"])
+    expect(db.diagnostics(file)[0].message == "`Indexed<Int>` requires a `Sized`, and no conformance makes `Grid` one; declare it too, " ~
+        "on this line or another")
+}
+
+// ---- What an edit runs ----
+
+val edited: String = r"""
+    module a
+    interface Json { def toJson(value: Self): String }
+    type Point(x: Int)
+    type Line(a: Point, b: Point)
+    conform Int: Json
+    conform<T> [T]: Json when T: Json
+    def total(n: Int): Int {
+        1
+    }
+    """
+
+def askAll(mutable db: Database, file: Int): [String] {
+    val json = db.typeNamed(file, "Json", [])
+    val point = db.typeNamed(file, "Point", [])
+    val points = db.tables.typeNumber(ArrayOf(point))
+    val line = db.typeNamed(file, "Line", [])
+    _ = db.problems(file)
+    [db.asks(file, point, json), db.asks(file, points, json), db.asks(file, line, json)]
+}
+
+test "a body edit runs no conformance query" {
+    mutable val db = newDatabase()
+    val file = db.add("a", edited)
+    _ = db.askAll(file)
+    val runs = [executedIn(db, conformsT), executedIn(db, conformanceCheckT), executedIn(db, overlapsT), executedIn(db, visibleT),
+        executedIn(db, scopeConformancesT)]
+    _ = db.add("a", replace(edited, "        1\n", "        2\n"))
+    _ = db.askAll(file)
+    expect([executedIn(db, conformsT), executedIn(db, conformanceCheckT), executedIn(db, overlapsT), executedIn(db, visibleT),
+        executedIn(db, scopeConformancesT)] == runs)
+}
+
+test "a conformance added reruns only the questions it could answer" {
+    mutable val db = newDatabase()
+    val file = db.add("a", edited)
+    expect(db.askAll(file) == ["none", "none", "none"])
+    val runs = executedIn(db, conformsT)
+    _ = db.add("a", edited ~ "def toJson(p: Point): String => \"\"\nconform Point: Json\n")
+    expect(db.askAll(file) == ["conform Point: Json <> as Json", "conform<T> [T]: Json <Point> as Json", "none"])
+    // Point's question and [Point]'s, which asks Point's through its `when` bound; not Line's.
+    expect(executedIn(db, conformsT) == runs + 2)
+}
+
+test "a conformance of every type that meets a bound overlaps one whose type could meet it, whatever that type's when bounds" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        interface Range<T> { def next(range: Self): (T, Self)? }
+        interface Iterable<R> { def iterate(value: Self): R }
+        interface Foo { def foo(value: Self): Int }
+        type Box<T>(value: T)
+        type Bag<T>(value: T)
+        conform<R, T> R: Iterable<R> when R: Range<T>
+        conform<T> Box<T>: Range<T> when T: Foo
+        conform<T> Box<T>: Iterable<[Int]>
+        conform<T> Bag<T>: Range<T> when T: Foo
+        conform Bag<String>: Iterable<[Int]>
+        """)
+    // As the D compiler has it: `Box<T>` and `Bag<String>` could be ranges, so each has the blanket `Iterable`.
+    expect(db.problems(file) == ["AG0097 9", "AG0097 11"])
+    // Once `Int` is a `Foo`, `Box<Int>` has two `Iterable`s, which can't be without an error.
+    _ = db.add("a", replace(db.source(file) ?? "", "type Bag", "conform Int: Foo\ntype Bag"))
+    val box = db.typeNamed(file, "Box", [db.builtin("Int")])
+    expect(startsWith(db.asks(file, box, db.typeNamed(file, "Iterable", [db.errorType()])), "two: "))
+    expect(length(db.problems(file)) > 0)
+}
+
+test "a question through when bounds asks each smaller question once, so a type of aliases that doubles at each step is quick" {
+    // `A16` names a type of 2^16 leaves, but only 17 different types.
+    mutable val text = "module a\ninterface Sized \{ def size(value: Self): Int }\n" ~
+        "interface Indexed<T>: Sized \{ def at(value: Self, i: Int): T }\ntype P<A, B>(a: A, b: B)\nconform Int: Sized\n" ~
+        "conform<A, B> P<A, B>: Sized when A: Sized, B: Sized\nalias A0 = Int\n"
+    for k in 1..17 {
+        text = "{text}alias A{k} = P<A{k - 1}, A{k - 1}>\n"
+    }
+    text = "{text}conform A16: Indexed<Int>\n"
+    mutable val db = newDatabase()
+    val file = db.add("a", text)
+    val start = monotonicNanos()
+    expect(db.problems(file) == [])
+    expect((monotonicNanos() - start) / 1000000 < 500)
+}
+
+test "whether a question through when bounds is too deep doesn't depend on the order its smaller questions are asked in" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        interface Json { def toJson(value: Self): String }
+        interface Foo { def foo(value: Self): Int }
+        type Box<T>(value: T)
+        type P<A, B>(a: A, b: B)
+        type Q<A, B>(a: A, b: B)
+        type R<A, B>(a: A, b: B)
+        type S<A, B>(a: A, b: B)
+        conform Int: Json
+        conform<T> Box<T>: Json when T: Json
+        conform<A, B> P<A, B>: Json when A: Json, B: Json
+        conform<A, B> Q<A, B>: Json when B: Json, A: Json
+        conform<A, B> R<A, B>: Json when A: Foo, B: Json
+        conform<A, B> S<A, B>: Json when B: Json, A: Foo
+        """)
+    val json = db.typeNamed(file, "Json", [])
+    // `c` needs 31 questions in turn, and `Box<c>` 32.
+    mutable val c = db.builtin("Int")
+    for _ in 0..31 {
+        c = db.typeNamed(file, "Box", [c])
+    }
+    val boxed = db.typeNamed(file, "Box", [c])
+    val p = db.asks(file, db.typeNamed(file, "P", [c, boxed]), json)
+    // The same two smaller questions, asked in the other order.
+    expect(db.asks(file, db.typeNamed(file, "Q", [c, boxed]), json) == p)
+    expect(db.asks(file, db.typeNamed(file, "P", [boxed, c]), json) == p)
+    // An `Int` isn't a `Foo`, whichever bound is asked first.
+    mutable val deep = c
+    for _ in 0..10 {
+        deep = db.typeNamed(file, "Box", [deep])
+    }
+    expect(db.asks(file, db.typeNamed(file, "R", [db.builtin("Int"), deep]), json) ==
+        db.asks(file, db.typeNamed(file, "S", [db.builtin("Int"), deep]), json))
+}
+
+test "an overlap two packages report, neither using the other, is listed once for a package that uses both" {
+    mutable val db = newDatabase()
+    db.setProject(["geometry", "json", "glue", "glue2", "p1", "p2", "top"], None)
+    db.setUses("glue", ["geometry", "json"])
+    db.setUses("glue2", ["geometry", "json"])
+    db.setUses("p1", ["glue", "glue2"])
+    db.setUses("p2", ["glue", "glue2"])
+    db.setUses("top", ["p1", "p2"])
+    _ = db.addIn("geometry", "geometry", "module geometry\ntype Point(x: Int)\n")
+    _ = db.addIn("json", "json", "module json\ninterface Json \{ def toJson(value: Self): String }\n")
+    _ = db.addIn("glue", "glue", "module glue\nimport geometry\nimport json\ndef toJson(p: Point): String => \"\"\nconform Point: Json\n")
+    _ = db.addIn("glue2", "glue2", "module glue2\nimport geometry\nimport json\ndef toJson(p: Point): String => \"\"\nconform Point: Json\n")
+    _ = db.addIn("p1", "p1", "module p1\n")
+    _ = db.addIn("p2", "p2", "module p2\n")
+    _ = db.addIn("top", "top", "module top\n")
+    for home in ["p1", "p2", "top"] {
+        val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
+        expect(length(found) == 1)
+        expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
+    }
+}

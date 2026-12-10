@@ -346,7 +346,7 @@ private def computeItems<X>(mutable db: Db<Tables<X>>, file: Int): Bool {
             val function = name.params != ""
             val message = if function => "`{name.name}` already takes `{name.params}`; overloads need different parameter types"
                 else "`{name.name}` is already declared in this module"
-            diagnostics ~= [Problem(if function => duplicateOverload else duplicateDeclaration, message,
+            diagnostics ~= [Problem(if function => DuplicateOverload else DuplicateDeclaration, message,
                 InItem(item, tokenStart(t, main) - parts.starts[i], tokenEnd(t, main) - parts.starts[i]))]
         }
     }
@@ -442,7 +442,7 @@ def syntaxDiagnostics<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
     val t = db.itemSyntax(item) ?? return []
     mutable val found: [Problem] = []
     for e in errors(t) {
-        found ~= [Problem(parseError, e.message, InItem(item, e.start, e.end))]
+        found ~= [Problem(ParseError, e.message, InItem(item, e.start, e.end))]
     }
     found
 }
@@ -474,7 +474,7 @@ def fileDiagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
     for e in db.fileErrors(file) {
         if val at = db.placeInFile(file, e.start) {
             offsets ~= [e.start]
-            found ~= [Located(at, parseError, e.message)]
+            found ~= [Located(at, ParseError, e.message)]
         }
     }
     val listed = db.items(file)

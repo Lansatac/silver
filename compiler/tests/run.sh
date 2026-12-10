@@ -42,5 +42,5 @@ if [ ! -x "$conformance" ]; then
 fi
 SILVER_CASE_LIST="$root/$work/cases.txt" "$conformance" -i "The cases are listed for the compiler written in Silver" || exit 1
 "$silver" build -O -o "$work/check" compiler/tests/check || exit 1
-"$work/check" "$work/cases.txt" compiler/tests/check/pending.txt || status=1
+"$work/check" "$work/cases.txt" compiler/tests/check/pending.txt errorcodes/source/silver/errorcodes.d || status=1
 exit $status

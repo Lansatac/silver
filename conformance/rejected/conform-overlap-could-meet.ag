@@ -1,0 +1,9 @@
+// A generic type that could meet a blanket conformance's bound, whatever its own when bounds, can't declare its own.
+interface Foo { def foo(x: Self): Int }
+type Box<T>(value: T)
+def next<T: Foo>(b: Box<T>): (T, Box<T>)? => None
+conform<T> Box<T>: Range<T> when T: Foo
+def iterate<T>(b: Box<T>): [Int] => [1, 2]
+conform<T> Box<T>: Iterable<[Int]>
+
+def main(): Unit => ()
