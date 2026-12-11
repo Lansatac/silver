@@ -1,0 +1,10 @@
+// A seed with a type of its own gives the accumulator's type, and no written parameter type
+// would change it, so what the lambda returns is the usual mismatch inside its body, also where
+// the call is passed on or a type is expected of it.
+def fold<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => seed
+
+def main(): Unit {
+    val xs = [1, 2]
+    val n = 0
+    printl(fold(xs, n, (a, x) => "s"))
+}
