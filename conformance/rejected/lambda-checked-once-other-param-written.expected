@@ -1,1 +1,1 @@
-AG0163: This lambda returns `Int?`, where `Int` is expected: `A` was found from the rest of the call before the lambda was looked at, since a lambda's body is checked once its parameter types are known; write the type of `a`, or the type arguments
+AG0163: This lambda returns `Int?`, where `Int` is expected: `A` was found from the rest of the call and the `Int` expected of it before the lambda was looked at, since a lambda's body is checked once its parameter types are known; write the type of `a`, or the type arguments

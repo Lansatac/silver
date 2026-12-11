@@ -7589,8 +7589,6 @@ private final class TypeChecker
         return _decidedByBody[expr.id] = _types.mentionsError(type) && _leftToLambdas > before;
     }
 
-    /// What `expr`, which has no type of its own, is with nothing expected, or an error when
-    /// that's nothing or a bare `None`, `[]` or `[:]`.
     /// What `expr`, which has no type of its own, is by itself, looking in no lambda's body unless
     /// its type comes from one: then it's typed so for real, and the types its lambdas were checked
     /// with stand. Otherwise it's found in a trial, which leaves its lambdas to be checked once
@@ -7601,6 +7599,8 @@ private final class TypeChecker
         return asTrial(() => alone(expr, ctx));
     }
 
+    /// What `expr`, which has no type of its own, is with nothing expected, or an error when
+    /// that's nothing or a bare `None`, `[]` or `[:]`.
     private Type aloneType(const Expr expr, BodyContext ctx)
     {
         auto type = alone(expr, ctx);
@@ -8202,7 +8202,7 @@ private final class TypeChecker
             {
                 b.bound[param.id] = fromResult[0];
                 b.fromExpected ~= param.id;
-                if (given(param).length > 0) b.fromValues ~= param.id;
+                if (given(param).any!(t => t != Type.init)) b.fromValues ~= param.id;
                 return;
             }
             auto fromParts = given(param);
@@ -8368,7 +8368,8 @@ private final class TypeChecker
                     continue;
                 }
                 auto fit = typed[i] != Type.init ? coerced(arg, typed[i], paramTypes[i], ctx.site)
-                    : decidedBefore(i, args, signature.params, typed, bound, params, binding.fromValues, paramTypes[i], ctx)
+                    : decidedBefore(i, args, signature.params, typed, bound, params, binding.fromValues,
+                        binding.fromExpected, expected, paramTypes[i], ctx)
                         ? Fitted(_types.error, 0)
                     : checkArgument(arg, paramTypes[i], ctx);
                 // What a literal becomes for a parameter with a type of its own is the same
@@ -8407,7 +8408,8 @@ private final class TypeChecker
     /// type of its own, one of `given`. That's reported, asking for its parameters' types to be
     /// written, in place of what's wrong inside it.
     private bool decidedBefore(size_t i, const(Expr)[] args, const(Type)[] declaredAll, const(Type)[] typed,
-        const Substitution bound, const(TypeParam)[] params, const(Id!TypeParam)[] given, Type type, BodyContext ctx)
+        const Substitution bound, const(TypeParam)[] params, const(Id!TypeParam)[] given,
+        const(Id!TypeParam)[] fromExpected, Type expected, Type type, BodyContext ctx)
     {
         auto arg = args[i], declared = declaredAll[i];
         if (!isLambda(arg) || _trials > 0) return false;
@@ -8452,19 +8454,21 @@ private final class TypeChecker
             if (!args[k].id.isValid) return true;
             return !tried(Asked(args[k].id, target, true), ctx, () => asTrial(() => checkArgument(args[k], target, ctx))).failed;
         }
+        auto from = fromExpected.canFind(taken.id) && expected != Type.init && !_types.mentionsError(expected)
+            ? "the rest of the call and the `%s` expected of it".format(_types.describe(expected)) : "the rest of the call";
         if (args.length.iota.all!(k => takes(k)))
         {
             _collector.reportError(DiagnosticCode.LambdaTypesStand, lambda.body.span,
-                ("This lambda returns `%s`, where `%s` is expected: `%s` was found from the rest of the call before the "
-                    ~ "lambda was looked at, since a lambda's body is checked once its parameter types are known; write the "
-                    ~ "type of `%s`, or the type arguments").format(_types.describe(returns), _types.describe(wanted.ret),
-                    taken.name, name));
+                ("This lambda returns `%s`, where `%s` is expected: `%s` was found from %s before the lambda was looked "
+                    ~ "at, since a lambda's body is checked once its parameter types are known; write the type of `%s`, or "
+                    ~ "the type arguments").format(_types.describe(returns), _types.describe(wanted.ret), taken.name, from,
+                    name));
         }
         else
         {
             _collector.reportError(DiagnosticCode.LambdaTypesStand, lambda.body.span,
-                "This lambda returns `%s`, which doesn't fit `%s`, what `%s` was found to be from the rest of the call"
-                    .format(_types.describe(returns), _types.describe(wanted.ret), taken.name));
+                "This lambda returns `%s`, which doesn't fit `%s`, what `%s` was found to be from %s"
+                    .format(_types.describe(returns), _types.describe(wanted.ret), taken.name, from));
         }
         return true;
     }
