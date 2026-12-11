@@ -165,7 +165,7 @@ test "an unknown type, a wrong number of type arguments, and a type that's ambig
         import one
         import two
         type Box<T>(value: T)
-        def f(x: Missing, y: Box, z: Box<Int, Int>, w: Int<Int>): Thing => panic("")
+        def f(x: Missing, y: Box, z: Box<Int, Int>, w: Int<Int>): Thing => x
         """)
     expect(db.problems(file) == ["AG0024 5:10", "AG0077 5:22", "AG0077 5:30", "AG0077 5:48", "AG0021 5:59"])
 }
