@@ -287,7 +287,7 @@ test "a value that isn't used, which a later check over the typed body finds" {
             if true => one()
         }
         """)
-    expect(db.problems(file) == ["AG0066 5:5", "AG0066 8:5", "AG0066 9:15", "AG0066 10:16"])
+    expect(db.problems(file) == ["AG0066 5:5", "AG0066 8:16", "AG0066 8:27", "AG0066 9:15", "AG0066 10:16"])
 }
 
 test "a value that can't arrive fits any type" {

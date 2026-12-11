@@ -94,7 +94,7 @@ type Level(body: Want, returns: Want, loops: Int)
 // scope's start, the functions being checked, the names of the functions bounds supply, and what
 // names mean in the module, kept for the body's check.
 type Checker(types: [Int], landsAs: [Int], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem],
-    locals: [Local], scopes: [Int], levels: [Level], bound: [String], names: [String: Names])
+    locals: [Local], scopes: [Int], levels: [Level], bound: [String], names: [String: Names], byName: [String: [Int]])
 
 // ---- Working out a body ----
 
@@ -124,7 +124,7 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         meanings ~= [NoMeaning]
         choices ~= [NoChoice]
     }
-    mutable val c = Checker(types, types, meanings, choices, [], [], [], [0], [], [], [:])
+    mutable val c = Checker(types, types, meanings, choices, [], [], [], [0], [], [], [:], [:])
     if k == Test {
         c.levels ~= [Level(Dropped, Wanted(cx.unit), 0)]
         _ = db.check(cx, mutable c, child(t, top, 1), Dropped)
@@ -224,7 +224,26 @@ private def openScope(mutable c: Checker): Unit {
 private def closeScope(mutable c: Checker): Unit {
     val start = c.scopes[length(c.scopes) - 1]
     c.scopes = c.scopes[0..length(c.scopes) - 1]
+    for i in start..length(c.locals) {
+        val name = c.locals[i].name
+        val indices = c.byName[name] ?? []
+        c.byName[name] = indices[0..length(indices) - 1]
+    }
     c.locals = c.locals[0..start]
+}
+
+// The index of the innermost local of a name in scope, or -1.
+private def innermost(c: Checker, name: String): Int {
+    val indices = c.byName[name] ?? return -1
+    if length(indices) == 0 => -1 else indices[length(indices) - 1]
+}
+
+private def pushLocal(mutable c: Checker, local: Local): Unit {
+    val index = length(c.locals)
+    val name = local.name
+    val indices = c.byName[name] ?? []
+    c.byName[name] = indices ~ [index]
+    c.locals ~= [local]
 }
 
 private def openLevel(mutable c: Checker, body: Want, returns: Want): Unit {
@@ -254,26 +273,22 @@ private def declare(cx: Context, mutable c: Checker, name: Int, binding: Int, of
         return
     }
     val start = c.scopes[length(c.scopes) - 1]
-    mutable val i = length(c.locals) - 1
-    while i >= 0 {
-        if c.locals[i].name == text {
-            if i >= start {
-                if isDef && c.locals[i].isDef {
-                    c.locals[i].overloaded = true
-                    c.locals[i].of = cx.unknown
-                    c.locals ~= [Local(text, binding, cx.unknown, true, true)]
-                    return
-                }
-                cx.problemAt(mutable c, duplicate, duplicateMessage, tokenStart(cx.t, name), tokenEnd(cx.t, name))
-                return
-            }
-            cx.problemAt(mutable c, ShadowedDeclaration, "'{text}' has the same name as a declaration in an enclosing scope",
-                tokenStart(cx.t, name), tokenEnd(cx.t, name))
-            break
+    val i = c.innermost(text)
+    if i >= start {
+        if isDef && c.locals[i].isDef {
+            c.locals[i].overloaded = true
+            c.locals[i].of = cx.unknown
+            c.pushLocal(Local(text, binding, cx.unknown, true, true))
+            return
         }
-        i -= 1
+        cx.problemAt(mutable c, duplicate, duplicateMessage, tokenStart(cx.t, name), tokenEnd(cx.t, name))
+        return
     }
-    c.locals ~= [Local(text, binding, of, isDef, false)]
+    if i >= 0 {
+        cx.problemAt(mutable c, ShadowedDeclaration, "'{text}' has the same name as a declaration in an enclosing scope",
+            tokenStart(cx.t, name), tokenEnd(cx.t, name))
+    }
+    c.pushLocal(Local(text, binding, of, isDef, false))
 }
 
 // A parameter of the item's function, a lambda or a nested `def`: a name, or a tuple pattern taking
@@ -335,12 +350,7 @@ private def bindPattern<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 }
 
 private def declaredHere<X>(db: Db<Tables<X>>, c: Checker, name: String): Bool {
-    for i in c.scopes[length(c.scopes) - 1]..length(c.locals) {
-        if c.locals[i].name == name {
-            return true
-        }
-    }
-    false
+    c.innermost(name) >= c.scopes[length(c.scopes) - 1]
 }
 
 // A type written in the body, with what's wrong with it.
@@ -371,12 +381,9 @@ private def problemAt(cx: Context, mutable c: Checker, code: Code, message: Stri
 type Named = ItsLocal(index: Int) | ItsBound | InModule(found: Names) | NotNamed
 
 private def named<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, name: String): Named {
-    mutable val i = length(c.locals) - 1
-    while i >= 0 {
-        if c.locals[i].name == name {
-            return ItsLocal(i)
-        }
-        i -= 1
+    val i = c.innermost(name)
+    if i >= 0 {
+        return ItsLocal(i)
     }
     for b in c.bound {
         if b == name {
@@ -391,6 +398,16 @@ private def named<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker,
         c.names[name] = found
     }
     if isEmpty(found) => NotNamed else InModule(found)
+}
+
+// A qualified name, node `n`, whose module `path` has nothing called `name`: `reached` is None when
+// the file reaches no module of that path at all.
+private def notInModule(cx: Context, mutable c: Checker, reached: Names?, path: String, name: String, n: Int): Unit {
+    if reached == None {
+        cx.problem(mutable c, UnknownName, "No imported module is named '{path}.{name}'", n)
+    } else {
+        cx.problem(mutable c, UnknownModuleMember, "Module '{path}' has no '{name}'", n)
+    }
 }
 
 // Whether a name can start a qualified name: it's the first word of a module's name the file sees.
@@ -727,10 +744,13 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         CharLiteral => cx.char
         UnitLiteral => cx.unit
         StringLiteral => {
+            mutable val finishes = true
             for hole in children(cx.t, n) {
-                _ = db.checkFree(cx, mutable c, child(cx.t, hole, 0))
+                if db.checkFree(cx, mutable c, child(cx.t, hole, 0)) == cx.never {
+                    finishes = false
+                }
             }
-            cx.string
+            if finishes => cx.string else cx.never
         }
         Call => db.checkCall(cx, mutable c, n)
         Member => db.checkMember(cx, mutable c, n)
@@ -764,7 +784,7 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             _ = db.check(cx, mutable c, child(cx.t, n, 2), Dropped)
             c.addLoops(-1)
             c.closeScope()
-            cx.unit
+            if iterated == cx.never => cx.never else cx.unit
         }
         Lambda => db.checkLambda(cx, mutable c, n)
         Is | Binary => {
@@ -896,10 +916,9 @@ private def checkTarget<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
     db.checkFree(cx, mutable c, n)
 }
 
-// A `def` in a block: a local holding a function, declared before its body so that it can call
-// itself, and as one of several of its name in the block, which are overloads.
-private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Unit {
-    val params = child(cx.t, n, 1)
+// The types written for the parameters of a lambda or a nested `def`, node `params` (0 for none),
+// the unknown type where one isn't written; whether each is `mutable`; and whether every one is written.
+private def writtenParameters<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, params: Int): ([Int], [Bool], Bool) {
     mutable val types: [Int] = []
     mutable val mutables: [Bool] = []
     mutable val written = true
@@ -912,6 +931,14 @@ private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutab
             mutables ~= [kind(cx.t, p) == Param && isMutable(cx.t, p)]
         }
     }
+    (types, mutables, written)
+}
+
+// A `def` in a block: a local holding a function, declared before its body so that it can call
+// itself, and as one of several of its name in the block, which are overloads.
+private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Unit {
+    val params = child(cx.t, n, 1)
+    val (types, mutables, written) = db.writtenParameters(cx, mutable c, params)
     val resultNode = child(cx.t, n, 2)
     val writtenResult = if resultNode != 0 => db.writtenAs(cx, mutable c, resultNode, true) else cx.unknown
     // A result written with an interface's name is the body's type, which a later layer works out.
@@ -936,18 +963,7 @@ private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutab
 // its result are written. A later layer types the others where they go.
 private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
     val params = child(cx.t, n, 0)
-    mutable val types: [Int] = []
-    mutable val mutables: [Bool] = []
-    mutable val written = true
-    if params != 0 {
-        for p in children(cx.t, params) {
-            val annotation = if kind(cx.t, p) == Param => child(cx.t, p, 0) else child(cx.t, p, 1)
-            val of = if annotation != 0 => db.writtenType(cx, mutable c, annotation) else cx.unknown
-            written = written && annotation != 0
-            types ~= [of]
-            mutables ~= [kind(cx.t, p) == Param && isMutable(cx.t, p)]
-        }
-    }
+    val (types, mutables, written) = db.writtenParameters(cx, mutable c, params)
     val resultNode = child(cx.t, n, 1)
     val writtenResult = if resultNode != 0 => db.writtenAs(cx, mutable c, resultNode, true) else -1
     val result = if writtenResult >= 0 && namesInterface(db, writtenResult) => cx.unknown else writtenResult
@@ -992,12 +1008,6 @@ private def checkReturn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 
 private def checkIf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int {
     val otherwise = child(cx.t, n, 2)
-    // An `if` with an `else` whose value is dropped drops each block's last value where it is, but
-    // one with an arm that isn't a block is a value as a whole, dropped as one.
-    if want == Dropped && otherwise != 0 && !cx.armsAreBlocks(n) {
-        val whole = db.checkIf(cx, mutable c, n, Free)
-        return db.land(cx, mutable c, n, whole, Dropped)
-    }
     c.openScope()
     val boundBefore = length(c.bound)
     val condition = db.checkCondition(cx, mutable c, child(cx.t, n, 0), true)
@@ -1026,10 +1036,6 @@ private def checkIf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checke
 }
 
 private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int {
-    if want == Dropped && !cx.armsAreBlocks(n) {
-        val whole = db.checkMatch(cx, mutable c, n, Free)
-        return db.land(cx, mutable c, n, whole, Dropped)
-    }
     val parts = children(cx.t, n)
     val subject = db.checkFree(cx, mutable c, parts[0])
     val armWant = if subject == cx.never => Free else want
@@ -1047,21 +1053,6 @@ private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
     val result = if subject == cx.never => cx.never else cx.joined(arms, want)
     c.types[n] = result
     result
-}
-
-// Whether each arm of an `if` with an `else`, or of a `match`, is a block, through `else if`.
-private def armsAreBlocks(cx: Context, n: Int): Bool {
-    if kind(cx.t, n) == If {
-        val otherwise = child(cx.t, n, 2)
-        val elseIsBlock = otherwise == 0 || kind(cx.t, otherwise) == Block || (kind(cx.t, otherwise) == If && cx.armsAreBlocks(otherwise))
-        return kind(cx.t, child(cx.t, n, 1)) == Block && elseIsBlock
-    }
-    for arm in children(cx.t, n)[1..] {
-        if kind(cx.t, arm) == Arm && kind(cx.t, child(cx.t, arm, 1)) != Block {
-            return false
-        }
-    }
-    true
 }
 
 // What an `if`'s or `match`'s arms come to together: `Never` when none finishes; where something's
@@ -1214,15 +1205,11 @@ private def checkBefore<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
                     c.types[n] = of
                     return AValue(of)
                 }
-                // A module's name may go on past one the file imports. A name a module the file
-                // reaches doesn't have is left to a later layer, since `lang`'s modules are reached
-                // by their names.
+                // A module's name may go on past one the file imports.
                 if cx.startsModule(longer) {
                     return AModule(longer)
                 }
-                if reached == None {
-                    cx.problem(mutable c, UnknownName, "No imported module is named '{longer}'", n)
-                }
+                cx.notInModule(mutable c, reached, path, name, n)
                 return AValue(cx.unknown)
             }
             AType => return AType
@@ -1338,9 +1325,7 @@ private def calleeOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
                     val reached = db.lookupIn(cx.file, path, name)
                     val found = reached ?? Names([], [])
                     if isEmpty(found) {
-                        if reached == None {
-                            cx.problem(mutable c, UnknownName, "No imported module is named '{path}.{name}'", callee)
-                        }
+                        cx.notInModule(mutable c, reached, path, name, callee)
                         return CallsUnknown
                     }
                     val e = db.oneEntity(cx, mutable c, callee, name, found) ?? return CallsUnknown

@@ -278,6 +278,12 @@ type Choice = NoChoice | CallsFunction(entity: Entity, typeArgs: [Int]) | Constr
 // where `Unit` is expected, in the order met, which the check over a body holds to being `Unit`; and
 // what's wrong, placed in the item. An expression this layer can't type has the unknown type, which
 // fits everything and is never reported again.
+//
+// A form that passes what's expected of it into its parts (parentheses, a block, `if`, `match`)
+// records the type it lands as, and a promotion is recorded on the part beneath it that makes it:
+// in `val x: Int? = (n)` with `n: Int`, `(n)` is `Int?` and `n` is `Int` landing as `Int?`. One whose
+// value is dropped is `Unit`, its parts' values dropped where they are, so the dropped list holds
+// each arm's and each block's last value rather than the form.
 type Body(types: [Int], landsAs: [Int], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem])
 
 // The answers of each query, then the numbers given to files, items, modules, packages and pairs of
