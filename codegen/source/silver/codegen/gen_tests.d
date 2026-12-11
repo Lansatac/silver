@@ -296,8 +296,8 @@ unittest
 unittest
 {
     auto source = "def show(mutable n: Int): Unit => printl(n)\n"
-        ~ "def forward(mutable n: Int): Unit => show(mutable n)\n"
-        ~ "def main(): Unit {\n    mutable val count = 5\n    forward(mutable count)\n}";
+        ~ "def forward(mutable n: Int): Unit => show(&n)\n"
+        ~ "def main(): Unit {\n    mutable val count = 5\n    forward(&count)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("5\n");
@@ -771,7 +771,7 @@ unittest
         ~ "def bump(mutable w: Wide): Int {\n    w = wide(w.a + 100)\n    w.a\n}\n"
         ~ "def main(): Unit {\n    mutable val w = wide(1)\n    val both = [w, {\n        w = wide(2)\n        w\n    }]\n    printl(both[0].a * 10 + both[1].a)\n"
         ~ "    mutable val all = [wide(0)]\n    all ~= [w, {\n        w = wide(3)\n        w\n    }]\n    printl(all[1].a * 10 + all[2].a)\n"
-        ~ "    w = w with (a = bump(mutable w), b = w.a)\n    printl(w.a * 1000 + w.b)\n"
+        ~ "    w = w with (a = bump(&w), b = w.a)\n    printl(w.a * 1000 + w.b)\n"
         ~ "    w = w with (a = w.c, c = w.a)\n    printl(w.a * 1000 + w.c)\n"
         ~ "    all[0] = w\n    w = wide(9)\n    printl(all[0].a)\n}";
 
@@ -1055,7 +1055,7 @@ unittest
         ~ "def evens(n: Int): [Int] {\n    mutable val xs: [Int] = []\n"
         ~ "    for i in 0..n { xs ~= [if i % 2 == 1 { continue } else { i }, i] }\n    xs\n}\n"
         ~ "def main(): Unit {\n    mutable val xs: [Int] = []\n    mutable val all: [Int?] = []\n"
-        ~ "    for i in 0..5 {\n        _ = keepEven(mutable xs, i)\n        keepAll(mutable all, i)\n    }\n"
+        ~ "    for i in 0..5 {\n        _ = keepEven(&xs, i)\n        keepAll(&all, i)\n    }\n"
         ~ "    printl(xs)\n    printl(all)\n    printl(evens(5))\n}";
     auto ir = generateSource(source);
 

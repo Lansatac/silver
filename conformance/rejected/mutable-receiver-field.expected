@@ -1,0 +1,1 @@
+AG0068: `step` isn't a function the receiver is passed to, so it's called with `.` and not `&.`, which passes the receiver to a function that changes it

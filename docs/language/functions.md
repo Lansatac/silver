@@ -48,7 +48,7 @@ def sum(n: Int, acc: Int): Int {
 - It can appear wherever `return` can.
 - The operand must be a call of a function or a function value. A constructor, a conversion or a native function can't be the operand.
 - The call's return type must be exactly the function's. Nothing can be done with the result after the call, so it can't be promoted: in a function returning `Int?`, `tail f(x)` needs `f` to return `Int?` as well.
-- A `mutable` argument must be a whole mutable parameter of the current function. A `mutable val` or a field path would have to be written back after the current call has ended.
+- An argument marked `&` must be a whole mutable parameter of the current function. A `mutable val` or a field path would have to be written back after the current call has ended.
 - A call without `tail` has no such guarantee, even when it's the last thing a function does.
 
 ## Lambdas
@@ -520,7 +520,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - An operator finds the module-level functions and a bound's, as `x[i]` does, so a nested `def opAdd` or a local `val opMul` holding a function is found by a written call `opAdd(a, b)` but not by `a + b`, and likewise for the bitwise operators. An `opAdd` of another arity is an ordinary function, and a nested `def` of an operator function's name isn't checked for taking only numbers.
 - Two native functions of one name in a module have to bind different C symbols, and two intrinsics can't share a name.
 - [Reading a place before it's changed](#reading-a-place-before-its-changed) is `AG0107`, reported at the read. Only a call changes a place for it, so an assignment in a block written as an argument doesn't count.
-- The call-site marks aren't built yet. Today an argument is marked `mutable x` rather than `&x`, a method call passes its receiver as `mutable` unmarked whenever the function chosen changes its first argument, there's no `&.`, and so no call means `x = x.f(args)`. Two functions that take the same parameter types apart from which are `mutable` are `AG0082`, nested `def`s included, and the standard library still names the two forms of an operation apart (`adding` and `add`, `union` and `unionWith`, `sorted`).
-- A receiver that a call would change and that isn't a place is `AG0028` when it's a `val` or a parameter that isn't `mutable`, and `AG0029` otherwise, through `?.` included.
+- `mutable` doesn't make an overload yet, and `x&.f(args)` doesn't fall back to `x = x.f(args)`: it reaches only a function that changes its first argument, and on any other is `AG0068`, as is `x.f(args)` choosing one that does (which says to write `x&.f(args)`). Two functions that take the same parameter types apart from which are `mutable` are `AG0082`, nested `def`s included, and the standard library still names the two forms of an operation apart (`adding` and `add`, `union` and `unionWith`, `sorted`).
+- A receiver marked `&.` that isn't a place is `AG0028` when it's a `val` or a parameter that isn't `mutable`, and `AG0029` otherwise. `x?.f(args)` choosing a function that changes its first argument is `AG0029`, since what's before `?.` isn't a place.
 - `tail` isn't available.
 - Type functions aren't built. A function for a type only in its result takes a parameter of the marker type `Of<T>` from `std.of`, as [Interfaces](interfaces.md#current-implementation) describes, and `Point.describe()` is still a method call with `Point`'s constructor as its receiver.

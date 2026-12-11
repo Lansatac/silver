@@ -14,55 +14,55 @@ type Counts<Y>(importCounts: Memo<Int>, more: Y)
 
 // How many imports a file has.
 def importCountQ<Y>(): Query<Tables<Counts<Y>>, Int> => Query(importCountT, 0, (t, i) => t.more.importCounts.at(i),
-    (mutable t, i, v) => t.more.importCounts.store(i, v), computeImportCount)
+    (mutable t, i, v) => t.more.importCounts&.store(i, v), computeImportCount)
 
-def importCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: FileId): Int => db.ask(importCountQ(), file.n)
+def importCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: FileId): Int => db&.ask(importCountQ(), file.n)
 
-private def computeImportCount<Y>(mutable db: Db<Tables<Counts<Y>>>, key: Int): Int => length(db.head(FileId(key)).imports)
+private def computeImportCount<Y>(mutable db: Db<Tables<Counts<Y>>>, key: Int): Int => length(db&.head(FileId(key)).imports)
 
 def countingDatabase(): Db<Tables<Counts<Unit>>> => newDb(newTables(Counts(memo(), ())), queries() ~ [entry(importCountQ<Unit>())])
 
 test "a package outside silver.queries adds a query whose table is in the slot" {
     mutable val db = countingDatabase()
-    _ = db.setFile("geometry.ag", "geometry", "module geometry\nval origin: Int = 0\n")
-    val file = db.setFile("a.ag", "a", r"""
+    _ = db&.setFile("geometry.ag", "geometry", "module geometry\nval origin: Int = 0\n")
+    val file = db&.setFile("a.ag", "a", r"""
         import geometry
         import other
         def f(): Int {
             1
         }
         """)
-    expect(db.importCount(file) == 2)
+    expect(db&.importCount(file) == 2)
     expect(executedIn(db, importCountT) == 1)
     // The queries it's built on answer in the same database.
-    expect(all(db.lookup(file, "origin")) == all(db.exports(db.fileOf("geometry.ag") ?? panic("no geometry"), "origin")))
-    expect(length(all(db.lookup(file, "origin"))) == 1)
+    expect(all(db&.lookup(file, "origin")) == all(db&.exports(db.fileOf("geometry.ag") ?? panic("no geometry"), "origin")))
+    expect(length(all(db&.lookup(file, "origin"))) == 1)
 }
 
 test "a query in the slot runs again only when what it asked for changed" {
     mutable val db = countingDatabase()
-    val file = db.setFile("a.ag", "a", r"""
+    val file = db&.setFile("a.ag", "a", r"""
         import geometry
         def f(): Int {
             1
         }
         """)
-    expect(db.importCount(file) == 1)
-    _ = db.setFile("a.ag", "a", r"""
+    expect(db&.importCount(file) == 1)
+    _ = db&.setFile("a.ag", "a", r"""
         import geometry
         def f(): Int {
             2
         }
         """)
-    expect(db.importCount(file) == 1)
+    expect(db&.importCount(file) == 1)
     expect(executedIn(db, importCountT) == 1)
-    _ = db.setFile("a.ag", "a", r"""
+    _ = db&.setFile("a.ag", "a", r"""
         import geometry
         import other
         def f(): Int {
             2
         }
         """)
-    expect(db.importCount(file) == 2)
+    expect(db&.importCount(file) == 2)
     expect(executedIn(db, importCountT) == 2)
 }

@@ -85,26 +85,26 @@ test "an empty set, one element and a few" {
 
 test "thousands of elements, added and removed" {
     mutable val s = set<Int>()
-    for i in 0..5000 { s.add(i * 7) }
+    for i in 0..5000 { s&.add(i * 7) }
     expect(s.length() == 5000)
     expect(wellFormed(s))
-    for i in 0..2500 { s.remove(i * 14) }
+    for i in 0..2500 { s&.remove(i * 14) }
     expect(s.length() == 2500)
     expect(wellFormed(s))
     expect(s.contains(7) && !s.contains(14) && !s.contains(8))
     expect(s.sorted() == (0..2500).map(i => i * 14 + 7).array())
-    for value in s.array() { s.remove(value) }
+    for value in s.array() { s&.remove(value) }
     expect(s.isEmpty())
     expect(wellFormed(s))
 }
 
 test "a set's shape doesn't depend on the order its elements came in" {
     mutable val up = set<Int>()
-    for i in 0..3000 { up.add(i) }
+    for i in 0..3000 { up&.add(i) }
     mutable val down = set<Int>()
-    for i in 0..3000 { down.add(2999 - i) }
+    for i in 0..3000 { down&.add(2999 - i) }
     mutable val cut = set(0..6000)
-    for i in 3000..6000 { cut.remove(i) }
+    for i in 3000..6000 { cut&.remove(i) }
     expect(wellFormed(up) && wellFormed(down) && wellFormed(cut))
     expect(up.root == down.root && down.root == cut.root)
 }
@@ -114,18 +114,18 @@ test "elements whose hashes are all equal" {
     expect(s.length() == 40)
     expect(wellFormed(s))
     expect(s.contains(Clash(39)) && !s.contains(Clash(40)))
-    s.add(Clash(5))
+    s&.add(Clash(5))
     expect(s.length() == 40)
-    s.remove(Clash(3))
+    s&.remove(Clash(3))
     expect(s.length() == 39 && !s.contains(Clash(3)))
-    s.remove(Clash(3))
+    s&.remove(Clash(3))
     expect(s.length() == 39)
     for i in 0..38 {
-        if i != 3 { s.remove(Clash(i)) }
+        if i != 3 { s&.remove(Clash(i)) }
     }
     expect(s.array().map(c => c.n).sorted() == [38, 39])
     expect(wellFormed(s))
-    s.remove(Clash(38))
+    s&.remove(Clash(38))
     expect(wellFormed(s))
     expect(String(s) == "[c39]")
     expect(set([Clash(1), Clash(2)]) == set([Clash(2), Clash(1)]))
@@ -137,15 +137,15 @@ test "elements whose hashes part deep down, some of them alike" {
     expect(s.length() == 12)
     expect(wellFormed(s))
     for i in 0..12 {
-        if i % 4 != 1 { s.remove(Deep(i)) }
+        if i % 4 != 1 { s&.remove(Deep(i)) }
     }
     expect(s.length() == 3)
     expect(wellFormed(s))
-    s.remove(Deep(5))
-    s.remove(Deep(9))
+    s&.remove(Deep(5))
+    s&.remove(Deep(9))
     expect(wellFormed(s))
     expect(s.contains(Deep(1)) && s.length() == 1)
-    s.add(Deep(2))
+    s&.add(Deep(2))
     expect(wellFormed(s))
     expect(s == set([Deep(2), Deep(1)]))
     expect(s != set([Deep(2), Deep(5)]))
@@ -220,10 +220,10 @@ test "operations on sets that overlap in part, against a build an element at a t
         for _ in 0..size {
             x = x *% 6364136223846793005 +% 1442695040888963407
             val n = Int((x >> 33) % UInt(size * 2 + 1))
-            if (x >> 20) & 1 == 0 { a.add(n) } else { b.add(n) }
+            if (x >> 20) & 1 == 0 { a&.add(n) } else { b&.add(n) }
             if (x >> 21) & 3 == 0 {
-                a.add(n)
-                b.add(n)
+                a&.add(n)
+                b&.add(n)
             }
         }
         expect(agreesBoth(a, b))

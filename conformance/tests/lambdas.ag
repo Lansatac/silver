@@ -6,7 +6,7 @@ def double(x: Int): Int => x * 2
 def applyTo(f: (Int) -> Int, x: Int): Int => f(x)
 def twice(f: (Int) -> Int): (Int) -> Int => x => f(f(x))
 def adder(n: Int): (Int) -> Int => x => x + n
-def bump(c: (mutable Counter) -> Int, mutable target: Counter): Int => c(mutable target)
+def bump(c: (mutable Counter) -> Int, mutable target: Counter): Int => c(&target)
 
 def firstOr(xs: [Int]): (Int) -> Int {
     val head = xs[0]
@@ -113,7 +113,7 @@ def main(): Unit {
         held.value
     }
     mutable val counter = Counter(1)
-    printl(bump(increment, mutable counter))
+    printl(bump(increment, &counter))
     printl(counter.value)
 
     // Nested functions see earlier locals and themselves.

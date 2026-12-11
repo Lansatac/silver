@@ -6,5 +6,5 @@ def bump(mutable c: Counter): Unit { c.value += 1 }
 def make(): Counter => Counter(0)
 
 def main(): Unit {
-    make().bump()
+    make()&.bump()
 }

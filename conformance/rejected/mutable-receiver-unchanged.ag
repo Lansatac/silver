@@ -1,0 +1,9 @@
+// `&.` reaches only a function that changes its first argument.
+type Counter(value: Int)
+
+def read(c: Counter): Int => c.value
+
+def main(): Unit {
+    mutable val counter = Counter(0)
+    printl(counter&.read())
+}

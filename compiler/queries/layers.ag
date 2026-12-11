@@ -22,11 +22,11 @@ def newDatabase(): Database => newDb(newTables(()), queries())
 // what `items` says, and what's wrong with its names, its declarations' types, its conformances and
 // its bodies, an earlier layer's first where two are at one place.
 def diagnostics<X>(mutable db: Db<Tables<X>>, file: FileId): [Located] {
-    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file) ~ db.conformanceProblems(file) ~
-        db.bodyProblems(file))
+    val names = db&.located(file, db&.nameProblems(file) ~ db&.headerProblems(file) ~ db&.conformanceProblems(file) ~
+        db&.bodyProblems(file))
     mutable val ordered: [Located] = []
     mutable val next = 0
-    for e in db.fileDiagnostics(file) {
+    for e in db&.fileDiagnostics(file) {
         while next < length(names) && before(names[next].place, e.place) {
             ordered ~= [names[next]]
             next += 1
@@ -35,9 +35,9 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: FileId): [Located] {
     }
     ordered ~= names[next..length(names)]
     // What only this file sees that's placed in another, after its own.
-    for p in db.overlapsElsewhere(file) {
+    for p in db&.overlapsElsewhere(file) {
         if val elsewhere = placedIn(db, p) {
-            ordered ~= db.located(elsewhere, [p])
+            ordered ~= db&.located(elsewhere, [p])
         }
     }
     ordered
@@ -51,17 +51,17 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: FileId): [Located] {
 def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: PackageId): [Located] {
     mutable val found: [Located] = []
     mutable val listed = set<String>()
-    for scope in db.seen(PackageView(home)) {
+    for scope in db&.seen(PackageView(home)) {
         val used = match scope {
             PackageView(used) => used
             FileView(_) => continue
         }
-        for p in db.usedOverlaps(used) {
+        for p in db&.usedOverlaps(used) {
             val file = placedIn(db, p) ?? continue
-            for d in db.located(file, [p]) {
+            for d in db&.located(file, [p]) {
                 val key = "{d.code.number} {d.place.path}:{d.place.line}:{d.place.column}"
                 if !listed.contains(key) {
-                    listed.add(key)
+                    listed&.add(key)
                     found ~= [d]
                 }
             }

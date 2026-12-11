@@ -18,7 +18,7 @@ for word in words {
     if !seen.contains(word) {
         printl(word)
     }
-    seen.add(word)
+    seen&.add(word)
 }
 ```
 
@@ -44,23 +44,23 @@ Each change has two forms: one that returns a new set and leaves its arguments a
 
 | | Returns a new set | Changes `s` |
 | --- | --- | --- |
-| Add an element | `adding(s, x)` | `s.add(x)` |
-| Remove an element | `removing(s, x)` | `s.remove(x)` |
-| Union | `union(a, b)`, `a \| b` | `s.unionWith(b)` |
-| Intersection | `intersection(a, b)`, `a & b` | `s.intersectWith(b)` |
-| Difference | `except(a, b)`, `a - b` | `s.exceptWith(b)` |
-| Symmetric difference | `symmetricExcept(a, b)`, `a ^ b` | `s.symmetricExceptWith(b)` |
+| Add an element | `adding(s, x)` | `s&.add(x)` |
+| Remove an element | `removing(s, x)` | `s&.remove(x)` |
+| Union | `union(a, b)`, `a \| b` | `s&.unionWith(b)` |
+| Intersection | `intersection(a, b)`, `a & b` | `s&.intersectWith(b)` |
+| Difference | `except(a, b)`, `a - b` | `s&.exceptWith(b)` |
+| Symmetric difference | `symmetricExcept(a, b)`, `a ^ b` | `s&.symmetricExceptWith(b)` |
 
-- Every operation has a name for each form, by the [standard library's rule](../language/functions.md#overloading): the verb changes the set (`add`, `remove`, `unionWith`), and the name of what comes out returns a new one (`adding`, `removing`, `union`). So `s.add(x)` changes a `mutable val`, and on a `val` is the error changing one is, while `s.adding(x)` returns a new set whether or not `s` is mutable.
+- Every operation has a name for each form, by the [standard library's rule](../language/functions.md#overloading): the verb changes the set (`add`, `remove`, `unionWith`), and the name of what comes out returns a new one (`adding`, `removing`, `union`). So `s&.add(x)` changes a `mutable val`, and on a `val` is the error changing one is, while `s.adding(x)` returns a new set whether or not `s` is mutable.
 - Adding an element that's there already, or removing one that isn't, leaves the set as it was.
-- The second argument of the operations on two sets is a set. To add the elements of a range, make it a set first: `s.unionWith(set(words))`.
+- The second argument of the operations on two sets is a set. To add the elements of a range, make it a set first: `s&.unionWith(set(words))`.
 
 ```silver
 mutable val tags = set(["red", "blue"])
-tags.add("green")
-tags.remove("red")
+tags&.add("green")
+tags&.remove("red")
 val warm = tags & set(["red", "orange", "green"])      // green
-tags.exceptWith(warm)                                  // blue
+tags&.exceptWith(warm)                                 // blue
 ```
 
 ## Order

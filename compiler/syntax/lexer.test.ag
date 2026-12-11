@@ -86,6 +86,8 @@ test "operators lex by the longest match, except that `>` is always one token" {
     expect(kinds("List<List<Int>>") == [TypeName, LessThan, TypeName, LessThan, TypeName, GreaterThan, GreaterThan, End])
     expect(kinds("a <<= b <= c") == [Ident, LessLessAssign, Ident, LessOrEqual, Ident, End])
     expect(kinds("a?.b?..c??d") == [Ident, QuestionDot, Ident, Question, DotDot, Ident, QuestionQuestion, Ident, End])
+    expect(kinds("a&.b&..c&&d&=e&f") == [Ident, AmpDot, Ident, Amp, DotDot, Ident, AmpAmp, Ident, AmpAssign, Ident, Amp,
+        Ident, End])
     expect(kinds("b!=c!") == [Ident, BangEqual, Ident, Bang, End])
     expect(kinds("a -%= b -% c -> d") == [Ident, MinusPercentAssign, Ident, MinusPercent, Ident, ThinArrow, Ident, End])
     expect(kinds("x => y == z") == [Ident, FatArrow, Ident, EqualEqual, Ident, End])

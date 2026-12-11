@@ -1,0 +1,9 @@
+// `&.` calls a function, so its name is followed by the arguments.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def main(): Unit {
+    mutable val counter = Counter(0)
+    val f = counter&.bump
+}

@@ -44,12 +44,12 @@ def main(): Unit {
     xs[2] *= 2
     printl(xs)
 
-    setFirst(mutable xs, 7)
+    setFirst(&xs, 7)
     printl(xs)
     printl(before)
 
     mutable val words = ["a", "b", "c"]
-    swap(mutable words, 0, 2)
+    swap(&words, 0, 2)
     printl(words)
 
     mutable val maybe: [Int?] = [None, None]

@@ -1,0 +1,7 @@
+// A receiver marked `&.` is written back, so its type is exactly the parameter's.
+def bump(mutable n: Int?): Unit { n = Some(1) }
+
+def main(): Unit {
+    mutable val n = 1
+    n&.bump()
+}

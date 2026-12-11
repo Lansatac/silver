@@ -58,19 +58,19 @@ def main(): Unit {
     printl("{made} {elementCopies() - start}")
 
     // A mutable param is the caller's own local.
-    bump(mutable made, 10)
-    bump(mutable made, 10)
+    bump(&made, 10)
+    bump(&made, 10)
     printl("{made} {elementCopies() - start}")
     val before = made
-    bump(mutable made, 1)
-    bump(mutable made, 1)
+    bump(&made, 1)
+    bump(&made, 1)
     printl("{made} {before} {elementCopies() - start}")
 
     // The same array as a param and as the local being written.
     mutable val shared = [1, 2]
-    printl("{writeAndSee(shared, mutable shared)} {shared} {elementCopies() - start}")
+    printl("{writeAndSee(shared, &shared)} {shared} {elementCopies() - start}")
     mutable val nested = [[1], [2]]
-    printl("{firstOf(nested, mutable nested)} {nested} {elementCopies() - start}")
+    printl("{firstOf(nested, &nested)} {nested} {elementCopies() - start}")
 
     // An argument that's evaluated before another one writes the local it came from.
     mutable val args = [1, 2]

@@ -5107,6 +5107,11 @@ private final class TypeChecker
     {
         Type[] typed;
         auto reported = _collector.diagnostics.length;
+        if (isMarkedCall(call))
+        {
+            auto member = (*call.callee).kind.match!((const MemberAccess m) => m.member, _ => "");
+            rejectMarkedReceiver(call, "`%s` isn't a function the receiver is passed to".format(member));
+        }
         if (auto candidates = call.callee.id in _resolutions.overloads)
         {
             typed = new Type[call.args.length];
@@ -5193,16 +5198,20 @@ private final class TypeChecker
         int[] readings;
         /// Why it doesn't fit, or null when it does.
         string problem;
+        /// Whether it would fit but for an unmarked receiver it changes.
+        bool needsMark;
 
         bool fitsAll() const => problem is null;
     }
 
-    /// What a call's first argument is: an argument like any other, or the receiver of a method
-    /// call, which fits a function whether or not it changes it.
+    /// What a call's first argument is: an argument like any other, the receiver of a method
+    /// call `x.f()`, which fits only a function that doesn't change it, or the receiver of
+    /// `x&.f()`, a `&` argument.
     private enum Receiver
     {
         none,
         value,
+        marked,
     }
 
     /// Chooses which of `candidates` a call of `name` invokes, by its arguments alone, reporting it
@@ -5210,7 +5219,8 @@ private final class TypeChecker
     /// and its type is left in `typed`; the rest are tried against each candidate, and checked once
     /// one is chosen. What the call is expected to be counts only for the chosen function.
     private Candidate chooseFunction(const Expr name, string spelled, const(TypeExpr)[] written,
-        const Candidates candidates, const CallExpr call, Type[] typed, Receiver receiver, BodyContext ctx)
+        const Candidates candidates, const CallExpr call, Type[] typed, Receiver receiver, BodyContext ctx,
+        bool* needsMark = null)
     {
         auto args = call.args;
         Trial[][] groups;
@@ -5260,6 +5270,12 @@ private final class TypeChecker
             auto among = own.length > 0 && !nearer ? own : imported;
             tied = among.length > 1;
             if (among.length > 0) return bestTrial(among, name.span, spelled, reportable);
+            // `x.f()` that only a function changing `x` would fit is left to say to write `x&.f()`.
+            if (reportable && needsMark !is null && tried.joiner.any!(t => t.needsMark))
+            {
+                *needsMark = true;
+                return Candidate.init;
+            }
             if (reportable && !brokenArgument(call, typed, ctx)) reportNoOverload(name.span, spelled, tried);
             return Candidate.init;
         }
@@ -5358,8 +5374,10 @@ private final class TypeChecker
         auto signature = signatureOf(trial.candidate);
         auto func = trial.candidate.func;
         auto hasReceiver = receiver != Receiver.none;
-        // A receiver is passed as its function takes it, which `chooseFunction` then ranks.
-        bool passedMutable(size_t i) => hasReceiver && i == 0 ? signature.isMutable(0) : call.isMutable(i);
+        // An unmarked receiver is fitted as its function takes it, so a function that changes it
+        // and otherwise fits can say what the call should have been.
+        auto unmarked = receiver == Receiver.value && signature.isMutable(0);
+        bool passedMutable(size_t i) => unmarked && i == 0 || call.isMutable(i);
         // An integer literal is tried even when it's been synthesized, so it still adapts.
         bool tried(size_t i) => typed[i] == Type.init || isIntLiteral(call.args[i]) && call.args[i].id.isValid;
         /// What binding found, and how each tried argument then fitted and read.
@@ -5417,8 +5435,8 @@ private final class TypeChecker
         {
             if (passedMutable(i) == signature.isMutable(i)) continue;
             trial.problem = call.isMutable(i)
-                ? "%s is passed as `mutable`, and its parameter isn't".format(argument(i))
-                : "%s has to be passed as `mutable`".format(argument(i));
+                ? "%s is marked `&`, and its parameter isn't `mutable`".format(argument(i))
+                : "%s has to be marked `&`".format(argument(i));
             return;
         }
         auto plain = bind();
@@ -5444,6 +5462,11 @@ private final class TypeChecker
             if (typedFit(typed[i], param, params, passedMutable(i), false) != Fit.none) continue;
             trial.problem = misfit(i, param);
             return;
+        }
+        if (unmarked)
+        {
+            trial.problem = "it changes the receiver, which is then marked: `x&.f()`";
+            trial.needsMark = true;
         }
     }
 
@@ -8360,7 +8383,7 @@ private final class TypeChecker
                 if (signature.isMutable(i))
                 {
                     _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
-                        "This parameter is `mutable`, so the call can change the argument; write `mutable` before it");
+                        "This parameter is `mutable`, so the call can change the argument; mark it `&`");
                 }
                 if (first[i] !is null)
                 {
@@ -8382,7 +8405,7 @@ private final class TypeChecker
             {
                 if (typed[i] == Type.init) synthesize(arg, ctx);
                 _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
-                    "This parameter isn't `mutable`, so the argument can't be passed as `mutable`");
+                    "This parameter isn't `mutable`, so the argument can't be marked `&`");
                 continue;
             }
             if (checkMutableArgument(arg, paramTypes[i], ctx, typed[i]))
@@ -8392,7 +8415,7 @@ private final class TypeChecker
             }
         }
         reportOverlaps(places, placeSpans,
-            "This overlaps a `mutable` argument before it, and one call can't change a place through two");
+            "This overlaps an argument marked `&` before it, and one call can't change a place through two");
 
         _typing.exprTypes[g.name] = _types.substitute(shape, bound);
         _typing.typeArguments[g.name] = params.map!(p => bound[p.id]).array;
@@ -8653,7 +8676,7 @@ private final class TypeChecker
                         if (funcData.isMutable(i))
                         {
                             _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
-                                "This parameter is `mutable`, so the call can change the argument; write `mutable` before it");
+                                "This parameter is `mutable`, so the call can change the argument; mark it `&`");
                         }
                         if (type == Type.init) check(arg, funcData.params[i], ctx);
                         else coerce(arg, type, funcData.params[i], ctx.site);
@@ -8663,7 +8686,7 @@ private final class TypeChecker
                     {
                         if (type == Type.init) synthesize(arg, ctx);
                         _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
-                            "This parameter isn't `mutable`, so the argument can't be passed as `mutable`");
+                            "This parameter isn't `mutable`, so the argument can't be marked `&`");
                         continue;
                     }
                     if (checkMutableArgument(arg, funcData.params[i], ctx, type))
@@ -8673,7 +8696,7 @@ private final class TypeChecker
                     }
                 }
                 reportOverlaps(places, placeSpans,
-                    "This overlaps a `mutable` argument before it, and one call can't change a place through two");
+                    "This overlaps an argument marked `&` before it, and one call can't change a place through two");
                 return funcData.ret;
             },
             (_) {
@@ -8814,13 +8837,15 @@ private final class TypeChecker
     }
 
     /// `object.f(args)` with `object` of type `objectType`, as `methodCall` describes, or
-    /// `object?.f(args)` on its value when `safe`. A function that changes its first argument
-    /// takes the receiver as a `mutable` argument, unmarked.
+    /// `object?.f(args)` on its value when `safe`. `object&.f(args)` passes the receiver as a `&`
+    /// argument, to a function that changes its first argument, which only it can call.
     private Type callOn(const Expr expr, const CallExpr call, const(Expr)* object, string member,
         const(TypeExpr)[] typeArgs, Type objectType, bool safe, BodyContext ctx, Type expected, Fitted* within)
     {
+        auto marked = isMarkedCall(call);
         Type asField()
         {
+            if (marked) rejectMarkedReceiver(call, "`%s` isn't a function the receiver is passed to".format(member));
             rejectTypeArguments(typeArgs, member, call.callee.span);
             auto calleeType = fieldOf(*call.callee, member, objectType);
             _typing.exprTypes[call.callee.id] = calleeType;
@@ -8831,7 +8856,8 @@ private final class TypeChecker
 
         auto lookup = distinct(_resolutions.methodLookups[expr.id]);
         auto arguments = (cast(Expr*) object)[0 .. 1] ~ cast(Expr[]) call.args;
-        auto mutables = call.mutableArgs.length > 0 ? false ~ call.mutableArgs.dup : null;
+        auto mutables = marked || call.mutableArgs.length > 0
+            ? marked ~ (call.mutableArgs.length > 0 ? call.mutableArgs.dup : new bool[call.args.length]) : null;
         auto rewritten = new const CallExpr(cast(Expr*) call.callee, arguments, mutables);
         _typing.methodCalls[expr.id] = rewritten;
         auto receiver = objectType == Type.init ? Type.init : _declarer.requireTyped(objectType, object.span);
@@ -8840,6 +8866,23 @@ private final class TypeChecker
         auto reported = _collector.diagnostics.length;
         scope (exit) noteOtherCounts(reported, *rewritten, lookup);
 
+        // `x.f()` reaching a function that changes `x`, which is written `x&.f()`, and can't be
+        // after `?.`.
+        void reportUnmarked()
+        {
+            if (safe)
+            {
+                receiverChangeable(*object, member, true);
+                return;
+            }
+            auto path = writtenPath(*object);
+            _collector.reportError(DiagnosticCode.MutabilityMismatch, call.callee.span, path is null
+                ? "`%1$s` changes its first argument, so a call of it marks the receiver: write `&.%1$s(...)` for `.%1$s(...)`"
+                    .format(member)
+                : "`%1$s` changes its first argument, so a call of it marks the receiver: write `%2$s&.%1$s(...)`"
+                    .format(member, path));
+        }
+
         Id!FunctionDecl function_;
         if (lookup.count == 1)
         {
@@ -8847,7 +8890,10 @@ private final class TypeChecker
         }
         else if (receiver != _types.error)
         {
-            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed, Receiver.value, ctx).func;
+            bool needsMark;
+            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed,
+                marked ? Receiver.marked : Receiver.value, ctx, &needsMark).func;
+            if (needsMark) reportUnmarked();
         }
         if (!function_.isValid)
         {
@@ -8865,13 +8911,18 @@ private final class TypeChecker
         {
             return applyCallee(_types.error, *rewritten, expr.span, ctx, typed);
         }
-        if (signatureOf(functionType).isMutable(0))
+        auto changes = signatureOf(functionType).isMutable(0);
+        if (changes && !marked)
         {
-            if (!receiverChangeable(*object, member, safe)) return applyCallee(_types.error, *rewritten, expr.span, ctx, typed);
-            auto changed = true ~ (call.mutableArgs.length > 0 ? call.mutableArgs.dup : new bool[call.args.length]);
-            rewritten = new const CallExpr(cast(Expr*) call.callee, arguments, changed);
-            _typing.methodCalls[expr.id] = rewritten;
+            reportUnmarked();
+            return applyCallee(_types.error, *rewritten, expr.span, ctx, typed);
         }
+        if (!changes && marked)
+        {
+            rejectMarkedReceiver(call, "`%s` doesn't change its first argument".format(member));
+            return applyCallee(_types.error, *rewritten, expr.span, ctx, typed);
+        }
+        if (changes && !receiverChangeable(*object, member, false)) return applyCallee(_types.error, *rewritten, expr.span, ctx, typed);
         if (isGenericFunction(function_))
         {
             Generic g;
@@ -8888,6 +8939,30 @@ private final class TypeChecker
         rejectTypeArguments(typeArgs, member, call.callee.span);
         return applyCallee(functionType, *rewritten, expr.span, ctx, typed,
             CalleeInfo(function_, member, true, lookup.count > 1));
+    }
+
+    /// `e` as written when it's a name or a field path rooted at one, or null.
+    private static string writtenPath(const Expr e)
+    {
+        return e.kind.match!(
+            (const Identifier i) => i.typeArgs.length == 0 ? i.name : null,
+            (const MemberAccess access) {
+                auto object = writtenPath(*access.object);
+                return object is null || access.typeArgs.length > 0 || access.marked ? null : object ~ "." ~ access.member;
+            },
+            _ => null,
+        );
+    }
+
+    /// Whether `call` is written `x&.f(args)`.
+    private static bool isMarkedCall(const CallExpr call)
+        => (*call.callee).kind.match!((const MemberAccess m) => m.marked, _ => false);
+
+    /// Reports `call`'s receiver marked with `&.` where nothing takes it as a `&` argument.
+    private void rejectMarkedReceiver(const CallExpr call, string why)
+    {
+        _collector.reportError(DiagnosticCode.MutabilityMismatch, call.callee.span,
+            "%s, so it's called with `.` and not `&.`, which passes the receiver to a function that changes it".format(why));
     }
 
     /// Whether a receiver of type `receiver` can be the first argument of a function of type
@@ -8960,10 +9035,10 @@ private final class TypeChecker
     {
         if (type == Type.init) type = synthesize(arg, ctx);
         if (type == _types.error) return false;
-        if (!checkAssignable(arg, "passed as `mutable`")) return false;
+        if (!checkAssignable(arg, "marked `&`")) return false;
         if (type == param || _types.mentionsError(param)) return true;
         _collector.reportError(DiagnosticCode.TypeMismatch, arg.span,
-            "A `mutable` argument is written back, so it has to be exactly `%s`, not `%s`"
+            "An argument marked `&` is written back, so it has to be exactly `%s`, not `%s`"
                 .format(_types.describe(param), _types.describe(type)));
         return false;
     }
@@ -8975,7 +9050,7 @@ private final class TypeChecker
         {
             if (!call.isMutable(i)) continue;
             _collector.reportError(DiagnosticCode.MutabilityMismatch, arg.span,
-                "This parameter isn't `mutable`, so the argument can't be passed as `mutable`");
+                "This parameter isn't `mutable`, so the argument can't be marked `&`");
         }
     }
 

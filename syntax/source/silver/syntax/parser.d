@@ -1548,6 +1548,25 @@ private final class Parser
                 pos += 2;
                 lhs = Expr(ids.next!Expr, through(), ExprKind(MemberAccess(boxed(lhs), member)));
                 break;
+            case TokenKind.ampDot:
+                if (tokens[pos - 1].kind == TokenKind.question && touches(pos - 1))
+                {
+                    throw error(Span(file, tokens[pos - 1].start, tokens[pos].end),
+                        "`?.` and `&.` don't combine, since what's before `?.` isn't a place; take the value out into a `mutable val` first");
+                }
+                if (!isMemberName(kindAt(1))) throw failure("a function's name after `&.`");
+                auto changed = text(tokens[pos + 1]);
+                pos += 2;
+                lhs = Expr(ids.next!Expr, through(), ExprKind(MemberAccess(boxed(lhs), changed, null, true)));
+                size_t after = pos;
+                if (at(TokenKind.less) && scanTypeArguments(after))
+                {
+                    lhs.kind.match!((ref MemberAccess access) { access.typeArgs = parseTypeArguments(); }, (ref _) {});
+                    lhs.span = through();
+                }
+                if (!at(TokenKind.leftParen)) throw failure("`(`, since `&.` calls a function");
+                lhs = parseCall(lhs);
+                break;
             case TokenKind.questionDot:
                 if (!isMemberName(kindAt(1))) break loop;
                 auto safeMember = text(tokens[pos + 1]);
@@ -1597,7 +1616,7 @@ private final class Parser
         {
             do
             {
-                mutables ~= accept(TokenKind.kwMutable);
+                mutables ~= accept(TokenKind.amp);
                 args ~= parseExpression();
             }
             while (accept(TokenKind.comma));

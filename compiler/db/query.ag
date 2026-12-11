@@ -26,8 +26,8 @@ type Query<T, V>(table: Int, onCycle: V, read: (T, Int) -> V?, write: (mutable T
 type Entry<T>(table: Int, run: (mutable Db<T>, Int) -> Bool)
 
 def entry<T, V>(q: Query<T, V>): Entry<T> => Entry(q.table, (mutable db: Db<T>, index: Int) => {
-    val value = q.compute(mutable db, index)
-    q.write(mutable db.tables, index, value)
+    val value = q.compute(&db, index)
+    q.write(&db.tables, index, value)
 })
 
 // A database of the queries listed, which have to be in the order of their tables, numbered from 0.
@@ -44,7 +44,7 @@ def newDb<T>(tables: T, queries: [Entry<T>]): Db<T> {
 
 // A query's answer, asked from inside another query or by a client.
 def ask<T, V>(mutable db: Db<T>, q: Query<T, V>, index: Int): V {
-    if !db.refresh(q.table, index) {
+    if !db&.refresh(q.table, index) {
         return q.onCycle
     }
     q.read(db.tables, index) ?? panic("no answer for a query that was asked")
@@ -52,8 +52,8 @@ def ask<T, V>(mutable db: Db<T>, q: Query<T, V>, index: Int): V {
 
 // Gives an input its value.
 def set<T, V>(mutable db: Db<T>, q: Query<T, V>, index: Int, value: V): Unit {
-    val changed = q.write(mutable db.tables, index, value)
-    db.engine.inputSet(q.table, index, changed)
+    val changed = q.write(&db.tables, index, value)
+    db.engine&.inputSet(q.table, index, changed)
 }
 
 // What an input was last given, for the client functions that keep inputs in step with each other;

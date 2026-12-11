@@ -105,6 +105,7 @@ enum TokenKind : ubyte
     caret,
     tilde,
     amp,
+    ampDot,
     ampAmp,
     pipe,
     pipePipe,
@@ -487,6 +488,7 @@ private struct Lexer
             return peek(1) == '=' ? pair(TokenKind.tildeAssign) : single(TokenKind.tilde);
         case '&':
             if (peek(1) == '&') return pair(TokenKind.ampAmp);
+            if (peek(1) == '.' && peek(2) != '.') return pair(TokenKind.ampDot);
             return peek(1) == '=' ? pair(TokenKind.ampAssign) : single(TokenKind.amp);
         case '|':
             if (peek(1) == '|') return pair(TokenKind.pipePipe);
@@ -1064,6 +1066,8 @@ unittest
         assert(kinds("a <<= b <= c") == [identifier, lessLessAssign, identifier, lessEqual, identifier, end]);
         assert(kinds("a?.b?..c??d") == [identifier, questionDot, identifier, question, dotDot, identifier,
             questionQuestion, identifier, end]);
+        assert(kinds("a&.b&..c&&d&=e&f") == [identifier, ampDot, identifier, amp, dotDot, identifier, ampAmp, identifier,
+            ampAssign, identifier, amp, identifier, end]);
         assert(kinds("b!=c!") == [identifier, bangEqual, identifier, bang, end]);
         assert(kinds("a -%= b -% c -> d") == [identifier, minusPercentAssign, identifier, minusPercent, identifier,
             thinArrow, identifier, end]);

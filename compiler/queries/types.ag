@@ -10,7 +10,7 @@ import std.set
 
 // The number of a type, given it the first time, when its facts are worked out from its parts'.
 def typeNumber<X>(mutable tables: Tables<X>, data: TypeData): TypeId {
-    val number = tables.types.intern(data)
+    val number = tables.types&.intern(data)
     if number == length(tables.typeFacts) {
         tables.typeFacts ~= [factsOf(tables.typeFacts, data)]
     }
@@ -58,9 +58,9 @@ private def factsAbout<X>(db: Db<Tables<X>>, t: TypeId): TypeFacts => db.tables.
 
 def typeOf<X>(db: Db<Tables<X>>, t: TypeId): TypeData => db.tables.types.get(t.n)
 
-def errorType<X>(mutable db: Db<Tables<X>>): TypeId => db.tables.typeNumber(UnresolvedType)
+def errorType<X>(mutable db: Db<Tables<X>>): TypeId => db.tables&.typeNumber(UnresolvedType)
 
-def builtinType<X>(mutable db: Db<Tables<X>>, name: String): TypeId => db.tables.typeNumber(BuiltinType(name))
+def builtinType<X>(mutable db: Db<Tables<X>>, name: String): TypeId => db.tables&.typeNumber(BuiltinType(name))
 
 // The built-in types by the names they're written with, and what each is: `Int64` is `Int`,
 // `UInt64` is `UInt` and `Float64` is `Float`.
@@ -145,31 +145,31 @@ def substitute<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: ItemId, args: [Ty
             if length(inner) == 0 {
                 return t
             }
-            db.tables.typeNumber(NamedOf(item, member, name, db.substituteAll(inner, owner, args), isInterface))
+            db.tables&.typeNumber(NamedOf(item, member, name, db&.substituteAll(inner, owner, args), isInterface))
         }
-        OptionOf(inner) => db.tables.typeNumber(OptionOf(db.substitute(inner, owner, args)))
-        ArrayOf(element) => db.tables.typeNumber(ArrayOf(db.substitute(element, owner, args)))
+        OptionOf(inner) => db.tables&.typeNumber(OptionOf(db&.substitute(inner, owner, args)))
+        ArrayOf(element) => db.tables&.typeNumber(ArrayOf(db&.substitute(element, owner, args)))
         DictionaryOf(key, value) => {
-            val k = db.substitute(key, owner, args)
-            db.tables.typeNumber(DictionaryOf(k, db.substitute(value, owner, args)))
+            val k = db&.substitute(key, owner, args)
+            db.tables&.typeNumber(DictionaryOf(k, db&.substitute(value, owner, args)))
         }
-        TupleOf(elements) => db.tables.typeNumber(TupleOf(db.substituteAll(elements, owner, args)))
+        TupleOf(elements) => db.tables&.typeNumber(TupleOf(db&.substituteAll(elements, owner, args)))
         FunctionOf(params, mutables, result) => {
-            val ps = db.substituteAll(params, owner, args)
-            db.tables.typeNumber(FunctionOf(ps, mutables, db.substitute(result, owner, args)))
+            val ps = db&.substituteAll(params, owner, args)
+            db.tables&.typeNumber(FunctionOf(ps, mutables, db&.substitute(result, owner, args)))
         }
         UnionOf(success, errors) => {
-            val s = db.substitute(success, owner, args)
-            db.tables.typeNumber(UnionOf(s, db.substituteAll(errors, owner, args)))
+            val s = db&.substitute(success, owner, args)
+            db.tables&.typeNumber(UnionOf(s, db&.substituteAll(errors, owner, args)))
         }
-        JoinedOf(parts) => db.tables.typeNumber(JoinedOf(db.substituteAll(parts, owner, args)))
+        JoinedOf(parts) => db.tables&.typeNumber(JoinedOf(db&.substituteAll(parts, owner, args)))
     }
 }
 
 def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [TypeId], owner: ItemId, args: [TypeId]): [TypeId] {
     mutable val out: [TypeId] = []
     for t in ts {
-        out ~= [db.substitute(t, owner, args)]
+        out ~= [db&.substitute(t, owner, args)]
     }
     out
 }
@@ -208,7 +208,7 @@ def mentionsSelf<X>(db: Db<Tables<X>>, t: TypeId): Bool => factsAbout(db, t).has
 def paramsIn<X>(db: Db<Tables<X>>, t: TypeId, owner: ItemId): [Int] {
     mutable val found: [Int] = []
     mutable val seen = set<TypeId>()
-    db.collectParams(t, owner, mutable found, mutable seen)
+    db.collectParams(t, owner, &found, &seen)
     found
 }
 
@@ -216,7 +216,7 @@ private def collectParams<X>(db: Db<Tables<X>>, t: TypeId, owner: ItemId, mutabl
     if !hasParams(db, t) || seen.contains(t) {
         return
     }
-    seen.add(t)
+    seen&.add(t)
     match typeOf(db, t) {
         ParamOf(o, index, _) => {
             if o == owner && !contains(found, index) {
@@ -225,7 +225,7 @@ private def collectParams<X>(db: Db<Tables<X>>, t: TypeId, owner: ItemId, mutabl
         }
         _ => {
             for p in partsOf(db, t) {
-                db.collectParams(p, owner, mutable found, mutable seen)
+                db.collectParams(p, owner, &found, &seen)
             }
         }
     }

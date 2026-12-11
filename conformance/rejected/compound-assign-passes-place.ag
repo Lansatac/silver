@@ -7,6 +7,6 @@ def reset(mutable grid: [[Int]]): Int {
 
 def main(): Unit {
     mutable val grid = [[1, 2], [3, 4]]
-    grid[0][0] += reset(mutable grid)
+    grid[0][0] += reset(&grid)
     printl(grid)
 }

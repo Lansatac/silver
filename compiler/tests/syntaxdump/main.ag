@@ -477,7 +477,7 @@ private def mentioned(d: Dump, typeParams: Int, fields: Int): [Int] {
     }
     mutable val named: [String] = []
     for field in children(d.t, fields) {
-        namesIn(d, fieldType(d.t, field), mutable named)
+        namesIn(d, fieldType(d.t, field), &named)
     }
     mutable val found: [Int] = []
     for param in children(d.t, typeParams) {
@@ -501,7 +501,7 @@ private def namesIn(d: Dump, node: Int, mutable named: [String]): Unit {
         || kind(d.t, node) == FunctionType || kind(d.t, node) == TupleType || kind(d.t, node) == JoinedType
         || kind(d.t, node) == ParenType {
         for part in children(d.t, node) {
-            namesIn(d, part, mutable named)
+            namesIn(d, part, &named)
         }
     }
 }
@@ -747,6 +747,8 @@ private def binaryOperator(written: String): String => match written {
 private def compoundOperator(written: String): String =>
     if written == "~=" => "Append" else binaryOperator(slice(written, 0, length(bytes(written)) - 1))
 
+private def marks(d: Dump, member: Int): String => if markedReceiver(d.t, member) => " &" else ""
+
 private def exprList(d: Dump, nodes: [Int]): String {
     mutable val parts: [String] = []
     for node in nodes {
@@ -802,7 +804,7 @@ private def dumpExpr(d: Dump, node: Int): String {
             if kind(d.t, named) == Identifier {
                 return "(id{where} {quoted(text(d, mainToken(d.t, named)))} {args})"
             }
-            "(member{where} {dumpExpr(d, memberObject(d.t, named))} {quoted(text(d, memberName(d.t, named)))} {args})"
+            "(member{where} {dumpExpr(d, memberObject(d.t, named))} {quoted(text(d, memberName(d.t, named)))} {args}{marks(d, named)})"
         }
         Unary => {
             val operator = match tokenKind(d.t, main) {
@@ -825,7 +827,7 @@ private def dumpExpr(d: Dump, node: Int): String {
             mutable val mutables: [Bool] = []
             mutable val anyMutable = false
             for arg in args {
-                val marked = markedMutable(d.t, arg)
+                val marked = markedArgument(d.t, arg)
                 mutables ~= [marked]
                 anyMutable = anyMutable || marked
             }
@@ -840,7 +842,7 @@ private def dumpExpr(d: Dump, node: Int): String {
             "(call{where} {dumpExpr(d, callCallee(d.t, node))} {exprList(d, args)} {if anyMutable => bools(mutables) else "[]"})"
         }
         Index => "(index{where} {dumpExpr(d, indexObject(d.t, node))} {dumpExpr(d, indexIndex(d.t, node))})"
-        Member => "(member{where} {dumpExpr(d, memberObject(d.t, node))} {quoted(text(d, memberName(d.t, node)))} [])"
+        Member => "(member{where} {dumpExpr(d, memberObject(d.t, node))} {quoted(text(d, memberName(d.t, node)))} []{marks(d, node)})"
         SafeMember => "(safemember{where} {dumpExpr(d, memberObject(d.t, node))} {quoted(text(d, memberName(d.t, node)))})"
         Assert => "(assert{where} {dumpExpr(d, assertOperand(d.t, node))})"
         Propagate => "(propagate{where} {dumpExpr(d, propagateOperand(d.t, node))})"

@@ -47,7 +47,7 @@ def main(): Unit {
     printl(noted("receiver", 1).add(noted("argument", 2)))
 
     mutable val amount = 1
-    printl(Point(0, 0).take(mutable amount))
+    printl(Point(0, 0).take(&amount))
     printl(amount)
 
     // Only module-level functions are candidates, so a local doesn't get in the way.

@@ -469,9 +469,9 @@ unittest
 @("a mutable argument never makes the type parameter an option")
 unittest
 {
-    analyzedUntyped("    mutable val n = 2\n    setg(mutable n, None)", shared_)
+    analyzedUntyped("    mutable val n = 2\n    setg(&n, None)", shared_)
         .shouldReport(DiagnosticCode.TypeMismatch, At("None", 4));
-    analyzedUntyped("    mutable val n: Int? = Some(2)\n    setg(mutable n, None)\n    setg(mutable n, 3)", shared_)
+    analyzedUntyped("    mutable val n: Int? = Some(2)\n    setg(&n, None)\n    setg(&n, 3)", shared_)
         .shouldHaveNoDiagnostics();
 }
 

@@ -67,8 +67,8 @@ def main(): Unit {
     // Mutable arguments
     mutable val n = 1
     mutable val s = "hi"
-    bump(mutable n)
-    bump(mutable s)
+    bump(&n)
+    bump(&s)
     printl(n)
     printl(s)
 

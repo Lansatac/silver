@@ -132,12 +132,12 @@ private def parseDocument(text: String, data: [UInt8]): [String: Toml] ! Failure
     mutable val root = Table(Header, [:])
     mutable val current: [String] = []
     while at < length(data) {
-        skipSpace(data, mutable at)
+        skipSpace(data, &at)
         if at < length(data) && data[at] == 91 {
-            current = parseHeader(text, data, mutable at, mutable root)?
+            current = parseHeader(text, data, &at, &root)?
         } else if at < length(data) && data[at] != 35 && data[at] != 10 && data[at] != 13 {
-            val key = parseKey(text, data, mutable at)?
-            val value = parseAssigned(text, data, mutable at, 0)?
+            val key = parseKey(text, data, &at)?
+            val value = parseAssigned(text, data, &at, 0)?
             match put(root, current ~ key.names, 0, length(current), SetValue(value)) {
                 Ok(table) => {
                     root = table
@@ -145,7 +145,7 @@ private def parseDocument(text: String, data: [UInt8]): [String: Toml] ! Failure
                 Error(Clash(message, index)) => fail Failure(message, key.starts[index - length(current)])
             }
         }
-        endLine(text, data, mutable at)?
+        endLine(text, data, &at)?
     }
     finish(root)
 }
@@ -154,8 +154,8 @@ private def parseDocument(text: String, data: [UInt8]): [String: Toml] ! Failure
 private def parseHeader(text: String, data: [UInt8], mutable at: Int, mutable root: Table): [String] ! Failure {
     val array = at + 1 < length(data) && data[at + 1] == 91
     at += if array => 2 else 1
-    skipSpace(data, mutable at)
-    val key = parseKey(text, data, mutable at)?
+    skipSpace(data, &at)
+    val key = parseKey(text, data, &at)?
     val close = if array => "]]" else "]"
     if !byteIs(data, at, 93) || (array && !byteIs(data, at + 1, 93)) {
         fail Failure("expected {close} to end the table header", at)
@@ -176,20 +176,20 @@ private def parseAssigned(text: String, data: [UInt8], mutable at: Int, depth: I
         fail Failure("expected = after the key", at)
     }
     at += 1
-    skipSpace(data, mutable at)
-    parseValue(text, data, mutable at, depth)?
+    skipSpace(data, &at)
+    parseValue(text, data, &at, depth)?
 }
 
 // The end of an expression's line: white space, a comment, then a new line or the end.
 private def endLine(text: String, data: [UInt8], mutable at: Int): Unit ! Failure {
-    skipSpace(data, mutable at)
+    skipSpace(data, &at)
     if byteIs(data, at, 35) {
-        skipComment(data, mutable at)?
+        skipComment(data, &at)?
     }
     if at == length(data) {
         return
     }
-    if !newline(data, mutable at)? {
+    if !newline(data, &at)? {
         fail Failure("expected the end of the line but found {charAt(text, at)}", at)
     }
 }
@@ -220,11 +220,11 @@ private def skipSpace(data: [UInt8], mutable at: Int): Unit {
 // White space, comments and new lines, as between the items of an array or an inline table.
 private def skipBlank(data: [UInt8], mutable at: Int): Unit ! Failure {
     while true {
-        skipSpace(data, mutable at)
+        skipSpace(data, &at)
         if byteIs(data, at, 35) {
-            skipComment(data, mutable at)?
+            skipComment(data, &at)?
         }
-        if !newline(data, mutable at)? {
+        if !newline(data, &at)? {
             return
         }
     }
@@ -295,13 +295,13 @@ private def parseKey(text: String, data: [UInt8], mutable at: Int): Key ! Failur
             fail Failure("a key with more than {maxDepth} parts", at)
         }
         starts ~= [at]
-        names ~= [parseSimpleKey(text, data, mutable at)?]
-        skipSpace(data, mutable at)
+        names ~= [parseSimpleKey(text, data, &at)?]
+        skipSpace(data, &at)
         if !byteIs(data, at, 46) {
             break
         }
         at += 1
-        skipSpace(data, mutable at)
+        skipSpace(data, &at)
     }
     Key(names, starts)
 }
@@ -311,7 +311,7 @@ private def parseSimpleKey(text: String, data: [UInt8], mutable at: Int): String
         if byteIs(data, at + 1, Int(data[at])) && byteIs(data, at + 2, Int(data[at])) {
             fail Failure("a key can't be a multi-line string", at)
         }
-        return if data[at] == 34 => parseBasic(text, data, mutable at)? else parseLiteral(text, data, mutable at)?
+        return if data[at] == 34 => parseBasic(text, data, &at)? else parseLiteral(text, data, &at)?
     }
     val start = at
     while at < length(data) && isBareKeyByte(data[at]) {
@@ -454,22 +454,22 @@ private def parseValue(text: String, data: [UInt8], mutable at: Int, depth: Int)
     }
     val b = data[at]
     if b == 34 {
-        return if byteIs(data, at + 1, 34) && byteIs(data, at + 2, 34) => parseMultilineBasic(text, data, mutable at)? else parseBasic(text, data, mutable at)?
+        return if byteIs(data, at + 1, 34) && byteIs(data, at + 2, 34) => parseMultilineBasic(text, data, &at)? else parseBasic(text, data, &at)?
     }
     if b == 39 {
-        return if byteIs(data, at + 1, 39) && byteIs(data, at + 2, 39) => parseMultilineLiteral(text, data, mutable at)? else parseLiteral(text, data, mutable at)?
+        return if byteIs(data, at + 1, 39) && byteIs(data, at + 2, 39) => parseMultilineLiteral(text, data, &at)? else parseLiteral(text, data, &at)?
     }
     if b == 91 {
-        return parseArray(text, data, mutable at, depth + 1)?
+        return parseArray(text, data, &at, depth + 1)?
     }
     if b == 123 {
-        return parseInlineTable(text, data, mutable at, depth + 1)?
+        return parseInlineTable(text, data, &at, depth + 1)?
     }
     if !isWordByte(b) {
         fail Failure("expected a value but found {charAt(text, at)}", at)
     }
     val start = at
-    val value = parseWord(text, data, mutable at)?
+    val value = parseWord(text, data, &at)?
     if at < length(data) && isWordByte(data[at]) {
         fail invalidWord(text, data, start)
     }
@@ -478,19 +478,19 @@ private def parseValue(text: String, data: [UInt8], mutable at: Int, depth: Int)
 
 // A value TOML writes without quotes or brackets: a boolean, a number, or a date or time.
 private def parseWord(text: String, data: [UInt8], mutable at: Int): Toml ! Failure {
-    if literal(data, mutable at, "true") {
+    if literal(data, &at, "true") {
         return true
     }
-    if literal(data, mutable at, "false") {
+    if literal(data, &at, "false") {
         return false
     }
     if digitsAt(data, at, 4) != None && byteIs(data, at + 4, 45) {
-        return parseDateAndTime(text, data, mutable at)?
+        return parseDateAndTime(text, data, &at)?
     }
     if digitsAt(data, at, 2) != None && byteIs(data, at + 2, 58) {
-        return parseTimeOfDay(text, data, mutable at, at)?
+        return parseTimeOfDay(text, data, &at, at)?
     }
-    parseNumber(text, data, mutable at)?
+    parseNumber(text, data, &at)?
 }
 
 private def invalidWord(text: String, data: [UInt8], start: Int): Failure {
@@ -524,15 +524,15 @@ private def parseArray(text: String, data: [UInt8], mutable at: Int, depth: Int)
     at += 1
     mutable val items: [Toml] = []
     while true {
-        skipBlank(data, mutable at)?
+        skipBlank(data, &at)?
         if at == length(data) {
             fail Failure("missing closing ]", at)
         }
         if data[at] == 93 {
             break
         }
-        items ~= [parseValue(text, data, mutable at, depth)?]
-        skipBlank(data, mutable at)?
+        items ~= [parseValue(text, data, &at, depth)?]
+        skipBlank(data, &at)?
         if at == length(data) {
             fail Failure("missing closing ]", at)
         }
@@ -554,22 +554,22 @@ private def parseInlineTable(text: String, data: [UInt8], mutable at: Int, depth
     at += 1
     mutable val table = Table(Header, [:])
     while true {
-        skipBlank(data, mutable at)?
+        skipBlank(data, &at)?
         if at == length(data) {
             fail Failure("missing closing \}", at)
         }
         if data[at] == 125 {
             break
         }
-        val key = parseKey(text, data, mutable at)?
-        val value = parseAssigned(text, data, mutable at, depth)?
+        val key = parseKey(text, data, &at)?
+        val value = parseAssigned(text, data, &at, depth)?
         match put(table, key.names, 0, 0, SetValue(value)) {
             Ok(t) => {
                 table = t
             }
             Error(Clash(message, index)) => fail Failure(message, key.starts[index])
         }
-        skipBlank(data, mutable at)?
+        skipBlank(data, &at)?
         if at == length(data) {
             fail Failure("missing closing \}", at)
         }
@@ -600,7 +600,7 @@ private def parseBasic(text: String, data: [UInt8], mutable at: Int): String ! F
         }
         if b == 92 {
             value ~= slice(text, start, at)
-            value ~= String(parseEscape(data, mutable at)?)
+            value ~= String(parseEscape(data, &at)?)
             start = at
         } else if b == 10 || b == 13 {
             break
@@ -640,24 +640,24 @@ private def parseLiteral(text: String, data: [UInt8], mutable at: Int): String !
 private def parseMultilineBasic(text: String, data: [UInt8], mutable at: Int): String ! Failure {
     val open = at
     at += 3
-    _ = newline(data, mutable at)?
+    _ = newline(data, &at)?
     mutable val start = at
     mutable val value = ""
     while at < length(data) {
         val b = data[at]
         if b == 34 {
-            if closingQuotes(data, mutable at, 34)? is Some(extra) {
+            if closingQuotes(data, &at, 34)? is Some(extra) {
                 return value ~ slice(text, start, at - 3)
             }
         } else if b == 92 {
             value ~= slice(text, start, at)
-            if !lineEndingBackslash(data, mutable at)? {
-                value ~= String(parseEscape(data, mutable at)?)
+            if !lineEndingBackslash(data, &at)? {
+                value ~= String(parseEscape(data, &at)?)
             }
             start = at
         } else if b == 13 {
             value ~= slice(text, start, at)
-            _ = newline(data, mutable at)?
+            _ = newline(data, &at)?
             value ~= "\n"
             start = at
         } else if isControl(b) && b != 10 {
@@ -674,18 +674,18 @@ private def parseMultilineBasic(text: String, data: [UInt8], mutable at: Int): S
 private def parseMultilineLiteral(text: String, data: [UInt8], mutable at: Int): String ! Failure {
     val open = at
     at += 3
-    _ = newline(data, mutable at)?
+    _ = newline(data, &at)?
     mutable val start = at
     mutable val value = ""
     while at < length(data) {
         val b = data[at]
         if b == 39 {
-            if closingQuotes(data, mutable at, 39)? is Some(extra) {
+            if closingQuotes(data, &at, 39)? is Some(extra) {
                 return value ~ slice(text, start, at - 3)
             }
         } else if b == 13 {
             value ~= slice(text, start, at)
-            _ = newline(data, mutable at)?
+            _ = newline(data, &at)?
             value ~= "\n"
             start = at
         } else if isControl(b) && b != 10 {
@@ -719,12 +719,12 @@ private def closingQuotes(data: [UInt8], mutable at: Int, quote: Int): Int? ! Fa
 // space and new lines after it when it does.
 private def lineEndingBackslash(data: [UInt8], mutable at: Int): Bool ! Failure {
     mutable val i = at + 1
-    skipSpace(data, mutable i)
+    skipSpace(data, &i)
     if !byteIs(data, i, 10) && !byteIs(data, i, 13) {
         return false
     }
-    while newline(data, mutable i)? {
-        skipSpace(data, mutable i)
+    while newline(data, &i)? {
+        skipSpace(data, &i)
     }
     at = i
     true
@@ -746,9 +746,9 @@ private def parseEscape(data: [UInt8], mutable at: Int): Char ! Failure {
     else if e == 110 => '\n'
     else if e == 114 => '\r'
     else if e == 116 => '\t'
-    else if e == 120 => parseCodePoint(data, mutable at, escapeAt, 2)?
-    else if e == 117 => parseCodePoint(data, mutable at, escapeAt, 4)?
-    else if e == 85 => parseCodePoint(data, mutable at, escapeAt, 8)?
+    else if e == 120 => parseCodePoint(data, &at, escapeAt, 2)?
+    else if e == 117 => parseCodePoint(data, &at, escapeAt, 4)?
+    else if e == 85 => parseCodePoint(data, &at, escapeAt, 8)?
     else fail Failure("invalid escape", escapeAt)
 }
 
@@ -788,11 +788,11 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Toml ! Fa
     if negative || byteIs(data, at, 43) {
         at += 1
     }
-    if literal(data, mutable at, "inf") {
+    if literal(data, &at, "inf") {
         val zero = 0.0
         return if negative => -1.0 / zero else 1.0 / zero
     }
-    if literal(data, mutable at, "nan") {
+    if literal(data, &at, "nan") {
         val zero = 0.0
         return zero / zero
     }
@@ -801,7 +801,7 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Toml ! Fa
         if radix != 10 {
             at += 2
             val digits = at
-            skipDigitRun(data, mutable at, radix)?
+            skipDigitRun(data, &at, radix)?
             return accumulate(data, digits, at, radix, false) ?? fail Failure("integer too large for an Int", start)
         }
     }
@@ -809,14 +809,14 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Toml ! Fa
     if !isDigitIn(data, at, 10) {
         fail invalidWord(text, data, start)
     }
-    skipDigitRun(data, mutable at, 10)?
+    skipDigitRun(data, &at, 10)?
     if data[whole] == 48 && at - whole > 1 {
         fail Failure("leading zero in a number", whole)
     }
     mutable val integer = true
     if byteIs(data, at, 46) {
         at += 1
-        skipDigitRun(data, mutable at, 10)?
+        skipDigitRun(data, &at, 10)?
         integer = false
     }
     if byteIs(data, at, 101) || byteIs(data, at, 69) {
@@ -824,7 +824,7 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Toml ! Fa
         if byteIs(data, at, 43) || byteIs(data, at, 45) {
             at += 1
         }
-        skipDigitRun(data, mutable at, 10)?
+        skipDigitRun(data, &at, 10)?
         integer = false
     }
     if integer {
@@ -910,7 +910,7 @@ private def parseDateAndTime(text: String, data: [UInt8], mutable at: Int): Toml
         return d
     }
     at += 1
-    val t = parseTimeOfDay(text, data, mutable at, start)?
+    val t = parseTimeOfDay(text, data, &at, start)?
     val dt = DateTime(d, t)
     if byteIs(data, at, 90) || byteIs(data, at, 122) {
         at += 1

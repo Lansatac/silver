@@ -24,7 +24,7 @@ def walk(mutable xs: [Int], n: Int, k: Int): Int {
 
 def run(n: Int, k: Int): Int {
     mutable val xs = make(n)
-    walk(mutable xs, n, k)
+    walk(&xs, n, k)
 }
 
 def main(): Unit {

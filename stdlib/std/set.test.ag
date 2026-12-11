@@ -32,7 +32,7 @@ test "adding returns a new set and leaves its argument alone" {
 
 test "add on a mutable val changes it, and adding leaves it alone" {
     mutable val s = set([1, 2])
-    s.add(3)
+    s&.add(3)
     expect(s.sorted() == [1, 2, 3])
     val t = adding(s, 4)
     expect(s.sorted() == [1, 2, 3])
@@ -41,13 +41,13 @@ test "add on a mutable val changes it, and adding leaves it alone" {
 
 def addAll(mutable s: Set<Int>, values: [Int]): Unit {
     for value in values {
-        s.add(value)
+        s&.add(value)
     }
 }
 
 test "add on a mutable parameter changes the argument" {
     mutable val s = set<Int>()
-    addAll(mutable s, [5, 6, 5])
+    addAll(&s, [5, 6, 5])
     expect(s.sorted() == [5, 6])
 }
 
@@ -57,7 +57,7 @@ test "adding an element that's there already leaves the set as it was" {
     expect(t == s)
     expect(t.length() == 3)
     mutable val m = s
-    m.add(3)
+    m&.add(3)
     expect(m == s && m.length() == 3)
 }
 
@@ -67,11 +67,11 @@ test "removing returns a new set and remove changes one" {
     expect(s.sorted() == [1, 2, 3])
     expect(t.sorted() == [1, 3])
     mutable val m = s
-    m.remove(1)
+    m&.remove(1)
     expect(m.sorted() == [2, 3])
     expect(s.sorted() == [1, 2, 3])
-    m.remove(2)
-    m.remove(3)
+    m&.remove(2)
+    m&.remove(3)
     expect(m.isEmpty())
     expect(m == set<Int>())
 }
@@ -81,7 +81,7 @@ test "removing an element that isn't there leaves the set as it was" {
     expect(s.removing(9) == s)
     expect(s.removing(9).length() == 3)
     mutable val m = s
-    m.remove(9)
+    m&.remove(9)
     expect(m == s)
     expect(set<Int>().removing(1).isEmpty())
 }
@@ -111,17 +111,17 @@ test "a mutable val's union is still a new set" {
 
 test "the in-place forms of the operations on two sets" {
     mutable val tags = set(["red", "blue"])
-    tags.add("green")
-    tags.remove("red")
+    tags&.add("green")
+    tags&.remove("red")
     val warm = tags & set(["red", "orange", "green"])
     expect(warm.sorted() == ["green"])
-    tags.exceptWith(warm)
+    tags&.exceptWith(warm)
     expect(tags.sorted() == ["blue"])
-    tags.unionWith(set(["red", "blue", "pink"]))
+    tags&.unionWith(set(["red", "blue", "pink"]))
     expect(tags.sorted() == ["blue", "pink", "red"])
-    tags.intersectWith(set(["pink", "red", "grey"]))
+    tags&.intersectWith(set(["pink", "red", "grey"]))
     expect(tags.sorted() == ["pink", "red"])
-    tags.symmetricExceptWith(set(["red", "teal"]))
+    tags&.symmetricExceptWith(set(["red", "teal"]))
     expect(tags.sorted() == ["pink", "teal"])
 }
 
@@ -157,11 +157,11 @@ test "sets built in different orders are equal and hash alike" {
     expect(a != set([1, 2, 3, 4]))
     expect(a != set([1, 2, 3, 4, 6]))
     mutable val c = set<Int>()
-    for i in 0..1000 { c.add(i) }
+    for i in 0..1000 { c&.add(i) }
     mutable val d = set<Int>()
-    for i in 0..1000 { d.add(999 - i) }
+    for i in 0..1000 { d&.add(999 - i) }
     mutable val e = set(0..1500)
-    for i in 1000..1500 { e.remove(i) }
+    for i in 1000..1500 { e&.remove(i) }
     expect(c == d && d == e)
     expect(hash(c) == hash(d) && hash(d) == hash(e))
 }
@@ -211,13 +211,13 @@ test "adding NaN, or a value with NaN inside it, panics" {
 
 test "thousands of elements" {
     mutable val s = set<Int>()
-    for i in 0..5000 { s.add(i * 7) }
+    for i in 0..5000 { s&.add(i * 7) }
     expect(s.length() == 5000)
-    for i in 0..2500 { s.remove(i * 14) }
+    for i in 0..2500 { s&.remove(i * 14) }
     expect(s.length() == 2500)
     expect(s.contains(7) && !s.contains(14) && !s.contains(8))
     expect(s.sorted() == (0..2500).map(i => i * 14 + 7).array())
-    for value in s.array() { s.remove(value) }
+    for value in s.array() { s&.remove(value) }
     expect(s.isEmpty())
 }
 

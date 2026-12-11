@@ -50,7 +50,7 @@ def main(args: [String]): Unit ! IoError {
     mutable val failures = codeMismatches(readFile(args[2])?)
     mutable val db = newDatabase()
     mutable val texts: [String: String] = [:]
-    db.setFiles("lang", directoryOf(langFiles[0]), langFiles, mutable texts)
+    db&.setFiles("lang", directoryOf(langFiles[0]), langFiles, &texts)
     mutable val loaded: [String] = []
     mutable val accepted = 0
     mutable val matched = 0
@@ -58,9 +58,9 @@ def main(args: [String]): Unit ! IoError {
     mutable val waiting = 0
     mutable val named = set<String>()
     for c in cases {
-        named.add(c.name)
-        loaded = db.give(c, loaded, mutable texts)
-        val wrong = db.verdict(c)
+        named&.add(c.name)
+        loaded = db&.give(c, loaded, &texts)
+        val wrong = db&.verdict(c)
         val listed = pending[c.name] != None
         if wrong == "" && listed {
             printl("{c.name}: comes out as expected, so it's to be taken off the pending list")
@@ -247,10 +247,10 @@ private def setFiles(mutable db: Database, home: String, directory: String, file
         texts[path] = text
         match stripSuffix(path, ".test.ag") {
             Some(tested) => {
-                _ = db.setCompanion(path, "{tested}.ag", text)
+                _ = db&.setCompanion(path, "{tested}.ag", text)
             }
             None => {
-                _ = db.setFileIn(path, home, moduleOf(home, directory, path), text)
+                _ = db&.setFileIn(path, home, moduleOf(home, directory, path), text)
             }
         }
     }
@@ -273,30 +273,30 @@ private def scriptPackage(name: String): String => "({name})"
 private def give(mutable db: Database, c: Case, loaded: [String], mutable texts: [String: String]): [String] {
     mutable val now = set<String>()
     mutable val paths: [String] = [c.start]
-    now.add(c.start)
+    now&.add(c.start)
     for p in c.packages {
         for path in p.files {
-            now.add(path)
+            now&.add(path)
             paths ~= [path]
         }
     }
     if val companion = c.companion {
-        now.add(companion)
+        now&.add(companion)
         paths ~= [companion]
     }
     for path in loaded {
         if !now.contains(path) {
-            db.removeFile(path)
+            db&.removeFile(path)
         }
     }
     val script = scriptPackage(baseName(c.start))
     mutable val names: [String] = ["lang", script]
     for p in c.packages {
         names ~= [p.name]
-        db.setUses(p.name, p.uses)
-        db.setFiles(p.name, p.directory, p.files, mutable texts)
+        db&.setUses(p.name, p.uses)
+        db&.setFiles(p.name, p.directory, p.files, &texts)
     }
-    db.setProject(names, c.prelude)
+    db&.setProject(names, c.prelude)
     // A file with no `module` line under a directory given to a package uses what the package does,
     // and the package unless it's a program; the deepest such directory counts. Any other uses what
     // the case says.
@@ -305,7 +305,7 @@ private def give(mutable db: Database, c: Case, loaded: [String], mutable texts:
     for (home, directory) in c.scriptHomes {
         if startsWith(c.start, "{directory}/") && length(bytes(directory)) > deepest {
             deepest = length(bytes(directory))
-            uses = if db.isProgram(home) => [] else [home]
+            uses = if db&.isProgram(home) => [] else [home]
             for p in c.packages {
                 if p.name == home {
                     uses ~= p.uses
@@ -313,22 +313,22 @@ private def give(mutable db: Database, c: Case, loaded: [String], mutable texts:
             }
         }
     }
-    db.setUses(script, uses)
+    db&.setUses(script, uses)
     // Every case starts from a file with no `module` line: a script.
     val started = texts[c.start] ?? readOrEmpty(c.start)
     texts[c.start] = started
-    _ = db.setScript(c.start, script, baseName(c.start), started)
+    _ = db&.setScript(c.start, script, baseName(c.start), started)
     if val companion = c.companion {
         val text = texts[companion] ?? readOrEmpty(companion)
         texts[companion] = text
-        _ = db.setCompanion(companion, c.start, text)
+        _ = db&.setCompanion(companion, c.start, text)
     }
     paths
 }
 
 private def isProgram(mutable db: Database, home: String): Bool {
     val number = db.packageOf(home) ?? return false
-    db.program(number) != None
+    db&.program(number) != None
 }
 
 // ---- What's wrong with a case ----
@@ -342,17 +342,17 @@ private def reached(mutable db: Database, c: Case): [FileId] {
         if val given = path {
             if val file = db.fileOf(given) {
                 files ~= [file]
-                seen.add(file)
+                seen&.add(file)
             }
         }
     }
     mutable val next = 0
     while next < length(files) {
-        val followed = db.imports(files[next])
+        val followed = db&.imports(files[next])
         for followedTo in followed.targets ~ [followed.lang, followed.prelude] {
             val target = followedTo ?? continue
             if !seen.contains(target) {
-                seen.add(target)
+                seen&.add(target)
                 files ~= [target]
             }
         }
@@ -363,14 +363,14 @@ private def reached(mutable db: Database, c: Case): [FileId] {
 
 // Why a case isn't as expected, or "" when it is.
 private def verdict(mutable db: Database, c: Case): String {
-    mutable val found = db.projectDiagnostics()
+    mutable val found = db&.projectDiagnostics()
     if val start = db.fileOf(c.start) {
-        if val home = db.fileInfo(start).home {
-            found ~= db.packageDiagnostics(home)
+        if val home = db&.fileInfo(start).home {
+            found ~= db&.packageDiagnostics(home)
         }
     }
-    for file in db.reached(c) {
-        found ~= db.diagnostics(file)
+    for file in db&.reached(c) {
+        found ~= db&.diagnostics(file)
     }
     if !c.rejected {
         if length(found) == 0 {

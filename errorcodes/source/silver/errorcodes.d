@@ -116,9 +116,9 @@ enum DiagnosticCode : string
     NotSupportedYet = "AG0065",
     UnusedValue = "AG0066",
     PatternMismatch = "AG0067",
-    /// An argument written `mutable` for a parameter that isn't, or not written so for one that is.
+    /// An argument or receiver marked `&` for a parameter that isn't `mutable`, or not marked for one that is.
     MutabilityMismatch = "AG0068",
-    /// Two `mutable` arguments of one call, or two updates of one `with`, that reach the same place.
+    /// Two arguments of one call marked `&`, or two updates of one `with`, that reach the same place.
     OverlappingWrites = "AG0069",
     MutableNativeParameter = "AG0070",
     InvalidSumMember = "AG0071",

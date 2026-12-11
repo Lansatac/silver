@@ -73,6 +73,6 @@ def main(): Unit {
     printl(both(""))
 
     mutable val n = 0
-    printl(countdown(mutable n))
+    printl(countdown(&n))
     printl(n)
 }

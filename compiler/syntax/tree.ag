@@ -144,11 +144,12 @@ type NodeKind = NoNode
     | RangeLiteral
     // `is`; the value, the pattern.
     | Is
-    // `(`; the callee, then the arguments, each with `mutable` as the token before it if it's written.
+    // `(`; the callee, then the arguments, each with `&` as the token before it if it's marked.
     | Call
     // `[`; the object, the index.
     | Index
-    // `.`, with the member's name the token after it; the object.
+    // `.`, or `&.` when it's the callee of a call that passes the object marked `&`, with the
+    // member's name the token after it; the object.
     | Member
     // `?.`, likewise.
     | SafeMember
@@ -518,12 +519,20 @@ def isPrivate(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == 
 // Whether a Param, Val or PatternVal is written `mutable`.
 def isMutable(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == KwMutable
 
-// Whether an argument of a Call or a parameter's type in a FunctionType is written `mutable`, which
-// is the token before it.
+// Whether a parameter's type in a FunctionType is written `mutable`, which is the token before it.
 def markedMutable(t: Tree, node: Int): Bool {
     val before = previousToken(t, firstToken(t, node))
     before >= 0 && tokenKind(t, before) == KwMutable
 }
+
+// Whether an argument of a Call is marked `&`, which is the token before it.
+def markedArgument(t: Tree, node: Int): Bool {
+    val before = previousToken(t, firstToken(t, node))
+    before >= 0 && tokenKind(t, before) == Amp
+}
+
+// Whether a Member is written `&.`, as the callee of a call that changes its object.
+def markedReceiver(t: Tree, node: Int): Bool => tokenKind(t, mainToken(t, node)) == AmpDot
 
 // Whether an Import is written `forward`.
 def isForward(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == Ident

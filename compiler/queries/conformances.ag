@@ -37,19 +37,19 @@ import std.set
 val conformDepth: Int = 32
 
 def seenQ<X>(): Query<Tables<X>, [View]> => Query(seenT, [], (t, i) => t.seen.at(i),
-    (mutable t, i, v) => t.seen.store(i, v), computeSeen)
+    (mutable t, i, v) => t.seen&.store(i, v), computeSeen)
 def scopeConformancesQ<X>(): Query<Tables<X>, [ConformEntry]> => Query(scopeConformancesT, [], (t, i) => t.scopeConformances.at(i),
-    (mutable t, i, v) => t.scopeConformances.store(i, v), computeScopeConformances)
+    (mutable t, i, v) => t.scopeConformances&.store(i, v), computeScopeConformances)
 def scopeIndexQ<X>(): Query<Tables<X>, [ConformAt]> => Query(scopeIndexT, [], (t, i) => t.scopeIndexes.at(i),
-    (mutable t, i, v) => t.scopeIndexes.store(i, v), computeScopeIndex)
+    (mutable t, i, v) => t.scopeIndexes&.store(i, v), computeScopeIndex)
 def visibleQ<X>(): Query<Tables<X>, [ConformAt]> => Query(visibleT, [], (t, i) => t.visible.at(i),
-    (mutable t, i, v) => t.visible.store(i, v), computeVisible)
+    (mutable t, i, v) => t.visible&.store(i, v), computeVisible)
 def conformsQ<X>(): Query<Tables<X>, Conformance> => Query(conformsT, NoConformance, (t, i) => t.conforms.at(i),
-    (mutable t, i, v) => t.conforms.store(i, v), computeConforms)
+    (mutable t, i, v) => t.conforms&.store(i, v), computeConforms)
 def conformanceCheckQ<X>(): Query<Tables<X>, [Problem]> => Query(conformanceCheckT, [], (t, i) => t.conformanceChecks.at(i),
-    (mutable t, i, v) => t.conformanceChecks.store(i, v), computeConformanceCheck)
+    (mutable t, i, v) => t.conformanceChecks&.store(i, v), computeConformanceCheck)
 def overlapsQ<X>(): Query<Tables<X>, [Problem]> => Query(overlapsT, [], (t, i) => t.overlaps.at(i),
-    (mutable t, i, v) => t.overlaps.store(i, v), computeOverlaps)
+    (mutable t, i, v) => t.overlaps&.store(i, v), computeOverlaps)
 
 // This layer's queries, in the order of their tables.
 def conformanceQueries<X>(): [Entry<Tables<X>>] => [
@@ -69,7 +69,7 @@ private def keyView(key: Int): View => if key % 2 == 1 => FileView(FileId(key / 
 
 // What a file sees conformances as: its package, or for a script or a companion, itself.
 def viewOf<X>(mutable db: Db<Tables<X>>, file: FileId): View {
-    val info = db.fileInfo(file)
+    val info = db&.fileInfo(file)
     if info.companionOf != None || info.isScript {
         return FileView(file)
     }
@@ -83,46 +83,46 @@ def viewOf<X>(mutable db: Db<Tables<X>>, file: FileId): View {
 
 // The scopes a viewpoint sees: a file's own first (a companion's, then the script it's the companion
 // of), then packages in the order of their names.
-def seen<X>(mutable db: Db<Tables<X>>, view: View): [View] => db.ask(seenQ(), viewKey(view))
+def seen<X>(mutable db: Db<Tables<X>>, view: View): [View] => db&.ask(seenQ(), viewKey(view))
 
 // In the order of their files' paths, and in a file by the conformances' names.
-def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: View): [ConformEntry] => db.ask(scopeConformancesQ(), viewKey(scope))
+def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: View): [ConformEntry] => db&.ask(scopeConformancesQ(), viewKey(scope))
 
 def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: View, iface: ItemId, head: String): [ConformAt] {
-    val key = db.tables.conformKeys.intern(ScopeIndexKey(scope, iface, head))
-    db.ask(scopeIndexQ(), key)
+    val key = db.tables.conformKeys&.intern(ScopeIndexKey(scope, iface, head))
+    db&.ask(scopeIndexQ(), key)
 }
 
 def visible<X>(mutable db: Db<Tables<X>>, view: View, iface: ItemId, head: String): [ConformAt] {
-    val key = db.tables.conformKeys.intern(VisibleKey(view, iface, head))
-    db.ask(visibleQ(), key)
+    val key = db.tables.conformKeys&.intern(VisibleKey(view, iface, head))
+    db&.ask(visibleQ(), key)
 }
 
 // The conformance of a type to an interface type as `view` sees it. Arguments of the interface that
 // only its results mention don't choose: the answer says what they are, and the asker compares. An
 // argument that's the unknown type (`errorType`) is one the asker doesn't know yet, and any will do.
 def conforms<X>(mutable db: Db<Tables<X>>, view: View, of: TypeId, iface: TypeId): Conformance {
-    val key = db.tables.conformKeys.intern(ConformsKey(view, of, iface))
-    db.ask(conformsQ(), key)
+    val key = db.tables.conformKeys&.intern(ConformsKey(view, of, iface))
+    db&.ask(conformsQ(), key)
 }
 
-def conformanceCheck<X>(mutable db: Db<Tables<X>>, item: ItemId): [Problem] => db.ask(conformanceCheckQ(), item.n)
+def conformanceCheck<X>(mutable db: Db<Tables<X>>, item: ItemId): [Problem] => db&.ask(conformanceCheckQ(), item.n)
 
 // The overlaps a viewpoint reports: those it sees and no package it uses sees, so each is reported
 // once, by the lowest package (or file) that sees both. One is placed at the conformance the
 // viewpoint declares, or the later of two it declares, or when it declares neither, the later of
 // the two by path and place.
-def overlaps<X>(mutable db: Db<Tables<X>>, view: View): [Problem] => db.ask(overlapsQ(), viewKey(view))
+def overlaps<X>(mutable db: Db<Tables<X>>, view: View): [Problem] => db&.ask(overlapsQ(), viewKey(view))
 
 // What's wrong with a file's conformances: their requirements, and what overlaps where it sees them,
 // placed in the file.
 def conformanceProblems<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
     mutable val found: [Problem] = []
-    for item in db.declared(file).conformances {
-        found ~= db.conformanceCheck(item)
+    for item in db&.declared(file).conformances {
+        found ~= db&.conformanceCheck(item)
     }
-    val view = db.viewOf(file)
-    for p in db.overlaps(view) {
+    val view = db&.viewOf(file)
+    for p in db&.overlaps(view) {
         if placedIn(db, p) == Some(file) {
             found ~= [p]
         }
@@ -134,9 +134,9 @@ def conformanceProblems<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
 // packages it uses that overlap where it uses both.
 def usedOverlaps<X>(mutable db: Db<Tables<X>>, home: PackageId): [Problem] {
     mutable val found: [Problem] = []
-    for p in db.overlaps(PackageView(home)) {
+    for p in db&.overlaps(PackageView(home)) {
         if val file = placedIn(db, p) {
-            if db.fileInfo(file).home != Some(home) {
+            if db&.fileInfo(file).home != Some(home) {
                 found ~= [p]
             }
         }
@@ -147,12 +147,12 @@ def usedOverlaps<X>(mutable db: Db<Tables<X>>, home: PackageId): [Problem] {
 // What a script's or a companion's viewpoint reports that's placed in another file: two conformances
 // it doesn't declare that overlap only where it sees them.
 def overlapsElsewhere<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
-    val view = db.viewOf(file)
+    val view = db&.viewOf(file)
     if view != FileView(file) {
         return []
     }
     mutable val found: [Problem] = []
-    for p in db.overlaps(view) {
+    for p in db&.overlaps(view) {
         if placedIn(db, p) != Some(file) {
             found ~= [p]
         }
@@ -191,29 +191,29 @@ private def computeSeen<X>(mutable db: Db<Tables<X>>, key: Int): [View] {
     val home = match view {
         PackageView(home) => home
         FileView(file) => {
-            val info = db.fileInfo(file)
+            val info = db&.fileInfo(file)
             scopes ~= [view]
             if val tested = info.companionOf {
-                if db.fileInfo(tested).isScript {
+                if db&.fileInfo(tested).isScript {
                     scopes ~= [FileView(tested)]
                 }
             }
             if val home = info.home {
-                scopes ~= db.seen(PackageView(home))
+                scopes ~= db&.seen(PackageView(home))
             }
             return scopes
         }
     }
     mutable val found: [PackageId] = [home]
     mutable val reached = set<PackageId>()
-    reached.add(home)
+    reached&.add(home)
     mutable val next = 0
     while next < length(found) {
         val at = found[next]
         next += 1
-        for p in db.directUses(at) {
+        for p in db&.directUses(at) {
             if !reached.contains(p) {
-                reached.add(p)
+                reached&.add(p)
                 found ~= [p]
             }
         }
@@ -231,16 +231,16 @@ private def computeSeen<X>(mutable db: Db<Tables<X>>, key: Int): [View] {
 // The packages a package uses directly: those it lists, `lang`, and the prelude's package, but for
 // `lang`, which uses nothing, and the prelude's package, which doesn't use itself.
 private def directUses<X>(mutable db: Db<Tables<X>>, home: PackageId): [PackageId] {
-    val lang = db.packageNumber("lang")
+    val lang = db&.packageNumber("lang")
     if home == lang {
         return []
     }
-    val prelude = db.project().prelude
+    val prelude = db&.project().prelude
     val preludeHome: PackageId? = match prelude {
-        Some(named) => db.moduleHome(named).home
+        Some(named) => db&.moduleHome(named).home
         None => None
     }
-    mutable val found = db.uses(home)
+    mutable val found = db&.uses(home)
     if !contains(found, lang) {
         found ~= [lang]
     }
@@ -254,13 +254,13 @@ private def directUses<X>(mutable db: Db<Tables<X>>, home: PackageId): [PackageI
 
 private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, key: Int): [ConformEntry] {
     val files = match keyView(key) {
-        PackageView(home) => db.packageFiles(home)
+        PackageView(home) => db&.packageFiles(home)
         FileView(file) => [file]
     }
     mutable val found: [ConformEntry] = []
     for file in files {
-        for item in db.declared(file).conformances {
-            val h = db.conformHeader(item) ?? continue
+        for item in db&.declared(file).conformances {
+            val h = db&.conformHeader(item) ?? continue
             for k in 0..length(h.interfaces) {
                 match typeOf(db, h.interfaces[k]) {
                     NamedOf(iface, _, _, _, true) => {
@@ -280,7 +280,7 @@ private def computeScopeIndex<X>(mutable db: Db<Tables<X>>, key: Int): [ConformA
         _ => return []
     }
     mutable val found: [ConformAt] = []
-    for e in db.scopeConformances(scope) {
+    for e in db&.scopeConformances(scope) {
         if e.iface == iface && e.head == head {
             found ~= [e.at]
         }
@@ -294,8 +294,8 @@ private def computeVisible<X>(mutable db: Db<Tables<X>>, key: Int): [ConformAt] 
         _ => return []
     }
     mutable val found: [ConformAt] = []
-    for scope in db.seen(view) {
-        found ~= db.scopeIndex(scope, iface, head)
+    for scope in db&.seen(view) {
+        found ~= db&.scopeIndex(scope, iface, head)
     }
     found
 }
@@ -306,7 +306,7 @@ private def computeConforms<X>(mutable db: Db<Tables<X>>, key: Int): Conformance
         _ => return NoConformance
     }
     mutable val asked: [Question: Asked] = [:]
-    val found = db.solve(view, of, iface, conformDepth, mutable asked).answer
+    val found = db&.solve(view, of, iface, conformDepth, &asked).answer
     found
 }
 
@@ -351,7 +351,7 @@ private def solve<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface: Ty
         None => ()
     }
     asked[key] = Asking
-    val found = db.solveOnce(view, t, iface, budget, mutable asked)
+    val found = db&.solveOnce(view, t, iface, budget, &asked)
     asked[key] = match found.answer {
         TooDeep => Beyond(budget)
         _ => Known(found.answer, found.height)
@@ -368,14 +368,14 @@ private def solveOnce<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface
     if mentionsUnknown(db, t) {
         return Solved(NoConformance, 0)
     }
-    val ih = db.interfaceHeader(ifaceItem) ?? return Solved(NoConformance, 0)
+    val ih = db&.interfaceHeader(ifaceItem) ?? return Solved(NoConformance, 0)
     val only = resultsOnly(db, ifaceItem, ih)
     mutable val found: [Candidate] = []
     mutable val height = 0
     val isParam = match typeOf(db, t) {
         ParamOf(owner, index, _) => {
-            for b in db.boundsOf(owner, index) {
-                if db.chooses(b, ifaceItem, wanted, only) {
+            for b in db&.boundsOf(owner, index) {
+                if db&.chooses(b, ifaceItem, wanted, only) {
                     found ~= [Candidate(FromBound(owner, index), b)]
                 }
             }
@@ -388,11 +388,11 @@ private def solveOnce<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface
     if length(found) == 0 {
         val heads = if isParam => ["*"] else [headOf(db, t), "*"]
         for head in heads {
-            for at in db.visible(view, ifaceItem, head) {
-                match db.apply(view, at, t, budget, mutable asked) {
+            for at in db&.visible(view, ifaceItem, head) {
+                match db&.apply(view, at, t, budget, &asked) {
                     Applies(args, given, h) => {
                         height = max(height, h)
-                        if db.chooses(given, ifaceItem, wanted, only) {
+                        if db&.chooses(given, ifaceItem, wanted, only) {
                             found ~= [Candidate(FromConformance(at, args), given)]
                         }
                     }
@@ -421,7 +421,7 @@ private def chooses<X>(mutable db: Db<Tables<X>>, given: TypeId, ifaceItem: Item
         NamedOf(item, _, _, args, true) => if item == ifaceItem => args else return false
         _ => return false
     }
-    val unknown = db.errorType()
+    val unknown = db&.errorType()
     for i in 0..length(wanted) {
         if i < length(only) && only[i] {
             continue
@@ -436,7 +436,7 @@ private def chooses<X>(mutable db: Db<Tables<X>>, given: TypeId, ifaceItem: Item
 // The interfaces a type parameter is known to conform to: its bounds, a conformance's `when` bounds
 // on it, and every interface those require, with their arguments.
 def boundsOf<X>(mutable db: Db<Tables<X>>, owner: ItemId, index: Int): [TypeId] {
-    val h = db.header(owner) ?? return []
+    val h = db&.header(owner) ?? return []
     mutable val queue: [TypeId] = []
     match h {
         conformance: ConformHeader => {
@@ -464,9 +464,9 @@ def boundsOf<X>(mutable db: Db<Tables<X>>, owner: ItemId, index: Int): [TypeId] 
         found ~= [b]
         match typeOf(db, b) {
             NamedOf(iface, _, _, args, true) => {
-                val ih = db.interfaceHeader(iface) ?? continue
+                val ih = db&.interfaceHeader(iface) ?? continue
                 for r in ih.requires {
-                    queue ~= [db.substitute(r, iface, args)]
+                    queue ~= [db&.substitute(r, iface, args)]
                 }
             }
             _ => ()
@@ -481,7 +481,7 @@ def boundsOf<X>(mutable db: Db<Tables<X>>, owner: ItemId, index: Int): [TypeId] 
 // needed too deep a search, so which is written first doesn't matter.
 private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: TypeId, budget: Int,
         mutable asked: [Question: Asked]): Applied {
-    val h = db.conformHeader(at.item) ?? return DoesNotApply(0)
+    val h = db&.conformHeader(at.item) ?? return DoesNotApply(0)
     if at.index >= length(h.interfaces) {
         return DoesNotApply(0)
     }
@@ -489,7 +489,7 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: Ty
     for _ in h.typeParams {
         bindings ~= [None]
     }
-    if !db.matches(h.conforming, t, at.item, mutable bindings) {
+    if !db.matches(h.conforming, t, at.item, &bindings) {
         return DoesNotApply(0)
     }
     mutable val params: [Int] = []
@@ -520,8 +520,8 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: Ty
                 NamedOf(item, _, _, args, true) => (item, args)
                 _ => return DoesNotApply(height)
             }
-            val question = db.withBindings(bounds[i], at.item, bindings)
-            val solved = db.solve(view, bound, question, budget - 1, mutable asked)
+            val question = db&.withBindings(bounds[i], at.item, bindings)
+            val solved = db&.solve(view, bound, question, budget - 1, &asked)
             match solved.answer {
                 TooDeep => {
                     tooDeep = true
@@ -537,7 +537,7 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: Ty
                         _ => return DoesNotApply(height)
                     }
                     for j in 0..length(boundArgs) {
-                        if j >= length(givenArgs) || !db.matches(boundArgs[j], givenArgs[j], at.item, mutable bindings) {
+                        if j >= length(givenArgs) || !db.matches(boundArgs[j], givenArgs[j], at.item, &bindings) {
                             return DoesNotApply(height)
                         }
                     }
@@ -554,18 +554,18 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: Ty
         val bound = b ?? return DoesNotApply(height)
         args ~= [bound]
     }
-    Applies(args, db.substitute(h.interfaces[at.index], at.item, args), height)
+    Applies(args, db&.substitute(h.interfaces[at.index], at.item, args), height)
 }
 
 // A type with `owner`'s parameters replaced by what they're bound to, and the unknown type for one
 // not bound yet.
 private def withBindings<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: ItemId, bindings: [TypeId?]): TypeId {
-    val unknown = db.errorType()
+    val unknown = db&.errorType()
     mutable val args: [TypeId] = []
     for b in bindings {
         args ~= [b ?? unknown]
     }
-    db.substitute(t, owner, args)
+    db&.substitute(t, owner, args)
 }
 
 // Whether a pattern, a type with `owner`'s parameters in it, is `t` with those parameters bound to
@@ -594,7 +594,7 @@ private def matches<X>(db: Db<Tables<X>>, pattern: TypeId, t: TypeId, owner: Ite
     val ps = partsOf(db, pattern)
     val ts = partsOf(db, t)
     for i in 0..length(ps) {
-        if !db.matches(ps[i], ts[i], owner, mutable bindings) {
+        if !db.matches(ps[i], ts[i], owner, &bindings) {
             return false
         }
     }
@@ -623,12 +623,12 @@ private def sameShape(a: TypeData, b: TypeData): Bool => match (a, b) {
 // known while looking.
 private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem] {
     val item = ItemId(key)
-    val h = db.conformHeader(item) ?? return []
-    val d = db.conformDeclaration(item) ?? return []
+    val h = db&.conformHeader(item) ?? return []
+    val d = db&.conformDeclaration(item) ?? return []
     if mentionsUnknown(db, h.conforming) {
         return []
     }
-    val view = db.viewOf(itemFile(db, item))
+    val view = db&.viewOf(itemFile(db, item))
     mutable val found: [Problem] = []
     for k in 0..length(h.interfaces) {
         val iface = h.interfaces[k]
@@ -639,9 +639,9 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Pr
             NamedOf(i, _, _, args, true) => (i, args)
             _ => continue
         }
-        val ih = db.interfaceHeader(ifaceItem) ?? continue
+        val ih = db&.interfaceHeader(ifaceItem) ?? continue
         for r in ih.requires {
-            val required = db.substitute(r, ifaceItem, args)
+            val required = db&.substitute(r, ifaceItem, args)
             if mentionsUnknown(db, required) {
                 continue
             }
@@ -650,7 +650,7 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Pr
                 _ => continue
             }
             val w = d.interfaces[k]
-            match db.conforms(view, h.conforming, required) {
+            match db&.conforms(view, h.conforming, required) {
                 NoConformance => {
                     found ~= [Problem(MissingRequiredConformance, "`{typeText(db, iface)}` requires a `{name}`, and no conformance " ~
                         "makes `{typeText(db, h.conforming)}` one; declare it too, on this line or another", InItem(item, w.start, w.end))]
@@ -679,13 +679,13 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem
     val view = keyView(number)
     mutable val found: [Problem] = []
     mutable val done = set<String>()
-    val own = db.scopeConformances(view)
+    val own = db&.scopeConformances(view)
     for e in own {
         val a = Seen(e, view)
         mutable val others: [Seen] = []
         if e.head == "*" {
-            for s in db.seen(view) {
-                for f in db.scopeConformances(s) {
+            for s in db&.seen(view) {
+                for f in db&.scopeConformances(s) {
                     if f.iface == e.iface {
                         others ~= [Seen(f, s)]
                     }
@@ -693,8 +693,8 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem
             }
         } else {
             for head in [e.head, "*"] {
-                for at in db.visible(view, e.iface, head) {
-                    others ~= [db.seenAt(at, e.iface, head)]
+                for at in db&.visible(view, e.iface, head) {
+                    others ~= [db&.seenAt(at, e.iface, head)]
                 }
             }
         }
@@ -706,13 +706,13 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem
             if done.contains(key) {
                 continue
             }
-            done.add(key)
-            if val p = db.overlap(view, a, b) {
+            done&.add(key)
+            if val p = db&.overlap(view, a, b) {
                 found ~= [p]
             }
         }
     }
-    found ~= db.belowPairs(view)
+    found ~= db&.belowPairs(view)
     found
 }
 
@@ -723,7 +723,7 @@ private def pairKey(a: ConformAt, b: ConformAt): String =>
 
 // A conformance the index gives, with its scope.
 private def seenAt<X>(mutable db: Db<Tables<X>>, at: ConformAt, iface: ItemId, head: String): Seen =>
-    Seen(ConformEntry(at, iface, head), db.viewOf(itemFile(db, at.item)))
+    Seen(ConformEntry(at, iface, head), db&.viewOf(itemFile(db, at.item)))
 
 // What overlaps between conformances a viewpoint sees and doesn't declare, which it reports when no
 // viewpoint just below it does: a package's are those of the packages it uses directly, a script's
@@ -732,14 +732,14 @@ private def seenAt<X>(mutable db: Db<Tables<X>>, at: ConformAt, iface: ItemId, h
 // its bounds, it's when none below finds them overlapping, since a conformance that only this
 // viewpoint sees can make a type meet them.
 private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
-    val scopes = db.seen(view)
-    val own = db.scopeConformances(view)
+    val scopes = db&.seen(view)
+    val own = db&.scopeConformances(view)
     mutable val lowers: [View] = []
     match view {
         FileView(file) => {
-            val info = db.fileInfo(file)
+            val info = db&.fileInfo(file)
             val tested: FileId? = match info.companionOf {
-                Some(of) => if db.fileInfo(of).isScript => Some(of) else None
+                Some(of) => if db&.fileInfo(of).isScript => Some(of) else None
                 None => None
             }
             if val script = tested {
@@ -749,14 +749,14 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
             }
         }
         PackageView(home) => {
-            for u in db.directUses(home) {
+            for u in db&.directUses(home) {
                 lowers ~= [PackageView(u)]
             }
         }
     }
     mutable val below: [[View]] = []
     for l in lowers {
-        below ~= [db.seen(l)]
+        below ~= [db&.seen(l)]
     }
     mutable val covered = false
     for b in below {
@@ -774,7 +774,7 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
         if s == view {
             continue
         }
-        for e in db.scopeConformances(s) {
+        for e in db&.scopeConformances(s) {
             entries ~= [Seen(e, s)]
         }
     }
@@ -785,8 +785,8 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
     mutable val ofInterface: [Int] = []
     mutable val ofHead: [Int] = []
     for e in entries {
-        ofInterface ~= [numbered(mutable numbers, "{e.entry.iface.n}")]
-        ofHead ~= [numbered(mutable numbers, "{e.entry.iface.n} {e.entry.head}")]
+        ofInterface ~= [numbered(&numbers, "{e.entry.iface.n}")]
+        ofHead ~= [numbered(&numbers, "{e.entry.iface.n} {e.entry.head}")]
     }
     val byInterface = groupsOf(ofInterface, length(numbers))
     val byHead = groupsOf(ofHead, length(numbers))
@@ -812,13 +812,13 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
             mutable val lower = false
             for k in 0..length(lowers) {
                 if !lower && contains(below[k], a.scope) && contains(below[k], b.scope) {
-                    lower = !blanket || db.overlap(lowers[k], a, b) != None
+                    lower = !blanket || db&.overlap(lowers[k], a, b) != None
                 }
             }
             if lower {
                 continue
             }
-            if val p = db.overlap(view, a, b) {
+            if val p = db&.overlap(view, a, b) {
                 found ~= [p]
             }
         }
@@ -875,22 +875,22 @@ private def of(groups: Groups, g: Int): [Int] => groups.places[groups.starts[g].
 // conformance to it that the viewpoint sees has a type that could be the other's, whatever that
 // conformance's `when`. One with an error of its own is passed over.
 private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen): Problem? {
-    val ha = db.conformHeader(a.entry.at.item) ?? return None
-    val hb = db.conformHeader(b.entry.at.item) ?? return None
+    val ha = db&.conformHeader(a.entry.at.item) ?? return None
+    val hb = db&.conformHeader(b.entry.at.item) ?? return None
     if mentionsUnknown(db, ha.conforming) || mentionsUnknown(db, hb.conforming) {
         return None
     }
     val ia = ha.interfaces[a.entry.at.index]
     val ib = hb.interfaces[b.entry.at.index]
-    if mentionsUnknown(db, ia) || mentionsUnknown(db, ib) || db.isFaulty(a.entry.at.item, ha) || db.isFaulty(b.entry.at.item, hb) {
+    if mentionsUnknown(db, ia) || mentionsUnknown(db, ib) || db&.isFaulty(a.entry.at.item, ha) || db&.isFaulty(b.entry.at.item, hb) {
         return None
     }
     val ifaceItem = a.entry.iface
-    val ih = db.interfaceHeader(ifaceItem) ?? return None
+    val ih = db&.interfaceHeader(ifaceItem) ?? return None
     val only = resultsOnly(db, ifaceItem, ih)
     mutable val s: [TypeId: TypeId] = [:]
     val owners = [a.entry.at.item, b.entry.at.item]
-    if !db.unify(ha.conforming, hb.conforming, owners, mutable s) {
+    if !db.unify(ha.conforming, hb.conforming, owners, &s) {
         return None
     }
     val argsA = match typeOf(db, ia) {
@@ -905,11 +905,11 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
         if k < length(only) && only[k] {
             continue
         }
-        if k >= length(argsB) || !db.unify(argsA[k], argsB[k], owners, mutable s) {
+        if k >= length(argsB) || !db.unify(argsA[k], argsB[k], owners, &s) {
             return None
         }
     }
-    val (first, second) = if db.later(a, b) => (b, a) else (a, b)
+    val (first, second) = if db&.later(a, b) => (b, a) else (a, b)
     // The one reported is the viewpoint's own, or the later of two.
     val reported = if second.scope == view || first.scope != view => second else first
     val other = if reported.entry.at == first.entry.at => second else first
@@ -934,7 +934,7 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
             for bound in w.bounds {
                 match typeOf(db, bound) {
                     NamedOf(boundItem, _, _, _, true) => {
-                        if !db.couldMeet(view, boundItem, hs.conforming, specific.entry.at.item) {
+                        if !db&.couldMeet(view, boundItem, hs.conforming, specific.entry.at.item) {
                             return None
                         }
                     }
@@ -942,22 +942,22 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
                 }
             }
         }
-        val every = db.everyOf(hblanket)
+        val every = db&.everyOf(hblanket)
         val shown = typeText(db, hs.conforming)
         message = if reported.entry.at == specific.entry.at =>
             "`{shown}` conforms to `{name}` already, as {every} does; a type has one conformance to an interface"
         else "this conformance makes {every} a `{name}`, and `{shown}` is one and conforms to `{name}` already; a type has one " ~
             "conformance to an interface"
     } else {
-        val ho = db.conformHeader(other.entry.at.item) ?? return None
-        val instance = db.resolved(ha.conforming, owners, s)
+        val ho = db&.conformHeader(other.entry.at.item) ?? return None
+        val instance = db&.resolved(ha.conforming, owners, s)
         message = "`{typeText(db, ho.conforming)}` already conforms to `{name}`, and this conformance would apply to " ~
             "`{typeText(db, instance)}` too; a type has one conformance to an interface"
     }
     if reported.scope != view && other.scope != view {
-        message ~= ". {db.scopeName(view)} sees both, from {db.scopeName(reported.scope)} and {db.scopeName(other.scope)}"
+        message ~= ". {db&.scopeName(view)} sees both, from {db&.scopeName(reported.scope)} and {db&.scopeName(other.scope)}"
     }
-    val d = db.conformDeclaration(reported.entry.at.item) ?? return None
+    val d = db&.conformDeclaration(reported.entry.at.item) ?? return None
     val index = reported.entry.at.index
     val (start, end) = if index < length(d.interfaces) => (d.interfaces[index].start, d.interfaces[index].end) else (0, 0)
     Some(Problem(OverlappingConformance, message, InItem(reported.entry.at.item, start, end)))
@@ -968,10 +968,10 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
 // bound, whatever that conformance's `when`.
 private def couldMeet<X>(mutable db: Db<Tables<X>>, view: View, iface: ItemId, t: TypeId, owner: ItemId): Bool {
     for head in [headOf(db, t), "*"] {
-        for at in db.visible(view, iface, head) {
-            val h = db.conformHeader(at.item) ?? continue
+        for at in db&.visible(view, iface, head) {
+            val h = db&.conformHeader(at.item) ?? continue
             mutable val s: [TypeId: TypeId] = [:]
-            if db.unify(h.conforming, t, [at.item, owner], mutable s) {
+            if db.unify(h.conforming, t, [at.item, owner], &s) {
                 return true
             }
         }
@@ -980,7 +980,7 @@ private def couldMeet<X>(mutable db: Db<Tables<X>>, view: View, iface: ItemId, t
 }
 
 // A conformance with an error of its own, which is reported once, there.
-private def isFaulty<X>(mutable db: Db<Tables<X>>, item: ItemId, h: ConformHeader): Bool => length(h.problems) > 0 || length(db.headerCheck(item)) > 0
+private def isFaulty<X>(mutable db: Db<Tables<X>>, item: ItemId, h: ConformHeader): Bool => length(h.problems) > 0 || length(db&.headerCheck(item)) > 0
 
 private def scopeName<X>(mutable db: Db<Tables<X>>, scope: View): String => match scope {
     PackageView(home) => "'{packageName(db, home)}'"
@@ -1023,7 +1023,7 @@ private def later<X>(mutable db: Db<Tables<X>>, a: Seen, b: Seen): Bool {
     if a.entry.at.item == b.entry.at.item {
         return a.entry.at.index > b.entry.at.index
     }
-    val order = db.sequence(fa)
+    val order = db&.sequence(fa)
     for item in order {
         if item == a.entry.at.item {
             return false
@@ -1080,7 +1080,7 @@ private def unify<X>(db: Db<Tables<X>>, x: TypeId, y: TypeId, owners: [ItemId], 
     val xs = partsOf(db, a)
     val ys = partsOf(db, b)
     for i in 0..length(xs) {
-        if !db.unify(xs[i], ys[i], owners, mutable s) {
+        if !db.unify(xs[i], ys[i], owners, &s) {
             return false
         }
     }
@@ -1113,9 +1113,9 @@ private def resolved<X>(mutable db: Db<Tables<X>>, t: TypeId, owners: [ItemId], 
     val parts = partsOf(db, at)
     mutable val done: [TypeId] = []
     for p in parts {
-        done ~= [db.resolved(p, owners, s)]
+        done ~= [db&.resolved(p, owners, s)]
     }
-    db.tables.typeNumber(rebuilt(data, done))
+    db.tables&.typeNumber(rebuilt(data, done))
 }
 
 // A type with its parts, in `partsOf`'s order, replaced.

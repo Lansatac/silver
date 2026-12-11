@@ -367,7 +367,7 @@ struct CallExpr
 {
     Expr* callee;
     Expr[] args;
-    /// Whether each argument is written `mutable`, or empty when none is.
+    /// Whether each argument is marked `&`, or empty when none is.
     bool[] mutableArgs;
 
     bool isMutable(size_t i) const => mutableArgs.length > 0 && mutableArgs[i];
@@ -395,6 +395,8 @@ struct MemberAccess
     string member;
     /// `std.x.empty<Int>`'s, or empty when none are written.
     TypeExpr[] typeArgs;
+    /// Whether it's written `object&.member`, a call that passes its receiver as a `&` argument.
+    bool marked;
 }
 
 /// `Some(x)`.
@@ -615,8 +617,8 @@ string printExpr(const Expr e)
         (const BinaryExpr b) => format("(%s %s %s)", b.op, printExpr(*b.left), printExpr(*b.right)),
         (const UnaryExpr u) => format("(%s %s)", u.op, printExpr(*u.operand)),
         (const CallExpr c) => format("(call %s%s)", printExpr(*c.callee),
-            c.args.length.iota.map!(i => (c.isMutable(i) ? " mutable " : " ") ~ printExpr(c.args[i])).join),
-        (const MemberAccess m) => format("(. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
+            c.args.length.iota.map!(i => (c.isMutable(i) ? " &" : " ") ~ printExpr(c.args[i])).join),
+        (const MemberAccess m) => format("(%s %s %s%s)", m.marked ? "&." : ".", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
         (const WhileExpr w) => format("(while %s %s)", w.binding is null
             ? printExpr(*w.condition)
             : format("(val %s %s)", w.binding.name, printExpr(w.binding.value)), printExpr(*w.body)),
