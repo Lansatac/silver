@@ -118,7 +118,7 @@ same(n, 2.5)                     // error: n is an Int
 - The type parameters are found in whatever order their bounds and function arguments allow, not the order they're declared or written in; if each needs another first, it's an error.
 - A [bound](interfaces.md#bounds) rules out a candidate that doesn't meet it. Where a bound gives a type parameter, as `T` in `R: Range<T>`, the type's conformance says what it is, and what's expected only has to be fitted afterwards; see [Interface parameters](interfaces.md#interface-parameters). A type that conforms more than once offers each, and the other arguments choose.
 - Nothing runs back through a bound. In `[1, 2, 3].contains(small)` the receiver is an `[Int]` before the bound says what its elements are, so `small: UInt8` is an error; `[1, 2, small].contains(small)` says it.
-- A lambda without parameter types, or a generic or overloaded function's name, is checked once the type parameters among its own parameter types are known, and what it returns then counts for the others. An overloaded name is chosen by parameter types that are the same as the ones wanted, not ones that would fit.
+- A lambda without parameter types, or a generic or overloaded function's name, is checked once the type parameters among its own parameter types are known, and what it returns then counts for the others. Its body is checked once, with those types: nothing is decided by trying it ([A shared type](types.md#a-shared-type) has what that rules out). An overloaded name is chosen by parameter types that are the same as the ones wanted, not ones that would fit.
 
   ```silver
   def map<T, U>(xs: [T], f: (T) -> U): [U]
