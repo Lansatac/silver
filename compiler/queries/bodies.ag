@@ -402,9 +402,13 @@ private def named<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker,
 
 // A qualified name, node `n`, whose module `path` has nothing called `name`: `reached` is None when
 // the file reaches no module of that path at all.
-private def notInModule(cx: Context, mutable c: Checker, reached: Names?, path: String, name: String, n: Int): Unit {
+private def notInModule<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, reached: Names?, path: String, name: String,
+    n: Int): Unit {
+    val target = db.reachedModule(cx.file, path)
     if reached == None {
         cx.problem(mutable c, UnknownName, "No imported module is named '{path}.{name}'", n)
+    } else if target >= 0 && length(db.declares(target, name)) > 0 {
+        cx.problem(mutable c, PrivateMember, "'{name}' is private to '{path}'", n)
     } else {
         cx.problem(mutable c, UnknownModuleMember, "Module '{path}' has no '{name}'", n)
     }
@@ -1209,7 +1213,7 @@ private def checkBefore<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
                 if cx.startsModule(longer) {
                     return AModule(longer)
                 }
-                cx.notInModule(mutable c, reached, path, name, n)
+                db.notInModule(cx, mutable c, reached, path, name, n)
                 return AValue(cx.unknown)
             }
             AType => return AType
@@ -1325,7 +1329,7 @@ private def calleeOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
                     val reached = db.lookupIn(cx.file, path, name)
                     val found = reached ?? Names([], [])
                     if isEmpty(found) {
-                        cx.notInModule(mutable c, reached, path, name, callee)
+                        db.notInModule(cx, mutable c, reached, path, name, callee)
                         return CallsUnknown
                     }
                     val e = db.oneEntity(cx, mutable c, callee, name, found) ?? return CallsUnknown
