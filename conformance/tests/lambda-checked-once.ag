@@ -1,0 +1,22 @@
+// A lambda's body is checked once, when its parameter types are known.
+def fold<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => if xs.length() == 0 => seed else f(seed, xs[0])
+def lookup(x: Int): Int? => if x > 1 => Some(x * 10) else None
+def h<T>(x: T, f: (T) -> Bool): T => if f(x) => x else x
+def h2<T, U>(x: T, f: (T) -> U): (T, U) => (x, f(x))
+def eq<T>(a: T, b: T): T => b
+def mp<T, U>(xs: [T], f: (T) -> U): [U] => [f(xs[0])]
+
+def main(): Unit {
+    val xs = [2, 3]
+    // A written parameter type counts from the start.
+    printl(fold(xs, 0, (a: Int?, x) => lookup(x)))
+    // `h`'s result is `T`, read off its signature without looking in the lambda, so the lambda
+    // is checked once, with `x` a `Float`.
+    printl(eq(h(1, x => x > 0), 2.5))
+    // `h2(1.0, x => x)` is a `(Float, Float)` by itself, which is what the other part shares.
+    printl(eq(h2(1.0, x => x), (2.5, 2.5)))
+    // What a lambda returns decides what nothing else does, and takes what's expected.
+    val bytes: [UInt8] = mp(xs, x => 1)
+    printl(bytes)
+    printl(mp(xs, x => mp(xs, y => mp(xs, z => x + y + z))))
+}

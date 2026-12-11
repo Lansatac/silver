@@ -1,0 +1,1 @@
+AG0163: This lambda's body was checked with `x` as `Int`, and here it would have to be `Float`; a lambda's body is checked once, so write the type it takes, as `x: Float`, or the type arguments of the call it's passed to

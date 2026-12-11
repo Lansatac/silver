@@ -1,7 +1,7 @@
 module silver.sema.analysis;
 
 import silver.ast;
-import silver.sema.check : checkTypes, Inference;
+import silver.sema.check : checkTypes;
 import silver.sema.typing;
 import silver.sema.constant : ConstValue;
 import silver.sema.resolve;
@@ -634,10 +634,8 @@ final class Analysis
 }
 
 /// Analyzes every module in `program`, reporting problems to `collector`. With `testing`, the
-/// program is run for its tests, so it needn't have a `main`. `inference` is only for the
-/// tests that how a shared type's candidates are worked out changes nothing.
-Analysis analyze(const ref Program program, Collector collector, Target target = Target.host, bool testing = false,
-    Inference inference = Inference.init)
+/// program is run for its tests, so it needn't have a `main`.
+Analysis analyze(const ref Program program, Collector collector, Target target = Target.host, bool testing = false)
 {
     import silver.sema.entry : checkEntryPoint, checkEntryPointSignature;
     import silver.sema.resolve : resolveNames;
@@ -647,7 +645,7 @@ Analysis analyze(const ref Program program, Collector collector, Target target =
     // programs, so nothing is added to them.
     auto made = new NodeIds(ModuleKey.analysis);
     auto resolution = resolveNames(program, collector, target, made);
-    auto typing = checkTypes(program, resolution, collector, made, inference);
+    auto typing = checkTypes(program, resolution, collector, made);
     checkEntryPointSignature(entryPoint, resolution, typing, collector);
     return new Analysis(resolution, typing, entryPoint);
 }
@@ -737,158 +735,4 @@ unittest
 {
     auto collector = analyzeSource("def main(): Unit => ()");
     collector.diagnostics.length.should.equal(0);
-}
-
-version (unittest)
-{
-    private string conformancePath(string[] parts...)
-    {
-        import std.path : buildNormalizedPath, dirName;
-
-        return buildNormalizedPath([dirName(__FILE_FULL_PATH__), "..", "..", "..", "..", "conformance"] ~ parts);
-    }
-
-    /// The conformance test `name`'s source.
-    private string conformanceSource(string kind, string name)
-    {
-        import std.file : readText;
-
-        return readText(conformancePath(kind, name));
-    }
-
-    /// Analyzes `source` with `one` and with `other`, and checks that every diagnostic and every
-    /// expression's type is the same, with at least `atLeast` of them.
-    private void shouldInferAlike(string source, Inference one, Inference other, size_t atLeast = 1)
-    {
-        import std.algorithm : sort;
-        import std.format : format;
-        import silver.loader : load, Packages;
-
-        // The ranges the cases use, as conformance gives them.
-        auto ranges = Package("range_support", conformancePath("tests", "range_support"));
-        string[] found(Inference inference)
-        {
-            auto context = new SourceContext;
-            auto program = load(source, "main.ag", Packages([ranges], ["range_support"]), null, context);
-            assert(!context.collector.hasErrors, "The program failed to load");
-            auto analysis = analyze(program, context.collector, Target.host, false, inference);
-            string[] lines;
-            foreach (d; context.collector.diagnostics) lines ~= format("%s %s %s", d.code, d.span, d.message);
-            foreach (id; analysis._typing.exprTypes.byKey)
-            {
-                lines ~= format("%s %s", id, analysis.types.describe(analysis._typing.exprTypes[id]));
-            }
-            return lines.sort.release;
-        }
-        import std.algorithm : setDifference;
-
-        auto a = found(one), b = found(other);
-        assert(a.length >= atLeast, "too few types: %s".format(a.length));
-        auto onlyOne = setDifference(a, b).array, onlyOther = setDifference(b, a).array;
-        assert(onlyOne.length == 0 && onlyOther.length == 0,
-            format("only with %s:\n%-(%s\n%)\nonly with %s:\n%-(%s\n%)", one, onlyOne, other, onlyOther));
-    }
-}
-
-@("asking a shared type's parts that hold a lambda first rather than last changes no type and no diagnostic in the generated property cases")
-unittest
-{
-    shouldInferAlike(conformanceSource("tests", "shared-type-properties.ag"), Inference(false), Inference(true), 1000);
-}
-
-@("finding what a call is by itself without typing the lambdas' bodies its type doesn't depend on changes no type and no diagnostic in the generated property cases")
-unittest
-{
-    shouldInferAlike(conformanceSource("tests", "shared-type-properties.ag"), Inference(false, false), Inference(false, true), 1000);
-}
-
-@("finding what a call is by itself without typing the lambdas' bodies its type doesn't depend on changes no type and no diagnostic where the bodies are wrong")
-unittest
-{
-    foreach (entry; [
-        ["tests", "shared-type-calls.ag"], ["tests", "shared-type-lambda-error-union.ag"], ["tests", "lambdas.ag"],
-        ["tests", "untyped-inference.ag"], ["tests", "untyped-lambda-return-retyped.ag"], ["tests", "overload-lambda-result.ag"],
-        ["rejected", "shared-type-lambda-body-wrong.ag"], ["rejected", "shared-type-lambda-annotations.ag"],
-        ["rejected", "shared-type-calls-differ.ag"], ["rejected", "shared-type-two-parameters.ag"],
-        ["rejected", "untyped-alone-lambda.ag"], ["rejected", "lambda-in-comparison.ag"],
-        ["rejected", "interface-lambda-parameter.ag"],
-    ])
-    {
-        shouldInferAlike(conformanceSource(entry[0], entry[1]), Inference(false, false), Inference(false, true));
-    }
-    // Calls whose types don't depend on their lambdas' bodies, with bodies that are wrong under
-    // some candidates or all of them.
-    shouldInferAlike(`
-type Oops(why: String)
-def chk<T>(x: T, f: (T) -> Bool): T => x
-def same<T>(a: T, b: T): [T] => [a, b]
-def eq<T>(a: T, b: T): Bool => true
-def onlyInt(x: Int): Bool => true
-def gen<T, U>(x: T, y: U, f: (T) -> Bool): (T, U) => (x, y)
-def both<T>(x: T, y: T, f: (T) -> Bool): [T] => [x, y]
-
-def main(): Unit {
-    val n = 3
-    val o: Int? = Some(4)
-    val a = same(chk(1, x => onlyInt(x)), 2.5)
-    val b = same(chk(1, x => x == "s"), 2)
-    val c = same(chk(o, x => onlyInt(x)), n)
-    val d: Int? = chk(1.5, x => onlyInt(x))
-    val e = eq(chk(1, x => onlyInt(x)), chk(2.5, z => onlyInt(z)))
-    val f = same(chk(Error(Oops("x")), x => onlyInt(x)), n)
-    val g = gen(1, 2.5, x => x == "s")
-    val h = same(chk(1, x => x == "s"), chk(2, y => y == "t"))
-    val i: [Int?] = same(chk(o, x => onlyInt(x)), n)
-    val j = same(chk(n, (x: String) => true), 2.5)
-    val k: [Int?] = same(chk(1, x => (x ?? 0) > 0), o)
-    val l = same(chk(n, x => (x ?? 0) > 0), None)
-    val m = same(chk(1, x => (x ?? 0) > 0), None)
-    val p = same(gen(1, o, x => onlyInt(x)), gen(2.5, n, x => true))
-    val q = both(chk(1, x => onlyInt(x)), 2.5, x => onlyInt(x))
-    val r = [1, 2].map(x => same(chk(x, y => y == "s"), 2.5))
-    val s: Int ! Oops = chk(Error(Oops("y")), x => onlyInt(x))
-    val t = same(chk(n, x => onlyInt(x)), Error(Oops("z")))
-}
-`, Inference(false, false), Inference(false, true));
-}
-
-@("finding what a call is by itself without typing the lambdas' bodies changes no type and no diagnostic with statements, method calls, nested lambdas and forms in the bodies")
-unittest
-{
-    // Shapes the other differential tests don't reach: a lambda's body whose statements are wrong
-    // (statements are typed apart from the tests around them), a method call's lambda, lambdas
-    // nested in a provisional part's body that read the outer parameter, a provisional part inside
-    // a form, and a body with `?`.
-    shouldInferAlike(`
-type Oops(why: String)
-def chk<T>(x: T, f: (T) -> Bool): T => x
-def same<T>(a: T, b: T): [T] => [a, b]
-def eq<T>(a: T, b: T): Bool => true
-def onlyInt(x: Int): Bool => true
-def half(x: Int): Int ! Oops => if x % 2 == 0 => x / 2 else Error(Oops("odd"))
-
-def tries(n: Int): Bool ! Oops {
-    val a = eq(chk(1, x => half(n)? > 0), chk(2.5, z => true))
-    val b = eq(chk(1, x => onlyInt(half(x)?)), chk(2.5, z => true))
-    return a && b
-}
-
-def main(): Unit {
-    val n = 3
-    val a = eq(chk(1, x => { val bad: String = x
-        true }), chk(2.5, z => true))
-    val b = eq(chk(1, x => { val y = x
-        onlyInt(y) }), chk(2.5, z => true))
-    val c = eq(n.chk(x => onlyInt(x)), chk(2.5, z => true))
-    val d = eq(1.chk(x => { val s: String = x
-        true }), 2.5.chk(z => true))
-    val e = eq(chk(1, x => eq(chk(1, y => same(x, y).length() > 0), chk(2.5, w => true))), chk(2.5, z => true))
-    val f = eq(chk(1, x => eq(chk(1, y => onlyInt(x)), chk(2.5, w => true))), chk(2.5, z => true))
-    val g = eq([chk(1, x => onlyInt(x))], [chk(2.5, z => true)])
-    val h = eq(chk(1, x => [x].map(y => onlyInt(y)).length() > 0), chk(2.5, z => true))
-    val i = eq(chk(1, x => { val t = same(x, "s")
-        t.length() > 0 }), chk(2.5, z => true))
-    printl("{tries(4)}")
-}
-`, Inference(false, false), Inference(false, true));
 }
