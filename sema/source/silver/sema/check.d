@@ -242,9 +242,8 @@ private final class TypeChecker
     /// which stand whatever becomes of the attempt that checked it, except while what a body's
     /// `return`s share is being found, by themselves and against each candidate.
     private Type[][Id!Expr] _lambdaStands;
-    /// The lambdas given those types while `_forgettingStands`, which are forgotten after.
+    /// The lambdas in `_lambdaStands`, in the order they were added.
     private Id!Expr[] _standsAdded;
-    private bool _forgettingStands;
     /// Whether each expression's type with nothing expected comes from a lambda's body, as far
     /// as that's been asked.
     private bool[Id!Expr] _decidedByBody;
@@ -1961,7 +1960,7 @@ private final class TypeChecker
         if (standing is null)
         {
             _lambdaStands[expr.id] = params.dup;
-            if (_forgettingStands) _standsAdded ~= expr.id;
+            _standsAdded ~= expr.id;
             return true;
         }
         if (*standing == params) return true;
@@ -2135,11 +2134,9 @@ private final class TypeChecker
     /// don't stand.
     private T forgettingStands(T)(scope T delegate() work)
     {
-        auto forgetting = _forgettingStands, added = _standsAdded.length;
-        _forgettingStands = true;
+        auto added = _standsAdded.length;
         scope (exit)
         {
-            _forgettingStands = forgetting;
             foreach (lambda; _standsAdded[added .. $]) _lambdaStands.remove(lambda);
             _standsAdded.length = added;
             _standsAdded.assumeSafeAppend();
@@ -4723,7 +4720,7 @@ private final class TypeChecker
         foreach (i, operand; operands)
         {
             if (hasOwnType(operand)) seen[i] = own[i] = synthesize(operand, ctx);
-            else seen[i] = alone(operand, ctx);
+            else seen[i] = partAlone(operand, ctx);
         }
         return seen;
     }
@@ -4802,7 +4799,15 @@ private final class TypeChecker
         auto shares = !failed(begun) && numbered && form.parts.length.iota.all!(i => partAccepts(form, binding, i, ctx));
         if (shares) keep(begun);
         else takeBack(begun);
-        if (!shares)
+        // A part whose type comes from a lambda's body, where the others share a type that only
+        // checking that body again would give it, is the error, reported at its lambda.
+        bool byBody(size_t i) => form.typed[i] == Type.init && decidedByBody(form.parts[i], ctx);
+        if (!shares && numbered && form.parts.length.iota.any!(i => byBody(i))
+            && form.parts.length.iota.all!(i => byBody(i) || partAccepts(form, binding, i, ctx)))
+        {
+            binding = formBinding(expr.id, expr.span, form, Type.init, ctx);
+        }
+        else if (!shares)
         {
             if (expected == Type.init || !gives(alone(expr, ctx)))
             {
@@ -5268,11 +5273,8 @@ private final class TypeChecker
             foreach (i, arg; args)
             {
                 if (typed[i] != Type.init || !arg.id.isValid || isLambda(arg)) continue;
-                _trials++;
-                auto skipped = alone(arg, ctx);
-                _trials--;
-                if (gives(skipped)) continue;
-                if (aloneType(arg, ctx) != _types.error) typed[i] = synthesize(arg, ctx);
+                if (!decidedByBody(arg, ctx)) continue;
+                if (gives(partAlone(arg, ctx))) typed[i] = synthesize(arg, ctx);
             }
         }
         return ranked(true);
@@ -7589,6 +7591,16 @@ private final class TypeChecker
 
     /// What `expr`, which has no type of its own, is with nothing expected, or an error when
     /// that's nothing or a bare `None`, `[]` or `[:]`.
+    /// What `expr`, which has no type of its own, is by itself, looking in no lambda's body unless
+    /// its type comes from one: then it's typed so for real, and the types its lambdas were checked
+    /// with stand. Otherwise it's found in a trial, which leaves its lambdas to be checked once
+    /// with the type it's then given.
+    private Type partAlone(const Expr expr, BodyContext ctx)
+    {
+        if (_trials > 0 || isLambda(expr) || !holdsLambda(expr) || decidedByBody(expr, ctx)) return alone(expr, ctx);
+        return asTrial(() => alone(expr, ctx));
+    }
+
     private Type aloneType(const Expr expr, BodyContext ctx)
     {
         auto type = alone(expr, ctx);
@@ -7797,7 +7809,7 @@ private final class TypeChecker
         bool unlooked(size_t i) => !trial && !byBody[i] && !isLambda(args[i]) && holdsLambda(args[i]);
         Type aloneAt(size_t i)
         {
-            if (itself[i] == Type.init) itself[i] = unlooked(i) ? asTrial(() => alone(args[i], ctx)) : alone(args[i], ctx);
+            if (itself[i] == Type.init) itself[i] = partAlone(args[i], ctx);
             return itself[i];
         }
         if (!trial)
@@ -8190,6 +8202,7 @@ private final class TypeChecker
             {
                 b.bound[param.id] = fromResult[0];
                 b.fromExpected ~= param.id;
+                if (given(param).length > 0) b.fromValues ~= param.id;
                 return;
             }
             auto fromParts = given(param);
@@ -8355,7 +8368,8 @@ private final class TypeChecker
                     continue;
                 }
                 auto fit = typed[i] != Type.init ? coerced(arg, typed[i], paramTypes[i], ctx.site)
-                    : decidedBefore(arg, signature.params[i], params, binding.fromValues, paramTypes[i], ctx) ? Fitted(_types.error, 0)
+                    : decidedBefore(i, args, signature.params, typed, bound, params, binding.fromValues, paramTypes[i], ctx)
+                        ? Fitted(_types.error, 0)
                     : checkArgument(arg, paramTypes[i], ctx);
                 // What a literal becomes for a parameter with a type of its own is the same
                 // wherever the call goes, so only its steps count there.
@@ -8392,9 +8406,10 @@ private final class TypeChecker
     /// found from the rest of the call before its body was looked at, though not from a value with a
     /// type of its own, one of `given`. That's reported, asking for its parameters' types to be
     /// written, in place of what's wrong inside it.
-    private bool decidedBefore(const Expr arg, Type declared, const(TypeParam)[] params, const(Id!TypeParam)[] given,
-        Type type, BodyContext ctx)
+    private bool decidedBefore(size_t i, const(Expr)[] args, const(Type)[] declaredAll, const(Type)[] typed,
+        const Substitution bound, const(TypeParam)[] params, const(Id!TypeParam)[] given, Type type, BodyContext ctx)
     {
+        auto arg = args[i], declared = declaredAll[i];
         if (!isLambda(arg) || _trials > 0) return false;
         auto lambda = arg.kind.match!((const Lambda l) => l, (_) => Lambda.init);
         if (lambda.returnType !is null || !_types.isFunction(type) || _types.mentionsError(type)) return false;
@@ -8425,10 +8440,32 @@ private final class TypeChecker
         checkArgument(arg, type, ctx);
         _collector.dropAfter(reported);
         auto name = lambda.params[at].name;
-        _collector.reportError(DiagnosticCode.LambdaTypesStand, lambda.body.span,
-            ("This lambda returns `%s`, where `%s` is expected: `%s` was found from the rest of the call before the lambda "
-                ~ "was looked at, since a lambda's body is checked once its parameter types are known; write the type of `%s`, "
-                ~ "or the type arguments").format(_types.describe(returns), _types.describe(wanted.ret), taken.name, name));
+        // Writing its parameter's type helps only where the rest of the call takes what it returns.
+        Substitution as;
+        foreach (key, value; bound) as[key] = value;
+        as[taken.id] = returns;
+        bool takes(size_t k)
+        {
+            if (k == i || !_types.mentionsParameter(declaredAll[k], taken.id) || isLambda(args[k])) return true;
+            auto target = _types.substitute(declaredAll[k], as);
+            if (typed[k] != Type.init) return isAssignable(typed[k], target);
+            if (!args[k].id.isValid) return true;
+            return !tried(Asked(args[k].id, target, true), ctx, () => asTrial(() => checkArgument(args[k], target, ctx))).failed;
+        }
+        if (args.length.iota.all!(k => takes(k)))
+        {
+            _collector.reportError(DiagnosticCode.LambdaTypesStand, lambda.body.span,
+                ("This lambda returns `%s`, where `%s` is expected: `%s` was found from the rest of the call before the "
+                    ~ "lambda was looked at, since a lambda's body is checked once its parameter types are known; write the "
+                    ~ "type of `%s`, or the type arguments").format(_types.describe(returns), _types.describe(wanted.ret),
+                    taken.name, name));
+        }
+        else
+        {
+            _collector.reportError(DiagnosticCode.LambdaTypesStand, lambda.body.span,
+                "This lambda returns `%s`, which doesn't fit `%s`, what `%s` was found to be from the rest of the call"
+                    .format(_types.describe(returns), _types.describe(wanted.ret), taken.name));
+        }
         return true;
     }
 

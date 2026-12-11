@@ -16,6 +16,7 @@ def chk<T>(x: T, f: (T) -> Bool): T => x
 def choose<T>(c: Bool, a: T, b: T): T => if c => a else b
 def dict2<K, V>(k1: K, v1: V, k2: K, v2: V): [K: V] => [k1: v1, k2: v2]
 def tuple2<A, B>(a: A, b: B): (A, B) => (a, b)
+def eqb<T>(a: T, b: T): Bool => a == b
 
 def same(what: String, value: String, wrapped: String): Int {
     if value != wrapped { printl("{what}: {value}, but {wrapped}") }
@@ -5614,11 +5615,294 @@ def formed48(): Int {
     { val v: (UInt8, Int?) = tuple2(small, id(1)); val w: (UInt8, Int?) = (small, id(1)); checked = checked + same("(small, id(1)) as (UInt8, Int?)", "{v}", "{w}") }
     { val v: (UInt8, Int?) = tuple2(small, id(n)); val w: (UInt8, Int?) = (small, id(n)); checked = checked + same("(small, id(n)) as (UInt8, Int?)", "{v}", "{w}") }
     { val v: (UInt8, Int?) = tuple2(small, id(None)); val w: (UInt8, Int?) = (small, id(None)); checked = checked + same("(small, id(None)) as (UInt8, Int?)", "{v}", "{w}") }
+    { val v = eqb(1, 2.5); val w = 1 == 2.5; checked = checked + same("1 == 2.5", "{v}", "{w}") }
+    { val v = eqb(1, n); val w = 1 == n; checked = checked + same("1 == n", "{v}", "{w}") }
+    { val v = eqb(1, o); val w = 1 == o; checked = checked + same("1 == o", "{v}", "{w}") }
+    { val v = eqb(1, small); val w = 1 == small; checked = checked + same("1 == small", "{v}", "{w}") }
+    { val v = eqb(1, half); val w = 1 == half; checked = checked + same("1 == half", "{v}", "{w}") }
+    { val v = eqb(1, Some(1)); val w = 1 == Some(1); checked = checked + same("1 == Some(1)", "{v}", "{w}") }
+    { val v = eqb(1, Some(n)); val w = 1 == Some(n); checked = checked + same("1 == Some(n)", "{v}", "{w}") }
+    { val v = eqb(1, id(1)); val w = 1 == id(1); checked = checked + same("1 == id(1)", "{v}", "{w}") }
+    { val v = eqb(1, id(n)); val w = 1 == id(n); checked = checked + same("1 == id(n)", "{v}", "{w}") }
+    { val v = eqb(1, id(None)); val w = 1 == id(None); checked = checked + same("1 == id(None)", "{v}", "{w}") }
+    { val v = eqb(1, opt(1, None)); val w = 1 == opt(1, None); checked = checked + same("1 == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(1, opt(n, None)); val w = 1 == opt(n, None); checked = checked + same("1 == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(1, head(ints)); val w = 1 == head(ints); checked = checked + same("1 == head(ints)", "{v}", "{w}") }
+    { val v = eqb(1, ap(1, y => y + 1)); val w = 1 == ap(1, y => y + 1); checked = checked + same("1 == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(1, ap(2.5, y => y)); val w = 1 == ap(2.5, y => y); checked = checked + same("1 == ap(2.5, y => y)", "{v}", "{w}") }
+    { val v = eqb(1, ap(Some(1), y => y)); val w = 1 == ap(Some(1), y => y); checked = checked + same("1 == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(1, ap(small, y => y)); val w = 1 == ap(small, y => y); checked = checked + same("1 == ap(small, y => y)", "{v}", "{w}") }
+    { val v = eqb(1, chk(1, y => y > 0)); val w = 1 == chk(1, y => y > 0); checked = checked + same("1 == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(1, chk(2.5, y => y > 0.0)); val w = 1 == chk(2.5, y => y > 0.0); checked = checked + same("1 == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(1, chk(small, y => true)); val w = 1 == chk(small, y => true); checked = checked + same("1 == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(1, chk(Some(1), y => true)); val w = 1 == chk(Some(1), y => true); checked = checked + same("1 == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(1, chk(o, y => (y ?? 0) > 0)); val w = 1 == chk(o, y => (y ?? 0) > 0); checked = checked + same("1 == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(1, Error("x")); val w = 1 == Error("x"); checked = checked + same("1 == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(2.5, half); val w = 2.5 == half; checked = checked + same("2.5 == half", "{v}", "{w}") }
+    { val v = eqb(2.5, Some(1)); val w = 2.5 == Some(1); checked = checked + same("2.5 == Some(1)", "{v}", "{w}") }
+    { val v = eqb(2.5, id(1)); val w = 2.5 == id(1); checked = checked + same("2.5 == id(1)", "{v}", "{w}") }
+    { val v = eqb(2.5, id(None)); val w = 2.5 == id(None); checked = checked + same("2.5 == id(None)", "{v}", "{w}") }
+    { val v = eqb(2.5, opt(1, None)); val w = 2.5 == opt(1, None); checked = checked + same("2.5 == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(2.5, ap(1, y => y + 1)); val w = 2.5 == ap(1, y => y + 1); checked = checked + same("2.5 == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(2.5, ap(2.5, y => y)); val w = 2.5 == ap(2.5, y => y); checked = checked + same("2.5 == ap(2.5, y => y)", "{v}", "{w}") }
+    { val v = eqb(2.5, ap(Some(1), y => y)); val w = 2.5 == ap(Some(1), y => y); checked = checked + same("2.5 == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(2.5, chk(1, y => y > 0)); val w = 2.5 == chk(1, y => y > 0); checked = checked + same("2.5 == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(2.5, chk(2.5, y => y > 0.0)); val w = 2.5 == chk(2.5, y => y > 0.0); checked = checked + same("2.5 == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(2.5, chk(Some(1), y => true)); val w = 2.5 == chk(Some(1), y => true); checked = checked + same("2.5 == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(2.5, Error("x")); val w = 2.5 == Error("x"); checked = checked + same("2.5 == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(n, o); val w = n == o; checked = checked + same("n == o", "{v}", "{w}") }
+    checked
+}
+
+def formed49(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = eqb(n, Some(1)); val w = n == Some(1); checked = checked + same("n == Some(1)", "{v}", "{w}") }
+    { val v = eqb(n, Some(n)); val w = n == Some(n); checked = checked + same("n == Some(n)", "{v}", "{w}") }
+    { val v = eqb(n, id(1)); val w = n == id(1); checked = checked + same("n == id(1)", "{v}", "{w}") }
+    { val v = eqb(n, id(n)); val w = n == id(n); checked = checked + same("n == id(n)", "{v}", "{w}") }
+    { val v = eqb(n, id(None)); val w = n == id(None); checked = checked + same("n == id(None)", "{v}", "{w}") }
+    { val v = eqb(n, opt(1, None)); val w = n == opt(1, None); checked = checked + same("n == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(n, opt(n, None)); val w = n == opt(n, None); checked = checked + same("n == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(n, head(ints)); val w = n == head(ints); checked = checked + same("n == head(ints)", "{v}", "{w}") }
+    { val v = eqb(n, ap(1, y => y + 1)); val w = n == ap(1, y => y + 1); checked = checked + same("n == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(n, ap(Some(1), y => y)); val w = n == ap(Some(1), y => y); checked = checked + same("n == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(n, chk(1, y => y > 0)); val w = n == chk(1, y => y > 0); checked = checked + same("n == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(n, chk(Some(1), y => true)); val w = n == chk(Some(1), y => true); checked = checked + same("n == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(n, chk(o, y => (y ?? 0) > 0)); val w = n == chk(o, y => (y ?? 0) > 0); checked = checked + same("n == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(n, Error("x")); val w = n == Error("x"); checked = checked + same("n == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(o, Some(1)); val w = o == Some(1); checked = checked + same("o == Some(1)", "{v}", "{w}") }
+    { val v = eqb(o, Some(n)); val w = o == Some(n); checked = checked + same("o == Some(n)", "{v}", "{w}") }
+    { val v = eqb(o, id(1)); val w = o == id(1); checked = checked + same("o == id(1)", "{v}", "{w}") }
+    { val v = eqb(o, id(n)); val w = o == id(n); checked = checked + same("o == id(n)", "{v}", "{w}") }
+    { val v = eqb(o, id(None)); val w = o == id(None); checked = checked + same("o == id(None)", "{v}", "{w}") }
+    { val v = eqb(o, opt(1, None)); val w = o == opt(1, None); checked = checked + same("o == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(o, opt(n, None)); val w = o == opt(n, None); checked = checked + same("o == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(o, head(ints)); val w = o == head(ints); checked = checked + same("o == head(ints)", "{v}", "{w}") }
+    { val v = eqb(o, ap(1, y => y + 1)); val w = o == ap(1, y => y + 1); checked = checked + same("o == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(o, ap(Some(1), y => y)); val w = o == ap(Some(1), y => y); checked = checked + same("o == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(o, chk(1, y => y > 0)); val w = o == chk(1, y => y > 0); checked = checked + same("o == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(o, chk(Some(1), y => true)); val w = o == chk(Some(1), y => true); checked = checked + same("o == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(o, chk(o, y => (y ?? 0) > 0)); val w = o == chk(o, y => (y ?? 0) > 0); checked = checked + same("o == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(o, Error("x")); val w = o == Error("x"); checked = checked + same("o == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(small, Some(1)); val w = small == Some(1); checked = checked + same("small == Some(1)", "{v}", "{w}") }
+    { val v = eqb(small, id(1)); val w = small == id(1); checked = checked + same("small == id(1)", "{v}", "{w}") }
+    { val v = eqb(small, id(None)); val w = small == id(None); checked = checked + same("small == id(None)", "{v}", "{w}") }
+    { val v = eqb(small, opt(1, None)); val w = small == opt(1, None); checked = checked + same("small == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(small, ap(1, y => y + 1)); val w = small == ap(1, y => y + 1); checked = checked + same("small == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(small, ap(Some(1), y => y)); val w = small == ap(Some(1), y => y); checked = checked + same("small == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(small, ap(small, y => y)); val w = small == ap(small, y => y); checked = checked + same("small == ap(small, y => y)", "{v}", "{w}") }
+    { val v = eqb(small, chk(1, y => y > 0)); val w = small == chk(1, y => y > 0); checked = checked + same("small == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(small, chk(small, y => true)); val w = small == chk(small, y => true); checked = checked + same("small == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(small, chk(Some(1), y => true)); val w = small == chk(Some(1), y => true); checked = checked + same("small == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(small, Error("x")); val w = small == Error("x"); checked = checked + same("small == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(half, Some(1)); val w = half == Some(1); checked = checked + same("half == Some(1)", "{v}", "{w}") }
+    checked
+}
+
+def formed50(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = eqb(half, id(1)); val w = half == id(1); checked = checked + same("half == id(1)", "{v}", "{w}") }
+    { val v = eqb(half, id(None)); val w = half == id(None); checked = checked + same("half == id(None)", "{v}", "{w}") }
+    { val v = eqb(half, opt(1, None)); val w = half == opt(1, None); checked = checked + same("half == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(half, ap(1, y => y + 1)); val w = half == ap(1, y => y + 1); checked = checked + same("half == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(half, ap(2.5, y => y)); val w = half == ap(2.5, y => y); checked = checked + same("half == ap(2.5, y => y)", "{v}", "{w}") }
+    { val v = eqb(half, ap(Some(1), y => y)); val w = half == ap(Some(1), y => y); checked = checked + same("half == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(half, chk(1, y => y > 0)); val w = half == chk(1, y => y > 0); checked = checked + same("half == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(half, chk(2.5, y => y > 0.0)); val w = half == chk(2.5, y => y > 0.0); checked = checked + same("half == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(half, chk(Some(1), y => true)); val w = half == chk(Some(1), y => true); checked = checked + same("half == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(half, Error("x")); val w = half == Error("x"); checked = checked + same("half == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(Some(1), Some(n)); val w = Some(1) == Some(n); checked = checked + same("Some(1) == Some(n)", "{v}", "{w}") }
+    { val v = eqb(Some(1), id(1)); val w = Some(1) == id(1); checked = checked + same("Some(1) == id(1)", "{v}", "{w}") }
+    { val v = eqb(Some(1), id(n)); val w = Some(1) == id(n); checked = checked + same("Some(1) == id(n)", "{v}", "{w}") }
+    { val v = eqb(Some(1), id(None)); val w = Some(1) == id(None); checked = checked + same("Some(1) == id(None)", "{v}", "{w}") }
+    { val v = eqb(Some(1), opt(1, None)); val w = Some(1) == opt(1, None); checked = checked + same("Some(1) == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(Some(1), opt(n, None)); val w = Some(1) == opt(n, None); checked = checked + same("Some(1) == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(Some(1), head(ints)); val w = Some(1) == head(ints); checked = checked + same("Some(1) == head(ints)", "{v}", "{w}") }
+    { val v = eqb(Some(1), ap(1, y => y + 1)); val w = Some(1) == ap(1, y => y + 1); checked = checked + same("Some(1) == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(Some(1), ap(2.5, y => y)); val w = Some(1) == ap(2.5, y => y); checked = checked + same("Some(1) == ap(2.5, y => y)", "{v}", "{w}") }
+    { val v = eqb(Some(1), ap(Some(1), y => y)); val w = Some(1) == ap(Some(1), y => y); checked = checked + same("Some(1) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(Some(1), ap(small, y => y)); val w = Some(1) == ap(small, y => y); checked = checked + same("Some(1) == ap(small, y => y)", "{v}", "{w}") }
+    { val v = eqb(Some(1), chk(1, y => y > 0)); val w = Some(1) == chk(1, y => y > 0); checked = checked + same("Some(1) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(Some(1), chk(2.5, y => y > 0.0)); val w = Some(1) == chk(2.5, y => y > 0.0); checked = checked + same("Some(1) == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(Some(1), chk(small, y => true)); val w = Some(1) == chk(small, y => true); checked = checked + same("Some(1) == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(Some(1), chk(Some(1), y => true)); val w = Some(1) == chk(Some(1), y => true); checked = checked + same("Some(1) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(Some(1), chk(o, y => (y ?? 0) > 0)); val w = Some(1) == chk(o, y => (y ?? 0) > 0); checked = checked + same("Some(1) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(Some(1), Error("x")); val w = Some(1) == Error("x"); checked = checked + same("Some(1) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(Some(n), id(1)); val w = Some(n) == id(1); checked = checked + same("Some(n) == id(1)", "{v}", "{w}") }
+    { val v = eqb(Some(n), id(n)); val w = Some(n) == id(n); checked = checked + same("Some(n) == id(n)", "{v}", "{w}") }
+    { val v = eqb(Some(n), id(None)); val w = Some(n) == id(None); checked = checked + same("Some(n) == id(None)", "{v}", "{w}") }
+    { val v = eqb(Some(n), opt(1, None)); val w = Some(n) == opt(1, None); checked = checked + same("Some(n) == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(Some(n), opt(n, None)); val w = Some(n) == opt(n, None); checked = checked + same("Some(n) == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(Some(n), head(ints)); val w = Some(n) == head(ints); checked = checked + same("Some(n) == head(ints)", "{v}", "{w}") }
+    { val v = eqb(Some(n), ap(1, y => y + 1)); val w = Some(n) == ap(1, y => y + 1); checked = checked + same("Some(n) == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(Some(n), ap(Some(1), y => y)); val w = Some(n) == ap(Some(1), y => y); checked = checked + same("Some(n) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(Some(n), chk(1, y => y > 0)); val w = Some(n) == chk(1, y => y > 0); checked = checked + same("Some(n) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(Some(n), chk(Some(1), y => true)); val w = Some(n) == chk(Some(1), y => true); checked = checked + same("Some(n) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(Some(n), chk(o, y => (y ?? 0) > 0)); val w = Some(n) == chk(o, y => (y ?? 0) > 0); checked = checked + same("Some(n) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(Some(n), Error("x")); val w = Some(n) == Error("x"); checked = checked + same("Some(n) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(id(1), id(n)); val w = id(1) == id(n); checked = checked + same("id(1) == id(n)", "{v}", "{w}") }
+    checked
+}
+
+def formed51(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = eqb(id(1), id(None)); val w = id(1) == id(None); checked = checked + same("id(1) == id(None)", "{v}", "{w}") }
+    { val v = eqb(id(1), opt(1, None)); val w = id(1) == opt(1, None); checked = checked + same("id(1) == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(id(1), opt(n, None)); val w = id(1) == opt(n, None); checked = checked + same("id(1) == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(id(1), head(ints)); val w = id(1) == head(ints); checked = checked + same("id(1) == head(ints)", "{v}", "{w}") }
+    { val v = eqb(id(1), ap(1, y => y + 1)); val w = id(1) == ap(1, y => y + 1); checked = checked + same("id(1) == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(id(1), ap(2.5, y => y)); val w = id(1) == ap(2.5, y => y); checked = checked + same("id(1) == ap(2.5, y => y)", "{v}", "{w}") }
+    { val v = eqb(id(1), ap(Some(1), y => y)); val w = id(1) == ap(Some(1), y => y); checked = checked + same("id(1) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(id(1), ap(small, y => y)); val w = id(1) == ap(small, y => y); checked = checked + same("id(1) == ap(small, y => y)", "{v}", "{w}") }
+    { val v = eqb(id(1), chk(1, y => y > 0)); val w = id(1) == chk(1, y => y > 0); checked = checked + same("id(1) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(id(1), chk(2.5, y => y > 0.0)); val w = id(1) == chk(2.5, y => y > 0.0); checked = checked + same("id(1) == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(id(1), chk(small, y => true)); val w = id(1) == chk(small, y => true); checked = checked + same("id(1) == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(id(1), chk(Some(1), y => true)); val w = id(1) == chk(Some(1), y => true); checked = checked + same("id(1) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(id(1), chk(o, y => (y ?? 0) > 0)); val w = id(1) == chk(o, y => (y ?? 0) > 0); checked = checked + same("id(1) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(id(1), Error("x")); val w = id(1) == Error("x"); checked = checked + same("id(1) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(id(n), id(None)); val w = id(n) == id(None); checked = checked + same("id(n) == id(None)", "{v}", "{w}") }
+    { val v = eqb(id(n), opt(1, None)); val w = id(n) == opt(1, None); checked = checked + same("id(n) == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(id(n), opt(n, None)); val w = id(n) == opt(n, None); checked = checked + same("id(n) == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(id(n), head(ints)); val w = id(n) == head(ints); checked = checked + same("id(n) == head(ints)", "{v}", "{w}") }
+    { val v = eqb(id(n), ap(1, y => y + 1)); val w = id(n) == ap(1, y => y + 1); checked = checked + same("id(n) == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(id(n), ap(Some(1), y => y)); val w = id(n) == ap(Some(1), y => y); checked = checked + same("id(n) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(id(n), chk(1, y => y > 0)); val w = id(n) == chk(1, y => y > 0); checked = checked + same("id(n) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(id(n), chk(Some(1), y => true)); val w = id(n) == chk(Some(1), y => true); checked = checked + same("id(n) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(id(n), chk(o, y => (y ?? 0) > 0)); val w = id(n) == chk(o, y => (y ?? 0) > 0); checked = checked + same("id(n) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(id(n), Error("x")); val w = id(n) == Error("x"); checked = checked + same("id(n) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(id(None), opt(1, None)); val w = id(None) == opt(1, None); checked = checked + same("id(None) == opt(1, None)", "{v}", "{w}") }
+    { val v = eqb(id(None), opt(n, None)); val w = id(None) == opt(n, None); checked = checked + same("id(None) == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(id(None), head(ints)); val w = id(None) == head(ints); checked = checked + same("id(None) == head(ints)", "{v}", "{w}") }
+    { val v = eqb(id(None), ap(1, y => y + 1)); val w = id(None) == ap(1, y => y + 1); checked = checked + same("id(None) == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(id(None), ap(2.5, y => y)); val w = id(None) == ap(2.5, y => y); checked = checked + same("id(None) == ap(2.5, y => y)", "{v}", "{w}") }
+    { val v = eqb(id(None), ap(Some(1), y => y)); val w = id(None) == ap(Some(1), y => y); checked = checked + same("id(None) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(id(None), ap(small, y => y)); val w = id(None) == ap(small, y => y); checked = checked + same("id(None) == ap(small, y => y)", "{v}", "{w}") }
+    { val v = eqb(id(None), chk(1, y => y > 0)); val w = id(None) == chk(1, y => y > 0); checked = checked + same("id(None) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(id(None), chk(2.5, y => y > 0.0)); val w = id(None) == chk(2.5, y => y > 0.0); checked = checked + same("id(None) == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(id(None), chk(small, y => true)); val w = id(None) == chk(small, y => true); checked = checked + same("id(None) == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(id(None), chk(Some(1), y => true)); val w = id(None) == chk(Some(1), y => true); checked = checked + same("id(None) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(id(None), chk(o, y => (y ?? 0) > 0)); val w = id(None) == chk(o, y => (y ?? 0) > 0); checked = checked + same("id(None) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(id(None), [1]); val w = id(None) == [1]; checked = checked + same("id(None) == [1]", "{v}", "{w}") }
+    { val v = eqb(id(None), [2.5]); val w = id(None) == [2.5]; checked = checked + same("id(None) == [2.5]", "{v}", "{w}") }
+    { val v = eqb(id(None), (1, 2.5)); val w = id(None) == (1, 2.5); checked = checked + same("id(None) == (1, 2.5)", "{v}", "{w}") }
+    { val v = eqb(id(None), (2.5, 3)); val w = id(None) == (2.5, 3); checked = checked + same("id(None) == (2.5, 3)", "{v}", "{w}") }
+    checked
+}
+
+def formed52(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = eqb(opt(1, None), opt(n, None)); val w = opt(1, None) == opt(n, None); checked = checked + same("opt(1, None) == opt(n, None)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), head(ints)); val w = opt(1, None) == head(ints); checked = checked + same("opt(1, None) == head(ints)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), ap(1, y => y + 1)); val w = opt(1, None) == ap(1, y => y + 1); checked = checked + same("opt(1, None) == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), ap(2.5, y => y)); val w = opt(1, None) == ap(2.5, y => y); checked = checked + same("opt(1, None) == ap(2.5, y => y)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), ap(Some(1), y => y)); val w = opt(1, None) == ap(Some(1), y => y); checked = checked + same("opt(1, None) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), ap(small, y => y)); val w = opt(1, None) == ap(small, y => y); checked = checked + same("opt(1, None) == ap(small, y => y)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), chk(1, y => y > 0)); val w = opt(1, None) == chk(1, y => y > 0); checked = checked + same("opt(1, None) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), chk(2.5, y => y > 0.0)); val w = opt(1, None) == chk(2.5, y => y > 0.0); checked = checked + same("opt(1, None) == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), chk(small, y => true)); val w = opt(1, None) == chk(small, y => true); checked = checked + same("opt(1, None) == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), chk(Some(1), y => true)); val w = opt(1, None) == chk(Some(1), y => true); checked = checked + same("opt(1, None) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), chk(o, y => (y ?? 0) > 0)); val w = opt(1, None) == chk(o, y => (y ?? 0) > 0); checked = checked + same("opt(1, None) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(opt(1, None), Error("x")); val w = opt(1, None) == Error("x"); checked = checked + same("opt(1, None) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(opt(n, None), head(ints)); val w = opt(n, None) == head(ints); checked = checked + same("opt(n, None) == head(ints)", "{v}", "{w}") }
+    { val v = eqb(opt(n, None), ap(1, y => y + 1)); val w = opt(n, None) == ap(1, y => y + 1); checked = checked + same("opt(n, None) == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(opt(n, None), ap(Some(1), y => y)); val w = opt(n, None) == ap(Some(1), y => y); checked = checked + same("opt(n, None) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(opt(n, None), chk(1, y => y > 0)); val w = opt(n, None) == chk(1, y => y > 0); checked = checked + same("opt(n, None) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(opt(n, None), chk(Some(1), y => true)); val w = opt(n, None) == chk(Some(1), y => true); checked = checked + same("opt(n, None) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(opt(n, None), chk(o, y => (y ?? 0) > 0)); val w = opt(n, None) == chk(o, y => (y ?? 0) > 0); checked = checked + same("opt(n, None) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(opt(n, None), Error("x")); val w = opt(n, None) == Error("x"); checked = checked + same("opt(n, None) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(head(ints), ap(1, y => y + 1)); val w = head(ints) == ap(1, y => y + 1); checked = checked + same("head(ints) == ap(1, y => y + 1)", "{v}", "{w}") }
+    { val v = eqb(head(ints), ap(Some(1), y => y)); val w = head(ints) == ap(Some(1), y => y); checked = checked + same("head(ints) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(head(ints), chk(1, y => y > 0)); val w = head(ints) == chk(1, y => y > 0); checked = checked + same("head(ints) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(head(ints), chk(Some(1), y => true)); val w = head(ints) == chk(Some(1), y => true); checked = checked + same("head(ints) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(head(ints), chk(o, y => (y ?? 0) > 0)); val w = head(ints) == chk(o, y => (y ?? 0) > 0); checked = checked + same("head(ints) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(head(ints), Error("x")); val w = head(ints) == Error("x"); checked = checked + same("head(ints) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), ap(2.5, y => y)); val w = ap(1, y => y + 1) == ap(2.5, y => y); checked = checked + same("ap(1, y => y + 1) == ap(2.5, y => y)", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), ap(Some(1), y => y)); val w = ap(1, y => y + 1) == ap(Some(1), y => y); checked = checked + same("ap(1, y => y + 1) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), ap(small, y => y)); val w = ap(1, y => y + 1) == ap(small, y => y); checked = checked + same("ap(1, y => y + 1) == ap(small, y => y)", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), chk(1, y => y > 0)); val w = ap(1, y => y + 1) == chk(1, y => y > 0); checked = checked + same("ap(1, y => y + 1) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), chk(2.5, y => y > 0.0)); val w = ap(1, y => y + 1) == chk(2.5, y => y > 0.0); checked = checked + same("ap(1, y => y + 1) == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), chk(small, y => true)); val w = ap(1, y => y + 1) == chk(small, y => true); checked = checked + same("ap(1, y => y + 1) == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), chk(Some(1), y => true)); val w = ap(1, y => y + 1) == chk(Some(1), y => true); checked = checked + same("ap(1, y => y + 1) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), chk(o, y => (y ?? 0) > 0)); val w = ap(1, y => y + 1) == chk(o, y => (y ?? 0) > 0); checked = checked + same("ap(1, y => y + 1) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(ap(1, y => y + 1), Error("x")); val w = ap(1, y => y + 1) == Error("x"); checked = checked + same("ap(1, y => y + 1) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(ap(2.5, y => y), ap(Some(1), y => y)); val w = ap(2.5, y => y) == ap(Some(1), y => y); checked = checked + same("ap(2.5, y => y) == ap(Some(1), y => y)", "{v}", "{w}") }
+    { val v = eqb(ap(2.5, y => y), chk(1, y => y > 0)); val w = ap(2.5, y => y) == chk(1, y => y > 0); checked = checked + same("ap(2.5, y => y) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(ap(2.5, y => y), chk(2.5, y => y > 0.0)); val w = ap(2.5, y => y) == chk(2.5, y => y > 0.0); checked = checked + same("ap(2.5, y => y) == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(ap(2.5, y => y), chk(Some(1), y => true)); val w = ap(2.5, y => y) == chk(Some(1), y => true); checked = checked + same("ap(2.5, y => y) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(ap(2.5, y => y), Error("x")); val w = ap(2.5, y => y) == Error("x"); checked = checked + same("ap(2.5, y => y) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(ap(Some(1), y => y), ap(small, y => y)); val w = ap(Some(1), y => y) == ap(small, y => y); checked = checked + same("ap(Some(1), y => y) == ap(small, y => y)", "{v}", "{w}") }
+    checked
+}
+
+def formed53(): Int {
+    val n = 5
+    val o: Int? = Some(6)
+    val small: UInt8 = 7
+    val half = 2.5
+    val ints = [1, 2]
+    val yes = n > 0
+    val no = n < 0
+    mutable val checked = 0
+    { val v = eqb(ap(Some(1), y => y), chk(1, y => y > 0)); val w = ap(Some(1), y => y) == chk(1, y => y > 0); checked = checked + same("ap(Some(1), y => y) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(ap(Some(1), y => y), chk(2.5, y => y > 0.0)); val w = ap(Some(1), y => y) == chk(2.5, y => y > 0.0); checked = checked + same("ap(Some(1), y => y) == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(ap(Some(1), y => y), chk(small, y => true)); val w = ap(Some(1), y => y) == chk(small, y => true); checked = checked + same("ap(Some(1), y => y) == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(ap(Some(1), y => y), chk(Some(1), y => true)); val w = ap(Some(1), y => y) == chk(Some(1), y => true); checked = checked + same("ap(Some(1), y => y) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(ap(Some(1), y => y), chk(o, y => (y ?? 0) > 0)); val w = ap(Some(1), y => y) == chk(o, y => (y ?? 0) > 0); checked = checked + same("ap(Some(1), y => y) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(ap(Some(1), y => y), Error("x")); val w = ap(Some(1), y => y) == Error("x"); checked = checked + same("ap(Some(1), y => y) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(ap(small, y => y), chk(1, y => y > 0)); val w = ap(small, y => y) == chk(1, y => y > 0); checked = checked + same("ap(small, y => y) == chk(1, y => y > 0)", "{v}", "{w}") }
+    { val v = eqb(ap(small, y => y), chk(small, y => true)); val w = ap(small, y => y) == chk(small, y => true); checked = checked + same("ap(small, y => y) == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(ap(small, y => y), chk(Some(1), y => true)); val w = ap(small, y => y) == chk(Some(1), y => true); checked = checked + same("ap(small, y => y) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(ap(small, y => y), Error("x")); val w = ap(small, y => y) == Error("x"); checked = checked + same("ap(small, y => y) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(chk(1, y => y > 0), chk(2.5, y => y > 0.0)); val w = chk(1, y => y > 0) == chk(2.5, y => y > 0.0); checked = checked + same("chk(1, y => y > 0) == chk(2.5, y => y > 0.0)", "{v}", "{w}") }
+    { val v = eqb(chk(1, y => y > 0), chk(small, y => true)); val w = chk(1, y => y > 0) == chk(small, y => true); checked = checked + same("chk(1, y => y > 0) == chk(small, y => true)", "{v}", "{w}") }
+    { val v = eqb(chk(1, y => y > 0), chk(Some(1), y => true)); val w = chk(1, y => y > 0) == chk(Some(1), y => true); checked = checked + same("chk(1, y => y > 0) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(chk(1, y => y > 0), chk(o, y => (y ?? 0) > 0)); val w = chk(1, y => y > 0) == chk(o, y => (y ?? 0) > 0); checked = checked + same("chk(1, y => y > 0) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(chk(1, y => y > 0), Error("x")); val w = chk(1, y => y > 0) == Error("x"); checked = checked + same("chk(1, y => y > 0) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(chk(2.5, y => y > 0.0), chk(Some(1), y => true)); val w = chk(2.5, y => y > 0.0) == chk(Some(1), y => true); checked = checked + same("chk(2.5, y => y > 0.0) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(chk(2.5, y => y > 0.0), Error("x")); val w = chk(2.5, y => y > 0.0) == Error("x"); checked = checked + same("chk(2.5, y => y > 0.0) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(chk(small, y => true), chk(Some(1), y => true)); val w = chk(small, y => true) == chk(Some(1), y => true); checked = checked + same("chk(small, y => true) == chk(Some(1), y => true)", "{v}", "{w}") }
+    { val v = eqb(chk(small, y => true), Error("x")); val w = chk(small, y => true) == Error("x"); checked = checked + same("chk(small, y => true) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(chk(Some(1), y => true), chk(o, y => (y ?? 0) > 0)); val w = chk(Some(1), y => true) == chk(o, y => (y ?? 0) > 0); checked = checked + same("chk(Some(1), y => true) == chk(o, y => (y ?? 0) > 0)", "{v}", "{w}") }
+    { val v = eqb(chk(Some(1), y => true), Error("x")); val w = chk(Some(1), y => true) == Error("x"); checked = checked + same("chk(Some(1), y => true) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(chk(o, y => (y ?? 0) > 0), Error("x")); val w = chk(o, y => (y ?? 0) > 0) == Error("x"); checked = checked + same("chk(o, y => (y ?? 0) > 0) == Error(\"x\")", "{v}", "{w}") }
+    { val v = eqb(Error("x"), [1]); val w = Error("x") == [1]; checked = checked + same("Error(\"x\") == [1]", "{v}", "{w}") }
+    { val v = eqb(Error("x"), [2.5]); val w = Error("x") == [2.5]; checked = checked + same("Error(\"x\") == [2.5]", "{v}", "{w}") }
+    { val v = eqb(Error("x"), (1, 2.5)); val w = Error("x") == (1, 2.5); checked = checked + same("Error(\"x\") == (1, 2.5)", "{v}", "{w}") }
+    { val v = eqb(Error("x"), (2.5, 3)); val w = Error("x") == (2.5, 3); checked = checked + same("Error(\"x\") == (2.5, 3)", "{v}", "{w}") }
+    { val v = eqb([1], [2.5]); val w = [1] == [2.5]; checked = checked + same("[1] == [2.5]", "{v}", "{w}") }
     checked
 }
 
 def formed(): Unit {
-    printl("a form as its call: {formed0() + formed1() + formed2() + formed3() + formed4() + formed5() + formed6() + formed7() + formed8() + formed9() + formed10() + formed11() + formed12() + formed13() + formed14() + formed15() + formed16() + formed17() + formed18() + formed19() + formed20() + formed21() + formed22() + formed23() + formed24() + formed25() + formed26() + formed27() + formed28() + formed29() + formed30() + formed31() + formed32() + formed33() + formed34() + formed35() + formed36() + formed37() + formed38() + formed39() + formed40() + formed41() + formed42() + formed43() + formed44() + formed45() + formed46() + formed47() + formed48()}")
+    printl("a form as its call: {formed0() + formed1() + formed2() + formed3() + formed4() + formed5() + formed6() + formed7() + formed8() + formed9() + formed10() + formed11() + formed12() + formed13() + formed14() + formed15() + formed16() + formed17() + formed18() + formed19() + formed20() + formed21() + formed22() + formed23() + formed24() + formed25() + formed26() + formed27() + formed28() + formed29() + formed30() + formed31() + formed32() + formed33() + formed34() + formed35() + formed36() + formed37() + formed38() + formed39() + formed40() + formed41() + formed42() + formed43() + formed44() + formed45() + formed46() + formed47() + formed48() + formed49() + formed50() + formed51() + formed52() + formed53()}")
 }
 
 def main(): Unit {
