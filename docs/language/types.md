@@ -91,7 +91,7 @@ An overloaded function's call is [chosen by its own arguments](functions.md#over
 
 An expression with a type of its own is accepted where that type [fits](#steps).
 
-One without has the expected type passed into it, and its parts are checked against that type's parts. If that fails, and the expression has a type with nothing expected that fits, it's accepted as that. So an expected type never refuses an expression that would fit by itself:
+One without has the expected type passed into it, and its parts are checked against that type's parts. If that fails, and the expression has a type with nothing expected that fits, it's accepted as that. So an expected type never refuses an expression that would fit by itself, but for one holding a lambda that writes no parameter types, which refuses none its parameters take (see [A shared type](#a-shared-type)):
 
 ```silver
 type W = :Int | :String

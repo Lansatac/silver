@@ -1,5 +1,5 @@
-wrapped where a type is expected: 1250
-wrapped with nothing expected: 340
+wrapped where a type is expected: 1195
+wrapped with nothing expected: 335
 in either order: 642
-fits where a type is expected as it does by itself: 171
+fits where a type is expected as it does by itself: 163
 a form as its call: 1924

@@ -92,12 +92,12 @@ def main(): Unit {
     val ae: Int? = ap(1, each => each + 1)
     printl("{kind(ac)} {ac} {ad} {ae}")
 
-    // A lambda is asked once its own parameter types are found, and can refuse only what's expected.
+    // A lambda is asked once its own parameter types are found, and refuses none: a written one counts.
     val af = mapped(xs, each => each + 1)
     val ag = folded(xs, 0, (total, each) => total + each)
-    val ah: Int? = folded(xs, 0, (last, each) => lookup(each))
-    val ai: Int? = dedlof(xs, 0, (last, each) => lookup(each))
-    val aj: Int? = xs.fold(0, (last, each) => lookup(each))
+    val ah: Int? = folded(xs, 0, (last: Int?, each) => lookup(each))
+    val ai: Int? = dedlof(xs, 0, (last: Int?, each) => lookup(each))
+    val aj: Int? = xs.fold(0, (last: Int?, each) => lookup(each))
     val ak = apply((each: Int) => each + 1, n)
     val al = larger(1, small, (left, right) => left < right)
     printl("{kind(af)} {af} {kind(ag)} {ag} {ah} {ai} {aj} {kind(ak)} {ak} {kind(al)} {al}")

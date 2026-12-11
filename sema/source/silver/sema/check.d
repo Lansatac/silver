@@ -239,8 +239,12 @@ private final class TypeChecker
     /// The type each lambda parameter had the last time its lambda was typed.
     private Type[Id!Param] _lambdaParams;
     /// The parameter types each lambda that doesn't write them all has had its body checked with,
-    /// which stand whatever becomes of the attempt that checked it.
+    /// which stand whatever becomes of the attempt that checked it, except while what a body's
+    /// `return`s share is being found, by themselves and against each candidate.
     private Type[][Id!Expr] _lambdaStands;
+    /// The lambdas given those types while `_forgettingStands`, which are forgotten after.
+    private Id!Expr[] _standsAdded;
+    private bool _forgettingStands;
     /// Whether each expression's type with nothing expected comes from a lambda's body, as far
     /// as that's been asked.
     private bool[Id!Expr] _decidedByBody;
@@ -1957,6 +1961,7 @@ private final class TypeChecker
         if (standing is null)
         {
             _lambdaStands[expr.id] = params.dup;
+            if (_forgettingStands) _standsAdded ~= expr.id;
             return true;
         }
         if (*standing == params) return true;
@@ -2021,11 +2026,13 @@ private final class TypeChecker
         InferredReturn seen;
         if (leavesIn(body))
         {
-            tried(Asked(body.id, Type.init, false), ctx, () {
+            // The lambdas in it are checked as its parts would be with nothing expected, which
+            // may not be how they stand once the type they share is found.
+            forgettingStands(() => tried(Asked(body.id, Type.init, false), ctx, () {
                 auto found = Fitted(synthesize(body, ctx), 0);
                 seen = inferred;
                 return found;
-            });
+            }));
         }
         const(Expr)[] parts = [body];
         Type[] typed = [Type.init];
@@ -2122,6 +2129,22 @@ private final class TypeChecker
         else if (optional && joined != _types.never && !_types.isOption(joined)) result = _declarer.optionOf(joined, body.span);
         if (result != _types.error) promoteParts(values, result);
         return result;
+    }
+
+    /// Does `work`, after which the parameter types the lambdas it checks first were checked with
+    /// don't stand.
+    private T forgettingStands(T)(scope T delegate() work)
+    {
+        auto forgetting = _forgettingStands, added = _standsAdded.length;
+        _forgettingStands = true;
+        scope (exit)
+        {
+            _forgettingStands = forgetting;
+            foreach (lambda; _standsAdded[added .. $]) _lambdaStands.remove(lambda);
+            _standsAdded.length = added;
+            _standsAdded.assumeSafeAppend();
+        }
+        return work();
     }
 
     /// Promotes each of `parts`, which are typed, to `type`, the one they were found to share.
@@ -7721,9 +7744,9 @@ private final class TypeChecker
     ///
     /// A type parameter that a bound of `func` gives is what the conformance says, once the
     /// bounded one is found. A lambda is asked once the type parameters among its own parameter
-    /// types are found: what its body gives then counts for those in its result, and it can
-    /// refuse only what the expected type gives. In a trial, which an attempt around this takes
-    /// back, a lambda's body isn't looked at, and what only its result would decide is undecided.
+    /// types are found: what its body gives then counts for those in its result, and it refuses
+    /// none it takes. In a trial, which an attempt around this takes back, a lambda's body isn't
+    /// looked at, and what only its result would decide is undecided.
     /// An ambiguity is reported at `at`.
     private void bindCall(ref Binding b, const FunctionData signature, Type result, const(TypeParam)[] params,
         Id!FunctionDecl func, const CallExpr call, Type expected, BodyContext ctx, Span at, bool form = false)
@@ -7814,7 +7837,7 @@ private final class TypeChecker
         // Whether the argument at `i` accepts its parameter's type with `chosen` for the type
         // parameters, a candidate of `group`. A lambda taking `param` refuses none, nor does a
         // part whose type comes from a lambda's body, except in group 3, which it's a candidate of.
-        bool accepts(size_t i, const TypeParam param, const Substitution chosen, int group)
+        bool acceptsAs(size_t i, const TypeParam param, const Substitution chosen, int group)
         {
             auto arg = args[i];
             auto type = _types.substitute(signature.params[i], chosen);
@@ -7859,6 +7882,13 @@ private final class TypeChecker
                 return passes(tried(Asked(arg.id, type, true), inside, () => asTrial(() => checkArgument(arg, type, inside))));
             }
             return passes(tried(Asked(arg.id, type, trial), inside, () => checkArgument(arg, type, inside)));
+        }
+
+        bool accepts(size_t i, const TypeParam param, const Substitution chosen, int group)
+        {
+            // A `return` is checked against each candidate for what the body returns, which
+            // doesn't decide how the lambdas in it stand.
+            return b.returns ? forgettingStands(() => acceptsAs(i, param, chosen, group)) : acceptsAs(i, param, chosen, group);
         }
 
         // Whether every part accepts its parameter's type with `chosen` for the type parameters.
@@ -8128,8 +8158,7 @@ private final class TypeChecker
         }
 
         // Whether `param` waits for a lambda whose result gives it, and whose own parameter
-        // types aren't found yet. A part with a type of its own decides before the lambda,
-        // which can refuse only what the expected type gives.
+        // types aren't found yet. A part with a type of its own decides before the lambda.
         bool waits(const TypeParam param)
         {
             if (given(param).any!(t => t != Type.init)) return false;
@@ -8360,8 +8389,9 @@ private final class TypeChecker
 
     /// Whether `arg`, a lambda passed for a parameter of type `declared` and checked against `type`,
     /// that one, returns what doesn't fit a type parameter that its parameters take, which was then
-    /// found from the rest of the call before its body was looked at. That's reported, asking for
-    /// its parameters' types to be written, in place of what's wrong inside it.
+    /// found from the rest of the call before its body was looked at, though not from a value with a
+    /// type of its own, one of `given`. That's reported, asking for its parameters' types to be
+    /// written, in place of what's wrong inside it.
     private bool decidedBefore(const Expr arg, Type declared, const(TypeParam)[] params, const(Id!TypeParam)[] given,
         Type type, BodyContext ctx)
     {

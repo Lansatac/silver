@@ -692,6 +692,15 @@ def seeAll<T>(xs: [T]): Bool => true
         assert(timer.peek.total!"seconds" < 10, format("%s took %s", shape, timer.peek));
         a.shouldHaveNoDiagnostics();
     }
+    {
+        // What the `return`s are by themselves is found before the type they share, which makes
+        // each `ap`'s `T` a `Float` after the lambda in it was checked, by itself, with an `Int`.
+        auto timer = CpuTimer.started();
+        auto shape = "(() => { if true { return 2.5 }; ap(1, y# => @) })()";
+        auto a = analyzedUntyped("    val r = " ~ nested(shape, "1"), more ~ "def ap<T>(x: T, f: (T) -> T): T => f(x)\n");
+        assert(timer.peek.total!"seconds" < 10, format("returns took %s", timer.peek));
+        a.shouldHaveNoDiagnostics();
+    }
 
     // The other part makes each `T` a `Float` after the lambda was checked with an `Int`, which
     // only checking its body again would do: that's the error, at the outermost.

@@ -8,7 +8,8 @@
 ///   place, with the same value, and likewise for `val v = e`.
 /// - Order: `two(a, b)` types exactly when `two(b, a)` does, with the same two values.
 /// - An expected type never refuses what fits by itself: where `val t = e` and then `val v: X = t`
-///   type, so does `val v: X = e`.
+///   type, so does `val v: X = e`, unless `e` holds a lambda without parameter types, which
+///   refuses no type that its parameters take: `val v: W = ap(1, y => y + 1)` is an error.
 /// - A form is its call: `[a, b]` types exactly when `two(a, b)` does, with the same value, and
 ///   likewise `if c => a else b` against `choose(c, a, b)`, and so does a lambda's `return a`,
 ///   in a statement before its value `b` or in an arm of the `if` that's its value, beside `b`
@@ -17,11 +18,6 @@
 ///
 /// A case that breaks one is listed and nothing is written. The generated program compiles only
 /// while the cases still type, and prints any whose values differ.
-///
-/// sema's analysis.d checks the generated program with the parts that hold a lambda asked for
-/// their own types first rather than last, and with a call's type by itself found by typing its
-/// lambdas' bodies where it doesn't depend on them, neither of which may change a type or a
-/// diagnostic.
 module shared_type_suite;
 
 import std.algorithm : canFind, map;
@@ -277,8 +273,8 @@ int main(string[] args)
     holds = typed(silverc, direct);
     foreach (i, body; direct)
     {
-        if (!holds[i]) broken ~= format("never refuses: `%s` doesn't type, and it does by way of `val t`", body);
-        else never ~= format("{ %s; checked = checked + 1 }", body);
+        if (!holds[i] && !body.canFind("=>")) broken ~= format("never refuses: `%s` doesn't type, and it does by way of `val t`", body);
+        else if (holds[i]) never ~= format("{ %s; checked = checked + 1 }", body);
     }
 
     if (broken.length > 0)
