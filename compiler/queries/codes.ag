@@ -37,7 +37,17 @@ type Code(number: String) =
     | UndecidedConformParameter("AG0162")
     | MissingRequiredConformance("AG0096")
     | OverlappingConformance("AG0097")
+    | UnknownName("AG0020")
+    | DuplicateParameter("AG0025")
+    | ShadowedDeclaration("AG0031")
+    | JumpOutsideLoop("AG0036")
+    | TypeMismatch("AG0053")
+    | NotCallable("AG0054")
+    | WrongArgumentCount("AG0055")
+    | UnknownMember("AG0057")
+    | UnusedValue("AG0066")
 
 // Every code a query here reports, which is what the check against the conformance suite holds
 // them to: a case the D compiler rejects with one of these has to be rejected here with it.
-def reportedCodes(): [Code] => [ParseError, ModuleNotFound, MissingModuleDeclaration, ModuleDeclarationMismatch, LangImportsOutside, NotInCompanion, ImportOutsideUses, UsesProgram, PackageCycle, DuplicateDeclaration, AmbiguousName, UnknownModuleMember, MainInvalidDefinition, PrivateMember, IntrinsicOutsideLang, ForwardCycle, CompanionOverload, DuplicateOverload, UnknownType, PrivateTypeExposed, RecursiveAlias, InterfaceIsNotAType, NotAnInterface, ConformsTypeParameter, RequiresItself, UnknownWhenParameter, UninhabitedType, WrongTypeArgumentCount, InvalidBound, PolymorphicRecursion, UndecidedConformParameter, MissingRequiredConformance, OverlappingConformance]
+def reportedCodes(): [Code] => [ParseError, ModuleNotFound, MissingModuleDeclaration, ModuleDeclarationMismatch, LangImportsOutside, NotInCompanion, ImportOutsideUses, UsesProgram, PackageCycle, DuplicateDeclaration, AmbiguousName, UnknownModuleMember, MainInvalidDefinition, PrivateMember, IntrinsicOutsideLang, ForwardCycle, CompanionOverload, DuplicateOverload, UnknownType, PrivateTypeExposed, RecursiveAlias, InterfaceIsNotAType, NotAnInterface, ConformsTypeParameter, RequiresItself, UnknownWhenParameter, UninhabitedType, WrongTypeArgumentCount, InvalidBound, PolymorphicRecursion, UndecidedConformParameter, MissingRequiredConformance, OverlappingConformance, UnknownName, DuplicateParameter, ShadowedDeclaration,
+    JumpOutsideLoop, TypeMismatch, NotCallable, WrongArgumentCount, UnknownMember, UnusedValue]

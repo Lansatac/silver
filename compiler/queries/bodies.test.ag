@@ -1,0 +1,415 @@
+import lang.time : monotonicNanos
+import lang.string : slice
+import std.string
+import silver.db
+import silver.syntax
+import silver.queries.tables
+import silver.queries.codes
+import silver.queries.database
+import silver.queries.names
+import silver.queries.layers
+import silver.queries.types
+import silver.queries.headers
+import silver.queries.bodies
+
+def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
+
+// Each problem of a file as its code and where it starts, `AG0020 2:8`.
+def problems(mutable db: Database, file: Int): [String] {
+    mutable val out: [String] = []
+    for d in db.diagnostics(file) {
+        out ~= ["{d.code.number} {d.place.line}:{d.place.column}"]
+    }
+    out
+}
+
+// The item a file declares by a name, the first of its overloads.
+def itemNamed(mutable db: Database, file: Int, name: String): Int {
+    for item in db.items(file).items {
+        val shape = db.shape(item) ?? continue
+        if shape.name == name {
+            return item
+        }
+    }
+    -1
+}
+
+// The innermost node of an item's syntax whose text is `text`, the `nth` from the start; 0 if none.
+// A node's children come before it, so the first found of one text is the innermost.
+def nodeOf(t: Tree, text: String, nth: Int): Int {
+    mutable val seen = 0
+    mutable val at = -1
+    mutable val found = 0
+    for n in 1..nodeCount(t) {
+        if lastToken(t, n) < 0 || slice(source(t), nodeStart(t, n), nodeEnd(t, n)) != text {
+            continue
+        }
+        // One text at one place is one node, however many nodes wrap it.
+        if nodeStart(t, n) == at {
+            continue
+        }
+        if seen == nth {
+            return n
+        }
+        at = nodeStart(t, n)
+        seen += 1
+        found = n
+    }
+    0
+}
+
+// What hovering over a piece of an item's text would show: its type, as the D compiler writes it,
+// and the type it lands as when a promotion makes that another.
+def hover(mutable db: Database, file: Int, item: String, text: String, nth: Int): String {
+    val i = db.itemNamed(file, item)
+    val t = db.itemSyntax(i) ?? return "no syntax"
+    val b = db.body(i) ?? return "no body"
+    val n = nodeOf(t, text, nth)
+    if n == 0 {
+        return "no node"
+    }
+    val of = typeAt(b, n)
+    val lands = landsAt(b, n)
+    val shown = if of < 0 => "-" else typeText(db, of)
+    if lands != of => "{shown} as {typeText(db, lands)}" else shown
+}
+
+def meaningOf(mutable db: Database, file: Int, item: String, text: String, nth: Int): Meaning {
+    val i = db.itemNamed(file, item)
+    val t = db.itemSyntax(i) ?? return NoMeaning
+    val b = db.body(i) ?? return NoMeaning
+    meaningAt(b, nodeOf(t, text, nth))
+}
+
+def choiceOf(mutable db: Database, file: Int, item: String, text: String, nth: Int): Choice {
+    val i = db.itemNamed(file, item)
+    val t = db.itemSyntax(i) ?? return NoChoice
+    val b = db.body(i) ?? return NoChoice
+    choiceAt(b, nodeOf(t, text, nth))
+}
+
+// The kind of node a local's binding is, from where a name that means it is used.
+def bindingKind(mutable db: Database, file: Int, item: String, text: String, nth: Int): String {
+    val i = db.itemNamed(file, item)
+    val t = db.itemSyntax(i) ?? return "no syntax"
+    match db.meaningOf(file, item, text, nth) {
+        MeansLocal(binding) => "{kind(t, binding)}"
+        _ => "not a local"
+    }
+}
+
+// ---- What a body says about each node ----
+
+val shapes: String = r"""
+    module a
+    type Point(x: Int, y: Int)
+    type Shape = Circle(radius: Float) | Square(side: Float)
+    def double(n: Int): Int => n * 2
+    def origin(): Point => Point(0, 0)
+    val limit: Int = 10
+    def f(p: Point, n: Int): Int? {
+        val q = origin()
+        val total = double(p.x)
+        if total > limit {
+            return n
+        }
+        q.y
+    }
+    def g(): Shape => Circle(1.0)
+    def h(x: Float): Int => Int(x)
+    """
+
+test "each name in a body says what it means" {
+    mutable val db = newDatabase()
+    val file = db.add("a", shapes)
+    expect(db.problems(file) == [])
+    expect(db.bindingKind(file, "f", "p", 0) == "Param")
+    expect(db.bindingKind(file, "f", "n", 0) == "Param")
+    expect(db.bindingKind(file, "f", "q", 0) == "Val")
+    expect(db.bindingKind(file, "f", "total", 0) == "Val")
+    expect(db.meaningOf(file, "f", "limit", 0) == MeansEntity(Entity(db.itemNamed(file, "limit"), "")))
+    expect(db.meaningOf(file, "f", "double", 0) == MeansEntity(Entity(db.itemNamed(file, "double"), "")))
+    expect(db.meaningOf(file, "f", "p.x", 0) == MeansField(db.tables.typeNumber(NamedOf(db.itemNamed(file, "Point"), "", "Point", [], false)), 0))
+    expect(db.meaningOf(file, "f", "q.y", 0) == MeansField(db.tables.typeNumber(NamedOf(db.itemNamed(file, "Point"), "", "Point", [], false)), 1))
+}
+
+test "each expression in a body has a type, and a promotion says what it lands as" {
+    mutable val db = newDatabase()
+    val file = db.add("a", shapes)
+    expect(db.hover(file, "f", "origin()", 0) == "Point")
+    expect(db.hover(file, "f", "p.x", 0) == "Int")
+    expect(db.hover(file, "f", "double(p.x)", 0) == "Int")
+    expect(db.hover(file, "f", "total > limit", 0) == "Bool")
+    expect(db.hover(file, "f", "n", 0) == "Int as Int?")
+    expect(db.hover(file, "f", "q.y", 0) == "Int as Int?")
+    expect(db.hover(file, "f", "return n", 0) == "Never")
+    expect(db.hover(file, "g", "Circle(1.0)", 0) == "Shape")
+    expect(db.hover(file, "h", "Int(x)", 0) == "Int")
+}
+
+test "each call says what it calls" {
+    mutable val db = newDatabase()
+    val file = db.add("a", shapes)
+    expect(db.choiceOf(file, "f", "origin()", 0) == CallsFunction(Entity(db.itemNamed(file, "origin"), ""), []))
+    expect(db.choiceOf(file, "f", "double(p.x)", 0) == CallsFunction(Entity(db.itemNamed(file, "double"), ""), []))
+    expect(db.choiceOf(file, "g", "Circle(1.0)", 0) == Constructs(Entity(db.itemNamed(file, "Shape"), "Circle"), []))
+    val h = db.header(db.itemNamed(file, "h")) ?? return
+    expect(db.choiceOf(file, "h", "Int(x)", 0) == Converts(h.result))
+}
+
+test "a body that isn't a function's, a constant's or a test's has none" {
+    mutable val db = newDatabase()
+    val file = db.add("a", shapes)
+    expect(db.body(db.itemNamed(file, "Point")) == None)
+    expect(db.body(db.itemNamed(file, "Shape")) == None)
+    expect(db.body(db.itemNamed(file, "limit")) != None)
+}
+
+// ---- What's wrong in a body ----
+
+test "a name nothing declares is reported once, and what uses it isn't reported again" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        def twice(n: Int): Int => n * 2
+        def f(): Int {
+            val y = nope
+            val z: String = y
+            _ = twice(y)
+            y.field
+        }
+        """)
+    expect(db.problems(file) == ["AG0020 4:13"])
+}
+
+test "a local declared twice in one scope, a parameter twice, and one that hides another" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        def f(a: Int, a: Int): Unit {}
+        def g(n: Int): Unit {
+            val x = 1
+            val x = 2
+            if true {
+                val n = 3
+                _ = n
+            }
+            _ = x
+        }
+        """)
+    expect(db.problems(file) == ["AG0025 2:15", "AG0019 5:9", "AG0031 7:13"])
+}
+
+test "a local is seen from where it's declared to the end of its block" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        def f(): Int {
+            if true {
+                val inner = 1
+                _ = inner
+            }
+            val later = before
+            val before = 2
+            inner + later
+        }
+        """)
+    expect(db.problems(file) == ["AG0020 7:17", "AG0020 9:5"])
+}
+
+test "break and continue are reported outside a loop, and not inside one" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        def f(): Unit {
+            while true {
+                if false { continue }
+                break
+            }
+            break
+        }
+        """)
+    expect(db.problems(file) == ["AG0036 7:5"])
+}
+
+test "a value of the wrong type is reported where it's given" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        type Point(x: Int, y: Int)
+        def take(p: Point): Int => p.x
+        def f(): String {
+            val n: Int = "one"
+            _ = take(Point(1, "two"))
+            return take(Point(1, 2))
+        }
+        """)
+    expect(db.problems(file) == ["AG0053 5:18", "AG0053 6:23", "AG0053 7:12"])
+}
+
+test "a call with the wrong number of arguments, and a call of what isn't a function" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        type Point(x: Int, y: Int)
+        def take(p: Point): Int => p.x
+        def f(n: Int): Unit {
+            _ = take()
+            _ = Point(1)
+            _ = n(1)
+        }
+        """)
+    expect(db.problems(file) == ["AG0055 5:9", "AG0055 6:9", "AG0054 7:9"])
+}
+
+test "a field a type doesn't have" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        type Point(x: Int, y: Int)
+        def f(p: Point): Int => p.z
+        """)
+    expect(db.problems(file) == ["AG0057 3:25"])
+}
+
+test "a value that isn't used, which a later check over the typed body finds" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        def one(): Int => 1
+        def unit(): Unit {}
+        def f(): Unit {
+            one()
+            unit()
+            _ = one()
+            if true => one() else 2
+            if true { one() } else { unit() }
+            if true => one()
+        }
+        """)
+    expect(db.problems(file) == ["AG0066 5:5", "AG0066 8:5", "AG0066 9:15", "AG0066 10:16"])
+}
+
+test "a value that can't arrive fits any type" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        def stop(): Never => stop()
+        def f(k: Bool): Int {
+            val s: String = if k => return 1 else stop()
+            if k => stop() else 3
+        }
+        """)
+    expect(db.problems(file) == [])
+}
+
+test "an item with a syntax error reports only that" {
+    mutable val db = newDatabase()
+    val file = db.add("a", r"""
+        module a
+        def f(): Int {
+            val y = nope +
+        }
+        """)
+    expect(length(db.problems(file)) == 1)
+}
+
+// ---- What an edit reruns ----
+
+val edited: String = r"""
+    module a
+    type Point(x: Int)
+    def mid(p: Point): Int => p.x
+    def f(): Int {
+        1
+    }
+    def g(p: Point): Int => mid(p)
+    def h(): Int => 5
+    """
+
+def askAll(mutable db: Database, file: Int): Unit {
+    _ = db.diagnostics(file)
+}
+
+test "a body edit reruns that body and the check over it, and nothing else's" {
+    mutable val db = newDatabase()
+    val file = db.add("a", edited)
+    db.askAll(file)
+    val bodies = executedIn(db, bodyT)
+    val checks = executedIn(db, bodyCheckT)
+    _ = db.add("a", replace(edited, "    1\n", "    2\n"))
+    db.askAll(file)
+    expect(executedIn(db, bodyT) == bodies + 1, "{executedIn(db, bodyT) - bodies} bodies")
+    expect(executedIn(db, bodyCheckT) == checks + 1, "{executedIn(db, bodyCheckT) - checks} checks")
+}
+
+test "a header edit reruns the bodies that use it" {
+    mutable val db = newDatabase()
+    val file = db.add("a", edited)
+    db.askAll(file)
+    val bodies = executedIn(db, bodyT)
+    _ = db.add("a", replace(edited, "def mid(p: Point): Int", "def mid(p: Point): Int?"))
+    db.askAll(file)
+    // mid's own body, and g's, which calls it.
+    expect(executedIn(db, bodyT) == bodies + 2, "{executedIn(db, bodyT) - bodies} bodies")
+    expect(db.problems(file) == ["AG0053 7:25"])
+}
+
+// ---- What checking costs ----
+
+// Nanoseconds for a plain loop of array reads and writes, the fastest of five, to say how fast this
+// build runs code at all, as headers.test.ag's does.
+def loopNanos(): Int {
+    mutable val fastest = 0
+    for round in 0..5 {
+        mutable val xs = [0, 1, 2, 3, 4, 5, 6, 7]
+        val started = monotonicNanos()
+        for i in 0..200000 {
+            xs[i % 8] = xs[(i + 1) % 8] + i
+        }
+        val spent = monotonicNanos() - started
+        if xs[0] >= 0 && (round == 0 || spent < fastest) {
+            fastest = spent
+        }
+    }
+    fastest
+}
+
+// What's wrong with a file, and how long a fresh database takes to say so, as a multiple of `loopNanos`.
+def loopsToCheck(text: String): ([String], Float) {
+    val baseline = loopNanos()
+    val started = monotonicNanos()
+    mutable val db = newDatabase()
+    val file = db.add("a", text)
+    val found = db.problems(file)
+    (found, Float(monotonicNanos() - started) / Float(baseline))
+}
+
+// A body nested `depth` deep in each of the forms that pass on what they're expected to be.
+def nested(depth: Int): String {
+    mutable val text = "module a\ntype Box(b: Box?)\ndef id(x: Int?): Int? => x\ndef f(k: Bool): Int? =>\n"
+    for i in 0..depth {
+        text ~= "if k => id(("
+    }
+    text ~= "1"
+    for i in 0..depth {
+        text ~= ")) else None\n"
+    }
+    text ~= "def g(): Box => "
+    for i in 0..depth {
+        text ~= "Box("
+    }
+    text ~= "None"
+    for i in 0..depth {
+        text ~= ")"
+    }
+    text ~ "\n"
+}
+
+test "a body nested deep is checked in time in proportion to its size" {
+    val (found, loops) = loopsToCheck(nested(64))
+    expect(found == [])
+    val (_, twice) = loopsToCheck(nested(128))
+    // Each node is looked at once: twice as deep takes about twice as long, not four or 2^64 times.
+    expect(twice < loops * 4.0 + 50.0, "took {loops} loops at 64 levels and {twice} at 128")
+}

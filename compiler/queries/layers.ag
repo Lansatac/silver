@@ -8,20 +8,22 @@ import silver.queries.database
 import silver.queries.names
 import silver.queries.headers
 import silver.queries.conformances
+import silver.queries.bodies
 import std.set
 
 // Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
 // appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
 def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ nameComputes() ~ headerComputes() ~
-    conformanceComputes()
+    conformanceComputes() ~ bodyComputes()
 
 def newDatabase(): Database => newDb(newTables(()), computes())
 
 // Every message about a file, where it is now, in the order of their places: its syntax errors and
-// what `items` says, and what's wrong with its names, its declarations' types and its conformances,
-// an earlier layer's first where two are at one place.
+// what `items` says, and what's wrong with its names, its declarations' types, its conformances and
+// its bodies, an earlier layer's first where two are at one place.
 def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
-    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file) ~ db.conformanceProblems(file))
+    val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file) ~ db.conformanceProblems(file) ~
+        db.bodyProblems(file))
     mutable val ordered: [Located] = []
     mutable val next = 0
     for e in db.fileDiagnostics(file) {

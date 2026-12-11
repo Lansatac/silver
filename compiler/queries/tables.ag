@@ -1,7 +1,8 @@
 // The answers the compiler's queries keep, a table to a query, and the numbers given to what they're
 // keyed by: files, items, modules, packages and a file with a name. `database.ag` has the inputs and
 // the queries up to an item's syntax, `names.ag` the ones from there to what a name means, `headers.ag` a
-// declaration's types, `conformances.ag` which conformance applies, and `layers.ag` puts them together.
+// declaration's types, `conformances.ag` which conformance applies, `bodies.ag` what a body's
+// expressions are, and `layers.ag` puts them together.
 //
 // `Tables<X>` ends in a slot, `more`, for the tables of a package that adds queries of its own: its
 // tables are a type of its own in the slot, its queries take `Db<Tables<ItsTables<Y>>>`, and its
@@ -50,8 +51,10 @@ val visibleT: Int = 30
 val conformsT: Int = 31
 val conformanceCheckT: Int = 32
 val overlapsT: Int = 33
+val bodyT: Int = 34
+val bodyCheckT: Int = 35
 // Queries a client adds after these are numbered from here.
-val tableCount: Int = 34
+val tableCount: Int = 36
 
 // ---- What a client says of a file and of the project ----
 
@@ -256,6 +259,27 @@ type Conformance = NoConformance | OneConformance(source: ConformSource, iface: 
 // and a type, an interface's item or an interface type, and a head.
 type ConformKey(view: Int, of: Int, iface: Int, head: String)
 
+// ---- The body layer ----
+
+// What a name or a field in a body means: a declaration; the `index`th field of the type `owner`; a
+// local, by the node of the item's syntax that binds it (a parameter's Param, a `val`, a binding in
+// a pattern, an `if val`'s OptionBinding, a nested `def`); or nothing that's known.
+type Meaning = NoMeaning | MeansEntity(entity: Entity) | MeansField(owner: Int, index: Int) | MeansLocal(binding: Int)
+
+// What a call calls: a function, with its type arguments; a type's constructor, or that of a member
+// a sum declares, with the type's arguments; a conversion to a built-in type; a function value; or
+// nothing that's known.
+type Choice = NoChoice | CallsFunction(entity: Entity, typeArgs: [Int]) | Constructs(entity: Entity, typeArgs: [Int])
+    | Converts(to: Int) | CallsValue
+
+// An item's body typed, each table by the node numbers of the item's syntax (`itemSyntax`): each
+// expression's type, -1 for a node that isn't one; the type it lands as where a promotion makes it
+// another, else -1; what each name, field and call means; then the expressions whose value lands
+// where `Unit` is expected, in the order met, which the check over a body holds to being `Unit`; and
+// what's wrong, placed in the item. An expression this layer can't type has the unknown type, which
+// fits everything and is never reported again.
+type Body(types: [Int], landsAs: [Int], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem])
+
 // The answers of each query, then the numbers given to files, items, modules, packages and pairs of
 // a file and a name. An item's number is given the first time its file's split names it, and stands
 // for that name in that file from then on; `itemFiles`, `itemModules` and `itemNames` are indexed by
@@ -295,6 +319,8 @@ type Tables<X>(
     conforms: Memo<Conformance>,
     conformanceChecks: Memo<[Problem]>,
     overlaps: Memo<[Problem]>,
+    bodies: Memo<Body?>,
+    bodyChecks: Memo<[Problem]>,
     files: Interner,
     itemKeys: Interner,
     itemFiles: [Int],
@@ -323,6 +349,7 @@ def newTables<X>(more: X): Tables<X> => Tables(
     memo(ModuleHome(-1, -1)), memo(Imports([], -1, -1, [])), memo([]), memo(Names([], [])), memo(Names([], [])), memo([]), memo(MainOf(-1, -1)), memo([]),
     memo(None), memo(None), memo(AliasTarget(-1, true)), memo([]),
     memo([]), memo([]), memo([]), memo([]), memo(NoConformance), memo([]), memo([]),
+    memo(None), memo([]),
     newInterner(), newInterner(), [], [], [],
     newInterner(), newInterner(), newInterner(), [], [],
     newInterner(), [], [],
