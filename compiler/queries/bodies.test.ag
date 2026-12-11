@@ -413,3 +413,66 @@ test "a body nested deep is checked in time in proportion to its size" {
     // Each node is looked at once: twice as deep takes about twice as long, not four or 2^64 times.
     expect(twice < loops * 4.0 + 50.0, "took {loops} loops at 64 levels and {twice} at 128")
 }
+
+// ---- Found in review ----
+
+test "a value that can't arrive makes a for over it and a string holding it Never" {
+    mutable val db = newDatabase()
+    val file = db.add("a", "module a\ndef stop(): Never => stop()\ndef f(): Int \{\n    for x in stop() \{}\n}\ndef g(): Int => \"\{stop()}\"\n")
+    expect(db.problems(file) == [], "{db.problems(file)}")
+}
+
+test "each arm of an if or match whose value lands where Unit is expected is held to being used" {
+    mutable val db = newDatabase()
+    val file = db.add("a", "module a\ndef one(): Int => 1\ndef f(k: Bool): Unit \{\n    if k => one() else \"s\"\n}\n" ~
+        "def g(k: Bool): Unit \{\n    match k \{\n        true => one()\n        false => one()\n    }\n}\n" ~
+        "def h(k: Bool): Unit \{\n    while k \{\n        if k => one() else 2\n    }\n}\n")
+    expect(db.problems(file) == ["AG0066 4:13", "AG0066 4:24", "AG0066 8:17", "AG0066 9:18", "AG0066 14:17", "AG0066 14:28"],
+        "{db.problems(file)}")
+}
+
+test "a qualified name that its module doesn't have is reported" {
+    mutable val db = newDatabase()
+    _ = db.add("a", "module a\nval x: Int = 1\n")
+    val file = db.add("b", "module b\nimport a\ndef f(): Int => a.nope\ndef g(): Int => a.deeper.x\n")
+    expect(db.problems(file) == ["AG0022 3:17", "AG0022 4:17"], "{db.problems(file)}")
+}
+
+// Microseconds the best of three fresh databases take to type an item's body, its syntax and header
+// asked first so that only the body is timed.
+def bodyMicros(text: String): Int {
+    mutable val best = 0
+    for round in 0..3 {
+        mutable val db = newDatabase()
+        val file = db.add("a", text)
+        for item in db.items(file).items {
+            _ = db.itemSyntax(item)
+            _ = db.header(item)
+        }
+        val started = monotonicNanos()
+        for item in db.items(file).items {
+            _ = db.body(item)
+        }
+        val spent = monotonicNanos() - started
+        if round == 0 || spent < best {
+            best = spent
+        }
+    }
+    best / 1000
+}
+
+def repeated(s: String, n: Int): String {
+    mutable val out = ""
+    for _ in 0..n {
+        out ~= s
+    }
+    out
+}
+
+test "an else-if chain of blocks as a statement is typed in time in proportion to its length" {
+    val start = "module a\ndef u(): Unit \{}\ndef f(k: Bool): Unit \{\n    "
+    val short = bodyMicros(start ~ repeated("if k \{ u() } else ", 32) ~ "\{ u() }\n}\n")
+    val long = bodyMicros(start ~ repeated("if k \{ u() } else ", 256) ~ "\{ u() }\n}\n")
+    // Eight times as long should take about eight times as long; 64 times is quadratic.
+    expect(long < short * 16 + 200, "{short}us for 32 arms and {long}us for 256")
+}
