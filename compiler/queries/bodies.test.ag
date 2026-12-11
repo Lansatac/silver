@@ -476,3 +476,10 @@ test "an else-if chain of blocks as a statement is typed in time in proportion t
     // Eight times as long should take about eight times as long; 64 times is quadratic.
     expect(long < short * 16 + 200, "{short}us for 32 arms and {long}us for 256")
 }
+
+test "a qualified name that's private to its module is reported as private" {
+    mutable val db = newDatabase()
+    _ = db.add("a", "module a\nval x: Int = 1\nprivate val secret: Int = 2\n")
+    val file = db.add("b", "module b\nimport a\ndef f(): Int => a.secret\n")
+    expect(db.problems(file) == ["AG0038 3:17"], "{db.problems(file)}")
+}
