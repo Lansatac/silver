@@ -649,6 +649,32 @@ unittest
     optimized.should.equal(run);
 }
 
+@("a wide field two fields down, taken out for a mutable argument and put back, is a copy each way, and the field around it isn't loaded and stored a scalar at a time")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "type Outer(first: Two, second: Two, n: Int)\n"
+        ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
+        ~ "def deep(mutable outer: Outer): Unit {\n    bump(mutable outer.second.left)\n}\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n"
+        ~ "    mutable val outer = Outer(Two(w, w, 1), Two(w with (a = 20), w with (a = 30), 2), 3)\n"
+        ~ "    deep(mutable outer)\n    printl(outer.second.left.a)\n    printl(outer.second.right.a + outer.first.left.a)\n}";
+    auto ir = generateSource(source);
+
+    // What lowering writes for the put-back is `outer = outer with second = (outer.second with
+    // left = place)`: only `left` changes, so only it is written.
+    auto deep = functionLines(ir, "define internal void @\"main.deep\"(");
+    deep.count!(text => text.canFind("@llvm.memcpy")).should.equal(2);
+    deep.count!(text => text.canFind(" = load ")).should.equal(0);
+    deep.count!(text => text.canFind("  store ")).should.equal(0);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("21\n31\n");
+    optimized.should.equal(run);
+}
+
 @("codegen reads a local's value before the code that assigns the local, in an array, an append and a record")
 unittest
 {
