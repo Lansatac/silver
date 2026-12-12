@@ -509,6 +509,14 @@ final class Analysis
         return pattern in _typing.patternMembers;
     }
 
+    /// How many options `pattern` is read inside without writing `Some`, each tested for a value
+    /// before anything else of the pattern.
+    size_t promotionsOf(Id!Pattern pattern) const
+    {
+        auto count = pattern in _typing.patternPromotions;
+        return count is null ? 0 : *count;
+    }
+
     /// For a pattern on an error list that reaches through a declared sum the list names, the list
     /// and which of its members that sum is, which is tested before the pattern. Null otherwise.
     const(size_t)* listMemberThrough(Id!Pattern pattern, out Type list) const

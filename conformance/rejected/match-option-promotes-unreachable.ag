@@ -1,0 +1,12 @@
+// A pattern read inside `Some` covers what it does there, so `Some` of the same after it can't match.
+type Suit = Heart | Spade
+
+def name(s: Suit?): String => match s {
+    Heart => "heart"
+    Some(Heart) => "heart again"
+    _ => "other"
+}
+
+def main(): Unit {
+    printl(name(Heart))
+}

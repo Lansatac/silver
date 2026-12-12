@@ -22,7 +22,7 @@ Nothing collapses. `Some(None)` is distinct from `None`, and `(Int?)?` is distin
 
 `if val` and `while val` unwrap an option. See [Control flow](control-flow.md).
 
-`match` handles options with the patterns `Some(p)` and `None`. See [User types](user-types.md).
+`match` handles options with the patterns `Some(p)` and `None`. A pattern for the value inside needs no `Some`: on a `Trace?`, `Damaged` is `Some(Damaged)`, and on an `Int?`, `0` is `Some(0)`. See [User types](user-types.md#patterns-on-an-option).
 
 [`is`](user-types.md#is) tests one with the same patterns, and in an `if` or `while` condition binds the payload for the rest of an `&&` chain:
 
