@@ -717,7 +717,7 @@ private final class Generator
             .then(receive)
             .then(body)
             .then(emitEnding(body.operands, func.body.type == _program.types.never))
-            .then(emitPanics());
+            .then(emitPanicBlock());
 
         // The allocas go right after the entry label.
         auto allocas = _function.slots.allocas.dup;
@@ -1530,17 +1530,19 @@ private final class Generator
                     value = inner;
                 }
                 auto place = placeOf(*value);
-                auto address = place.pointer is null ? Fragment.init : addressOf(place, layout);
+                assert(place.pointer !is null, "`lentInPlace` reads what `placeOf` starts from");
+                result.code = result.code.then(place.code);
+                auto address = addressOf(place, layout);
                 if (address.value is null)
                 {
-                    // `lentInPlace` reads what `placeOf` starts from, so this is only a place
-                    // that isn't a struct of its own, which a copy is right for too.
+                    // A place that isn't a struct of its own, which is copied from where it is.
                     auto copy = _function.newUnplanned(layout.type);
-                    result.code = result.code.then(emitInto(*value, layout, copy));
+                    auto scalars = loadScalars(place.layout, place.pointer, place.offset, place.count);
+                    result.code = result.code.then(scalars).then(storeScalars(layout, copy, 0, scalars.operands));
                     result.operands ~= "ptr " ~ copy;
                     continue;
                 }
-                result.code = result.code.then(place.code).then(address);
+                result.code = result.code.then(address);
                 result.operands ~= "ptr " ~ address.value;
                 continue;
             }
@@ -2749,7 +2751,7 @@ private final class Generator
     }
 
     /// Panics with `message` and the location of `span` if the `i1` operand `condition` is true,
-    /// through the function's one call of `silver_panic` (`emitPanics`).
+    /// through the function's one call of `silver_panic` (`emitPanicBlock`).
     private Fragment emitPanicIf(string condition, Span span, string message)
     {
         auto panicLabel = _function.newLabel("panic");
@@ -2764,7 +2766,7 @@ private final class Generator
     /// The call of `silver_panic` that each of the function's checks goes to, with the location
     /// and message of the one that failed. LLVM's inliner counts every call in a function, so a
     /// call for each check would make a small function with several too costly to inline.
-    private Fragment emitPanics()
+    private Fragment emitPanicBlock()
     {
         auto panics = _function.panics;
         if (panics.length == 0) return Fragment.init;

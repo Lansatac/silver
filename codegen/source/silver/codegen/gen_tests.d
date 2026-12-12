@@ -904,10 +904,7 @@ unittest
     plain.output.startsWith("20\npanic: ").should.equal(true);
     optimized.should.equal(plain);
 }
-// Review 6 (silver-23b.9): with -O, `main.main` and whatever else is inlined into `silver_main` take
-// its attributes, and LLVM infers `nounwind` for it without `uwtable`, so the outermost frames get no
-// unwind table. A D Error from the runtime (out of memory) then aborts with "uncaught exception reached
-// top of stack" (status 134), where unoptimized it reaches Thread.join (status 139 there today).
+
 @("a function's checks share one call of silver_panic, which says where the one that failed is, so a small function with several stays cheap enough to inline")
 unittest
 {
@@ -939,6 +936,10 @@ unittest
     readText(buildPath(directory, "optimized.ll")).canFind("@main.see(").should.equal(false);
 }
 
+// Review 6 (silver-23b.9): with -O, `main.main` and whatever else is inlined into `silver_main` take
+// its attributes, and LLVM infers `nounwind` for it without `uwtable`, so the outermost frames get no
+// unwind table. A D Error from the runtime (out of memory) then aborts with "uncaught exception reached
+// top of stack" (status 134), where unoptimized it reaches Thread.join (status 139 there today).
 @("silver_main, which an optimized program's main is inlined into, keeps an unwind table")
 unittest
 {
