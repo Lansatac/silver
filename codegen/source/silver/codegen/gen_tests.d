@@ -639,7 +639,9 @@ unittest
     auto first = body("first");
     copies(first).should.equal(2);
     loads(first).should.equal(3);
-    // Two fields swapped: each read before either is written.
+    // Two fields swapped are copied, not stored a scalar at a time. That each is read before either
+    // is written is lowering's doing: it replaces them one at a time in a copy of `two`, each read
+    // from `two`, and the output below checks it.
     auto swapped = body("swapped");
     scalarStores(swapped).should.be.lessThan(11);
 
@@ -672,6 +674,37 @@ unittest
     Run run, optimized;
     if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
     run.output.should.equal("21\n31\n");
+    optimized.should.equal(run);
+}
+
+@("assigning a field any number of fields down, or putting one back after a mutable argument, writes only that field, and a wide one is copied")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "type Outer(first: Two, second: Two, n: Int)\n"
+        ~ "type Top(outer: Outer, m: Int)\n"
+        ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
+        ~ "def deeper(mutable top: Top): Unit {\n    bump(mutable top.outer.second.left)\n"
+        ~ "    top.outer.first.right = top.outer.second.left\n    top.outer.second.right = top.outer.second.right\n"
+        ~ "    top.outer.second.right.j = top.outer.first.left.a\n}\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n"
+        ~ "    mutable val top = Top(Outer(Two(w, w, 1), Two(w with (a = 20), w with (a = 30), 2), 3), 4)\n"
+        ~ "    deeper(mutable top)\n    printl(top.outer.first.right.a * 100 + top.outer.second.left.a)\n"
+        ~ "    printl(top.outer.second.right.j * 100 + top.outer.second.right.a)\n    printl(top.outer.first.left)\n}";
+    auto ir = generateSource(source);
+
+    // Lowering puts an assigned field's value in a `let` first, and assigns the local in a block
+    // that ends with it, so each field assigned is two copies or two loads and stores, as the
+    // put-back three fields down is two copies. Nothing else of `top` is read or written.
+    auto deeper = functionLines(ir, "define internal void @\"main.deeper\"(");
+    deeper.count!(text => text.canFind("@llvm.memcpy")).should.equal(6);
+    deeper.count!(text => text.canFind(" = load ")).should.equal(2);
+    deeper.count!(text => text.canFind("  store ")).should.equal(2);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("2121\n130\nWide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n");
     optimized.should.equal(run);
 }
 

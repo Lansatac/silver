@@ -847,16 +847,19 @@ private final class Generator
         return _function.result("getelementptr %s, ptr %s, i32 0, %s".format(layout.type, pointer, layout.paths[at]));
     }
 
-    /// The address of the part of the value `pointer` points to, laid out as `layout`, that starts
-    /// at scalar `offset` and is laid out as `part`, when that part is a struct of its own; when it
-    /// isn't, the fragment has no value and no code.
-    private Fragment partPointer(Layout layout, string pointer, size_t offset, Layout part)
+    /// The address of the value at `place`, once its code has run, when that value is laid out as
+    /// `part` and is a struct of its own, which only a value wider than `narrowest` can be: it is
+    /// then copied whole rather than a scalar at a time. When it isn't, the fragment has no value
+    /// and no code.
+    private Fragment addressOf(Place place, Layout part)
     {
-        if (offset == 0 && layout is part) return Fragment.constant(pointer);
-        foreach (inner; layout.inner)
+        if (part.width <= narrowest) return Fragment.init;
+        assert(place.count == part.width, "a place holds as many scalars as its layout");
+        if (place.offset == 0 && place.layout is part) return Fragment.constant(place.pointer);
+        foreach (inner; place.layout.inner)
         {
-            if (inner.offset != offset || inner.layout !is part) continue;
-            return _function.result("getelementptr %s, ptr %s, i32 0, %s".format(layout.type, pointer, inner.path));
+            if (inner.offset != place.offset || inner.layout !is part) continue;
+            return _function.result("getelementptr %s, ptr %s, i32 0, %s".format(place.layout.type, place.pointer, inner.path));
         }
         return Fragment.init;
     }
@@ -956,11 +959,8 @@ private final class Generator
             auto value = emitExpr(e);
             return Source(value, null, value.operands);
         }
-        if (layout.width > narrowest)
-        {
-            auto whole = partPointer(place.layout, place.pointer, place.offset, layout);
-            if (whole.value !is null) return Source(place.code.then(whole).withValue(null), whole.value);
-        }
+        auto whole = addressOf(place, layout);
+        if (whole.value !is null) return Source(place.code.then(whole).withValue(null), whole.value);
         auto value = read(place);
         return Source(value, null, value.operands);
     }
@@ -1020,7 +1020,7 @@ private final class Generator
                 auto held = isOption(type) ? types.optionInner(type) : inject.member == 1 ? types.successOf(type) : types.errorOf(type);
                 auto part = layoutOf(held, e.span);
                 auto offset = heldAt(type, inject.member, e.span);
-                auto inside = part.width > narrowest ? partPointer(layout, pointer, offset, part) : Fragment.init;
+                auto inside = addressOf(Place(Fragment.init, pointer, layout, offset, part.width), part);
                 if (inside.value is null) return whole();
                 auto code = storeScalars(layout, pointer, 0, [inject.member == 1 ? "true" : "false"])
                     .then(inside).then(emitInto(*inject.payload, part, inside.value));
@@ -1062,7 +1062,7 @@ private final class Generator
         if (!isBoxedField(type, index))
         {
             auto field = layoutOf(fieldTypes(type)[index], span);
-            auto inside = field.width > narrowest ? partPointer(layout, pointer, at.offset, field) : Fragment.init;
+            auto inside = addressOf(Place(Fragment.init, pointer, layout, at.offset, field.width), field);
             if (inside.value !is null) return inside.then(emitInto(e, field, inside.value)).withValue(null);
         }
         auto held = emitHeld(type, index, e, span);
@@ -2784,94 +2784,111 @@ private final class Generator
         return place.pointer is null ? emitExpr(eval.expr) : place.code;
     }
 
-    /// A local that is itself with fields replaced has only those fields written, when working out
-    /// their values can't assign it. Any other value might read the local while it's being
-    /// evaluated, so it's evaluated first and then written. A field that is a struct of its own is
-    /// copied from where its value already is, when that is outside the local, or the first field
-    /// written, which no other is written before.
+    /// A local that is itself with one field replaced, or a field of that field and so on down one
+    /// path, has only the field at the end of the path written, when working out its value can't
+    /// assign the local. That value is worked out before anything is written, and a field that is a
+    /// struct of its own is copied from where its value already is, which is the field itself or
+    /// apart from it, since a struct can't hold itself. Any other value, the local with two fields
+    /// replaced included, might read the local while it's being evaluated, so it's evaluated first
+    /// and then written; lowering replaces a `with`'s fields one at a time in a temporary.
     private Fragment emit(const Stmt s, const Assign assign)
     {
         auto slot = _function.slots[assign.local];
         if (slot is null) return emitExpr(assign.value);
         auto layout = layoutOf(assign.local.type, s.span);
 
-        const(Expr)[] values;
-        size_t[] fields;
-        if (layout.width > 1 && replacesFields(assign.value, assign.local, values, fields))
+        // A block's statements run before anything is written, as they would before its value was
+        // worked out: `a.b.c = v` is the local with a field replaced after `v` is in a `let`.
+        Fragment code;
+        const(Expr)* value = &assign.value;
+        for (auto result = blockResult(*value); result !is null; result = blockResult(*value))
         {
-            auto type = assign.local.type;
-            Source[] sources;
-            Layout[] parts;
-            string[] targets;
-            Fragment code;
-            foreach (i, field; fields)
+            code = code.then(blockStatements(*value));
+            value = result;
+        }
+
+        Replaced leaf;
+        if (layout.width > 1 && replacesPath(*value, assign.local, assign.local.type, null, 0, leaf, s.span))
+        {
+            if (!isBoxedField(leaf.holder, leaf.index))
             {
-                auto at = storedAt(type, field, s.span);
-                auto part = isBoxedField(type, field) ? null : layoutOf(fieldTypes(type)[field], s.span);
-                auto inside = part !is null && part.width > narrowest ? partPointer(layout, slot, at.offset, part) : Fragment.init;
+                auto part = layoutOf(fieldTypes(leaf.holder)[leaf.index], s.span);
+                auto inside = addressOf(Place(Fragment.init, slot, layout, leaf.offset, part.width), part);
                 if (inside.value !is null)
                 {
-                    auto source = sourceOf(values[i], part);
-                    if (source.pointer !is null && i > 0 && readsLocal(values[i], assign.local))
-                    {
-                        auto value = loadScalars(part, source.pointer, 0, part.width);
-                        source = Source(source.code.then(value), null, value.operands);
-                    }
-                    code = code.then(inside).then(source.code).withValue(null);
-                    sources ~= Source(Fragment.init, source.pointer, source.operands);
-                    parts ~= part;
-                    targets ~= inside.value;
-                    continue;
+                    auto source = sourceOf(*leaf.value, part);
+                    return code.then(inside).then(source.code).withValue(null).then(write(source, part, inside.value));
                 }
-                auto held = emitHeld(type, field, values[i], s.span);
-                code = code.then(held).withValue(null);
-                sources ~= Source(Fragment.init, null, held.operands);
-                parts ~= null;
-                targets ~= null;
             }
-            foreach (i, field; fields)
-            {
-                if (parts[i] !is null)
-                {
-                    code = code.then(write(sources[i], parts[i], targets[i]));
-                    continue;
-                }
-                auto target = storedAt(type, field, s.span);
-                code = code.then(storeScalars(layout, slot, target.offset, sources[i].operands));
-            }
-            return code;
+            auto held = emitHeld(leaf.holder, leaf.index, *leaf.value, s.span);
+            return code.then(held).withValue(null).then(storeScalars(layout, slot, leaf.offset, held.operands));
         }
-        auto source = sourceOf(assign.value, layout);
-        return source.code.then(write(source, layout, slot));
+        auto source = sourceOf(*value, layout);
+        return code.then(source.code).withValue(null).then(write(source, layout, slot));
     }
 
-    /// Whether `e` reads a place in `local`'s slot.
-    private static bool readsLocal(const Expr e, const Local local)
+    /// The value at the end of `e` when it is a block, and otherwise nothing.
+    private static const(Expr)* blockResult(const Expr e)
     {
         return e.kind.match!(
-            (const LocalRef use) => use.local is local,
-            (const Field field) => readsLocal(*field.object, local),
-            (const Payload payload) => readsLocal(*payload.subject, local),
-            (const Dup dup) => readsLocal(*dup.value, local),
-            (const Move move) => readsLocal(*move.place, local),
-            _ => true,
+            (const Block block) => block.result,
+            _ => null,
         );
     }
 
-    /// Whether `e` is `local` with fields replaced, one after another, by values that assign
-    /// nothing. `values` and `fields` are then each replacement and the index of the field it
-    /// replaces, in the order they're made.
-    private bool replacesFields(const Expr e, const Local local, ref const(Expr)[] values, ref size_t[] fields)
+    /// The code of the statements of `e`, which is a block.
+    private Fragment blockStatements(const Expr e)
+    {
+        Fragment code;
+        e.kind.match!(
+            (const Block block) {
+                foreach (statement; block.statements) code = code.then(emitStmt(statement));
+            },
+            (_) {},
+        );
+        return code;
+    }
+
+    /// The field a local with a field replaced has replaced: field `index` of the record of type
+    /// `holder`, whose scalars start at `offset` among the local's, and its new value.
+    private struct Replaced
+    {
+        Type holder;
+        size_t index;
+        size_t offset;
+        const(Expr)* value;
+    }
+
+    /// Whether `e` is what `local` holds at `path`, which is laid out as `type` from scalar `offset`
+    /// of the local on, with one field replaced: by a value that assigns nothing, or by what the
+    /// local holds at that field with one of its own replaced, and so on. `leaf` is then the field
+    /// at the end. A boxed field is made anew, so the path stops at one.
+    private bool replacesPath(const Expr e, const Local local, Type type, const size_t[] path, size_t offset,
+        ref Replaced leaf, Span span)
     {
         return e.kind.match!(
-            (const LocalRef use) => use.local is local,
             (const Update update) {
+                if (!isPath(*update.object, local, path)) return false;
+                auto at = offset + storedAt(type, update.index, span).offset;
+                if (!isBoxedField(type, update.index)
+                    && replacesPath(*update.value, local, fieldTypes(type)[update.index], path ~ update.index, at, leaf, span))
+                {
+                    return true;
+                }
                 if (!assignsNothing(*update.value)) return false;
-                if (!replacesFields(*update.object, local, values, fields)) return false;
-                values ~= *update.value;
-                fields ~= update.index;
+                leaf = Replaced(type, update.index, at, update.value);
                 return true;
             },
+            _ => false,
+        );
+    }
+
+    /// Whether `e` is what `local` holds at `path`: the local itself, or its fields one inside another.
+    private static bool isPath(const Expr e, const Local local, const size_t[] path)
+    {
+        return e.kind.match!(
+            (const LocalRef use) => path.length == 0 && use.local is local,
+            (const Field field) => path.length > 0 && field.index == path[$ - 1] && isPath(*field.object, local, path[0 .. $ - 1]),
             _ => false,
         );
     }
