@@ -273,6 +273,7 @@ private struct Lifetimes
     /// in use from now until `release`, once its call has returned.
     size_t temporary(const(Expr)* argument, Type type, string llvm)
     {
+        assert(argument !in temporaries, "lowering puts each argument in one place in a function, which temporaries are keyed by");
         auto local = new Local(".arg", type);
         temporaries[argument] = local;
         _clock++;
@@ -387,6 +388,8 @@ private final class FunctionState
     /// The `alloca` of the memory each C structure crossing at a native's call is put into or read
     /// out of, for the top of the entry block.
     string[] cImages;
+    /// The `alloca` of each slot that `Slots` didn't plan, for the top of the entry block.
+    string[] unplanned;
     private int _nextTemp;
     private int _nextLabel;
 
@@ -431,6 +434,14 @@ private final class FunctionState
     {
         auto name = "%%.c%s".format(cImages.length);
         cImages ~= "  %s = alloca [%s x i8], align %s".format(name, type.size, type.alignment > 8 ? type.alignment : 8);
+        return name;
+    }
+
+    /// A slot of `type` that nothing else uses.
+    string newUnplanned(string type)
+    {
+        auto name = "%%.copy%s".format(unplanned.length);
+        unplanned ~= "  %s = alloca %s".format(name, type);
         return name;
     }
 
@@ -711,7 +722,7 @@ private final class Generator
             allocas ~= ["  %s = alloca ptr".format(FunctionState.outData), "  %s = alloca i64".format(FunctionState.outLength),
                 "  %s = alloca ptr".format(FunctionState.outHeader)];
         }
-        allocas ~= _function.cImages;
+        allocas ~= _function.cImages ~ _function.unplanned;
         // Only `silver_main` is called from outside the module.
         auto linkage = func.origin == FunctionOrigin.declared ? "internal " : "private ";
         auto head = "define %s%s %s(%s) #0 {".format(linkage, returnType, mangled(index), params.join(", "));
@@ -1515,7 +1526,15 @@ private final class Generator
                 }
                 auto place = placeOf(*value);
                 auto address = place.pointer is null ? Fragment.init : addressOf(place, layout);
-                assert(address.value !is null, "an argument lent in place has an address");
+                if (address.value is null)
+                {
+                    // `lentInPlace` reads what `placeOf` starts from, so this is only a place
+                    // that isn't a struct of its own, which a copy is right for too.
+                    auto copy = _function.newUnplanned(layout.type);
+                    result.code = result.code.then(emitInto(*value, layout, copy));
+                    result.operands ~= "ptr " ~ copy;
+                    continue;
+                }
                 result.code = result.code.then(place.code).then(address);
                 result.operands ~= "ptr " ~ address.value;
                 continue;
@@ -1556,12 +1575,16 @@ private final class Generator
     /// local and the call doesn't pass it to a `mutable` param. A place in an array's element is
     /// lent only when nothing later writes anything, since a buffer another local holds alone can
     /// be written in place, and only from a local that isn't `mutable`. A copy is always right, so
-    /// anything else is copied, what a `Ref` holds among them.
+    /// anything else is copied, what a `Ref` holds among them. A block's place is its result's once
+    /// its statements have run, as `emitArguments` takes it.
     private bool lentInPlace(const Expr[] args, size_t i, const bool[] mutables)
     {
-        auto root = placeRoot(args[i]);
-        if (root is null) return false;
-        auto element = throughElement(args[i]);
+        const(Expr)* value = &args[i];
+        for (auto inner = blockResult(*value); inner !is null; inner = blockResult(*value)) value = inner;
+        auto where = whereabouts(*value);
+        auto root = where.root;
+        if (!where.exists || root is null) return false;
+        auto element = where.element;
         if (element && (root.mutable || mutables.any)) return false;
         foreach (j, ref other; args)
         {
@@ -1599,29 +1622,44 @@ private final class Generator
         return found;
     }
 
-    /// The local whose memory holds the place `placeOf` finds for `e`, or for a block the place of
-    /// its result once its statements have run, or null when there's no place or it isn't reached
-    /// from a local.
-    private const(Local) placeRoot(const Expr e)
+    /// Whether `e`'s value has a place in memory (`placeOf`, which starts from this), the local
+    /// whose memory it's reached from, or null when it isn't reached from one, and whether it's in
+    /// an array's element. Worked out without generating code, so planning slots can ask it.
+    private struct Whereabouts
     {
+        bool exists;
+        const(Local) root;
+        bool element;
+    }
+
+    /// ditto
+    private Whereabouts whereabouts(const Expr e)
+    {
+        // A place in what `holder`'s value points to: a box, an element or a sum's payload.
+        Whereabouts pointedTo(const Expr holder) => Whereabouts(true, rootOf(holder), throughElement(holder));
         return e.kind.match!(
-            (const Block block) => block.result is null ? null : placeRoot(*block.result),
-            (const LocalRef use) => use.local,
+            (const LocalRef use) => Whereabouts(layoutOf(use.local.type, e.span).width > 0, use.local, false),
             (const Field field) {
-                if (!isBoxedField(field.object.type, field.index)) return placeRoot(*field.object);
-                return isOption(e.type) ? null : rootOf(*field.object);
+                if (!isBoxedField(field.object.type, field.index)) return whereabouts(*field.object);
+                return isOption(e.type) ? Whereabouts.init : pointedTo(*field.object);
             },
-            (const Index index) => rootOf(*index.array),
+            (const Index index) {
+                if (layoutOf(e.type, e.span).width == 0) return Whereabouts.init;
+                return Whereabouts(true, rootOf(*index.array), true);
+            },
             (const Payload payload) {
                 auto type = payload.subject.type;
-                if (isBoxedOption(*payload.subject)) return rootOf(*payload.subject);
-                if (isOption(type) || isErrorUnion(type)) return placeRoot(*payload.subject);
-                return rootOf(*payload.subject);
+                auto member = layoutOf(e.type, e.span);
+                if (member.width == 0) return Whereabouts.init;
+                if (isBoxedOption(*payload.subject)) return pointedTo(*payload.subject);
+                if (isOption(type) || isErrorUnion(type)) return whereabouts(*payload.subject);
+                return member.scalars == ["ptr"] ? Whereabouts.init : pointedTo(*payload.subject);
             },
+            // Taking a local or a field of one is reading it; an element may be left where it is.
             (const Move move) => move.place.kind.match!(
-                (const Index _) => cast(const(Local)) null,
-                _ => placeRoot(*move.place)),
-            _ => cast(const(Local)) null,
+                (const Index _) => Whereabouts.init,
+                _ => whereabouts(*move.place)),
+            _ => Whereabouts.init,
         );
     }
 
@@ -1629,7 +1667,6 @@ private final class Generator
     private static bool throughElement(const Expr e)
     {
         return e.kind.match!(
-            (const Block block) => block.result !is null && throughElement(*block.result),
             (const Field field) => throughElement(*field.object),
             (const Index _) => true,
             (const Payload payload) => throughElement(*payload.subject),
@@ -3724,9 +3761,10 @@ private final class Generator
     /// Where `e`'s value already is in memory: a local's slot, an array's element, a sum's payload,
     /// a boxed field's box, or a field of one of those. Reading one field of a wide record then
     /// loads only that field, and a whole value is copied without becoming operands. When there's
-    /// no such place, no code has been generated.
+    /// no such place, no code has been generated. `whereabouts` says which there is.
     private Place placeOf(const Expr e)
     {
+        if (!whereabouts(e).exists) return Place.init;
         return e.kind.match!(
             (const LocalRef use) {
                 auto layout = layoutOf(use.local.type, e.span);
@@ -3736,19 +3774,16 @@ private final class Generator
                 auto type = field.object.type;
                 if (isBoxedField(type, field.index))
                 {
-                    if (isOption(e.type)) return Place.init;
                     auto box = heldOperands(e, field);
                     auto layout = boxLayout(e.type, e.span);
                     return Place(box.withValue(null), box.value, layout, 0, layout.width);
                 }
                 auto at = storedAt(type, field.index, e.span);
                 auto outer = placeOf(*field.object);
-                if (outer.pointer is null) return Place.init;
                 return Place(outer.code, outer.pointer, outer.layout, outer.offset + at.offset, at.count);
             },
             (const Index index) {
                 auto element = layoutOf(e.type, e.span);
-                if (element.width == 0) return Place.init;
                 auto checked = emitIndexChecked(e, index);
                 auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(element.type,
                     checked.operands[0], checked.operands[1]));
@@ -3757,7 +3792,6 @@ private final class Generator
             (const Payload payload) {
                 auto type = payload.subject.type;
                 auto member = layoutOf(e.type, e.span);
-                if (member.width == 0) return Place.init;
                 if (isBoxedOption(*payload.subject))
                 {
                     auto held = boxOf(*payload.subject);
@@ -3767,20 +3801,15 @@ private final class Generator
                 if (isOption(type) || isErrorUnion(type))
                 {
                     auto outer = placeOf(*payload.subject);
-                    if (outer.pointer is null) return Place.init;
                     return Place(outer.code, outer.pointer, outer.layout, outer.offset + heldAt(type, payload.member, e.span),
                         member.width);
                 }
-                if (member.scalars == ["ptr"]) return Place.init;
                 auto subject = emitExpr(*payload.subject);
                 auto box = operandsOf(*payload.subject, subject.operands, 2)[1];
                 return Place(subject.withValue(null), box, member, 0, member.width);
             },
-            // Taking a local or a field of one is reading it; an element may be left where it is.
-            (const Move move) => move.place.kind.match!(
-                (const Index _) => Place.init,
-                _ => placeOf(*move.place)),
-            _ => Place.init,
+            (const Move move) => placeOf(*move.place),
+            _ => assert(0, "whereabouts finds no place here"),
         );
     }
 
