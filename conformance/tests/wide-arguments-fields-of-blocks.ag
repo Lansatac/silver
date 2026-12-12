@@ -1,9 +1,9 @@
 // A wide argument that is a field of a block's result, which is what a field of a `with` is, has
 // no place until the block has run, so it is read as any value is.
-type Inner(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)
+type Inner(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)
 type Db(revision: Int, tables: Inner, more: Inner, x: Int)
 
-def inner(n: Int): Inner => Inner(n, n, n, n, n, n, n, n, n, n)
+def inner(n: Int): Inner => Inner(n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n)
 def db(n: Int): Db => Db(n, inner(n + 1), inner(n + 2), n + 3)
 def see(t: Inner, n: Int): Int => t.a + n
 def two(a: Inner, b: Inner): Int => a.a * 100 + b.a

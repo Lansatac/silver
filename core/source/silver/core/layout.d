@@ -12,7 +12,7 @@ import silver.sema : Type, TypeTable;
 /// holder's own and moved a scalar at a time. A wider part (a field, a tuple's element, an option's
 /// or an error union's payload) is a struct of its own in its holder's layout, so it has an address
 /// and is moved with one copy, and a wider value in memory is moved with one copy.
-enum size_t narrowest = 8;
+enum size_t narrowest = 16;
 
 /// Whether a param that isn't `mutable`, of a type whose values are `width` scalars in the compiled
 /// backend, is passed as the address of a place holding the value rather than a scalar at a time.

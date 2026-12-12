@@ -1,11 +1,12 @@
 // A value too wide to pass a scalar at a time goes as an address however it's called: directly,
 // through a function value, a named function's thunk or a lambda, at a generic instance on either
 // side of that width, and passed on from one function to the next.
-type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, flag: Bool)
+type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int,
+    flag: Bool)
 type Pair<A, B>(first: A, second: B)
 type Nest(left: Wide, right: Wide, tag: String)
 
-def wide(n: Int): Wide => Wide(n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7, n + 8, n % 2 == 0)
+def wide(n: Int): Wide => Wide(n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7, n + 8, n, n, n, n, n, n, n, n, n % 2 == 0)
 def total(w: Wide): Int => w.a + w.i + (if w.flag => 1000 else 0)
 def apply<T>(f: (T) -> Int, x: T): Int => f(x)
 def firstOf<A, B>(p: Pair<A, B>): A => p.first

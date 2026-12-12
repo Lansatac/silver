@@ -3,9 +3,9 @@ import lang.ref
 // A wide value lent to a callee is the caller's to change afterwards: what the callee keeps of it,
 // returns or captures is the value it was given, and what a `Ref` holds is never lent, since the
 // callee can replace it while it reads it.
-type W(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)
+type W(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)
 
-def w(n: Int): W => W(n, n, n, n, n, n, n, n, n, n)
+def w(n: Int): W => W(n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n)
 def peek(x: W, r: Ref<W>): Int {
     r.set(w(2))
     x.a

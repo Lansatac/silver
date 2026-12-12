@@ -2,7 +2,7 @@
 // scalar at a time, which stays in memory. The array is a String's bytes, whose block has no count
 // that a later drop would read, so optimized code can keep only xs - k across the loop's
 // allocations unless the local's memory is kept.
-type Db(xs: [UInt8], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int)
+type Db(xs: [UInt8], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int)
 
 def make(n: Int): String {
     mutable val s = "a"
@@ -20,10 +20,10 @@ def noise(i: Int): Int {
 }
 
 def walk(n: Int, k: Int): Int {
-    val db = Db(bytes(make(n)), 1, 2, 3, 4, 5, 6, 0)
+    val db = Db(bytes(make(n)), 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0)
     mutable val sum = 0
     for i in k..32768 + k { sum += Int(db.xs[i - k]) + noise(i) }
-    sum + db.g
+    sum + db.o
 }
 
 def main(): Unit {

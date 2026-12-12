@@ -2,11 +2,11 @@
 // these has to see the value as it was when its argument was evaluated, as a value passed whole
 // does. `Db` holds only numbers, so nothing is counted that could hide a mistake; `Kept` holds an
 // array as well.
-type Inner(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)
+type Inner(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)
 type Db(revision: Int, tables: Inner, more: Inner, x: Int)
 type Kept(revision: Int, items: [Int], tables: Inner)
 
-def inner(n: Int): Inner => Inner(n, n, n, n, n, n, n, n, n, n)
+def inner(n: Int): Inner => Inner(n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n)
 
 def both(db: Db, mutable other: Db): Int {
     other.revision = 9
