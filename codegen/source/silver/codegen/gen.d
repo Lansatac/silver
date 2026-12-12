@@ -3012,7 +3012,7 @@ private final class Generator
     /// nothing.
     private Fragment keepInMemory(Layout layout, string pointer)
     {
-        return Fragment.instruction("call void asm sideeffect \"\", \"*m\"(ptr readonly captures(none) elementtype(%s) %s) #2"
+        return Fragment.instruction("call void asm sideeffect \"\", \"*m\"(ptr readonly nocapture elementtype(%s) %s) #2"
             .format(layout.type, pointer));
     }
 

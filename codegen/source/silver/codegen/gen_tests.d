@@ -131,7 +131,7 @@ void structsOnlyInMemory(string ir, string file = __FILE__, size_t line = __LINE
 
     auto allowed = [" = type ", " = alloca ", " = getelementptr ", " = insertvalue ", " = extractvalue ", "  ret ",
         " = call ", "define ", "call void @llvm.memcpy.", "@silver_alloc(", "@silver_array_append(", " constant ", "attributes #",
-        " global ", "call void asm sideeffect \"\", \"*m\"(ptr readonly captures(none) elementtype(%T."];
+        " global ", "call void asm sideeffect \"\", \"*m\"(ptr readonly nocapture elementtype(%T."];
     auto others = ir.lineSplitter.filter!(text => (text.canFind("%T.") || text.canFind("{"))
         && !text.startsWith("define ") && !text.startsWith("declare ") && !allowed.canFind!(use => text.canFind(use))).array;
     auto calls = ir.lineSplitter.filter!(text => text.canFind(" = call ") && text.canFind("%T.") && !text.canFind(" = call %T.")
@@ -901,7 +901,7 @@ unittest
         ~ "    for i in 0..n { sum += db.xs[i % 3]; ys ~= [i] }\n    sum + ys[0] + db.o\n}\n"
         ~ "def main(): Unit {\n    val db = Db([1, 2, 3], 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)\n    printl(walk(db, 5))\n}";
     auto ir = generateSource(source);
-    auto keep = "  call void asm sideeffect \"\", \"*m\"(ptr readonly captures(none) elementtype(%T.";
+    auto keep = "  call void asm sideeffect \"\", \"*m\"(ptr readonly nocapture elementtype(%T.";
     auto walk = functionLines(ir, "define internal i64 @\"main.walk\"");
     // At the loop's head, since it appends, and where it's left: `db` by its address, `ys` loaded.
     walk.filter!(text => text.startsWith(keep)).map!(text => text.split(" ")[$ - 2 .. $].join(" ")).array
