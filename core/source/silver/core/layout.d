@@ -8,6 +8,12 @@ import std.algorithm : all, any, canFind;
 import silver.core.nodes : Program;
 import silver.sema : Type, TypeTable;
 
+/// The most scalars a part of a value is made of, in the compiled backend, to be laid out among its
+/// holder's own and moved a scalar at a time. A wider part (a field, a tuple's element, an option's
+/// or an error union's payload) is a struct of its own in its holder's layout, so it has an address
+/// and is moved with one copy, and a wider value in memory is moved with one copy.
+enum size_t narrowest = 8;
+
 final class ValueLayout
 {
     private const TypeTable _types;

@@ -122,6 +122,26 @@ string[] functionLines(string ir, string first, string file = __FILE__, size_t l
     return lines[start .. start + lines[start .. $].countUntil("}")];
 }
 
+/// Fails the test unless every line of `ir` naming a struct is one that lays a value out in memory,
+/// builds one to return it, or takes one apart after a call: a struct is never another
+/// instruction's operand or result.
+void structsOnlyInMemory(string ir, string file = __FILE__, size_t line = __LINE__)
+{
+    import std.string : lineSplitter;
+
+    auto allowed = [" = type ", " = alloca ", " = getelementptr ", " = insertvalue ", " = extractvalue ", "  ret ",
+        " = call ", "define ", "call void @llvm.memcpy.", "@silver_alloc(", "@silver_array_append(", " constant ", "attributes #",
+        " global "];
+    auto others = ir.lineSplitter.filter!(text => (text.canFind("%T.") || text.canFind("{"))
+        && !text.startsWith("define ") && !text.startsWith("declare ") && !allowed.canFind!(use => text.canFind(use))).array;
+    auto calls = ir.lineSplitter.filter!(text => text.canFind(" = call ") && text.canFind("%T.") && !text.canFind(" = call %T.")
+        && !text.canFind("ptrtoint")).array;
+    if (others.length > 0 || calls.length > 0)
+    {
+        throw new AssertError("A struct is an operand or result in:\n" ~ (others ~ calls).join("\n"), file, line);
+    }
+}
+
 @("codegen compiles an empty main into a program that exits cleanly and prints nothing")
 unittest
 {
@@ -423,16 +443,8 @@ type Node(value: Int, next: Node?)
     ir.should.contain("getelementptr " ~ node);
 
     // A struct is laid out in memory, built to be returned and taken apart after a call, and is
-    // never another instruction's operand or result: every line naming one is one of these.
-    import std.string : lineSplitter;
-
-    auto allowed = [" = type ", " = alloca ", " = getelementptr ", " = insertvalue ", " = extractvalue ", "  ret ",
-        " = call ", "define ", "call void @llvm.memcpy.", "@silver_alloc(", "@silver_array_append(", " constant ", "attributes #"];
-    auto others = ir.lineSplitter.filter!(text => (text.canFind("%T.") || text.canFind("{"))
-        && !text.startsWith("define ") && !allowed.canFind!(use => text.canFind(use)));
-    others.should.equal(cast(string[])[]);
-    ir.lineSplitter.filter!(text => text.canFind(" = call ") && text.canFind("%T.") && !text.canFind(" = call %T.")
-        && !text.canFind("ptrtoint")).should.equal(cast(string[])[]);
+    // never another instruction's operand or result.
+    structsOnlyInMemory(ir);
 
     Run run;
     if (!compileAndRun(source, run)) return;
@@ -541,6 +553,100 @@ unittest
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("Wide(12, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1)\nBox(Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))\n12\n"
         ~ "15\n");
+}
+
+@("a part of a value wider than eight scalars is a struct of its own in its holder's layout, and a type without one is laid out as before")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "type Around(inner: Wide)\n"
+        ~ "type Small(x: Int, y: Bool)\n"
+        ~ "type Holder(s: Small, t: Small, n: Int)\n"
+        ~ "def pick(two: Two, which: Bool): Wide? => if which => two.left else None\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n    val two = Two(w, w with (j = 20), 3)\n"
+        ~ "    val all = [two, two with (n = 4)]\n    printl(all[1].right.j + all[1].n)\n"
+        ~ "    printl(pick(two, true))\n    printl((two.left, 5))\n    printl([Around(w)][0].inner.c)\n"
+        ~ "    val h = Holder(Small(1, true), Small(2, false), 3)\n    printl([h, h][1])\n}";
+    auto ir = generateSource(source);
+
+    // A type with nothing wider is laid out as its scalars one after another, as it always was,
+    // and an array's element is that size.
+    auto holder = structNamed(ir, "{ i64, i8, i64, i8, i64 }");
+    ir.should.contain("getelementptr (" ~ holder ~ ", ptr null, i32 1)");
+    // A field, a tuple's element and an option's payload wider than that are structs of their own,
+    // and a record around one value is laid out as that value.
+    auto wide = structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }");
+    auto two = structNamed(ir, "{ " ~ wide ~ ", " ~ wide ~ ", i64 }");
+    ir.should.contain("getelementptr (" ~ two ~ ", ptr null, i32 1)");
+    structNamed(ir, "{ i8, " ~ wide ~ " }");
+    structNamed(ir, "{ " ~ wide ~ ", i64 }");
+    ir.should.not.contain("{ " ~ wide ~ " }");
+    // A function still returns its result's scalars one after another.
+    ir.should.contain("define internal " ~ structNamed(ir, "{ i8, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }")
+        ~ " @\"main.pick\"");
+    structsOnlyInMemory(ir);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("24\nSome(Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10))\n(Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), 5)\n3\n"
+        ~ "Holder(Small(1, true), Small(2, false), 3)\n");
+    optimized.should.equal(run);
+}
+
+@("moving a part of a value wider than eight scalars from one place to another is one copy, not a load and store a scalar")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
+        ~ "def twice(mutable two: Two): Unit {\n    bump(mutable two.left)\n}\n"
+        ~ "def mirrored(two: Two): Two => two with (left = two.right)\n"
+        ~ "def first(maybe: Wide?): Int {\n    if val w = maybe => w.a + w.j else 0\n}\n"
+        ~ "def swapped(mutable two: Two): Unit {\n    two = two with (left = two.right, right = two.left)\n}\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n    mutable val two = Two(w, w with (a = 20), 3)\n"
+        ~ "    twice(mutable two)\n    printl(two.left.a)\n    printl(mirrored(two).left.a)\n"
+        ~ "    printl(first(two.right))\n    printl(first(None))\n    swapped(mutable two)\n    printl(two.left.a * 100 + two.right.a)\n}";
+    auto ir = generateSource(source);
+
+    string[] body(string name)
+    {
+        import std.algorithm : countUntil;
+        import std.string : lineSplitter;
+
+        auto lines = ir.lineSplitter.array;
+        auto start = lines.countUntil!(text => text.startsWith("define ") && text.canFind("@\"main." ~ name ~ "\"("));
+        assert(start >= 0, "no function " ~ name);
+        return lines[start .. start + lines[start .. $].countUntil("}")];
+    }
+
+    size_t copies(string[] lines) => lines.count!(text => text.canFind("@llvm.memcpy"));
+    size_t scalarStores(string[] lines) => lines.count!(text => text.canFind("  store i64"));
+    size_t loads(string[] lines) => lines.count!(text => text.canFind(" = load "));
+
+    // The field taken out for the mutable argument and put back: a copy each way.
+    auto twice = body("twice");
+    copies(twice).should.equal(2);
+    scalarStores(twice).should.equal(0);
+    loads(twice).should.equal(0);
+    // The parameter's scalars arriving and the result's leaving; the field copied from the other
+    // and the whole copied to the result in between.
+    auto mirrored = body("mirrored");
+    scalarStores(mirrored).should.equal(21);
+    loads(mirrored).should.equal(21);
+    copies(mirrored).should.be.greaterThan(1);
+    // The option copied to its local and the payload bound from it; then the tag and two fields read.
+    auto first = body("first");
+    copies(first).should.equal(2);
+    loads(first).should.equal(3);
+    // Two fields swapped: each read before either is written.
+    auto swapped = body("swapped");
+    scalarStores(swapped).should.be.lessThan(11);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("2\n20\n30\n0\n2002\n");
+    optimized.should.equal(run);
 }
 
 @("codegen reads a local's value before the code that assigns the local, in an array, an append and a record")
