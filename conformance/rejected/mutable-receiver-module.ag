@@ -1,0 +1,4 @@
+// A function named through its module has no receiver for `&.` to mark.
+def main(): Unit {
+    lang&.printl(1)
+}

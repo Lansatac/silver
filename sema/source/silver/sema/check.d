@@ -5103,15 +5103,37 @@ private final class TypeChecker
         return _types.bool_;
     }
 
+    /// A call that isn't a method call, which `&.` can't mark: that's reported unless the call is
+    /// wrong already, since then it's only what made it miss a method.
     private Type synthesizeCall(const Expr expr, const CallExpr call, BodyContext ctx, Type expected, Fitted* within = null)
+    {
+        if (!isMarkedCall(call)) return synthesizeUnmarkedCall(expr, call, ctx, expected, within);
+        auto before = _collector.diagnostics.length;
+        auto type = synthesizeUnmarkedCall(expr, call, ctx, expected, within);
+        // A name resolution couldn't find was reported before checking began.
+        auto callee = call.callee.span;
+        bool inCall(const Diagnostic d) => d.span.file == callee.file && d.span.start >= callee.start && d.span.end <= callee.end;
+        if (_collector.diagnostics[before .. $].any!(d => d.severity == Severity.Error)
+            || _collector.diagnostics[0 .. before].any!(d => d.severity == Severity.Error && inCall(d))) return type;
+        (*call.callee).kind.match!(
+            (const MemberAccess m) {
+                if (isModulePath(*m.object))
+                {
+                    _collector.reportError(DiagnosticCode.MutabilityMismatch, call.callee.span,
+                        "`%s` is named through its module, so it's called with `.`: `&.` marks a receiver that a function changes"
+                            .format(m.member));
+                }
+                else rejectMarkedReceiver(call, "`%s` isn't a function the receiver is passed to".format(m.member));
+            },
+            (_) {},
+        );
+        return _types.error;
+    }
+
+    private Type synthesizeUnmarkedCall(const Expr expr, const CallExpr call, BodyContext ctx, Type expected, Fitted* within)
     {
         Type[] typed;
         auto reported = _collector.diagnostics.length;
-        if (isMarkedCall(call))
-        {
-            auto member = (*call.callee).kind.match!((const MemberAccess m) => m.member, _ => "");
-            rejectMarkedReceiver(call, "`%s` isn't a function the receiver is passed to".format(member));
-        }
         if (auto candidates = call.callee.id in _resolutions.overloads)
         {
             typed = new Type[call.args.length];
@@ -8845,7 +8867,10 @@ private final class TypeChecker
         auto marked = isMarkedCall(call);
         Type asField()
         {
-            if (marked) rejectMarkedReceiver(call, "`%s` isn't a function the receiver is passed to".format(member));
+            if (marked && objectType != _types.error)
+            {
+                rejectMarkedReceiver(call, "`%s` isn't a function the receiver is passed to".format(member));
+            }
             rejectTypeArguments(typeArgs, member, call.callee.span);
             auto calleeType = fieldOf(*call.callee, member, objectType);
             _typing.exprTypes[call.callee.id] = calleeType;

@@ -1792,6 +1792,7 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                         "`?.` and `&.` don't combine, since what's before `?.` isn't a place; take the value out into a `mutable val` first")
                 }
                 if !isMemberName(kindAt(p, 1)) {
+                    p.pos += 1
                     fail failure(p, "a function's name after `&.`")
                 }
                 p.pos += 2

@@ -1554,7 +1554,11 @@ private final class Parser
                     throw error(Span(file, tokens[pos - 1].start, tokens[pos].end),
                         "`?.` and `&.` don't combine, since what's before `?.` isn't a place; take the value out into a `mutable val` first");
                 }
-                if (!isMemberName(kindAt(1))) throw failure("a function's name after `&.`");
+                if (!isMemberName(kindAt(1)))
+                {
+                    pos++;
+                    throw failure("a function's name after `&.`");
+                }
                 auto changed = text(tokens[pos + 1]);
                 pos += 2;
                 lhs = Expr(ids.next!Expr, through(), ExprKind(MemberAccess(boxed(lhs), changed, null, true)));
