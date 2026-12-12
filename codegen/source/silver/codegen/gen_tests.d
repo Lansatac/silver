@@ -123,15 +123,15 @@ string[] functionLines(string ir, string first, string file = __FILE__, size_t l
 }
 
 /// Fails the test unless every line of `ir` naming a struct is one that lays a value out in memory,
-/// builds one to return it, or takes one apart after a call: a struct is never another
-/// instruction's operand or result.
+/// builds one to return it, takes one apart after a call, or keeps one in memory alive: a struct is
+/// never another instruction's operand or result.
 void structsOnlyInMemory(string ir, string file = __FILE__, size_t line = __LINE__)
 {
     import std.string : lineSplitter;
 
     auto allowed = [" = type ", " = alloca ", " = getelementptr ", " = insertvalue ", " = extractvalue ", "  ret ",
         " = call ", "define ", "call void @llvm.memcpy.", "@silver_alloc(", "@silver_array_append(", " constant ", "attributes #",
-        " global "];
+        " global ", "call void asm sideeffect \"\", \"*m\"(ptr readonly captures(none) elementtype(%T."];
     auto others = ir.lineSplitter.filter!(text => (text.canFind("%T.") || text.canFind("{"))
         && !text.startsWith("define ") && !text.startsWith("declare ") && !allowed.canFind!(use => text.canFind(use))).array;
     auto calls = ir.lineSplitter.filter!(text => text.canFind(" = call ") && text.canFind("%T.") && !text.canFind(" = call %T.")
@@ -884,6 +884,51 @@ unittest
     auto kept = functionLines(ir, "define internal i64 @\"main.total\"").filter!(text => text.canFind("asm sideeffect"))
         .map!(text => text.findSplitBefore("(")[0]).array;
     kept.should.equal(["  call void asm sideeffect \"\", \"r,r,r,r,r,r\"", "  call void asm sideeffect \"\", \"r\""]);
+}
+
+// With `memory(inaccessiblemem: readwrite)` alone, clang -O2 keeps the slot and deletes every store to
+// it, and a keep that keeps nothing passes every test that runs a program.
+@("a value wider than eight scalars is kept alive in its memory, whose stores the optimizer keeps and whose pointers a loop doesn't load again")
+unittest
+{
+    import std.algorithm : all;
+    import std.file : readText;
+    import std.string : lineSplitter;
+    import silver.codegen.toolchain : optimizeIr;
+
+    auto source = "type Db(xs: [Int], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int)\n"
+        ~ "def walk(db: Db, n: Int): Int {\n    mutable val sum = 0\n    mutable val ys: [Int] = []\n"
+        ~ "    for i in 0..n { sum += db.xs[i % 3]; ys ~= [i] }\n    sum + ys[0] + db.g\n}\n"
+        ~ "def main(): Unit {\n    val db = Db([1, 2, 3], 1, 2, 3, 4, 5, 6, 7)\n    printl(walk(db, 5))\n}";
+    auto ir = generateSource(source);
+    auto keep = "  call void asm sideeffect \"\", \"*m\"(ptr readonly captures(none) elementtype(%T.";
+    auto walk = functionLines(ir, "define internal i64 @\"main.walk\"");
+    // At the loop's head, since it appends, and where it's left: `db` by its address, `ys` loaded.
+    walk.filter!(text => text.startsWith(keep)).map!(text => text.split(" ")[$ - 2 .. $].join(" ")).array
+        .should.equal(["%db) #2", "%db) #2"]);
+    walk.count!(text => text.canFind("asm sideeffect \"\", \"r\"")).should.equal(2);
+
+    Run optimized;
+    if (!compileAndRun(source, optimized, Optimization.full)) return;
+    optimized.output.should.equal("16\n");
+
+    Toolchain toolchain;
+    if (findToolchain(toolchain) !is null) return;
+    auto directory = buildPath(tempDir, "silver-codegen-" ~ randomUUID().toString());
+    mkdirRecurse(directory);
+    scope (exit) rmdirRecurse(directory);
+    write(buildPath(directory, "main.ll"), ir);
+    optimizeIr(toolchain, buildPath(directory, "main.ll"), buildPath(directory, "optimized.ll")).succeeded.should.equal(true);
+    auto lines = readText(buildPath(directory, "optimized.ll")).lineSplitter.array;
+    // Once `walk` is inlined, what's kept is `main`'s slot.
+    auto kept = lines.filter!(text => text.canFind("asm sideeffect \"\", \"*m\"")).map!(text => text.findSplitBefore(") #")[0]
+        .split(" ")[$ - 1]).array;
+    kept.length.should.equal(3);
+    auto slot = kept[0];
+    kept.all!(name => name == slot).should.equal(true);
+    lines.any!(text => text.canFind(" = alloca %T.") && text.startsWith("  " ~ slot ~ " ")).should.equal(true);
+    lines.any!(text => text.startsWith("  store ptr ") && text.canFind(", ptr " ~ slot ~ ",")).should.equal(true);
+    lines.any!(text => text.canFind(" = load ") && text.canFind("ptr " ~ slot ~ ",")).should.equal(false);
 }
 
 @("codegen marks what lets clang optimize, and an optimized program prints and panics as an unoptimized one does")

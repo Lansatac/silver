@@ -586,8 +586,9 @@ private final class Generator
     /// and the runtime's functions are `nothrow`. The unwind tables stay, for a debugger and for
     /// a D `Error` leaving the runtime, which `nothrow` doesn't rule out.
     private enum functionAttributes = "attributes #0 = { nounwind uwtable }\n"
-        // `keepAlive`'s asm.
-        ~ "attributes #1 = { nounwind willreturn memory(inaccessiblemem: readwrite) }\n";
+        // `keepAlive`'s asm for values in registers, and `keepInMemory`'s for values in memory.
+        ~ "attributes #1 = { nounwind willreturn memory(inaccessiblemem: readwrite) }\n"
+        ~ "attributes #2 = { nounwind willreturn memory(argmem: read, inaccessiblemem: readwrite) }\n";
 
     /// `silver_main`, which the runtime calls once druntime has started, and the C `main` that starts it.
     private string emitEntry()
@@ -2951,15 +2952,20 @@ private final class Generator
     /// while LLVM may keep only a pointer derived from one: a loop reading `xs[i - k]` can hold
     /// `xs - 8k`, which is in no block of ours, and drop `xs`. Each `asm` is opaque, so the value
     /// it's given has to be kept in a register or the frame up to it, which the collector scans;
-    /// it touches no memory LLVM can see, so nothing else is held back. A loop keeps the locals
-    /// declared before it that it names where it's left, which is outside it, and at its head
-    /// only when it calls something that stays a call, so a loop that becomes free of calls is
-    /// optimized as before. This covers the shapes known to need it; it isn't a proof.
+    /// it touches no memory LLVM can see but what it's given, so nothing else is held back. A loop
+    /// keeps the locals declared before it that it names where it's left, which is outside it, and
+    /// at its head only when it calls something that stays a call, so a loop that becomes free of
+    /// calls is optimized as before. This covers the shapes known to need it; it isn't a proof.
     ///
-    /// The pointers go to as few `asm`s as their registers allow, since LLVM's inliner counts each
-    /// as a call: a range's `next` that's left a loop is otherwise too costly to inline.
+    /// A value wider than `narrowest` is in memory already, so its memory is kept (`keepInMemory`).
+    /// A narrower one's pointers are loaded and go to as few `asm`s as their registers allow, which
+    /// leaves the slot free to be promoted, as a range's state must be to be optimized; LLVM's
+    /// inliner counts each `asm` as a call, and a range's `next` that's left a loop is otherwise
+    /// too costly to inline.
     private Fragment keepAlive(const(Local)[] locals, Span span)
     {
+        import std.range : iota;
+
         enum perAsm = 6;
         Fragment code;
         string[] values;
@@ -2980,9 +2986,15 @@ private final class Generator
             auto layout = layoutOf(local.type, span);
             // An array's elements are kept; its header is in the same block.
             auto headers = countedAt(local.type, span).map!(counted => counted.header).array;
-            foreach (i, scalar; layout.scalars)
+            auto pointers = layout.scalars.length.iota.filter!(i => layout.scalars[i] == "ptr" && !headers.canFind(i));
+            if (pointers.empty) continue;
+            if (layout.width > narrowest)
             {
-                if (scalar != "ptr" || headers.canFind(i)) continue;
+                code = code.then(keepInMemory(layout, slot));
+                continue;
+            }
+            foreach (i; pointers)
+            {
                 auto value = loadScalars(layout, slot, i, 1);
                 code = code.then(value);
                 values ~= value.value;
@@ -2991,6 +3003,17 @@ private final class Generator
         }
         flush();
         return code.withValue(null);
+    }
+
+    /// Makes LLVM keep the value laid out as `layout` at `pointer` in that memory, as it is now,
+    /// until this point. The `asm` reads it, so every store before it stays, and writes nothing,
+    /// so what's loaded from it before can be used after: a loop's pointers aren't loaded again
+    /// on each iteration. Without the read, LLVM deletes the stores, and the memory it keeps holds
+    /// nothing.
+    private Fragment keepInMemory(Layout layout, string pointer)
+    {
+        return Fragment.instruction("call void asm sideeffect \"\", \"*m\"(ptr readonly captures(none) elementtype(%s) %s) #2"
+            .format(layout.type, pointer));
     }
 
     private Fragment emit(const Expr e, const Return return_)
