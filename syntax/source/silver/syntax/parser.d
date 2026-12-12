@@ -2604,3 +2604,14 @@ unittest
     assert(error("(a, b) += (1, 2)").diagnostic.code == DiagnosticCode.ParseError);
     assert(error("(a, _) ~= ([1], [2])").diagnostic.code == DiagnosticCode.ParseError);
 }
+
+@("`&.` without a function's name after it says what came instead")
+unittest
+{
+    import std.algorithm : canFind;
+    import std.exception : collectException;
+    import silver.syntax.parse : parse;
+
+    auto e = collectException!ParseException(parse("def main(): Unit {\n    t&.0()\n}", "test", new NodeIds));
+    assert(e !is null && !e.diagnostic.message.canFind("got `&.`"), e is null ? "accepted" : e.diagnostic.message);
+}

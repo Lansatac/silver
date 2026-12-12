@@ -3305,6 +3305,16 @@ unittest
     analyzed(decls ~ "    val r = qq&.g()\n}").shouldReport(DiagnosticCode.MutabilityMismatch, At("qq", 2));
 }
 
+@("x&.f() on a receiver or function that's already an error reports only that error")
+unittest
+{
+    enum decls = "def bump(mutable n: Int): Unit => ()\ndef read(n: Int): Int => n\ndef main(): Unit {\n    mutable val qq = 1\n";
+    analyzed(decls ~ "    nope&.bump()\n}").shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
+    analyzed(decls ~ "    qq.nope()&.bump()\n}").shouldReport(DiagnosticCode.UnknownMember, At("qq", 2));
+    analyzed(decls ~ "    qq&.nope()\n}").shouldReport(DiagnosticCode.UnknownMember, At("qq", 2));
+    analyzed(decls ~ "    qq&.read()&.bump()\n}").shouldReport(DiagnosticCode.MutabilityMismatch, At("qq", 2));
+}
+
 @("a later mutable argument of x.f(...) is fine, and still has to be marked")
 unittest
 {
