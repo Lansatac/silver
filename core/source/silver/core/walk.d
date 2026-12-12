@@ -108,6 +108,17 @@ const(Local) rootOf(const Expr place)
     );
 }
 
+/// Whether `e` is what `local` holds at `path`: the local itself, or its fields one inside another,
+/// `path` giving each field's index from the outside in.
+bool isPathOf(const Expr e, const Local local, const size_t[] path)
+{
+    return e.kind.match!(
+        (const LocalRef use) => path.length == 0 && use.local is local,
+        (const Field field) => path.length > 0 && field.index == path[$ - 1] && isPathOf(*field.object, local, path[0 .. $ - 1]),
+        (_) => false,
+    );
+}
+
 /// Whether evaluating `e` can change what one of `locals`, mutable locals of the function `e` is
 /// in, holds: it assigns one, assigns an element of one, takes something out of one, or passes one
 /// to a mutable param. `isMutableArgument` says whether argument `index` of a `Call` or

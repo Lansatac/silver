@@ -3057,7 +3057,7 @@ private final class Generator
     {
         return e.kind.match!(
             (const Update update) {
-                if (!isPath(*update.object, local, path)) return false;
+                if (!isPathOf(*update.object, local, path)) return false;
                 auto at = offset + storedAt(type, update.index, span).offset;
                 if (!isBoxedField(type, update.index)
                     && replacesPath(*update.value, local, fieldTypes(type)[update.index], path ~ update.index, at, leaf, span))
@@ -3068,16 +3068,6 @@ private final class Generator
                 leaf = Replaced(type, update.index, at, update.value);
                 return true;
             },
-            _ => false,
-        );
-    }
-
-    /// Whether `e` is what `local` holds at `path`: the local itself, or its fields one inside another.
-    private static bool isPath(const Expr e, const Local local, const size_t[] path)
-    {
-        return e.kind.match!(
-            (const LocalRef use) => path.length == 0 && use.local is local,
-            (const Field field) => path.length > 0 && field.index == path[$ - 1] && isPath(*field.object, local, path[0 .. $ - 1]),
             _ => false,
         );
     }
