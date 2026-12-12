@@ -1,0 +1,39 @@
+// A value too wide to pass a scalar at a time goes as an address however it's called: directly,
+// through a function value, a named function's thunk or a lambda, at a generic instance on either
+// side of that width, and passed on from one function to the next.
+type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, flag: Bool)
+type Pair<A, B>(first: A, second: B)
+type Nest(left: Wide, right: Wide, tag: String)
+
+def wide(n: Int): Wide => Wide(n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7, n + 8, n % 2 == 0)
+def total(w: Wide): Int => w.a + w.i + (if w.flag => 1000 else 0)
+def apply<T>(f: (T) -> Int, x: T): Int => f(x)
+def firstOf<A, B>(p: Pair<A, B>): A => p.first
+def both<A, B>(p: Pair<A, B>, f: (A) -> Int, g: (B) -> Int): Int => f(p.first) + g(p.second)
+
+// Passed on unchanged, a field of it passed on, and passed on in tail position.
+def outer(n: Nest, depth: Int): Int => if depth == 0 => total(n.left) * 10 + total(n.right) else middle(n, depth - 1)
+def middle(n: Nest, depth: Int): Int => outer(n, depth)
+def onLeft(n: Nest): Int => apply(total, n.left) + apply((w: Wide) => w.b, n.right)
+def withChanged(n: Nest, k: Int): Int => if k == 0 => total(n.left) else withChanged(n with (left = n.left with (a = n.left.a + 1)), k - 1)
+
+def main(): Unit {
+    val w = wide(2)
+    val f: (Wide) -> Int = total
+    val g = (x: Wide) => x.b * 2
+    printl("{total(w)} {f(w)} {g(w)} {apply(total, w)} {apply(g, wide(3))}")
+    val functions = [total, g, (x: Wide) => x.c]
+    mutable val sum = 0
+    for h in functions { sum += h(w) }
+    printl(sum)
+
+    // Two Ints are narrow, two Wides aren't, and one of each is wide.
+    val narrow = Pair(1, 2)
+    val pairs = Pair(w, wide(5))
+    val mixed = Pair(3, w)
+    printl("{firstOf(narrow)} {firstOf(pairs).a} {firstOf(mixed)}")
+    printl("{both(narrow, (x: Int) => x, (y: Int) => y * 10)} {both(pairs, total, total)} {both(mixed, (x: Int) => x, g)}")
+
+    val nest = Nest(wide(1), wide(4), "n")
+    printl("{outer(nest, 5)} {onLeft(nest)} {withChanged(nest, 3)}")
+}

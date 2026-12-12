@@ -1,0 +1,53 @@
+import lang.ref
+
+// A wide value lent to a callee is the caller's to change afterwards: what the callee keeps of it,
+// returns or captures is the value it was given, and what a `Ref` holds is never lent, since the
+// callee can replace it while it reads it.
+type W(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)
+
+def w(n: Int): W => W(n, n, n, n, n, n, n, n, n, n)
+def peek(x: W, r: Ref<W>): Int {
+    r.set(w(2))
+    x.a
+}
+def through(f: (W, Ref<W>) -> Int, x: W, r: Ref<W>): Int => f(x, r)
+def changed(x: W, r: Ref<W>): Int {
+    r.update((old: W) => old with (a = old.a + x.a))
+    x.a
+}
+
+def same(x: W): W => x
+def kept(x: W): [W] => [x, x with (b = 7)]
+def later(x: W): () -> Int => () => x.a + x.b
+def boxed(x: W): W? => Some(x)
+
+def main(): Unit {
+    val r = Ref(w(1))
+    printl("1 {peek(r.get(), r)} {r.get().a}")
+    r.set(w(1))
+    printl("2 {through(peek, r.get(), r)} {r.get().a}")
+    printl("3 {changed(r.get(), r)} {r.get().a}")
+
+    mutable val local = w(5)
+    val g = (x: W) => x.a + local.a
+    local.a = 6
+    printl("4 {g(local)} {local.a}")
+    val h: (W) -> Int = g
+    local = w(9)
+    printl("5 {h(local)}")
+
+    mutable val held = w(1)
+    val returned = same(held)
+    val list = kept(held)
+    val closure = later(held)
+    val option = boxed(held)
+    held.a = 100
+    held = w(200)
+    printl("6 {returned.a} {list[0].a} {list[1].b} {closure()} {option?.a ?? 0} {held.a}")
+
+    mutable val xs = [w(1), w(2)]
+    for x in xs {
+        xs[0] = w(9)
+        printl("7 {x.a} {same(x).a}")
+    }
+}

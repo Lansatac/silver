@@ -5,8 +5,8 @@ module silver.codegen.gen_tests;
 version (unittest):
 
 import core.exception : AssertError;
-import std.algorithm : any, canFind, count, endsWith, filter, findSplitBefore, map, splitter, startsWith;
-import std.array : array, join;
+import std.algorithm : any, canFind, count, endsWith, filter, findSplitAfter, findSplitBefore, map, splitter, startsWith;
+import std.array : array, join, split;
 import std.file : mkdirRecurse, rmdirRecurse, tempDir, write;
 import std.format : format;
 import std.path : buildPath;
@@ -535,9 +535,9 @@ unittest
 
     size_t stores(string[] lines) => lines.count!(text => text.canFind("  store i64"));
     size_t copies(string[] lines) => lines.count!(text => text.canFind("@llvm.memcpy"));
-    // Its parameter's twelve scalars arriving, the two fields swapped, and nothing else.
+    // The two fields swapped, and nothing else: the parameter arrives as its caller's place.
     auto swap = functionLines(ir, "define internal " ~ structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }") ~ " @\"main.swap\"");
-    stores(swap).should.equal(14);
+    stores(swap).should.equal(2);
     copies(swap).should.equal(4);
     // The appended element and the assigned one, which the runtime says where to write. Neither is
     // stored a scalar at a time, as the parameter is.
@@ -629,10 +629,10 @@ unittest
     copies(twice).should.equal(2);
     scalarStores(twice).should.equal(0);
     loads(twice).should.equal(0);
-    // The parameter's scalars arriving and the result's leaving; the field copied from the other
-    // and the whole copied to the result in between.
+    // The result's scalars leaving, the parameter arriving as its caller's place; the field copied
+    // from the other and the whole copied to the result in between.
     auto mirrored = body("mirrored");
-    scalarStores(mirrored).should.equal(21);
+    scalarStores(mirrored).should.equal(0);
     loads(mirrored).should.equal(21);
     copies(mirrored).should.be.greaterThan(1);
     // The option copied to its local and the payload bound from it; then the tag and two fields read.
@@ -705,6 +705,61 @@ unittest
     Run run, optimized;
     if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
     run.output.should.equal("2121\n130\nWide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n");
+    optimized.should.equal(run);
+}
+
+@("a param wider than eight scalars is the address of its caller's place, which the caller lends where it is or copies to a slot that calls share")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "type Narrow(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int)\n"
+        ~ "def total(w: Wide): Int => w.a + w.j\n"
+        ~ "def onward(w: Wide, n: Int): Int => if n == 0 => total(w) else onward(w, n - 1)\n"
+        ~ "def make(n: Int): Wide => Wide(n, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n"
+        ~ "def sum(n: Narrow): Int => n.a + n.h\n"
+        ~ "def change(mutable w: Wide, seen: Wide): Int {\n    w.a = 50\n    seen.a\n}\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n    val two = Two(w, w with (a = 20), 3)\n"
+        ~ "    printl(total(w) + total(two.right) + onward(w, 3))\n"
+        ~ "    printl(total(make(2)) + total(make(3)) + total(make(4)) + total(make(5)))\n    printl(total(w with (a = 6)))\n"
+        ~ "    printl(sum(Narrow(1, 2, 3, 4, 5, 6, 7, 8)))\n"
+        ~ "    mutable val m = w\n    printl(change(mutable m, m) * 100 + m.a)\n}";
+    auto ir = generateSource(source);
+
+    // The callee reads through the pointer, which no one writes while it runs, and keeps nothing of it.
+    ir.should.contain("define internal i64 @\"main.total\"(ptr noalias nocapture nonnull readonly %w)");
+    ir.should.contain("define internal i64 @\"main.onward\"(ptr noalias nocapture nonnull readonly %w, i64 %n)");
+    // A value eight scalars wide is still its scalars.
+    ir.should.contain("define internal i64 @\"main.sum\"(i64 %n.0, i64 %n.1, i64 %n.2, i64 %n.3, i64 %n.4, i64 %n.5, i64 %n.6, i64 %n.7)");
+    // The callee reads only what it uses and stores nothing.
+    auto total = functionLines(ir, "define internal i64 @\"main.total\"(");
+    total.count!(text => text.canFind(" = load ")).should.equal(2);
+    total.count!(text => text.canFind("  store ")).should.equal(0);
+    // Passed on as it came.
+    functionLines(ir, "define internal i64 @\"main.onward\"(").count!(text => text.canFind("(ptr %w, i64 ")).should.equal(1);
+
+    auto main = functionLines(ir, "define internal void @\"main.main\"(");
+    auto wide = structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }");
+    // A local and a field of one are lent where they are.
+    main.count!(text => text.canFind("@\"main.total\"(ptr %w.addr)")).should.equal(1);
+    main.count!(text => text.canFind("@\"main.onward\"(ptr %w.addr, i64 3)")).should.equal(1);
+    // `two.right`'s address: once to write it when `two` is made, once to lend it.
+    main.count!(text => text.canFind("getelementptr " ~ structNamed(ir, "{ " ~ wide ~ ", " ~ wide ~ ", i64 }")
+        ~ ", ptr %two.addr, i32 0, i32 1")).should.equal(2);
+    // The four results of `make` are each written to a slot, and they share one, since none is in
+    // use once its call returns, as does the copy of `m` that `change` is given while `m` is passed
+    // to it mutably. With `w`, `m` and the local a `with` is built in, which is lent where it is,
+    // that's at most four slots of the type.
+    main.count!(text => text.canFind(" = alloca " ~ wide)).should.be.lessThan(5);
+    auto changed = main.filter!(text => text.canFind("@\"main.change\"(")).array;
+    changed.length.should.equal(1);
+    auto passed = changed[0].findSplitAfter("@\"main.change\"(")[1].findSplitBefore(")")[0].split(", ");
+    passed.length.should.equal(2);
+    passed[0].should.not.equal(passed[1]);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("52\n54\n16\n9\n150\n");
     optimized.should.equal(run);
 }
 

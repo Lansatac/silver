@@ -9,7 +9,7 @@ import silver.ast : Diagnostic, DiagnosticCode, DiagnosticException, SourceMap, 
 import silver.codegen.frames : CallGraph, checkedFunctions, definitionBound, frameBound;
 import silver.codegen.runtime_bindings : runtime;
 import silver.core;
-import silver.core.layout : narrowest, ValueLayout;
+import silver.core.layout : narrowest, passedByAddress, ValueLayout;
 import silver.sema : FunctionData, IntegerInfo, Intrinsic, Type;
 
 /// The LLVM IR for `program`, as text. `sources` locates spans for panic messages.
@@ -166,6 +166,10 @@ private struct LayoutPart
 private struct Slots
 {
     string[const Local] pointers;
+    /// The params that are their caller's place and aren't `mutable`, which nothing here writes.
+    bool[const Local] borrowed;
+    /// The slot each argument copied for a param passed by address is copied to, by the argument.
+    string[const(Expr)*] temporaries;
     /// The `alloca` of each stack slot, for the top of the entry block.
     string[] allocas;
     /// What `keepAlive` keeps where each loop is left, by label, and which loops can be left: what
@@ -240,6 +244,9 @@ private struct Lifetimes
     /// The loops something leaves other than by an error: a `Break` to or past it, a `Continue`
     /// past it, or a `Return` in it.
     bool[size_t] left;
+    /// The local standing for each argument that is copied to a slot of its own to be passed by
+    /// address, by the argument.
+    Local[const(Expr)*] temporaries;
 
     private struct OpenLoop
     {
@@ -260,6 +267,29 @@ private struct Lifetimes
         starts ~= _clock;
         ends ~= _clock;
         if (_statements.length > 0) _statements[$ - 1] ~= at;
+    }
+
+    /// A slot for `argument`, for a param of `type` laid out as `llvm`, which it's copied to. It is
+    /// in use from now until `release`, once its call has returned.
+    size_t temporary(const(Expr)* argument, Type type, string llvm)
+    {
+        auto local = new Local(".arg", type);
+        temporaries[argument] = local;
+        _clock++;
+        auto at = locals.length;
+        _index[local] = at;
+        locals ~= local;
+        types ~= llvm;
+        starts ~= _clock;
+        ends ~= _clock;
+        return at;
+    }
+
+    /// The temporaries `indices`, whose call has returned, no longer in use.
+    void release(const size_t[] indices)
+    {
+        _clock++;
+        foreach (i; indices) ends[i] = _clock;
     }
 
     /// A read or write of `local`. A local that wasn't declared (one made of nothing) is ignored.
@@ -647,6 +677,13 @@ private final class Generator
         {
             auto passed = paramTypes(param, span);
             auto names = incoming(param, passed.length);
+            // A param passed by address is read in its caller's place, which nothing writes until
+            // the call returns, and copied out wherever it's kept.
+            if (param in _function.slots.borrowed)
+            {
+                params ~= "ptr noalias nocapture nonnull readonly " ~ names[0];
+                continue;
+            }
             foreach (i, type; passed) params ~= type ~ " " ~ names[i];
             // A mutable param's slot is its caller's, which it was passed.
             if (!param.mutable) receive = receive.then(storeScalars(layoutOf(param.type, span), _function.slots[param], 0, names));
@@ -1147,8 +1184,10 @@ private final class Generator
         {
             auto passed = paramTypes(param, func.body.span);
             if (passed.length == 0) continue;
-            if (param.mutable) slots.bind(param, incoming(param, 1)[0]);
-            lifetimes.declare(param, param.mutable ? null : llvmType(param.type, func.body.span));
+            auto byAddress = !param.mutable && isPassedByAddress(param.type, func.body.span);
+            if (byAddress) slots.borrowed[param] = true;
+            if (param.mutable || byAddress) slots.bind(param, incoming(param, 1)[0]);
+            lifetimes.declare(param, param.mutable || byAddress ? null : llvmType(param.type, func.body.span));
         }
         foreach (capture; func.captures)
         {
@@ -1160,6 +1199,7 @@ private final class Generator
         {
             if (lifetimes.types[i] !is null) slots.allocate(local, lifetimes.types[i], lifetimes.starts[i], lifetimes.ends[i]);
         }
+        foreach (argument, local; lifetimes.temporaries) slots.temporaries[argument] = slots[local];
         foreach (label, indices; lifetimes.kept) slots.kept[label] = indices.map!(i => lifetimes.locals[i]).array;
         slots.left = lifetimes.left;
         return slots;
@@ -1182,10 +1222,16 @@ private final class Generator
             (const LocalRef use) => lifetimes.use(use.local),
             (const Break jump) => lifetimes.jump(jump.label, true),
             (const Continue jump) => lifetimes.jump(jump.label, false),
-            (const Call call) => all(call.args),
+            (const Call call) {
+                auto params = _program.functions[call.target].params;
+                traceArguments(lifetimes, call.args, params.map!(p => p.type).array, params.map!(p => p.mutable).array, e.span);
+            },
             (const CallClosure call) {
                 trace(lifetimes, *call.callee);
-                all(call.args);
+                auto signature = functionData(call.callee.type);
+                bool[] mutables;
+                foreach (i; 0 .. signature.params.length) mutables ~= signature.isMutable(i);
+                traceArguments(lifetimes, call.args, signature.params, mutables, e.span);
             },
             (const MakeClosure closure) => all(closure.captures),
             (const ForeignCall call) => all(call.args),
@@ -1239,6 +1285,23 @@ private final class Generator
             (const Move move) => trace(lifetimes, *move.place),
             (const Share share) => trace(lifetimes, *share.value),
         );
+    }
+
+    /// A call's arguments. Each passed by address and not lent in place gets a slot of its own,
+    /// before anything in it is declared, since it's written while it's worked out, and in use
+    /// until the call returns, so the calls of one statement can share one.
+    private void traceArguments(ref Lifetimes lifetimes, const Expr[] args, const Type[] types, const bool[] mutables, Span span)
+    {
+        size_t[] temporaries;
+        foreach (i, ref arg; args)
+        {
+            if (!mutables[i] && isPassedByAddress(types[i], span) && !lentInPlace(args, i, mutables))
+            {
+                temporaries ~= lifetimes.temporary(&arg, types[i], llvmType(types[i], span));
+            }
+            trace(lifetimes, arg);
+        }
+        if (temporaries.length > 0) lifetimes.release(temporaries);
     }
 
     private void trace(ref Lifetimes lifetimes, const Stmt s)
@@ -1435,6 +1498,28 @@ private final class Generator
                 result.operands ~= "ptr " ~ _function.slots[local];
                 continue;
             }
+            if (isPassedByAddress(types[i], span))
+            {
+                auto layout = layoutOf(types[i], span);
+                if (auto temporary = &arg in _function.slots.temporaries)
+                {
+                    result.code = result.code.then(emitInto(arg, layout, *temporary));
+                    result.operands ~= "ptr " ~ *temporary;
+                    continue;
+                }
+                const(Expr)* value = &arg;
+                for (auto inner = blockResult(*value); inner !is null; inner = blockResult(*value))
+                {
+                    result.code = result.code.then(blockStatements(*value));
+                    value = inner;
+                }
+                auto place = placeOf(*value);
+                auto address = place.pointer is null ? Fragment.init : addressOf(place, layout);
+                assert(address.value !is null, "an argument lent in place has an address");
+                result.code = result.code.then(place.code).then(address);
+                result.operands ~= "ptr " ~ address.value;
+                continue;
+            }
             // Evaluated even when it's made of nothing, for what it does.
             auto value = emitExpr(arg);
             result.code = result.code.then(value);
@@ -1451,12 +1536,115 @@ private final class Generator
         return passedAs(param.type, param.mutable, span);
     }
 
-    /// How a param of `type` is passed: an argument for each of its scalars, or one `ptr` to the
-    /// caller's slot when it's mutable. A type made of nothing isn't passed at all.
+    /// How a param of `type` is passed: an argument for each of its scalars, or one `ptr` to a
+    /// place holding the value when it's mutable, where it's the caller's slot, or wide
+    /// (`passedByAddress`). A type made of nothing isn't passed at all.
     private const(string)[] passedAs(Type type, bool mutable, Span span)
     {
         auto scalars = scalarsOf(type, span);
-        return mutable && scalars.length > 0 ? ["ptr"] : scalars;
+        return (mutable && scalars.length > 0) || passedByAddress(scalars.length) ? ["ptr"] : scalars;
+    }
+
+    private bool isPassedByAddress(Type type, Span span)
+    {
+        return passedByAddress(scalarsOf(type, span).length);
+    }
+
+    /// Whether argument `i` of a call, for a param passed by address that isn't `mutable`, is lent
+    /// where it already is rather than copied to a slot of its own. It is when its place is reached
+    /// from a local that nothing can write until the call returns: no later argument writes the
+    /// local and the call doesn't pass it to a `mutable` param. A place in an array's element is
+    /// lent only when nothing later writes anything, since a buffer another local holds alone can
+    /// be written in place, and only from a local that isn't `mutable`. A copy is always right, so
+    /// anything else is copied, what a `Ref` holds among them.
+    private bool lentInPlace(const Expr[] args, size_t i, const bool[] mutables)
+    {
+        auto root = placeRoot(args[i]);
+        if (root is null) return false;
+        auto element = throughElement(args[i]);
+        if (element && (root.mutable || mutables.any)) return false;
+        foreach (j, ref other; args)
+        {
+            if (mutables[j])
+            {
+                if (other.kind.match!((const LocalRef use) => use.local is root, _ => false)) return false;
+            }
+            else if (j > i && (element ? writesAnything(other) : writesAny(other, [root], &isMutableArgument))) return false;
+        }
+        return true;
+    }
+
+    /// Whether evaluating `e` can change what any local holds, or anything in a buffer one holds.
+    private bool writesAnything(const Expr e)
+    {
+        auto found = false;
+        walk(e, (const Expr inner) {
+            inner.kind.match!(
+                (const Call call) {
+                    foreach (i; 0 .. call.args.length) found |= isMutableArgument(inner, i);
+                },
+                (const CallClosure call) {
+                    foreach (i; 0 .. call.args.length) found |= isMutableArgument(inner, i);
+                },
+                (const Move _) { found = true; },
+                (_) {},
+            );
+        }, (const Stmt s) {
+            s.kind.match!(
+                (const Assign _) { found = true; },
+                (const AssignElement _) { found = true; },
+                (_) {},
+            );
+        });
+        return found;
+    }
+
+    /// The local whose memory holds the place `placeOf` finds for `e`, or for a block the place of
+    /// its result once its statements have run, or null when there's no place or it isn't reached
+    /// from a local.
+    private const(Local) placeRoot(const Expr e)
+    {
+        return e.kind.match!(
+            (const Block block) => block.result is null ? null : placeRoot(*block.result),
+            (const LocalRef use) => use.local,
+            (const Field field) {
+                if (!isBoxedField(field.object.type, field.index)) return placeRoot(*field.object);
+                return isOption(e.type) ? null : rootOf(*field.object);
+            },
+            (const Index index) => rootOf(*index.array),
+            (const Payload payload) {
+                auto type = payload.subject.type;
+                if (isBoxedOption(*payload.subject)) return rootOf(*payload.subject);
+                if (isOption(type) || isErrorUnion(type)) return placeRoot(*payload.subject);
+                return rootOf(*payload.subject);
+            },
+            (const Move move) => move.place.kind.match!(
+                (const Index _) => cast(const(Local)) null,
+                _ => placeRoot(*move.place)),
+            _ => cast(const(Local)) null,
+        );
+    }
+
+    /// Whether `e`, a place, is in an array's element.
+    private static bool throughElement(const Expr e)
+    {
+        return e.kind.match!(
+            (const Block block) => block.result !is null && throughElement(*block.result),
+            (const Field field) => throughElement(*field.object),
+            (const Index _) => true,
+            (const Payload payload) => throughElement(*payload.subject),
+            (const Move move) => throughElement(*move.place),
+            _ => false,
+        );
+    }
+
+    private bool isMutableArgument(const Expr call, size_t i)
+    {
+        return call.kind.match!(
+            (const Call direct) => _program.functions[direct.target].params[i].mutable,
+            (const CallClosure through) => functionData(through.callee.type).isMutable(i),
+            (_) => assert(0, "only a call has arguments"),
+        );
     }
 
     /// `code`, followed by the end of its block when `type` is `Never`: whatever follows is never
@@ -2793,6 +2981,7 @@ private final class Generator
     /// and then written; lowering replaces a `with`'s fields one at a time in a temporary.
     private Fragment emit(const Stmt s, const Assign assign)
     {
+        assert(assign.local !in _function.slots.borrowed, "lowering assigns no param that isn't mutable");
         auto slot = _function.slots[assign.local];
         if (slot is null) return emitExpr(assign.value);
         auto layout = layoutOf(assign.local.type, s.span);

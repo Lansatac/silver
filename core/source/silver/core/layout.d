@@ -14,6 +14,12 @@ import silver.sema : Type, TypeTable;
 /// and is moved with one copy, and a wider value in memory is moved with one copy.
 enum size_t narrowest = 8;
 
+/// Whether a param that isn't `mutable`, of a type whose values are `width` scalars in the compiled
+/// backend, is passed as the address of a place holding the value rather than a scalar at a time.
+/// Every function, function value and thunk of a type passes it alike, since this depends on the
+/// param's type alone; which place is passed is the caller's choice.
+bool passedByAddress(size_t width) => width > narrowest;
+
 final class ValueLayout
 {
     private const TypeTable _types;
