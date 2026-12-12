@@ -10178,6 +10178,12 @@ private final class TypeChecker
             if (!bound) reportOpaque(pattern.span, subject, "a pattern on it can only bind it to a name", null);
             return CoveragePattern.init;
         }
+        if (_types.isOption(subject) && standsInsideOption(pattern))
+        {
+            // The type's own name alone is `Some(_)` here, which tests something.
+            auto inner = checkArmPattern(pattern, _types.optionInner(subject), ctx, throughLists, true);
+            return promoted(pattern, inner);
+        }
         return pattern.kind.match!(
             (const VarDecl binding) => checkArmBinding(pattern, binding, subject),
             (const TuplePattern tuple) => checkArmTuple(pattern, tuple, subject, ctx),
@@ -10226,6 +10232,34 @@ private final class TypeChecker
             },
             (const AlternativesPattern _) => assert(0, "alternatives are checked before the subject is looked at"),
         );
+    }
+
+    /// Whether `pattern`, on an option, is one for what the option holds: a literal, or a constructor
+    /// or member's name, none of which an option can be. A binding with a type is too, which
+    /// `checkArmBinding` decides once it has the type.
+    private bool standsInsideOption(const Pattern pattern)
+    {
+        return pattern.kind.match!(
+            (const LiteralPattern _) => true,
+            (const ConstructorPattern constructor) {
+                auto symbol = constructor.type.id in _resolutions.typeResolutions;
+                if (symbol is null) return true;
+                return (*symbol).match!(
+                    (const Id!AliasDecl a) => !_types.isOption(_declarer.aliasType(a)),
+                    (_) => true,
+                );
+            },
+            (_) => false,
+        );
+    }
+
+    /// Records that `pattern` is read inside one more option than it was, and what it covers there,
+    /// given what it covers of the option's value.
+    private CoveragePattern promoted(const Pattern pattern, CoveragePattern inner)
+    {
+        auto already = pattern.id in _typing.patternPromotions;
+        _typing.patternPromotions[pattern.id] = already is null ? 1 : *already + 1;
+        return CoveragePattern("some", [inner]);
     }
 
     /// `p | q`: each alternative is checked against the whole subject, as a lone pattern would be.
@@ -10407,6 +10441,18 @@ private final class TypeChecker
         auto type = _declarer.resolveType(*binding.type);
         _typing.symbolTypes[SymbolId(binding.id)] = type;
         if (type == _types.error) _unresolvedPattern = true;
+        return checkTypedBinding(pattern, type, subject);
+    }
+
+    /// What a binding of `type` covers in `subject`, read inside each option that isn't `type` itself.
+    private CoveragePattern checkTypedBinding(const Pattern pattern, Type type, Type subject)
+    {
+        if (type != _types.error && type != subject && _types.isOption(subject))
+        {
+            auto held = _types.optionInner(subject);
+            _typing.patternSubjects[pattern.id] = held;
+            return promoted(pattern, checkTypedBinding(pattern, type, held));
+        }
         return testsForMember(pattern, type, subject);
     }
 
