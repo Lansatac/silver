@@ -390,6 +390,8 @@ private final class FunctionState
     string[] cImages;
     /// The `alloca` of each slot that `Slots` didn't plan, for the top of the entry block.
     string[] unplanned;
+    /// Each check's block that goes to `panicBlock`, and the location and message it panics with.
+    string[3][] panics;
     private int _nextTemp;
     private int _nextLabel;
 
@@ -399,6 +401,8 @@ private final class FunctionState
     /// Where a function returning several scalars keeps its result, and the block that returns it.
     enum resultSlot = "%.result";
     enum returnBlock = ".return";
+    /// The block holding the function's one call of `silver_panic` for its checks.
+    enum panicBlock = ".panic";
 
     this(Slots slots, Layout returnLayout)
     {
@@ -712,7 +716,8 @@ private final class Generator
         auto whole = Fragment.label(".entry")
             .then(receive)
             .then(body)
-            .then(emitEnding(body.operands, func.body.type == _program.types.never));
+            .then(emitEnding(body.operands, func.body.type == _program.types.never))
+            .then(emitPanics());
 
         // The allocas go right after the entry label.
         auto allocas = _function.slots.allocas.dup;
@@ -2743,15 +2748,32 @@ private final class Generator
             .withValue(null);
     }
 
-    /// Panics with `message` and the location of `span` if the `i1` operand `condition` is true.
+    /// Panics with `message` and the location of `span` if the `i1` operand `condition` is true,
+    /// through the function's one call of `silver_panic` (`emitPanics`).
     private Fragment emitPanicIf(string condition, Span span, string message)
     {
         auto panicLabel = _function.newLabel("panic");
         auto okLabel = _function.newLabel("ok");
+        _function.panics ~= [panicLabel, cString(located(span)), cString(message)];
         return Fragment.branch(condition, panicLabel, okLabel)
             .then(Fragment.label(panicLabel))
-            .then(emitPanic(span, message))
+            .then(Fragment.jump(FunctionState.panicBlock))
             .then(Fragment.label(okLabel));
+    }
+
+    /// The call of `silver_panic` that each of the function's checks goes to, with the location
+    /// and message of the one that failed. LLVM's inliner counts every call in a function, so a
+    /// call for each check would make a small function with several too costly to inline.
+    private Fragment emitPanics()
+    {
+        auto panics = _function.panics;
+        if (panics.length == 0) return Fragment.init;
+        string incoming(size_t at) => panics.map!(p => "[ %s, %%%s ]".format(p[at], p[0])).join(", ");
+        auto location = _function.result("phi ptr " ~ incoming(1));
+        auto message = _function.result("phi ptr " ~ incoming(2));
+        return Fragment.label(FunctionState.panicBlock).then(location).then(message)
+            .then(callRuntime("silver_panic", [location.value, message.value]))
+            .then(Fragment.unreachable());
     }
 
     /// Panics with `message` and the location of `span`, ending the current block.

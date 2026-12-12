@@ -908,6 +908,37 @@ unittest
 // its attributes, and LLVM infers `nounwind` for it without `uwtable`, so the outermost frames get no
 // unwind table. A D Error from the runtime (out of memory) then aborts with "uncaught exception reached
 // top of stack" (status 134), where unoptimized it reaches Thread.join (status 139 there today).
+@("a function's checks share one call of silver_panic, which says where the one that failed is, so a small function with several stays cheap enough to inline")
+unittest
+{
+    import std.file : readText;
+    import silver.codegen.toolchain : optimizeIr;
+
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)\n"
+        ~ "def see(t: Wide, n: Int): Int => t.a * 3 + t.e * 5 + t.j * 7 + n\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n    printl(see(w, 1))\n"
+        ~ "    printl(see(w with (j = 9223372036854775807), 1))\n}";
+    auto ir = generateSource(source);
+    auto see = functionLines(ir, "define internal i64 @\"main.see\"");
+    see.count!(text => text.canFind("@silver_panic(")).should.equal(1);
+    see.count!(text => text == "  br label %.panic").should.equal(6);
+
+    Run plain, optimized;
+    if (!compileAndRun(source, plain) || !compileAndRun(source, optimized, Optimization.full)) return;
+    plain.status.should.equal(101);
+    plain.output.should.equal("99\npanic: main.ag(2,54): Integer overflow\n");
+    optimized.should.equal(plain);
+
+    Toolchain toolchain;
+    if (findToolchain(toolchain) !is null) return;
+    auto directory = buildPath(tempDir, "silver-codegen-" ~ randomUUID().toString());
+    mkdirRecurse(directory);
+    scope (exit) rmdirRecurse(directory);
+    write(buildPath(directory, "main.ll"), ir);
+    optimizeIr(toolchain, buildPath(directory, "main.ll"), buildPath(directory, "optimized.ll")).succeeded.should.equal(true);
+    readText(buildPath(directory, "optimized.ll")).canFind("@main.see(").should.equal(false);
+}
+
 @("silver_main, which an optimized program's main is inlined into, keeps an unwind table")
 unittest
 {
