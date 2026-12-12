@@ -1,0 +1,20 @@
+// A wide argument that is a field of a block's result, which is what a field of a `with` is, has
+// no place until the block has run, so it is read as any value is.
+type Inner(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int)
+type Db(revision: Int, tables: Inner, more: Inner, x: Int)
+
+def inner(n: Int): Inner => Inner(n, n, n, n, n, n, n, n, n, n)
+def db(n: Int): Db => Db(n, inner(n + 1), inner(n + 2), n + 3)
+def see(t: Inner, n: Int): Int => t.a + n
+def two(a: Inner, b: Inner): Int => a.a * 100 + b.a
+
+def main(): Unit {
+    val fixed = db(1)
+    printl("1 {see((fixed with (revision = 4)).more, 0)}")
+    printl("2 {see({ val t = db(5); t }.tables, 0)}")
+    printl("3 {two({ val t = db(5); t }.tables, { val u = db(7); u }.tables)}")
+    mutable val m = db(10)
+    printl("4 {two((m with (x = 1)).tables, { m.tables.a = 99; m }.tables)} {m.tables.a}")
+    printl("5 {two({ val t = m; t }.tables, { m = db(50); m.tables })} {m.revision}")
+    printl("6 {see((m with (tables = inner(3))).tables, { m.tables.a = 8; 0 })} {m.tables.a}")
+}
