@@ -5141,7 +5141,7 @@ private final class TypeChecker
         {
             typed = new Type[call.args.length];
             auto chosen = chooseFunction(*call.callee, spelling(*call.callee), typeArgsOf(*call.callee), distinct(*candidates),
-                call, typed, Receiver.none, ctx);
+                call, typed, Receiver.none, ctx).candidate;
             if (!chosen.isValid)
             {
                 _typing.exprTypes[call.callee.id] = _types.error;
@@ -5214,6 +5214,22 @@ private final class TypeChecker
         int opCmp(const Fit other) const => rank < other.rank ? -1 : rank > other.rank ? 1 : 0;
     }
 
+    /// What kind of thing keeps a function from fitting a call.
+    private enum Misfit
+    {
+        none,
+        /// It takes a different number of arguments or type arguments.
+        arity,
+        /// An argument is marked `&` where its parameter isn't `mutable`, or the other way round.
+        mark,
+        /// It would fit but for the receiver of `x.f()`, which it changes, so it's written `x&.f()`.
+        unmarkedReceiver,
+        /// An argument's type doesn't fit its parameter.
+        type,
+        /// Its type parameters' bounds don't hold.
+        bound,
+    }
+
     /// One candidate of an overloaded call, tried against its arguments.
     private struct Trial
     {
@@ -5221,12 +5237,25 @@ private final class TypeChecker
         Fit[] fits;
         /// How each argument's integer literals read, from what the trial made them.
         int[] readings;
-        /// Why it doesn't fit, or null when it does.
+        /// What kind of thing keeps it from fitting, with `problem` saying it.
+        Misfit misfit;
         string problem;
-        /// Whether it would fit but for an unmarked receiver it changes.
-        bool needsMark;
 
-        bool fitsAll() const => problem is null;
+        bool fitsAll() const => misfit == Misfit.none;
+
+        void fails(Misfit misfit, string problem)
+        {
+            this.misfit = misfit;
+            this.problem = problem;
+        }
+    }
+
+    /// The function an overloaded call chooses, or when none, `misfit` when the call is left for
+    /// its caller to report: `unmarkedReceiver` when only functions that change the receiver fit.
+    private struct Choice
+    {
+        Candidate candidate;
+        Misfit misfit;
     }
 
     /// What a call's first argument is: an argument like any other, the receiver of a method
@@ -5243,9 +5272,8 @@ private final class TypeChecker
     /// when none or several do. Each argument with a type of its own is synthesized first, once,
     /// and its type is left in `typed`; the rest are tried against each candidate, and checked once
     /// one is chosen. What the call is expected to be counts only for the chosen function.
-    private Candidate chooseFunction(const Expr name, string spelled, const(TypeExpr)[] written,
-        const Candidates candidates, const CallExpr call, Type[] typed, Receiver receiver, BodyContext ctx,
-        bool* needsMark = null)
+    private Choice chooseFunction(const Expr name, string spelled, const(TypeExpr)[] written,
+        const Candidates candidates, const CallExpr call, Type[] typed, Receiver receiver, BodyContext ctx)
     {
         auto args = call.args;
         Trial[][] groups;
@@ -5255,11 +5283,11 @@ private final class TypeChecker
         }
         auto plausible = groups.joiner.filter!(t => t.fitsAll).array;
         // One candidate is called as a lone function is, so its arguments can adapt to it.
-        if (plausible.length == 1) return plausible[0].candidate;
+        if (plausible.length == 1) return Choice(plausible[0].candidate);
         if (plausible.length == 0)
         {
             reportNoOverload(name.span, spelled, groups);
-            return Candidate.init;
+            return Choice.init;
         }
 
         foreach (i, arg; args)
@@ -5281,7 +5309,7 @@ private final class TypeChecker
         }
         // Whether the last ranking left more than one function fitting.
         auto tied = false;
-        Candidate ranked(bool report)
+        Choice ranked(bool report)
         {
             auto tried = fitAll();
             auto own = tried[0].filter!(t => t.fitsAll).array;
@@ -5294,18 +5322,14 @@ private final class TypeChecker
             auto nearer = imported.any!(t => own.all!(u => fitsNearer(t, u)));
             auto among = own.length > 0 && !nearer ? own : imported;
             tied = among.length > 1;
-            if (among.length > 0) return bestTrial(among, name.span, spelled, reportable);
+            if (among.length > 0) return Choice(bestTrial(among, name.span, spelled, reportable));
             // `x.f()` that only a function changing `x` would fit is left to say to write `x&.f()`.
-            if (reportable && needsMark !is null && tried.joiner.any!(t => t.needsMark))
-            {
-                *needsMark = true;
-                return Candidate.init;
-            }
+            if (reportable && tried.joiner.any!(t => t.misfit == Misfit.unmarkedReceiver)) return Choice(Candidate.init, Misfit.unmarkedReceiver);
             if (reportable && !brokenArgument(call, typed, ctx)) reportNoOverload(name.span, spelled, tried);
-            return Candidate.init;
+            return Choice.init;
         }
         auto chosen = ranked(false);
-        if (chosen.isValid) return chosen;
+        if (chosen.candidate.isValid) return chosen;
         // What a trial left open for a lambda's body to decide, as the result of `mp(xs, x => x + 1)`,
         // can leave functions fitting alike. Such an argument is then what it is with nothing
         // expected, as an inner call of an overloaded function is, and the choice is made by that.
@@ -5355,11 +5379,11 @@ private final class TypeChecker
         auto typeParams = c.func.isValid ? _resolutions.declarations.functions[c.func].typeParams.length : 0;
         if (params != count)
         {
-            trial.problem = "takes %s argument%s".format(params, params == 1 ? "" : "s");
+            trial.fails(Misfit.arity, "takes %s argument%s".format(params, params == 1 ? "" : "s"));
         }
         else if (written > 0 && typeParams != written)
         {
-            trial.problem = typeParams == 0 ? "isn't generic" : "takes %s type arguments".format(typeParams);
+            trial.fails(Misfit.arity, typeParams == 0 ? "isn't generic" : "takes %s type arguments".format(typeParams));
         }
         return trial;
     }
@@ -5459,9 +5483,9 @@ private final class TypeChecker
         foreach (i; 0 .. call.args.length)
         {
             if (passedMutable(i) == signature.isMutable(i)) continue;
-            trial.problem = call.isMutable(i)
+            trial.fails(Misfit.mark, call.isMutable(i)
                 ? "%s is marked `&`, and its parameter isn't `mutable`".format(argument(i))
-                : "%s has to be marked `&`".format(argument(i));
+                : "%s has to be marked `&`".format(argument(i)));
             return;
         }
         auto plain = bind();
@@ -5471,7 +5495,7 @@ private final class TypeChecker
             auto fit = tried(i) ? plain.fits[i] : typedFit(typed[i], param, params, passedMutable(i));
             if (fit == Fit.none)
             {
-                trial.problem = misfit(i, param);
+                trial.fails(Misfit.type, misfit(i, param));
                 return;
             }
             trial.fits[i] = fit;
@@ -5485,14 +5509,10 @@ private final class TypeChecker
             if (tried(i)) continue;
             auto param = _types.substitute(signature.params[i], plain.binding.bound);
             if (typedFit(typed[i], param, params, passedMutable(i), false) != Fit.none) continue;
-            trial.problem = misfit(i, param);
+            trial.fails(Misfit.type, misfit(i, param));
             return;
         }
-        if (unmarked)
-        {
-            trial.problem = "it changes the receiver, which is then marked: `x&.f()`";
-            trial.needsMark = true;
-        }
+        if (unmarked) trial.fails(Misfit.unmarkedReceiver, "it changes the receiver, which is then marked: `x&.f()`");
     }
 
     /// How well an argument of type `actual` fits `param`, which may still mention some of the
@@ -7050,7 +7070,7 @@ private final class TypeChecker
             auto params = _resolutions.typeParamsOf(f);
             if (signature.params.length != wanted.params.length)
             {
-                tried.trial.problem = "takes %s argument%s".format(signature.params.length, signature.params.length == 1 ? "" : "s");
+                tried.trial.fails(Misfit.arity, "takes %s argument%s".format(signature.params.length, signature.params.length == 1 ? "" : "s"));
                 return tried;
             }
             foreach (i, type; wanted.params)
@@ -7062,9 +7082,9 @@ private final class TypeChecker
             {
                 if (signature.isMutable(i) != wanted.isMutable(i))
                 {
-                    tried.trial.problem = wanted.isMutable(i)
+                    tried.trial.fails(Misfit.mark, wanted.isMutable(i)
                         ? "doesn't take argument %s as `mutable`".format(i + 1)
-                        : "takes argument %s as `mutable`".format(i + 1);
+                        : "takes argument %s as `mutable`".format(i + 1));
                     return tried;
                 }
                 tried.trial.fits[i] = Fit.exact;
@@ -7073,14 +7093,14 @@ private final class TypeChecker
                 tried.trial.fits[i] = typedFit(type, param, params, wanted.isMutable(i));
                 if (tried.trial.fits[i] == Fit.none)
                 {
-                    tried.trial.problem = "takes `%s` there, not `%s`".format(_types.describe(param), _types.describe(type));
+                    tried.trial.fails(Misfit.type, "takes `%s` there, not `%s`".format(_types.describe(param), _types.describe(type)));
                     return tried;
                 }
             }
             auto needs = conformanceOf(f, tried.binding, site);
             tried.witnesses = needs.witnesses;
             tried.tooDeep = needs.tooDeep;
-            if (needs.failure !is null) tried.trial.problem = needs.tooDeep ? needs.failure : needs.failure.replace("\n", "\n    ");
+            if (needs.failure !is null) tried.trial.fails(Misfit.bound, needs.tooDeep ? needs.failure : needs.failure.replace("\n", "\n    "));
             return tried;
         }
 
@@ -8918,10 +8938,10 @@ private final class TypeChecker
         }
         else if (receiver != _types.error)
         {
-            bool needsMark;
-            function_ = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed,
-                marked ? Receiver.marked : Receiver.value, ctx, &needsMark).func;
-            if (needsMark) reportUnmarked();
+            auto choice = chooseFunction(*call.callee, member, typeArgs, lookup, *rewritten, typed,
+                marked ? Receiver.marked : Receiver.value, ctx);
+            function_ = choice.candidate.func;
+            if (choice.misfit == Misfit.unmarkedReceiver) reportUnmarked();
         }
         if (!function_.isValid)
         {
@@ -9427,7 +9447,7 @@ private final class TypeChecker
             }
 
             auto named = Expr(Id!Expr.init, span, ExprKind(Identifier(name)));
-            function_ = chooseFunction(named, name, null, fitting, call, typed, Receiver.none, ctx).func;
+            function_ = chooseFunction(named, name, null, fitting, call, typed, Receiver.none, ctx).candidate.func;
         }
         if (!function_.isValid)
         {
