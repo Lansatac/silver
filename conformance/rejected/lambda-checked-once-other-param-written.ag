@@ -1,0 +1,9 @@
+// Writing the type of `x`, which `A` isn't in, gives `A` nothing: the seed's literal and what's
+// expected decide it before the lambda, so this is the same error as with no type written,
+// asking for `a`'s type.
+def fold<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => seed
+def lookup(x: Int): Int? => Some(x)
+
+def main(): Unit {
+    printl(fold([1, 2], 0, (a, x: Int) => lookup(x)))
+}

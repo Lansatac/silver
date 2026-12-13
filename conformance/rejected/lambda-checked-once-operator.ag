@@ -1,0 +1,7 @@
+// `h2(1, x => x)` is what its lambda makes it, and `==` would need `x` to be a `Float`: that's
+// reported at the lambda, as it is when the two are in an array.
+def h2<T, U>(x: T, f: (T) -> U): (T, U) => (x, f(x))
+
+def main(): Unit {
+    printl(h2(1, x => x) == (2.5, 2.5))
+}

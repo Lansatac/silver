@@ -8,20 +8,18 @@
 ///   place, with the same value, and likewise for `val v = e`.
 /// - Order: `two(a, b)` types exactly when `two(b, a)` does, with the same two values.
 /// - An expected type never refuses what fits by itself: where `val t = e` and then `val v: X = t`
-///   type, so does `val v: X = e`.
+///   type, so does `val v: X = e`, unless `e` holds a lambda that leaves a parameter's type
+///   unwritten, which refuses no type that parameter takes: `val v: W = ap(1, y => y + 1)` is an
+///   error.
 /// - A form is its call: `[a, b]` types exactly when `two(a, b)` does, with the same value, and
 ///   likewise `if c => a else b` against `choose(c, a, b)`, and so does a lambda's `return a`,
 ///   in a statement before its value `b` or in an arm of the `if` that's its value, beside `b`
 ///   or beside `return b`; `["k": a, "j": b]` against `dict2("k", a, "j", b)` and `(a, b)`
-///   against `tuple2(a, b)`, with nothing expected and where a type is.
+///   against `tuple2(a, b)`, and `a == b` against `eqb(a, b)`, with nothing expected and where a
+///   type is.
 ///
 /// A case that breaks one is listed and nothing is written. The generated program compiles only
 /// while the cases still type, and prints any whose values differ.
-///
-/// sema's analysis.d checks the generated program with the parts that hold a lambda asked for
-/// their own types first rather than last, and with a call's type by itself found by typing its
-/// lambdas' bodies where it doesn't depend on them, neither of which may change a type or a
-/// diagnostic.
 module shared_type_suite;
 
 import std.algorithm : canFind, map;
@@ -48,7 +46,14 @@ def chk<T>(x: T, f: (T) -> Bool): T => x
 def choose<T>(c: Bool, a: T, b: T): T => if c => a else b
 def dict2<K, V>(k1: K, v1: V, k2: K, v2: V): [K: V] => [k1: v1, k2: v2]
 def tuple2<A, B>(a: A, b: B): (A, B) => (a, b)
+def eqb<T>(a: T, b: T): Bool => a == b
 `;
+
+/// Whether `code` holds a lambda that leaves a parameter's type unwritten.
+bool untypedLambda(string code)
+{
+    return !code.matchAll(regex(`(\(|, )[a-z]\w* =>|\([a-z]\w*, [a-z]\w*\) =>`)).empty;
+}
 
 /// What every case can name.
 immutable locals = ["val n = 5", "val o: Int? = Some(6)", "val small: UInt8 = 7", "val half = 2.5", "val ints = [1, 2]",
@@ -86,6 +91,9 @@ struct Form
 {
     string name, form, call;
     string[] types;
+
+    /// Whether the pair isn't tried: `==` refuses a bare `None` beside a value, which `eqb` takes.
+    bool leavesOut(string a, string b) const => name == "equality" && (a == "None" || b == "None");
 }
 
 immutable forms = [
@@ -96,6 +104,7 @@ immutable forms = [
     Form("returns in both arms", "(() => { if yes { return %s } else { return %s } })()", "choose(yes, %s, %s)", []),
     Form("dictionary", `["k": %s, "j": %s]`, `dict2("k", %s, "j", %s)`, ["[String: Float]", "[String: Int?]"]),
     Form("tuple", "(%s, %s)", "tuple2(%s, %s)", ["(Int?, Float)", "(UInt8, Int?)"]),
+    Form("equality", "%s == %s", "eqb(%s, %s)", []),
 ];
 
 /// What the parts of a form are tried as, beside `arguments`.
@@ -247,6 +256,7 @@ int main(string[] args)
     bodies = null;
     foreach (f; forms) foreach (type; "" ~ f.types) foreach (i, a; parts) foreach (b; parts[i + 1 .. $])
     {
+        if (f.leavesOut(a, b)) continue;
         auto binding = type.length == 0 ? "val v" : "val v: " ~ type;
         bodies ~= [format("%s = %s", binding, format(f.call, a, b)), format("%s = %s", binding, format(f.form, a, b))];
     }
@@ -254,6 +264,7 @@ int main(string[] args)
     at = 0;
     foreach (f; forms) foreach (type; "" ~ f.types) foreach (i, a; parts) foreach (j, b; parts[i + 1 .. $])
     {
+        if (f.leavesOut(a, b)) continue;
         auto binding = type.length == 0 ? "" : ": " ~ type;
         auto call = format(f.call, a, b), form = format(f.form, a, b);
         auto asCall = holds[at++], asForm = holds[at++];
@@ -277,8 +288,8 @@ int main(string[] args)
     holds = typed(silverc, direct);
     foreach (i, body; direct)
     {
-        if (!holds[i]) broken ~= format("never refuses: `%s` doesn't type, and it does by way of `val t`", body);
-        else never ~= format("{ %s; checked = checked + 1 }", body);
+        if (!holds[i] && !untypedLambda(body)) broken ~= format("never refuses: `%s` doesn't type, and it does by way of `val t`", body);
+        else if (holds[i]) never ~= format("{ %s; checked = checked + 1 }", body);
     }
 
     if (broken.length > 0)
