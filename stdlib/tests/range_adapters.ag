@@ -263,3 +263,11 @@ test "an adapter checks an index against its own length, and a step has to be at
     expect([1, 2].step(1).array() == [1, 2])
     expect(panics(() => [1, 2].step(0).array()) == "A step has to be at least 1")
 }
+
+test "step over an indexed source whose length is near the largest Int doesn't overflow moving past its last item" {
+    val big = 9223372036854775807
+    val by = big / 2 + 1
+    expect((0..big).step(by).count() == 2)
+    expect((0..big).step(by).array() == [0, by])
+    expect((0..big).step(by).last(x => x > 0) == Some(by))
+}
