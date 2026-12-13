@@ -3,8 +3,9 @@
 FROM ubuntu:26.04 AS build
 ENV DEBIAN_FRONTEND=noninteractive
 
-# clang/llvm/lld are the backend's toolchain (`ptr` IR syntax needs LLVM 15+). gnupg and xz-utils
-# are for dlang's install.sh, which checks signatures and unpacks .tar.xz.
+# gnupg and xz-utils are for dlang's install.sh, which checks signatures and unpacks .tar.xz, and
+# zstd unpacks LLVM's release, with --long=31 for the window it was packed with. build-essential
+# has the C library's files and the gcc that clang takes its start files and libgcc from.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \
     ca-certificates \
@@ -12,12 +13,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     gnupg \
     xz-utils \
+    zstd \
     build-essential \
     zlib1g-dev \
-    clang \
-    llvm \
-    lld \
     && rm -rf /var/lib/apt/lists/*
+
+# clang and lld, the backend's toolchain, from LLVM's own release and not the distribution's, so
+# the container, CI's two jobs and the Windows release all compile with one version: tests that
+# hold what the optimizer does are true of one clang. Only the two programs and clang's own
+# directory are unpacked, of an archive that is several gigabytes whole. Bump it to upgrade.
+ARG LLVM_VERSION=23.1.7
+RUN case "$(dpkg --print-architecture)" in amd64) arch=X64 ;; arm64) arch=ARM64 ;; *) exit 1 ;; esac \
+    && mkdir -p /opt/llvm \
+    && curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/LLVM-${LLVM_VERSION}-Linux-${arch}.tar.zst" \
+        | tar -I 'zstd -d --long=31' -x -C /opt/llvm --strip-components=1 --wildcards \
+            '*/bin/clang' '*/bin/clang-[0-9]*' '*/bin/lld' '*/bin/ld.lld' '*/lib/clang/*' \
+    && ln -s /opt/llvm/bin/clang /opt/llvm/bin/ld.lld /usr/local/bin/ \
+    && clang --version && ld.lld --version \
+    && chmod -R a+rX /opt/llvm
 
 # Pinned to match the Windows host, so both sides see the same compiler behaviour.
 ARG DMD_VERSION=2.113.0
