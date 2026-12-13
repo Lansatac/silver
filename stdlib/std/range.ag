@@ -222,8 +222,10 @@ def step<C: Iterable<R>, R: Range<T>, T>(items: C, by: Int): Stepped<R> {
 
 def next<R: Range<T>, T>(s: Stepped<R>): (T, Stepped<R>)? {
     if type R: Indexed<T> {
-        if s.offset >= length(s.source) { return None }
-        return (s.source[s.offset], Stepped(s.source, s.by, s.offset + s.by))
+        val total = length(s.source)
+        if s.offset >= total { return None }
+        val after = if s.by >= total - s.offset => total else s.offset + s.by
+        return (s.source[s.offset], Stepped(s.source, s.by, after))
     }
     val (item, after) = next(s.source)?
     mutable val remaining = after
