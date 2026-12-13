@@ -448,6 +448,16 @@ private final class Indexer
             (const CallExpr c) {
                 c.callee.kind.match!(
                     (const Identifier _) { index.calls[c.callee.span.start] = e.id; },
+                    (_) {},
+                );
+                visit(c.callee);
+                foreach (arg; c.args)
+                {
+                    visit(arg);
+                }
+            },
+            (const MethodCall c) {
+                c.callee.kind.match!(
                     (const MemberAccess ma) { index.calls[c.callee.span.end - ma.member.length] = e.id; },
                     (_) {},
                 );

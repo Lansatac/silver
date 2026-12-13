@@ -1765,7 +1765,7 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
         val operator = token(p, p.pos)
         match current(p) {
             LeftParen => {
-                lhs = p&.parseCall(lhs)?
+                lhs = p&.parseCall(lhs, Call)?
             }
             LeftBracket => {
                 lhs = p&.parseIndex(lhs)?
@@ -1782,6 +1782,14 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                 if isMemberName(kindAt(p, 1)) {
                     p.pos += 2
                     lhs = p&.make(Member, operator, p.firsts[lhs], [lhs])
+                    if at(p, LessThan) && scanTypeArguments(p, p.pos) != None {
+                        val less = token(p, p.pos)
+                        val arguments = p&.parseTypeArguments()?
+                        lhs = p&.make(Instantiate, less, p.firsts[lhs], [lhs, arguments])
+                    }
+                    if at(p, LeftParen) {
+                        lhs = p&.parseCall(lhs, MethodCall)?
+                    }
                 } else {
                     going = false
                 }
@@ -1805,12 +1813,15 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                 if !at(p, LeftParen) {
                     fail failure(p, "`(`, since `&.` calls a function")
                 }
-                lhs = p&.parseCall(lhs)?
+                lhs = p&.parseCall(lhs, MethodCall)?
             }
             QuestionDot => {
                 if isMemberName(kindAt(p, 1)) {
                     p.pos += 2
                     lhs = p&.make(SafeMember, operator, p.firsts[lhs], [lhs])
+                    if at(p, LeftParen) {
+                        lhs = p&.parseCall(lhs, MethodCall)?
+                    }
                 } else {
                     going = false
                 }
@@ -1843,7 +1854,8 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
     lhs
 }
 
-private def parseCall(mutable p: Parser, callee: Int): Int ! SyntaxError {
+// A Call, or a MethodCall when `callee` is the `x.f` of `x.f(args)`.
+private def parseCall(mutable p: Parser, callee: Int, kind: NodeKind): Int ! SyntaxError {
     val open = token(p, p.pos)
     p.pos += 1
     mutable val parts = [callee]
@@ -1857,7 +1869,7 @@ private def parseCall(mutable p: Parser, callee: Int): Int ! SyntaxError {
         }
     }
     p&.require(RightParen, "`)` or `,`")?
-    p&.make(Call, open, p.firsts[callee], parts)
+    p&.make(kind, open, p.firsts[callee], parts)
 }
 
 // `xs[i]`, or a slice: `xs[a..b]`, and `xs[a..]` and `xs[..b]`, ranges with a bound left out,

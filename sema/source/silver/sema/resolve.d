@@ -2508,21 +2508,20 @@ private final class NameResolver
                     _callee = call.callee.id;
                     resolveExpr(*call.callee, scopeTable);
                 }
-                if (auto symbol = call.callee.id in _resolutions)
+                calleeFound(expr, *call.callee);
+                foreach (arg; call.args)
                 {
-                    (*symbol).match!(
-                        (const Id!FunctionDecl func) { _callees[expr.id] = func; },
-                        (const Id!TypeDecl type) { _constructions[expr.id] = type; },
-                        (_) {},
-                    );
+                    resolveExpr(arg, scopeTable);
                 }
-                else if (call.callee.id !in _overloads)
+            },
+            (const MethodCall call) {
+                _call = expr.id;
+                _callee = call.callee.id;
+                resolveExpr(*call.callee, scopeTable);
+                // What isn't a module's function is looked up as one the receiver is passed to.
+                if (!calleeFound(expr, *call.callee) && call.callee.id !in _overloads)
                 {
-                    (*call.callee).kind.match!(
-                        (const MemberAccess access) => lookUpMethod(expr.id, access.member, scopeTable),
-                        (const SafeMemberAccess access) => lookUpMethod(expr.id, access.member, scopeTable),
-                        (_) {},
-                    );
+                    lookUpMethod(expr.id, call.name, scopeTable);
                 }
                 foreach (arg; call.args)
                 {
@@ -2631,6 +2630,19 @@ private final class NameResolver
             (const TupleLiteral _) => plain(),
             (const WithExpr _) => plain(),
         );
+    }
+
+    /// Records the function or type `callee`, the callee of the call `expr`, names, if it names one.
+    private bool calleeFound(const Expr expr, const Expr callee)
+    {
+        auto symbol = callee.id in _resolutions;
+        if (symbol is null) return false;
+        (*symbol).match!(
+            (const Id!FunctionDecl func) { _callees[expr.id] = func; },
+            (const Id!TypeDecl type) { _constructions[expr.id] = type; },
+            (_) {},
+        );
+        return true;
     }
 
     /// Resolves an assignment's target, in which a `_` inside a tuple names nothing.

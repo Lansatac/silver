@@ -195,7 +195,7 @@ struct Expr
 }
 
 alias ExprKind = SumType!(BoolLiteral, IntLiteral, FloatLiteral, StringLiteral, CharLiteral, InterpolatedString, Identifier,
-    UnaryExpr, BinaryExpr, CallExpr, MemberAccess, WhileExpr, ForExpr, IfExpr, BlockExpr, UnitLiteral,
+    UnaryExpr, BinaryExpr, CallExpr, MethodCall, MemberAccess, WhileExpr, ForExpr, IfExpr, BlockExpr, UnitLiteral,
     SomeExpr, NoneLiteral, PropagateExpr, SafeMemberAccess, ArrayLiteral, MapLiteral, IndexExpr, RangeExpr,
     TupleLiteral, WithExpr, MatchExpr, IsExpr, Lambda, OkExpr, ErrorExpr, AssertExpr, ReturnExpr, BreakExpr, ContinueExpr);
 
@@ -362,15 +362,62 @@ struct BinaryExpr
     Expr* right;
 }
 
-/// `callee(args...)`. The callee is any expression, so `f()()` and `m.f()` work.
+/// `callee(args...)`. The callee is any expression, so `f()()` and `(m.f)()` work; `x.f()` is a
+/// `MethodCall`.
 struct CallExpr
 {
     Expr* callee;
     Expr[] args;
     /// Whether each argument is marked `&`, or empty when none is.
-    bool[] mutableArgs;
+    bool[] marked;
 
-    bool isMutable(size_t i) const => mutableArgs.length > 0 && mutableArgs[i];
+    bool isMarked(size_t i) const => marked.length > 0 && marked[i];
+}
+
+/// `x.f(args)`, `x&.f(args)` or `x?.f(args)`. Which it calls, a function with the receiver `x` as
+/// its first argument, a function named through the module `x`, or the function a field `f` holds,
+/// is for sema to decide. `callee` is `x.f` as it would be without the call, a `MemberAccess` that
+/// holds the receiver, the name and its type arguments, or a `SafeMemberAccess` for `?.`, since
+/// a module's function and a field are called as that callee.
+struct MethodCall
+{
+    Expr* callee;
+    Expr[] args;
+    /// Whether each argument is marked `&`, or empty when none is.
+    bool[] marked;
+    /// Whether it's written `x&.f(args)`, passing the receiver as a `&` argument.
+    bool receiverMarked;
+
+    bool isMarked(size_t i) const => marked.length > 0 && marked[i];
+
+    const(Expr)* receiver() const => callee.kind.match!(
+        (const MemberAccess m) => m.object,
+        (const SafeMemberAccess m) => m.object,
+        (_) => assert(0, "a method call's callee is a member access"),
+    );
+
+    string name() const => callee.kind.match!(
+        (const MemberAccess m) => m.member,
+        (const SafeMemberAccess m) => m.member,
+        (_) => assert(0, "a method call's callee is a member access"),
+    );
+
+    const(TypeExpr)[] typeArgs() const => callee.kind.match!((const MemberAccess m) => m.typeArgs, _ => null);
+
+    /// Whether it's written `x?.f(args)`.
+    bool safe() const => callee.kind.match!((const SafeMemberAccess _) => true, _ => false);
+
+    /// The call of its callee, as a call of a module's function or of what a field holds.
+    const(CallExpr) asWritten() const => const CallExpr(cast(Expr*) callee, cast(Expr[]) args, cast(bool[]) marked);
+
+    /// `f(x, args)`, the call it makes of a function with its receiver as the first argument,
+    /// marked `&` when it's written `x&.f(args)`.
+    const(CallExpr) receiverFirst() const
+    {
+        auto marks = receiverMarked || marked.length > 0
+            ? receiverMarked ~ (marked.length > 0 ? marked.dup : new bool[args.length]) : null;
+        return const CallExpr(cast(Expr*) callee, cast(Expr[]) (*receiver ~ args), marks);
+    }
 }
 
 /// `object with (a = 1, b.c = 2)`.
@@ -395,8 +442,6 @@ struct MemberAccess
     string member;
     /// `std.x.empty<Int>`'s, or empty when none are written.
     TypeExpr[] typeArgs;
-    /// Whether it's written `object&.member`, a call that passes its receiver as a `&` argument.
-    bool marked;
 }
 
 /// `Some(x)`.
@@ -617,8 +662,13 @@ string printExpr(const Expr e)
         (const BinaryExpr b) => format("(%s %s %s)", b.op, printExpr(*b.left), printExpr(*b.right)),
         (const UnaryExpr u) => format("(%s %s)", u.op, printExpr(*u.operand)),
         (const CallExpr c) => format("(call %s%s)", printExpr(*c.callee),
-            c.args.length.iota.map!(i => (c.isMutable(i) ? " &" : " ") ~ printExpr(c.args[i])).join),
-        (const MemberAccess m) => format("(%s %s %s%s)", m.marked ? "&." : ".", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
+            c.args.length.iota.map!(i => (c.isMarked(i) ? " &" : " ") ~ printExpr(c.args[i])).join),
+        (const MethodCall c) => format("(call %s%s)", c.receiverMarked
+                ? c.callee.kind.match!((const MemberAccess m) => format("(&. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
+                    _ => assert(0, "only `.` is marked"))
+                : printExpr(*c.callee),
+            c.args.length.iota.map!(i => (c.isMarked(i) ? " &" : " ") ~ printExpr(c.args[i])).join),
+        (const MemberAccess m) => format("(. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
         (const WhileExpr w) => format("(while %s %s)", w.binding is null
             ? printExpr(*w.condition)
             : format("(val %s %s)", w.binding.name, printExpr(w.binding.value)), printExpr(*w.body)),

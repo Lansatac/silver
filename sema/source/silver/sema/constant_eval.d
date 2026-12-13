@@ -152,6 +152,7 @@ private struct ConstantEvaluator
             },
             // The callee names the constructor.
             (const CallExpr call) { foreach (arg; call.args) recurse(arg); },
+            (const MethodCall call) { foreach (arg; call.args) recurse(arg); },
             (_) => eachChild(expr, &recurse),
         );
     }
@@ -247,6 +248,7 @@ private struct ConstantEvaluator
             (const UnaryExpr unary) => unaryConstantValue(expr, unary),
             (const BinaryExpr binary) => binaryConstantValue(expr, binary),
             (const CallExpr call) => builtFrom(expr, call.args),
+            (const MethodCall call) => builtFrom(expr, call.args),
             (const TupleLiteral tuple) => builtFrom(expr, tuple.elements),
             (const SomeExpr some) => builtFrom(expr, some.value[0 .. 1]),
             (const NoneLiteral _) => builtFrom(expr, null),

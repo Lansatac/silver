@@ -816,7 +816,8 @@ private final class Lowering
             (const ast.BlockExpr block) => lowerBlock(block, type, span),
             (const ast.WhileExpr while_) => lowerWhile(while_, span),
             (const ast.ForExpr for_) => lowerFor(e, for_, span),
-            (const ast.CallExpr call) => lowerCall(e, call, type),
+            (const ast.CallExpr call) => lowerDirectCall(e, call, type),
+            (const ast.MethodCall call) => lowerMethodCall(e, call, type),
             (const ast.MemberAccess access) => lowerMember(e, access, type),
             (const ast.SomeExpr some) => make(ExprKind(Inject(1, boxed(lowerExpr(*some.value))))),
             // A `None` whose value is used is promoted to the option it lands in, which replaces
@@ -2638,15 +2639,17 @@ private final class Lowering
         );
     }
 
-    /// A call to a function sema has picked, a constructor, a conversion, or a function value.
-    private Expr lowerCall(const ast.Expr e, const ast.CallExpr call, Type type)
+    /// `x.f(y)`: `f(x, y)`, which may be through `?.`, or a call of a module's function or of what a
+    /// field holds.
+    private Expr lowerMethodCall(const ast.Expr e, const ast.MethodCall call, Type type)
     {
-        auto span = e.span;
         if (auto safe = _analysis.safeCallOf(e.id)) return lowerSafeCall(e, call, *safe, type);
-        return lowerDirectCall(e, call, type);
+        return lowerDirectCall(e, _analysis.passesReceiver(e.id) ? call.receiverFirst : call.asWritten, type);
     }
 
-    /// A call that isn't through `?.`, or one that is, on the value it's made on.
+    /// A call to a function sema has picked, a constructor, a conversion, or a function value, with
+    /// a method call's receiver as its first argument when it's passed to the function. One through
+    /// `?.` is on the value it's made on.
     private Expr lowerDirectCall(const ast.Expr e, const ast.CallExpr call, Type type)
     {
         auto span = e.span;
@@ -2655,9 +2658,7 @@ private final class Lowering
             return construct(type, call.args.map!(a => lowerExpr(a)).array, span);
         }
         if (_analysis.isConversion(e.id)) return lowerConversion(lowerExpr(call.args[0]), type, span);
-        // `x.f(y)` is `f(x, y)`, which sema has built.
-        auto method = _analysis.methodCallOf(e.id);
-        auto written = method is null ? call.args : method.args;
+        auto written = call.args;
 
         auto calleeId = _analysis.calleeOf(e.id);
         if (calleeId is null)
@@ -2695,30 +2696,27 @@ private final class Lowering
 
     /// `x?.f(y)`: `None` or `x`'s error if `x` is one, and otherwise the call on its value, which
     /// stands in for `x` as the receiver, or whose field is called.
-    private Expr lowerSafeCall(const ast.Expr e, const ast.CallExpr call, const SafeCall safe, Type type)
+    private Expr lowerSafeCall(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
     {
         auto span = e.span;
-        auto access = (*call.callee).kind.match!(
-            (const ast.SafeMemberAccess a) => a,
-            (_) => assert(0, "a safe call is through `?.`"),
-        );
-        auto object = lowerExpr(*access.object);
+        auto receiver = call.receiver;
+        auto object = lowerExpr(*receiver);
         auto held = temp("receiver", object.type);
         auto value = payload(use(held, span), 1);
 
         Expr called;
-        if (_analysis.methodCallOf(e.id) !is null)
+        if (_analysis.passesReceiver(e.id))
         {
             if (safe.promotion != Type.init) value = promote(value, value.type, safe.promotion);
-            _lowered[access.object.id] = value;
-            called = lowerDirectCall(e, call, safe.called);
-            _lowered.remove(access.object.id);
+            _lowered[receiver.id] = value;
+            called = lowerDirectCall(e, call.receiverFirst, safe.called);
+            _lowered.remove(receiver.id);
         }
         else
         {
             auto index = _analysis.fieldIndexOf(call.callee.id);
             _lowered[call.callee.id] = field(value, index, fieldTypes(value.type)[index]);
-            called = lowerDirectCall(e, call, safe.called);
+            called = lowerDirectCall(e, call.asWritten, safe.called);
             _lowered.remove(call.callee.id);
         }
         auto present = promote(called, called.type, type);
