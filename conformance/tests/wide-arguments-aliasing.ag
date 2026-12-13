@@ -1,0 +1,80 @@
+// A value too wide to pass a scalar at a time is lent to the callee where it is, and each of
+// these has to see the value as it was when its argument was evaluated, as a value passed whole
+// does. `Db` holds only numbers, so nothing is counted that could hide a mistake; `Kept` holds an
+// array as well.
+type Inner(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)
+type Db(revision: Int, tables: Inner, more: Inner, x: Int)
+type Kept(revision: Int, items: [Int], tables: Inner)
+
+def inner(n: Int): Inner => Inner(n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n)
+
+def both(db: Db, mutable other: Db): Int {
+    other.revision = 9
+    db.revision
+}
+def see(db: Db, n: Int): Int => db.revision
+def seeInner(t: Inner, n: Int): Int => t.a
+def changeInner(db: Db, mutable t: Inner): Int {
+    t.a = 77
+    db.tables.a
+}
+def fieldThenWhole(t: Inner, mutable db: Db): Int {
+    db.tables = inner(5)
+    t.a
+}
+def element(e: Inner, mutable all: [Inner]): Int {
+    all[0] = inner(8)
+    e.a
+}
+def appended(e: Inner, mutable all: [Inner]): Int {
+    all ~= [inner(12)]
+    all[0] = inner(13)
+    e.a + all.length()
+}
+def forward(mutable m: Db): Int => both(m, mutable m)
+def twice(a: Db, b: Db, mutable c: Db): Int {
+    c.revision = 4
+    a.revision + b.revision
+}
+def disjoint(t: Inner, mutable m: Inner): Int {
+    m.a = 50
+    t.a
+}
+
+def keptBoth(k: Kept, mutable other: Kept): Int {
+    other.revision = 9
+    other.items ~= [3]
+    other.items[0] = 30
+    k.revision + k.items[0] + k.items.length()
+}
+def keptSee(k: Kept, n: Int): String => "{k.revision} {k.items} {k.tables.a}"
+
+def main(): Unit {
+    val z = inner(0)
+    mutable val db = Db(0, z, z, 0)
+    printl("1 {both(db, mutable db)} {db.revision}")
+    printl("2 {see(db, { db.revision = 20; 0 })} {db.revision}")
+    printl("3 {see(db, { db = Db(1, z, z, 1); 0 })} {db.revision}")
+    printl("4 {changeInner(db, mutable db.tables)} {db.tables.a}")
+    printl("5 {fieldThenWhole(db.tables, mutable db)} {db.tables.a}")
+    mutable val all = [z, z]
+    printl("6 {element(all[0], mutable all)} {all[0].a}")
+    printl("7 {seeInner(all[1], { all[1] = inner(3); 0 })} {all[1].a}")
+    printl("8 {forward(mutable db)} {db.revision}")
+    printl("9 {twice(db, db, mutable db)} {db.revision}")
+    printl("10 {seeInner(db.more, { db.more.a = 6; 0 })} {db.more.a}")
+    printl("11 {appended(all[1], mutable all)} {all[0].a} {all.length()}")
+    printl("12 {disjoint(db.more, mutable db.tables)} {db.more.a} {db.tables.a}")
+    val fixed = [inner(40), inner(41)]
+    mutable val copied = fixed
+    printl("13 {seeInner(fixed[0], { copied[0] = inner(42); 0 })} {fixed[0].a} {copied[0].a}")
+    printl("14 {seeInner(fixed[1], { mutable val taken = fixed; taken[1] = inner(43); taken[1].a })} {fixed[1].a}")
+    // The array's last use is the block, which can then take its buffer and write it in place.
+    val last = [inner(44)]
+    printl("15 {seeInner(last[0], { mutable val taken = last; taken[0] = inner(45); taken[0].a })}")
+
+    mutable val kept = Kept(1, [1, 2], z)
+    printl("16 {keptBoth(kept, mutable kept)} {keptSee(kept, 0)}")
+    printl("17 {keptSee(kept, { kept.items ~= [4]; kept.items[0] = 10; 0 })} {keptSee(kept, 0)}")
+    printl("18 {keptSee(kept, { kept = Kept(2, [], inner(2)); 0 })} {keptSee(kept, 0)}")
+}

@@ -1,0 +1,33 @@
+// gc-derived-pointer-across-allocation, with the array a String's bytes. An array of its own has a
+// count that its drop after the loop reads, which keeps its block alive whatever the loop keeps; a
+// String's bytes have none, so optimized code can keep only xs - k across the loop's allocations
+// unless the loop keeps xs.
+def make(n: Int): String {
+    mutable val s = "a"
+    for i in 0..n { s = "{s}{s}" }
+    s
+}
+
+def noise(i: Int): Int {
+    if i % 2000 != 0 { return 0 }
+    mutable val junk = [-1]
+    for j in 0..10 { junk = junk ~ junk }
+    mutable val more: [Int] = []
+    for j in 0..200 { more ~= junk }
+    more[0] + 1
+}
+
+def walk(n: Int, k: Int): Int {
+    val xs = bytes(make(n))
+    mutable val sum = 0
+    for i in k..32768 + k { sum += Int(xs[i - k]) + noise(i) }
+    sum
+}
+
+def main(): Unit {
+    mutable val wrong = 0
+    for round in 0..4 {
+        if walk(15, 3000000000) != 32768 * 97 { wrong += 1 }
+    }
+    printl(wrong)
+}
