@@ -158,7 +158,7 @@ It's for where one type has to stand for many: two branches that build different
 Countdown(5).splitAt(2)                   // ([5, 4], Countdown(3))
 ```
 
-- `count` and `isEmpty` take a `Sized` range's length. `last` indexes an `Indexed` range, and takes one step [from the back](#stepping-from-the-back) of a `Backward` one. Any other range is stepped. `last(range, test)` steps a `Backward` range from the back until a match, and walks any other to the end.
+- `count` and `isEmpty` take a `Sized` range's length. `last` indexes an `Indexed` range, and takes one step [from the back](#stepping-from-the-back) of a `Backward` one. Any other range is stepped. `last(range, test)` indexes an `Indexed` range from the end and steps a `Backward` one from the back, stopping at the first match; any other range is walked to the end.
 - `sum(range)`, the total of a range of numbers, waits for a bound that says a type is a number. Until then it's `fold(0, (a, b) => a + b)`.
 - `first` (with or without a test), `rest`, `isEmpty`, `any`, `all`, `indexOf`, `contains` and `splitAt` stop as soon as they know the answer. The others step to the end.
 - `splitAt` gives back the range after the items it took, so a range that keeps its state, such as a deck, can be consumed in parts.
@@ -243,6 +243,6 @@ The prelude forwards `std.range`'s functions and the types a program writes: `Si
 - A type that's `Indexed` isn't an `Iterable` for that: it declares one, as above, or is stepped with `byIndex`.
 - `array` steps every range. Sizing its result first needs a way to make an array with room for a known number of items, which there isn't yet.
 - Not built yet, as designed above: `sum`. `sorted` and `sortedBy` are a merge sort written in Silver.
-- An adapter's type can be built with its constructor by a module that imports it, which skips what `take` and `step` check: `Stepped(xs, 0)` divides by zero when asked for its length.
+- An adapter's type can be built with its constructor by a module that imports it, which skips what `take` and `step` check: `Stepped(xs, 0, 0)` divides by zero when asked for its length.
 - A panic in an adapter, such as indexing a `Taken` past its length, is reported at the line in `std.range` that panics, not at the caller's index.
 - `byIndex()` on a type that isn't `Indexed` reports the missing `Sized` as well.

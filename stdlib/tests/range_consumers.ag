@@ -229,3 +229,19 @@ test "last with a test indexes an Indexed range from the back, as last does, and
     expect(same(xs.map(noisy).step(1).last(x => x > 90), None))
     expect(calls.get() == "<5><4><3><2><1>")
 }
+
+test "step over an indexed source doesn't produce the items it skips" {
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    val xs = [1, 2, 3, 4, 5, 6, 7]
+    expect(xs.map(noisy).step(3).array() == [10, 40, 70])
+    expect(calls.get() == "<1><4><7>")
+    expect(xs.step(2).array() == [1, 3, 5, 7])
+    expect(xs.step(2).count() == 4)
+    expect(xs.step(2)[3] == 7)
+    expect(xs.step(10).array() == [1])
+    expect((0..10).step(4).array() == [0, 4, 8])
+}

@@ -207,18 +207,24 @@ def nextBack<R: Backward<T> & Sized, T>(e: Enumerated<R>): ((Int, T), Enumerated
 
 conform<R, T> Enumerated<R>: Backward<(Int, T)> when R: Backward<T> & Sized
 
-// Every `by`th item of its source, starting with the first.
-type Stepped<R>(source: R, by: Int)
+// Every `by`th item of its source, starting with the first. Over an `Indexed` source it indexes to each
+// item, keeping the source whole and moving `offset`, so the items between aren't produced; over any
+// other it steps through them, and `offset` stays 0.
+type Stepped<R>(source: R, by: Int, offset: Int)
 
 def step<C: Iterable<R>, R: Range<T>, T>(items: C, by: Int): Stepped<R> {
     val source = iterate(items)
     if by < 1 {
         panic("A step has to be at least 1")
     }
-    Stepped(source, by)
+    Stepped(source, by, 0)
 }
 
 def next<R: Range<T>, T>(s: Stepped<R>): (T, Stepped<R>)? {
+    if type R: Indexed<T> {
+        if s.offset >= length(s.source) { return None }
+        return (s.source[s.offset], Stepped(s.source, s.by, s.offset + s.by))
+    }
     val (item, after) = next(s.source)?
     mutable val remaining = after
     mutable val skip = s.by - 1
@@ -231,14 +237,14 @@ def next<R: Range<T>, T>(s: Stepped<R>): (T, Stepped<R>)? {
             skip = 0
         }
     }
-    (item, Stepped(remaining, s.by))
+    (item, Stepped(remaining, s.by, 0))
 }
 
 def length<R: Sized>(s: Stepped<R>): Int {
-    val total = length(s.source)
-    if total == 0 => 0 else (total - 1) / s.by + 1
+    val total = length(s.source) - s.offset
+    if total <= 0 => 0 else (total - 1) / s.by + 1
 }
-def opIndex<R: Indexed<T>, T>(s: Stepped<R>, index: Int): T => s.source[checked(index, length(s)) * s.by]
+def opIndex<R: Indexed<T>, T>(s: Stepped<R>, index: Int): T => s.source[s.offset + checked(index, length(s)) * s.by]
 
 conform<R, T> Stepped<R>: Range<T> when R: Range<T>
 conform<R> Stepped<R>: Sized when R: Sized
@@ -523,10 +529,19 @@ def first<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
     None
 }
 
-// The last item for which `test` is true, or `None`. A `Backward` range is stepped from the back and
-// stops at the first match; any other is stepped to the end.
+// The last item for which `test` is true, or `None`. An `Indexed` range is indexed from the end and a
+// `Backward` one stepped from the back, each stopping at the first match; any other is stepped to the end.
 def last<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
     val range = iterate(items)
+    if type R: Indexed<T> {
+        mutable val i = length(range) - 1
+        while i >= 0 {
+            val item = range[i]
+            if test(item) { return item }
+            i = i - 1
+        }
+        return None
+    }
     if type R: Backward<T> {
         mutable val remaining = range
         while val pair = nextBack(remaining) {
