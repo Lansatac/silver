@@ -5,7 +5,8 @@ module silver.sema.untyped_tests;
 version (unittest):
 
 import std.algorithm : canFind, count;
-import std.array : replicate;
+import std.array : replace, replicate;
+import std.conv : to;
 import silver.sema.cputime : CpuTimer;
 import std.format : format;
 
@@ -406,8 +407,8 @@ unittest
     val promoted: (Int?)? = first(ints)
     val injected: W = smaller(n, n)
     val literal: W = smaller(10, 9)
-    val folded: Int? = fold(ints, 0, (acc, x) => lookup(x))
-    val reordered: Int? = dlof(ints, 0, (acc, x) => lookup(x))
+    val folded: Int? = fold(ints, 0, (acc: Int?, x) => lookup(x))
+    val reordered: Int? = dlof(ints, 0, (acc: Int?, x) => lookup(x))
     val summed = fold(ints, 0, (acc, x) => acc + x)
     val failed: Int ! String = id(Error("x"))`, shared_);
     a.shouldHaveNoDiagnostics();
@@ -417,11 +418,21 @@ unittest
     a.shouldHaveType("first(ints)", "Int?");
     a.shouldHaveType("smaller(n, n)", "Int");
     a.shouldHaveType("smaller(10, 9)", "Int");
-    // The lambda refuses an accumulator of `Int`, since it gives an `Int?`.
-    a.shouldHaveType("fold(ints, 0, (acc, x) => lookup(x))", "Int?");
-    a.shouldHaveType("dlof(ints, 0, (acc, x) => lookup(x))", "Int?");
+    // A lambda's written parameter type counts from the start.
+    a.shouldHaveType("fold(ints, 0, (acc: Int?, x) => lookup(x))", "Int?");
+    a.shouldHaveType("dlof(ints, 0, (acc: Int?, x) => lookup(x))", "Int?");
     a.shouldDeclareType(At("summed", 1), "Int");
     a.shouldHaveType(`id(Error("x"))`, "Int ! String");
+    // Without it, the lambda refuses nothing: the expected type makes the accumulator an `Int`
+    // before the lambda is looked at, and what it returns doesn't fit that.
+    foreach (f; ["fold", "dlof"])
+    {
+        analyzedUntyped("    val ints = [1, 2]\n    val r: Int? = " ~ f ~ "(ints, 0, (acc, x) => lookup(x))", shared_)
+            .shouldReport(DiagnosticCode.LambdaTypesStand, At("lookup(x)", 1));
+    }
+    // An accumulator a value with a type of its own gives is only fitted.
+    analyzedUntyped("    val ints = [1, 2]\n    val n = 0\n    val r = fold(ints, n, (acc, x) => lookup(x))", shared_)
+        .shouldReport(DiagnosticCode.TypeMismatch, At("lookup(x)", 1));
 }
 
 @("an expected type never refuses a call that fits by itself, however it's wrapped")
@@ -543,7 +554,8 @@ unittest
 {
     enum depth = 40;
     enum more = "def h<T>(x: T, f: (T) -> Bool): T => x\ndef eq<T>(a: T, b: T): Bool => true\n";
-    // `h(1, ...)` is an `Int` by itself, which the `2.5` beside it refuses, so each lambda is typed as taking a `Float` too.
+    // `h(1, ...)` is an `Int` by itself, found without its lambda's body, which the `2.5` beside
+    // it refuses, so each lambda is typed once, as taking a `Float`.
     string value = "eq(h(77, x0 => eq(x0, x0)), 2.5)";
     foreach (i; 1 .. depth) value = format("eq(h(1, x%s => %s), 2.5)", i, value);
     auto timer = CpuTimer.started();
@@ -551,13 +563,14 @@ unittest
     assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
     a.shouldHaveNoDiagnostics();
 
-    // Every lambda refuses what the expected type gives first.
+    // A lambda refuses nothing the expected type gives, so the innermost returns an `Int?` where
+    // an `Int` was found, which is the one error.
     value = "lookup(1)";
     foreach (i; 0 .. depth) value = format("ap(0, y%s => %s)", i, value);
     timer.reset();
     a = analyzedUntyped("    val r: Int? = " ~ value, shared_);
     assert(timer.peek.total!"seconds" < 20, format("took %s", timer.peek));
-    a.shouldHaveNoDiagnostics();
+    a.shouldReport(DiagnosticCode.LambdaTypesStand, At("lookup(1)", 1));
 }
 
 @("checking a wrong program stays linear in how deep in lambdas its error is")
@@ -653,25 +666,73 @@ def eq<T>(a: T, b: T): Bool => true
     }
 }
 
-@("a call whose type by itself depends on its lambda's body types the body for each candidate, so nesting it is slow and is only shallow here")
+@("a lambda's body is checked once, so lambdas nested in calls whose types depend on their bodies check in linear time")
 unittest
 {
-    // `h2(1, x => ...)` is an `(Int, U)` with `U` what the body gives with `x` an `Int`, and the
-    // shared type then has the body typed again with `x` a `Float`, at every level.
+    // `h2(1, x => ...)` is an `(Int, U)` with `U` what the body gives with `x` an `Int`. Each
+    // body is typed with one set of parameter types, so checking these takes time in proportion
+    // to their size; at this depth, typing each body twice a level would never finish.
     enum more = "def h2<T, U>(x: T, f: (T) -> U): (T, U) => (x, f(x))
 def eq<T>(a: T, b: T): Bool => true
-"
-        ~ "def seeAll<T>(xs: [T]): Bool => true
+def seeAll<T>(xs: [T]): Bool => true
 ";
-    enum depth = 5;
+    enum depth = 64;
     string params;
     foreach (i; 0 .. depth) params ~= format("%sx%s", i == 0 ? "" : ", ", i);
-    string value = "seeAll([" ~ params ~ "])";
-    foreach_reverse (i; 0 .. depth) value = format("eq(h2(1, x%s => %s), h2(2.5, z%s => true))", i, value, i);
+    string nested(string shape, string innermost)
+    {
+        string value = innermost;
+        foreach_reverse (i; 0 .. depth) value = shape.replace("#", i.to!string).replace("@", value);
+        return value;
+    }
+    foreach (shape; ["eq(h2(1.0, x# => @), (2.5, true))", "mp(xs, x# => @)", "id(mp(xs, x# => @))", "eq(mp(xs, x# => @), [])"])
+    {
+        auto timer = CpuTimer.started();
+        auto a = analyzedUntyped("    val xs = [1, 2]\n    val r = " ~ nested(shape, "seeAll([" ~ params ~ "])"), more);
+        assert(timer.peek.total!"seconds" < 10, format("%s took %s", shape, timer.peek));
+        a.shouldHaveNoDiagnostics();
+    }
+    {
+        // What the `return`s are by themselves is found before the type they share, which makes
+        // each `ap`'s `T` a `Float` after the lambda in it was checked, by itself, with an `Int`.
+        auto timer = CpuTimer.started();
+        auto shape = "(() => { if true { return 2.5 }; ap(1, y# => @) })()";
+        auto a = analyzedUntyped("    val r = " ~ nested(shape, "1"), more ~ "def ap<T>(x: T, f: (T) -> T): T => f(x)\n");
+        assert(timer.peek.total!"seconds" < 10, format("returns took %s", timer.peek));
+        a.shouldHaveNoDiagnostics();
+    }
+
+    // The other part makes each `T` a `Float` after the lambda was checked with an `Int`, which
+    // only checking its body again would do: that's the error, at the outermost.
     auto timer = CpuTimer.started();
-    auto a = analyzedUntyped("    val r = " ~ value, more);
+    auto a = analyzedUntyped("    val r = " ~ nested("eq(h2(1, x# => @), h2(2.5, z# => true))","seeAll([" ~ params ~ "])"), more);
     assert(timer.peek.total!"seconds" < 10, format("took %s", timer.peek));
+    a.shouldReport(DiagnosticCode.LambdaTypesStand, At("x0", 1));
+}
+
+@("a part whose type comes from a lambda's body is checked with it, and when a type parameter needs its lambda's types to be otherwise that's an error asking for a type")
+unittest
+{
+    enum more = "def h<T>(x: T, f: (T) -> Bool): T => x
+def h2<T, U>(x: T, f: (T) -> U): (T, U) => (x, f(x))
+def eq<T>(a: T, b: T): T => b
+def wrap<T>(x: T): [T] => [x]
+";
+    auto a = analyzedUntyped(`    val n = 1
+    val q = eq(h(1, x => x > 0), 2.5)
+    val p = eq(h2(1.0, x => x), (2.5, 2.5))
+    val s = eq(h2(1, x => lookup(x)), (1, Some(2)))`, more ~ "def lookup(x: Int): Int? => Some(x)\n");
     a.shouldHaveNoDiagnostics();
+    a.shouldDeclareType(At("q", 1), "Float");
+    a.shouldDeclareType(At("p", 1), "(Float, Float)");
+    a.shouldDeclareType(At("s", 1), "(Int, Int?)");
+    foreach (line; ["eq(h2(1, x => x), (2.5, 2.5))", "eq([h2(1, x => x)], [(2.5, 2.5)])", "eq(wrap(h2(1, x => x)), [(2.5, 2.5)])"])
+    {
+        analyzedUntyped("    val r = " ~ line, more).shouldReport(DiagnosticCode.LambdaTypesStand, At("x =>", 1));
+    }
+    // What's expected doesn't change the types the lambda was checked with either.
+    analyzedUntyped("    val r: (Float, Float) = eq(h2(1, x => x), (2.5, 2.5))", more)
+        .shouldReport(DiagnosticCode.LambdaTypesStand, At("x =>", 1));
 }
 
 private void shouldEqual(size_t actual, size_t expected, string file = __FILE__, size_t line = __LINE__)

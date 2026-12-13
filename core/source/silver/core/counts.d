@@ -27,7 +27,7 @@ import std.sumtype : match;
 import silver.ast : Span;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
-import silver.core.walk : rootOf, walk, writesAny;
+import silver.core.walk : isPathOf, rootOf, walk, writesAny;
 import silver.sema : FunctionData, Type;
 
 /// Adds to `program` the `Dup`s and `Drop`s that keep its array buffers' counts. It makes new
@@ -1007,21 +1007,12 @@ private struct Counting
         return let(next, own(plain(assign.value))) ~ before ~ Stmt(s.span, StmtKind(Assign(local, use(next, s.span))));
     }
 
-    /// Whether `e` reads `local`, or its field at `path`.
-    private static bool readsPath(const Expr e, const Local local, const size_t[] path)
-    {
-        return e.kind.match!(
-            (const LocalRef use) => path.length == 0 && use.local is local,
-            (const Field field) => path.length > 0 && field.index == path[$ - 1] && readsPath(*field.object, local, path[0 .. $ - 1]),
-            (_) => false,
-        );
-    }
 
     /// Whether `e` is what `local` holds at `path` with fields replaced.
     private static bool isSelfUpdate(const Expr e, const Local local, const size_t[] path)
     {
         return e.kind.match!(
-            (const Update update) => readsPath(*update.object, local, path) || isSelfUpdate(*update.object, local, path),
+            (const Update update) => isPathOf(*update.object, local, path) || isSelfUpdate(*update.object, local, path),
             (_) => false,
         );
     }
@@ -1030,7 +1021,7 @@ private struct Counting
     {
         return e.kind.match!(
             (ref Update update) {
-                auto object = readsPath(*update.object, local, path) ? *update.object : selfUpdate(*update.object, local, path);
+                auto object = isPathOf(*update.object, local, path) ? *update.object : selfUpdate(*update.object, local, path);
                 auto inside = path ~ update.index;
                 // A box is made anew, so what goes in it is built whole.
                 auto value = !layout.isBoxedField(e.type, update.index) && isSelfUpdate(*update.value, local, inside)

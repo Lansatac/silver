@@ -206,6 +206,9 @@ enum DiagnosticCode : string
     InstanceNestingTooDeep = "AG0161",
     /// A conformance's type parameter that isn't in the conforming type and that no `when` bound decides.
     UndecidedConformParameter = "AG0162",
+    /// A type found from a lambda's body, checked with its parameter types already fixed, that
+    /// doesn't fit where it goes, so that only checking the body again with others would do.
+    LambdaTypesStand = "AG0163",
 
     // The members below have no number, because a panic prints with none (see `isPanic`). Their
     // values only tell them apart.

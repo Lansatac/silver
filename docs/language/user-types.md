@@ -208,6 +208,25 @@ val round = match shape {
 }
 ```
 
+### Patterns on an option
+
+On a `T?`, a pattern for a `T` is read as if it were written inside `Some`, as `==` takes a `T` beside a `T?`. That holds for a literal, a member or constructor pattern, and a binding with a type, alone or as alternatives, and at any depth of a pattern:
+
+```silver
+def describe(up: Trace?): String => match up {
+    Damaged | Vertical => "open"       // Some(Damaged | Vertical)
+    Wire(n) => "a wire of {n}"         // Some(Wire(n))
+    t: Trace => "closed: {t}"          // Some(t)
+    None => "nothing there"
+}
+
+if count is 0 { ... }                  // count: Int?, as `count is Some(0)`
+```
+
+Such a pattern covers what it would inside `Some`, so the match above still needs its `None` arm, and `Some(Damaged)` after an arm for `Damaged` is an unreachable arm. The type's own name alone is `Some(_)`: `up is Trace` is whether there's a value. Through an option of an option the pattern is inside both `Some`s.
+
+A name without a type and `_` match the whole option, as they do any value, and a tuple pattern isn't read inside `Some`. Only an option does this: a member of a sum that is itself a member of another is matched through the outer sum's own member, and a success value through `Ok`.
+
 ### Alternatives
 
 `p | q` matches a value that any of its alternatives matches, trying them left to right, so one arm can serve several patterns:
@@ -296,6 +315,8 @@ An `if` or `while` inside any of those has a condition of its own, so `if val y 
 
 A pattern that can't fail, as in `shape is _`, `shape is s` or `shape is Circle | Square`, is an error, like an unreachable arm: there is nothing to test. So is a type's own name alone on a value of exactly that type, as in `n is Int` for an `Int` or `e is Earth` for an `Earth`, which is always true here rather than the error it is in a `match`; inside a pattern, as in `o is Some(Int)` for an `Int?`, it is the error a `match` gives. That holds when the pattern binds names in a chain too: `if pair is (a, b) && a < b` is an error, and `val (a, b) = pair` before the `if`, a field, or a `match` names the parts. A pattern the value can never match is an error too.
 
+On an option, [a pattern for what it holds](#patterns-on-an-option) tests for a value as well, so `found is Circle` is `found is Some(Circle)`.
+
 An option or error union is more often unwrapped with [`if val`](control-flow.md#if), which binds the present value without naming `Some` or `Ok`.
 
 ## Open questions
@@ -314,5 +335,7 @@ An option or error union is more often unwrapped with [`if val`](control-flow.md
 ## Current implementation
 
 [`is`](#is) is built as described, in `if`, `else if` and `while` conditions and as a `Bool` anywhere else, and `if val` takes only a name. A name bound where it isn't allowed is `AG0052`, reported at the name; a pattern that can't fail is `AG0106`, which suggests the `val` for one a `val` takes when it binds names; `!value is P` on a value that isn't a `Bool` is one `AG0053` that says where the `!` applies; `is` in a top-level constant is `AG0059`; and `if val x = a && b` is a syntax error that points at `is`. A member's name alone is a pattern, as designed: the parser reads a bare `Some`, `Ok` or `Error` as `Some(_)` and so on, and sema takes any other bare name as the member with `_` for each field, or as `_: Type` for a built-in, native or intrinsic type. A type's own name alone on a value of exactly that type is `AG0067`, a marker's included, except at the top of an `is`, where it is `AG0106`.
+
+[A pattern for what an option holds](#patterns-on-an-option) is built as described: sema records how many options such a pattern is read inside, and lowering tests each for a value before the rest of the pattern, so neither backend has anything of its own for it. A pattern that fits neither the option nor what it holds is reported against what it holds, as ``AG0067: `Trace` can't be a `Left` `` for a `Trace?`.
 
 [Alternatives](#alternatives) in patterns are built, in `match` and `is`, as described. A name in an alternative is `AG0105`, and a redundant alternative is `AG0073` at that alternative, or once at the arm when all of its alternatives are covered. The rest matches this description. A marker stays a tag and holds none of its values: sema evaluates each marker's values once, and a read of a shared field on a value of the sum calls one function per sum and field that chooses by member, giving a marker's value built as a [constant](bindings.md#current-implementation)'s use is, or reading a product member's own field. Neither backend has anything of its own for it.

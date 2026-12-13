@@ -9,7 +9,7 @@ import silver.ast : Diagnostic, DiagnosticCode, DiagnosticException, SourceMap, 
 import silver.codegen.frames : CallGraph, checkedFunctions, definitionBound, frameBound;
 import silver.codegen.runtime_bindings : runtime;
 import silver.core;
-import silver.core.layout : ValueLayout;
+import silver.core.layout : narrowest, passedByAddress, ValueLayout;
 import silver.sema : FunctionData, IntegerInfo, Intrinsic, Type;
 
 /// The LLVM IR for `program`, as text. `sources` locates spans for panic messages.
@@ -112,6 +112,52 @@ private struct Fragment
     }
 }
 
+/// How a value is laid out in memory: its scalars, which are its operands, held by an LLVM type
+/// that is nothing, the one scalar, or a named struct. A part wider than `narrowest` scalars (a
+/// field, a tuple's element, an option's or an error union's payload) is a struct of its own inside
+/// it, so the part has an address and is copied whole; a narrower part's scalars are the struct's
+/// own fields, so a type with no wide part is laid out as if it had no parts at all. Layouts are
+/// made once for each LLVM type (`Generator.layoutOfParts`), so two are the same exactly when they
+/// are one object.
+private final class Layout
+{
+    /// The scalars, in order.
+    const(string)[] scalars;
+    /// `void`, the one scalar, or the struct holding them.
+    string type;
+    /// For each scalar, the indices after the first of the `getelementptr` reaching it from a
+    /// pointer to the whole (`i32 2, i32 0`); none when the whole is one scalar.
+    const(string)[] paths;
+    /// Each part that is a struct of its own, at any depth.
+    InnerLayout[] inner;
+
+    this(const(string)[] scalars, string type, const(string)[] paths, InnerLayout[] inner)
+    {
+        this.scalars = scalars;
+        this.type = type;
+        this.paths = paths;
+        this.inner = inner;
+    }
+
+    size_t width() const => scalars.length;
+}
+
+/// A part of a `Layout` that is a struct of its own: where its scalars start among the whole's, and
+/// the indices after the first of the `getelementptr` reaching it.
+private struct InnerLayout
+{
+    size_t offset;
+    Layout layout;
+    string path;
+}
+
+/// What a `Layout` is made of, in order: a scalar, or a part that is a struct of its own.
+private struct LayoutPart
+{
+    string scalar;
+    Layout layout;
+}
+
 /// Where each local of one function lives: a pointer for every local that is made of something,
 /// which is a stack slot, or for a mutable param, its caller's. Locals whose lifetimes don't
 /// overlap share a slot of their type, so a frame grows with how many values are live at once
@@ -120,6 +166,10 @@ private struct Fragment
 private struct Slots
 {
     string[const Local] pointers;
+    /// The params that are their caller's place and aren't `mutable`, which nothing here writes.
+    bool[const Local] borrowed;
+    /// The slot each argument copied for a param passed by address is copied to, by the argument.
+    string[const(Expr)*] temporaries;
     /// The `alloca` of each stack slot, for the top of the entry block.
     string[] allocas;
     /// What `keepAlive` keeps where each loop is left, by label, and which loops can be left: what
@@ -194,6 +244,9 @@ private struct Lifetimes
     /// The loops something leaves other than by an error: a `Break` to or past it, a `Continue`
     /// past it, or a `Return` in it.
     bool[size_t] left;
+    /// The local standing for each argument that is copied to a slot of its own to be passed by
+    /// address, by the argument.
+    Local[const(Expr)*] temporaries;
 
     private struct OpenLoop
     {
@@ -214,6 +267,30 @@ private struct Lifetimes
         starts ~= _clock;
         ends ~= _clock;
         if (_statements.length > 0) _statements[$ - 1] ~= at;
+    }
+
+    /// A slot for `argument`, for a param of `type` laid out as `llvm`, which it's copied to. It is
+    /// in use from now until `release`, once its call has returned.
+    size_t temporary(const(Expr)* argument, Type type, string llvm)
+    {
+        assert(argument !in temporaries, "lowering puts each argument in one place in a function, which temporaries are keyed by");
+        auto local = new Local(".arg", type);
+        temporaries[argument] = local;
+        _clock++;
+        auto at = locals.length;
+        _index[local] = at;
+        locals ~= local;
+        types ~= llvm;
+        starts ~= _clock;
+        ends ~= _clock;
+        return at;
+    }
+
+    /// The temporaries `indices`, whose call has returned, no longer in use.
+    void release(const size_t[] indices)
+    {
+        _clock++;
+        foreach (i; indices) ends[i] = _clock;
     }
 
     /// A read or write of `local`. A local that wasn't declared (one made of nothing) is ignored.
@@ -297,8 +374,8 @@ private final class FunctionState
 {
     /// Where every local lives, fixed before any of the function's code is generated.
     const Slots slots;
-    /// The scalars of the function's return type, which `Return` needs.
-    const(string)[] returnScalars;
+    /// How the function's result is laid out in its slot, which `Return` needs.
+    Layout returnLayout;
     /// The blocks of each loop being generated, by its label.
     LoopTargets[size_t] loops;
     /// The labels of the loops the code being generated is in, innermost last.
@@ -311,6 +388,10 @@ private final class FunctionState
     /// The `alloca` of the memory each C structure crossing at a native's call is put into or read
     /// out of, for the top of the entry block.
     string[] cImages;
+    /// The `alloca` of each slot that `Slots` didn't plan, for the top of the entry block.
+    string[] unplanned;
+    /// Each check's block that goes to `panicBlock`, and the location and message it panics with.
+    string[3][] panics;
     private int _nextTemp;
     private int _nextLabel;
 
@@ -320,11 +401,13 @@ private final class FunctionState
     /// Where a function returning several scalars keeps its result, and the block that returns it.
     enum resultSlot = "%.result";
     enum returnBlock = ".return";
+    /// The block holding the function's one call of `silver_panic` for its checks.
+    enum panicBlock = ".panic";
 
-    this(Slots slots, const string[] returnScalars)
+    this(Slots slots, Layout returnLayout)
     {
         this.slots = slots;
-        this.returnScalars = returnScalars;
+        this.returnLayout = returnLayout;
     }
 
     /// A fresh SSA name. Silver identifiers can't contain `.`, so names that start with one
@@ -355,6 +438,14 @@ private final class FunctionState
     {
         auto name = "%%.c%s".format(cImages.length);
         cImages ~= "  %s = alloca [%s x i8], align %s".format(name, type.size, type.alignment > 8 ? type.alignment : 8);
+        return name;
+    }
+
+    /// A slot of `type` that nothing else uses.
+    string newUnplanned(string type)
+    {
+        auto name = "%%.copy%s".format(unplanned.length);
+        unplanned ~= "  %s = alloca %s".format(name, type);
         return name;
     }
 
@@ -446,10 +537,13 @@ private final class Generator
     private CountedAt[][Type] _countedAt;
     /// The function raising the counts of a buffer's elements, by their type.
     private string[Type] _elementDups;
-    /// The zeros a boxed `None` reads its payload from, by the payload's layout.
+    /// The zeros a boxed `None` reads its payload from, by the payload's LLVM type.
     private string[string] _nones;
     /// The name of each struct type, by what it's made of, and their definitions.
     private string[immutable(string)[]] _structs;
+    /// Each layout, by its LLVM type, and the layout of each type.
+    private Layout[string] _layouts;
+    private Layout[Type] _typeLayouts;
     private string[] _structDefinitions;
     private bool[Type] _scalarsPending;
     /// The functions on a cycle of calls (`recursiveFunctions`), and their LLVM names.
@@ -492,8 +586,9 @@ private final class Generator
     /// and the runtime's functions are `nothrow`. The unwind tables stay, for a debugger and for
     /// a D `Error` leaving the runtime, which `nothrow` doesn't rule out.
     private enum functionAttributes = "attributes #0 = { nounwind uwtable }\n"
-        // `keepAlive`'s asm.
-        ~ "attributes #1 = { nounwind willreturn memory(inaccessiblemem: readwrite) }\n";
+        // `keepAlive`'s asm for values in registers, and `keepInMemory`'s for values in memory.
+        ~ "attributes #1 = { nounwind willreturn memory(inaccessiblemem: readwrite) }\n"
+        ~ "attributes #2 = { nounwind willreturn memory(argmem: read, inaccessiblemem: readwrite) }\n";
 
     /// `silver_main`, which the runtime calls once druntime has started, and the C `main` that starts it.
     private string emitEntry()
@@ -589,8 +684,8 @@ private final class Generator
     private EmittedFunction emitFunction(size_t index, const Function func)
     {
         auto span = func.body.span;
-        auto returnType = llvmType(func.returnType, span);
-        _function = new FunctionState(planSlots(func), scalarsOf(func.returnType, span));
+        auto returnType = resultTypeOf(func.returnType, span);
+        _function = new FunctionState(planSlots(func), layoutOf(func.returnType, span));
 
         string[] params;
         Fragment receive;
@@ -598,9 +693,16 @@ private final class Generator
         {
             auto passed = paramTypes(param, span);
             auto names = incoming(param, passed.length);
+            // A param passed by address is read in its caller's place, which nothing writes until
+            // the call returns, and copied out wherever it's kept.
+            if (param in _function.slots.borrowed)
+            {
+                params ~= "ptr noalias nocapture nonnull readonly " ~ names[0];
+                continue;
+            }
             foreach (i, type; passed) params ~= type ~ " " ~ names[i];
             // A mutable param's slot is its caller's, which it was passed.
-            if (!param.mutable) receive = receive.then(storeScalars(passed, _function.slots[param], 0, names));
+            if (!param.mutable) receive = receive.then(storeScalars(layoutOf(param.type, span), _function.slots[param], 0, names));
         }
         if (func.origin == FunctionOrigin.lambda)
         {
@@ -610,22 +712,23 @@ private final class Generator
 
         if (index in _recursive) _function.tailKept = func.params;
         auto body = isStruct(returnType)
-            ? emitInto(func.body, _function.returnScalars, FunctionState.resultSlot, true)
+            ? emitInto(func.body, _function.returnLayout, FunctionState.resultSlot, true)
             : emitTail(func.body);
         auto whole = Fragment.label(".entry")
             .then(receive)
             .then(body)
-            .then(emitEnding(body.operands, func.body.type == _program.types.never));
+            .then(emitEnding(body.operands, func.body.type == _program.types.never))
+            .then(emitPanicBlock());
 
         // The allocas go right after the entry label.
         auto allocas = _function.slots.allocas.dup;
-        if (isStruct(returnType)) allocas ~= "  %s = alloca %s".format(FunctionState.resultSlot, returnType);
+        if (isStruct(returnType)) allocas ~= "  %s = alloca %s".format(FunctionState.resultSlot, _function.returnLayout.type);
         if (_function.usesOutSlots)
         {
             allocas ~= ["  %s = alloca ptr".format(FunctionState.outData), "  %s = alloca i64".format(FunctionState.outLength),
                 "  %s = alloca ptr".format(FunctionState.outHeader)];
         }
-        allocas ~= _function.cImages;
+        allocas ~= _function.cImages ~ _function.unplanned;
         // Only `silver_main` is called from outside the module.
         auto linkage = func.origin == FunctionOrigin.declared ? "internal " : "private ";
         auto head = "define %s%s %s(%s) #0 {".format(linkage, returnType, mangled(index), params.join(", "));
@@ -645,7 +748,8 @@ private final class Generator
     /// so that a caller the function is inlined into gets each scalar and not a phi of structs.
     private Fragment emitEnding(const string[] operands, bool neverEnds)
     {
-        auto scalars = _function.returnScalars;
+        auto layout = _function.returnLayout;
+        auto scalars = layout.scalars;
         auto returnType = structOf(scalars);
         if (!isStruct(returnType))
         {
@@ -655,7 +759,7 @@ private final class Generator
         auto built = Fragment.constant("undef");
         foreach (i, scalar; scalars)
         {
-            auto field = fieldPointer(returnType, FunctionState.resultSlot, i);
+            auto field = scalarPointer(layout, FunctionState.resultSlot, i);
             auto held = _function.load(stored(scalar), field.value);
             built = built.then(field).then(held)
                 .then(_function.result("insertvalue %s %s, %s %s, %s".format(returnType, built.value, stored(scalar), held.value, i)));
@@ -663,21 +767,22 @@ private final class Generator
         return last.then(Fragment.label(FunctionState.returnBlock)).then(built).then(Fragment.ret(returnType, built.value));
     }
 
-    /// The LLVM type holding `scalars`: nothing, the one scalar, or a struct of them in order. A
-    /// struct is how a value is laid out in memory and returned, and nothing else: LLVM's passes
-    /// don't see through a struct that is an operand, so every other value is its scalars. Each
-    /// struct is defined once and used by name, or every instruction that reaches into a wide one
-    /// would spell out all of it. An `i1` is an `i8` in one: copying a struct moves bytes, and LLVM
-    /// keeps a slot in memory when it's written as a bit and copied as a byte.
-    private string structOf(const string[] scalars)
+    /// The LLVM type holding `members`, each a scalar or a struct: nothing, the one member, or a
+    /// struct of them in order. A struct is how a value is laid out in memory and returned, and
+    /// nothing else: LLVM's passes don't see through a struct that is an operand, so every other
+    /// value is its scalars. Each struct is defined once and used by name, or every instruction that
+    /// reaches into a wide one would spell out all of it. An `i1` is an `i8` in one: copying a
+    /// struct moves bytes, and LLVM keeps a slot in memory when it's written as a bit and copied as
+    /// a byte.
+    private string structOf(const string[] members)
     {
-        if (scalars.length == 0) return "void";
-        if (scalars.length == 1) return scalars[0];
-        if (auto known = cast(immutable(string)[]) scalars in _structs) return *known;
+        if (members.length == 0) return "void";
+        if (members.length == 1) return members[0];
+        if (auto known = cast(immutable(string)[]) members in _structs) return *known;
         auto name = "%%T.%s".format(_structs.length);
-        _structs[scalars.idup] = name;
-        _structFields[name] = scalars.map!(s => stored(s)).array;
-        _structDefinitions ~= "%s = type { %-(%s, %) }".format(name, scalars.map!(s => stored(s)));
+        _structs[members.idup] = name;
+        _structFields[name] = members.map!(s => stored(s)).array;
+        _structDefinitions ~= "%s = type { %-(%s, %) }".format(name, members.map!(s => stored(s)));
         return name;
     }
 
@@ -710,60 +815,161 @@ private final class Generator
         return type.startsWith("%T.");
     }
 
-    /// The `count` scalars from `offset` on of the value `pointer` points to, which is made of
+    /// How a value of `type` is laid out in memory.
+    private Layout layoutOf(Type type, Span span)
+    {
+        if (auto known = type in _typeLayouts) return *known;
+        auto scalars = scalarsOf(type, span);
+        auto types = _program.types;
+        LayoutPart[] parts;
+        if (types.isOption(type))
+        {
+            parts = LayoutPart("i1") ~ partsOf(types.optionInner(type), span);
+        }
+        else if (types.isErrorUnion(type))
+        {
+            parts = LayoutPart("i1") ~ partsOf(types.successOf(type), span) ~ partsOf(types.errorOf(type), span);
+        }
+        else if (types.isTuple(type) || type in _program.recordFields)
+        {
+            foreach (i, field; fieldTypes(type)) parts ~= isBoxedField(type, i) ? [LayoutPart("ptr")] : partsOf(field, span);
+        }
+        else
+        {
+            foreach (scalar; scalars) parts ~= LayoutPart(scalar);
+        }
+        auto layout = layoutOfParts(parts);
+        assert(layout.scalars == scalars, "a type's layout holds its scalars in order");
+        _typeLayouts[type] = layout;
+        return layout;
+    }
+
+    /// What a value of `type` is as a part of another's layout: a struct of its own when it's
+    /// wider than `narrowest`, and otherwise its scalars.
+    private LayoutPart[] partsOf(Type type, Span span)
+    {
+        auto layout = layoutOf(type, span);
+        if (layout.width > narrowest) return [LayoutPart(null, layout)];
+        // A narrow layout has no struct of its own inside it, since any would be wider.
+        return layout.scalars.map!(scalar => LayoutPart(scalar)).array;
+    }
+
+    /// The layout of `scalars`, none of them a struct of its own.
+    private Layout flatLayout(const string[] scalars)
+    {
+        return layoutOfParts(scalars.map!(scalar => LayoutPart(scalar)).array);
+    }
+
+    /// The layout made of `parts`. A value around one part that is a struct of its own is laid out
+    /// as that part, so a record around one value is still laid out as that value.
+    private Layout layoutOfParts(const LayoutPart[] parts)
+    {
+        if (parts.length == 1 && parts[0].layout !is null) return cast(Layout) parts[0].layout;
+        string[] members;
+        foreach (part; parts) members ~= part.layout is null ? part.scalar : part.layout.type;
+        auto type = structOf(members);
+        if (auto known = type in _layouts) return *known;
+
+        const(string)[] scalars;
+        const(string)[] paths;
+        InnerLayout[] inner;
+        foreach (i, part; parts)
+        {
+            if (part.layout is null)
+            {
+                scalars ~= part.scalar;
+                paths ~= parts.length == 1 ? null : "i32 %s".format(i);
+                continue;
+            }
+            auto at = scalars.length;
+            auto nested = cast(Layout) part.layout;
+            auto path = "i32 %s".format(i);
+            scalars ~= nested.scalars;
+            paths ~= nested.paths.map!(p => path ~ ", " ~ p).array;
+            inner ~= InnerLayout(at, nested, path);
+            foreach (deeper; nested.inner) inner ~= InnerLayout(at + deeper.offset, deeper.layout, path ~ ", " ~ deeper.path);
+        }
+        auto layout = new Layout(scalars, type, paths, inner);
+        _layouts[type] = layout;
+        return layout;
+    }
+
+    /// The address of scalar `at` of the value `pointer` points to, which is laid out as `layout`.
+    private Fragment scalarPointer(Layout layout, string pointer, size_t at)
+    {
+        if (layout.width == 1) return Fragment.constant(pointer);
+        return _function.result("getelementptr %s, ptr %s, i32 0, %s".format(layout.type, pointer, layout.paths[at]));
+    }
+
+    /// The address of the value at `place`, once its code has run, when that value is laid out as
+    /// `part` and is a struct of its own, which only a value wider than `narrowest` can be: it is
+    /// then copied whole rather than a scalar at a time. When it isn't, the fragment has no value
+    /// and no code.
+    private Fragment addressOf(Place place, Layout part)
+    {
+        if (part.width <= narrowest) return Fragment.init;
+        assert(place.count == part.width, "a place holds as many scalars as its layout");
+        if (place.offset == 0 && place.layout is part) return Fragment.constant(place.pointer);
+        foreach (inner; place.layout.inner)
+        {
+            if (inner.offset != place.offset || inner.layout !is part) continue;
+            return _function.result("getelementptr %s, ptr %s, i32 0, %s".format(place.layout.type, place.pointer, inner.path));
+        }
+        return Fragment.init;
+    }
+
+    /// The `count` scalars from `offset` on of the value `pointer` points to, which is laid out as
     /// `layout`.
-    private Fragment loadScalars(const string[] layout, string pointer, size_t offset, size_t count)
+    private Fragment loadScalars(Layout layout, string pointer, size_t offset, size_t count)
     {
         if (count == 0) return Fragment.init;
-        if (layout.length == 1) return _function.load(layout[0], pointer);
-        auto type = structOf(layout);
+        if (layout.width == 1) return _function.load(layout.scalars[0], pointer);
         Fragment code;
         string[] operands;
         foreach (at; offset .. offset + count)
         {
-            auto field = fieldPointer(type, pointer, at);
-            auto held = _function.load(stored(layout[at]), field.value);
-            auto value = fromStored(layout[at], held.value);
+            auto field = scalarPointer(layout, pointer, at);
+            auto held = _function.load(stored(layout.scalars[at]), field.value);
+            auto value = fromStored(layout.scalars[at], held.value);
             code = code.then(field).then(held).then(value);
             operands ~= value.value;
         }
         return code.withOperands(operands);
     }
 
-    /// Writes `operands` from `offset` on of the value `pointer` points to, which is made of `layout`.
-    private Fragment storeScalars(const string[] layout, string pointer, size_t offset, const string[] operands)
+    /// Writes `operands` from `offset` on of the value `pointer` points to, which is laid out as
+    /// `layout`.
+    private Fragment storeScalars(Layout layout, string pointer, size_t offset, const string[] operands)
     {
         if (operands.length == 0) return Fragment.init;
-        if (layout.length == 1) return Fragment.store(layout[0], operands[0], pointer);
-        auto type = structOf(layout);
+        if (layout.width == 1) return Fragment.store(layout.scalars[0], operands[0], pointer);
         Fragment code;
         foreach (i, operand; operands)
         {
-            auto field = fieldPointer(type, pointer, offset + i);
-            auto held = toStored(layout[offset + i], operand);
-            code = code.then(field).then(held).then(Fragment.store(stored(layout[offset + i]), held.value, field.value));
+            auto scalar = layout.scalars[offset + i];
+            auto field = scalarPointer(layout, pointer, offset + i);
+            auto held = toStored(scalar, operand);
+            code = code.then(field).then(held).then(Fragment.store(stored(scalar), held.value, field.value));
         }
         return code.withValue(null);
     }
 
-    /// Copies a whole value made of `layout` from `source` to `target`, both in memory. A wide one
-    /// never becomes operands, so it costs one instruction. A narrow one is moved a scalar at a
+    /// Copies a whole value laid out as `layout` from `source` to `target`, both in memory. A wide
+    /// one never becomes operands, so it costs one instruction. A narrow one is moved a scalar at a
     /// time: unoptimized, `memcpy` is a call, since its size isn't a literal here.
-    private Fragment move(const string[] layout, string target, string source)
+    private Fragment move(Layout layout, string target, string source)
     {
-        if (layout.length <= narrowest)
+        if (layout.width <= narrowest)
         {
-            auto value = loadScalars(layout, source, 0, layout.length);
+            auto value = loadScalars(layout, source, 0, layout.width);
             return value.then(storeScalars(layout, target, 0, value.operands));
         }
         useIntrinsic(memcpyDeclaration);
         return Fragment.instruction("call void @llvm.memcpy.p0.p0.i64(ptr %s, ptr %s, i64 %s, i1 false)".format(
-            target, source, elementSizeOf(structOf(layout))));
+            target, source, elementSizeOf(layout.type)));
     }
 
     private enum memcpyDeclaration = "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)";
-    /// The most scalars a value is made of for `move` to load and store each.
-    private enum narrowest = 8;
 
     /// A value on its way to memory, once `code` has run: still where it was, at `pointer`, or in
     /// `operands`.
@@ -774,9 +980,10 @@ private final class Generator
         const(string)[] operands;
     }
 
-    /// Evaluates `e`, whose value is made of `layout`, for `write` to put somewhere. A value that is
-    /// already in memory stays there until then, so nothing that assigns a local may run in between.
-    private Source sourceOf(const Expr e, const string[] layout)
+    /// Evaluates `e`, whose value is laid out as `layout`, for `write` to put somewhere. A value that
+    /// is already in memory stays there until then, so nothing that assigns a local may run in
+    /// between.
+    private Source sourceOf(const Expr e, Layout layout)
     {
         return e.kind.match!(
             (const Block block) {
@@ -790,7 +997,7 @@ private final class Generator
                 auto held = sourceOf(*dup.value, layout);
                 if (e.type == _program.types.never) return held;
                 auto counted = held.pointer is null
-                    ? countOperands(1, e.type, operandsOf(*dup.value, held.operands, layout.length), e.span)
+                    ? countOperands(1, e.type, operandsOf(*dup.value, held.operands, layout.width), e.span)
                     : countStored(1, e.type, layout, held.pointer, 0, e.span);
                 return Source(held.code.then(counted).withValue(null), held.pointer, held.operands);
             },
@@ -798,7 +1005,7 @@ private final class Generator
         );
     }
 
-    private Source sourceOfValue(const Expr e, const string[] layout)
+    private Source sourceOfValue(const Expr e, Layout layout)
     {
         auto place = placeOf(e);
         if (place.pointer is null)
@@ -806,15 +1013,13 @@ private final class Generator
             auto value = emitExpr(e);
             return Source(value, null, value.operands);
         }
-        if (layout.length > narrowest && place.count == layout.length && place.layout == layout)
-        {
-            return Source(place.code, place.pointer);
-        }
+        auto whole = addressOf(place, layout);
+        if (whole.value !is null) return Source(place.code.then(whole).withValue(null), whole.value);
         auto value = read(place);
         return Source(value, null, value.operands);
     }
 
-    private Fragment write(Source source, const string[] layout, string pointer)
+    private Fragment write(Source source, Layout layout, string pointer)
     {
         if (source.pointer !is null) return move(layout, pointer, source.pointer);
         // A `Never` has no operands, and what follows it is never reached.
@@ -822,12 +1027,15 @@ private final class Generator
         return storeScalars(layout, pointer, 0, source.operands);
     }
 
-    /// Evaluates `e` and writes its value, which is made of `layout`, to `pointer`, which nothing
+    /// Evaluates `e` and writes its value, which is laid out as `layout`, to `pointer`, which nothing
     /// `e` runs can read: a new local's slot, or memory that has just been allocated. So a record
-    /// with a field replaced is copied there whole and the field written over it, and each arm of
-    /// an `If` writes its own value there.
-    private Fragment emitInto(const Expr e, const string[] layout, string pointer, bool tail = false)
+    /// with a field replaced is copied there whole and the field written over it, a record with a
+    /// field that is a struct of its own has each field written in its place, and each arm of an
+    /// `If` writes its own value there.
+    private Fragment emitInto(const Expr e, Layout layout, string pointer, bool tail = false)
     {
+        import std.range : iota;
+
         Fragment leaf(Fragment code) => tail ? keepingOnReturn(e, code) : code;
 
         Fragment whole()
@@ -838,24 +1046,45 @@ private final class Generator
 
         return e.kind.match!(
             (const Update update) {
-                if (layout.length == 1) return whole();
+                if (layout.width == 1) return whole();
                 auto object = emitInto(*update.object, layout, pointer);
-                auto at = storedAt(e.type, update.index, e.span);
-                auto replacement = emitHeld(e.type, update.index, *update.value, e.span);
-                if (at.count == 0) return leaf(object.then(replacement).withValue(null));
-                return leaf(object.then(replacement).then(storeScalars(layout, pointer, at.offset, replacement.operands)));
+                return leaf(object.then(emitField(e.type, update.index, *update.value, layout, pointer, e.span)));
             },
             (const Construct construct) {
-                // A record around one value is laid out as that value is.
                 auto fields = fieldTypes(e.type);
-                if (fields.count!(f => !isEmpty(f)) != 1) return whole();
-                foreach (i; 0 .. fields.length) if (isBoxedField(e.type, i)) return whole();
-                Fragment code;
-                foreach (i, ref field; construct.fields)
+                // A record around one value is laid out as that value is.
+                if (fields.count!(f => !isEmpty(f)) == 1 && !iota(fields.length).any!(i => isBoxedField(e.type, i)))
                 {
-                    code = code.then(isEmpty(fields[i]) ? emitExpr(field).withValue(null) : emitInto(field, layout, pointer));
+                    Fragment code;
+                    foreach (i, ref field; construct.fields)
+                    {
+                        code = code.then(isEmpty(fields[i]) ? emitExpr(field).withValue(null) : emitInto(field, layout, pointer));
+                    }
+                    return leaf(code);
                 }
+                if (layout.inner.length == 0) return whole();
+                Fragment code;
+                foreach (i, ref field; construct.fields) code = code.then(emitField(e.type, i, field, layout, pointer, e.span));
                 return leaf(code);
+            },
+            (const Inject inject) {
+                auto types = _program.types;
+                auto type = e.type;
+                if (inject.payload is null || !(isOption(type) || isErrorUnion(type))) return whole();
+                auto held = isOption(type) ? types.optionInner(type) : inject.member == 1 ? types.successOf(type) : types.errorOf(type);
+                auto part = layoutOf(held, e.span);
+                auto offset = heldAt(type, inject.member, e.span);
+                auto inside = addressOf(Place(Fragment.init, pointer, layout, offset, part.width), part);
+                if (inside.value is null) return whole();
+                auto code = storeScalars(layout, pointer, 0, [inject.member == 1 ? "true" : "false"])
+                    .then(inside).then(emitInto(*inject.payload, part, inside.value));
+                if (isErrorUnion(type))
+                {
+                    // The side it isn't is zero, as it is when the union is its scalars.
+                    auto other = scalarsOf(inject.member == 1 ? types.errorOf(type) : types.successOf(type), e.span);
+                    code = code.then(storeScalars(layout, pointer, heldAt(type, 1 - inject.member, e.span), zeros(other)));
+                }
+                return leaf(code.withValue(null));
             },
             (const Block block) {
                 if (block.result is null) return whole();
@@ -876,6 +1105,23 @@ private final class Generator
             },
             _ => whole(),
         );
+    }
+
+    /// Evaluates `e` and writes it as field `index` of the record of `type` that `pointer` points
+    /// to, which is laid out as `layout` and which nothing `e` runs can read. A field that is a
+    /// struct of its own is written in its place, so one already in memory is copied there whole.
+    private Fragment emitField(Type type, size_t index, const Expr e, Layout layout, string pointer, Span span)
+    {
+        auto at = storedAt(type, index, span);
+        if (!isBoxedField(type, index))
+        {
+            auto field = layoutOf(fieldTypes(type)[index], span);
+            auto inside = addressOf(Place(Fragment.init, pointer, layout, at.offset, field.width), field);
+            if (inside.value !is null) return inside.then(emitInto(e, field, inside.value)).withValue(null);
+        }
+        auto held = emitHeld(type, index, e, span);
+        if (at.count == 0) return held.withValue(null);
+        return held.then(storeScalars(layout, pointer, at.offset, held.operands));
     }
 
     /// A value of `scalars` that is `first` when control comes from the block `firstBlock`, and
@@ -937,10 +1183,10 @@ private final class Generator
         size_t at = 0;
         foreach (capture; func.captures)
         {
-            auto scalars = scalarsOf(capture.type, func.body.span);
-            if (scalars.length == 0) continue;
+            auto layout = layoutOf(capture.type, func.body.span);
+            if (layout.width == 0) continue;
             auto held = environmentField(fields, "%.env", at++);
-            code = code.then(held).then(move(scalars, _function.slots[capture], held.value));
+            code = code.then(held).then(move(layout, _function.slots[capture], held.value));
         }
         return code.withValue(null);
     }
@@ -955,8 +1201,10 @@ private final class Generator
         {
             auto passed = paramTypes(param, func.body.span);
             if (passed.length == 0) continue;
-            if (param.mutable) slots.bind(param, incoming(param, 1)[0]);
-            lifetimes.declare(param, param.mutable ? null : structOf(passed));
+            auto byAddress = !param.mutable && isPassedByAddress(param.type, func.body.span);
+            if (byAddress) slots.borrowed[param] = true;
+            if (param.mutable || byAddress) slots.bind(param, incoming(param, 1)[0]);
+            lifetimes.declare(param, param.mutable || byAddress ? null : llvmType(param.type, func.body.span));
         }
         foreach (capture; func.captures)
         {
@@ -968,6 +1216,7 @@ private final class Generator
         {
             if (lifetimes.types[i] !is null) slots.allocate(local, lifetimes.types[i], lifetimes.starts[i], lifetimes.ends[i]);
         }
+        foreach (argument, local; lifetimes.temporaries) slots.temporaries[argument] = slots[local];
         foreach (label, indices; lifetimes.kept) slots.kept[label] = indices.map!(i => lifetimes.locals[i]).array;
         slots.left = lifetimes.left;
         return slots;
@@ -990,10 +1239,16 @@ private final class Generator
             (const LocalRef use) => lifetimes.use(use.local),
             (const Break jump) => lifetimes.jump(jump.label, true),
             (const Continue jump) => lifetimes.jump(jump.label, false),
-            (const Call call) => all(call.args),
+            (const Call call) {
+                auto params = _program.functions[call.target].params;
+                traceArguments(lifetimes, call.args, params.map!(p => p.type).array, params.map!(p => p.mutable).array, e.span);
+            },
             (const CallClosure call) {
                 trace(lifetimes, *call.callee);
-                all(call.args);
+                auto signature = functionData(call.callee.type);
+                bool[] mutables;
+                foreach (i; 0 .. signature.params.length) mutables ~= signature.isMutable(i);
+                traceArguments(lifetimes, call.args, signature.params, mutables, e.span);
             },
             (const MakeClosure closure) => all(closure.captures),
             (const ForeignCall call) => all(call.args),
@@ -1047,6 +1302,23 @@ private final class Generator
             (const Move move) => trace(lifetimes, *move.place),
             (const Share share) => trace(lifetimes, *share.value),
         );
+    }
+
+    /// A call's arguments. Each passed by address and not lent in place gets a slot of its own,
+    /// before anything in it is declared, since it's written while it's worked out, and in use
+    /// until the call returns, so the calls of one statement can share one.
+    private void traceArguments(ref Lifetimes lifetimes, const Expr[] args, const Type[] types, const bool[] mutables, Span span)
+    {
+        size_t[] temporaries;
+        foreach (i, ref arg; args)
+        {
+            if (!mutables[i] && isPassedByAddress(types[i], span) && !lentInPlace(args, i, mutables))
+            {
+                temporaries ~= lifetimes.temporary(&arg, types[i], llvmType(types[i], span));
+            }
+            trace(lifetimes, arg);
+        }
+        if (temporaries.length > 0) lifetimes.release(temporaries);
     }
 
     private void trace(ref Lifetimes lifetimes, const Stmt s)
@@ -1243,6 +1515,38 @@ private final class Generator
                 result.operands ~= "ptr " ~ _function.slots[local];
                 continue;
             }
+            if (isPassedByAddress(types[i], span))
+            {
+                auto layout = layoutOf(types[i], span);
+                if (auto temporary = &arg in _function.slots.temporaries)
+                {
+                    result.code = result.code.then(emitInto(arg, layout, *temporary));
+                    result.operands ~= "ptr " ~ *temporary;
+                    continue;
+                }
+                const(Expr)* value = &arg;
+                for (auto inner = blockResult(*value); inner !is null; inner = blockResult(*value))
+                {
+                    result.code = result.code.then(blockStatements(*value));
+                    value = inner;
+                }
+                auto place = placeOf(*value);
+                assert(place.pointer !is null, "`lentInPlace` reads what `placeOf` starts from");
+                result.code = result.code.then(place.code);
+                auto address = addressOf(place, layout);
+                if (address.value is null)
+                {
+                    // A place that isn't a struct of its own, which is copied from where it is.
+                    auto copy = _function.newUnplanned(layout.type);
+                    auto scalars = loadScalars(place.layout, place.pointer, place.offset, place.count);
+                    result.code = result.code.then(scalars).then(storeScalars(layout, copy, 0, scalars.operands));
+                    result.operands ~= "ptr " ~ copy;
+                    continue;
+                }
+                result.code = result.code.then(address);
+                result.operands ~= "ptr " ~ address.value;
+                continue;
+            }
             // Evaluated even when it's made of nothing, for what it does.
             auto value = emitExpr(arg);
             result.code = result.code.then(value);
@@ -1259,12 +1563,133 @@ private final class Generator
         return passedAs(param.type, param.mutable, span);
     }
 
-    /// How a param of `type` is passed: an argument for each of its scalars, or one `ptr` to the
-    /// caller's slot when it's mutable. A type made of nothing isn't passed at all.
+    /// How a param of `type` is passed: an argument for each of its scalars, or one `ptr` to a
+    /// place holding the value when it's mutable, where it's the caller's slot, or wide
+    /// (`passedByAddress`). A type made of nothing isn't passed at all.
     private const(string)[] passedAs(Type type, bool mutable, Span span)
     {
         auto scalars = scalarsOf(type, span);
-        return mutable && scalars.length > 0 ? ["ptr"] : scalars;
+        return (mutable && scalars.length > 0) || passedByAddress(scalars.length) ? ["ptr"] : scalars;
+    }
+
+    private bool isPassedByAddress(Type type, Span span)
+    {
+        return passedByAddress(scalarsOf(type, span).length);
+    }
+
+    /// Whether argument `i` of a call, for a param passed by address that isn't `mutable`, is lent
+    /// where it already is rather than copied to a slot of its own. It is when its place is reached
+    /// from a local that nothing can write until the call returns: no later argument writes the
+    /// local and the call doesn't pass it to a `mutable` param. A place in an array's element is
+    /// lent only when nothing later writes anything, since a buffer another local holds alone can
+    /// be written in place, and only from a local that isn't `mutable`. A copy is always right, so
+    /// anything else is copied, what a `Ref` holds among them. A block's place is its result's once
+    /// its statements have run, as `emitArguments` takes it.
+    private bool lentInPlace(const Expr[] args, size_t i, const bool[] mutables)
+    {
+        const(Expr)* value = &args[i];
+        for (auto inner = blockResult(*value); inner !is null; inner = blockResult(*value)) value = inner;
+        auto where = whereabouts(*value);
+        auto root = where.root;
+        if (!where.exists || root is null) return false;
+        auto element = where.element;
+        if (element && (root.mutable || mutables.any)) return false;
+        foreach (j, ref other; args)
+        {
+            if (mutables[j])
+            {
+                if (other.kind.match!((const LocalRef use) => use.local is root, _ => false)) return false;
+            }
+            else if (j > i && (element ? writesAnything(other) : writesAny(other, [root], &isMutableArgument))) return false;
+        }
+        return true;
+    }
+
+    /// Whether evaluating `e` can change what any local holds, or anything in a buffer one holds.
+    private bool writesAnything(const Expr e)
+    {
+        auto found = false;
+        walk(e, (const Expr inner) {
+            inner.kind.match!(
+                (const Call call) {
+                    foreach (i; 0 .. call.args.length) found |= isMutableArgument(inner, i);
+                },
+                (const CallClosure call) {
+                    foreach (i; 0 .. call.args.length) found |= isMutableArgument(inner, i);
+                },
+                (const Move _) { found = true; },
+                (_) {},
+            );
+        }, (const Stmt s) {
+            s.kind.match!(
+                (const Assign _) { found = true; },
+                (const AssignElement _) { found = true; },
+                (_) {},
+            );
+        });
+        return found;
+    }
+
+    /// Whether `e`'s value has a place in memory (`placeOf`, which starts from this), the local
+    /// whose memory it's reached from, or null when it isn't reached from one, and whether it's in
+    /// an array's element. Worked out without generating code, so planning slots can ask it.
+    private struct Whereabouts
+    {
+        bool exists;
+        const(Local) root;
+        bool element;
+    }
+
+    /// ditto
+    private Whereabouts whereabouts(const Expr e)
+    {
+        // A place in what `holder`'s value points to: a box, an element or a sum's payload.
+        Whereabouts pointedTo(const Expr holder) => Whereabouts(true, rootOf(holder), throughElement(holder));
+        return e.kind.match!(
+            (const LocalRef use) => Whereabouts(layoutOf(use.local.type, e.span).width > 0, use.local, false),
+            (const Field field) {
+                if (!isBoxedField(field.object.type, field.index)) return whereabouts(*field.object);
+                return isOption(e.type) ? Whereabouts.init : pointedTo(*field.object);
+            },
+            (const Index index) {
+                if (layoutOf(e.type, e.span).width == 0) return Whereabouts.init;
+                return Whereabouts(true, rootOf(*index.array), true);
+            },
+            (const Payload payload) {
+                auto type = payload.subject.type;
+                auto member = layoutOf(e.type, e.span);
+                if (member.width == 0) return Whereabouts.init;
+                if (isBoxedOption(*payload.subject)) return pointedTo(*payload.subject);
+                if (isOption(type) || isErrorUnion(type)) return whereabouts(*payload.subject);
+                return member.scalars == ["ptr"] ? Whereabouts.init : pointedTo(*payload.subject);
+            },
+            // Taking a local or a field of one is reading it; an element may be left where it is.
+            (const Move move) => move.place.kind.match!(
+                (const Index _) => Whereabouts.init,
+                _ => whereabouts(*move.place)),
+            _ => Whereabouts.init,
+        );
+    }
+
+    /// Whether `e`, a place, is in an array's element.
+    private static bool throughElement(const Expr e)
+    {
+        return e.kind.match!(
+            (const Field field) => throughElement(*field.object),
+            (const Index _) => true,
+            (const Payload payload) => throughElement(*payload.subject),
+            (const Move move) => throughElement(*move.place),
+            _ => false,
+        );
+    }
+
+    private bool isMutableArgument(const Expr call, size_t i)
+    {
+        return call.kind.match!(
+            (const Call direct) => _program.functions[direct.target].params[i].mutable,
+            (const CallClosure through) => functionData(through.callee.type).isMutable(i),
+            (_) => assert(0, "only a call has arguments"),
+        );
     }
 
     /// `code`, followed by the end of its block when `type` is `Never`: whatever follows is never
@@ -1317,14 +1742,14 @@ private final class Generator
         size_t at = 0;
         foreach (i, capture; func.captures)
         {
-            auto scalars = scalarsOf(capture.type, e.span);
-            if (scalars.length == 0)
+            auto layout = layoutOf(capture.type, e.span);
+            if (layout.width == 0)
             {
                 result = result.then(emitExpr(closure.captures[i]));
                 continue;
             }
             auto held = environmentField(fields, env.value, at++);
-            result = result.then(held).then(emitInto(closure.captures[i], scalars, held.value));
+            result = result.then(held).then(emitInto(closure.captures[i], layout, held.value));
         }
         return result.withOperands([descriptor, env.value]);
     }
@@ -1446,8 +1871,8 @@ private final class Generator
     {
         auto func = _program.functions[capture.target];
         auto closure = emitExpr(*capture.closure);
-        auto scalars = scalarsOf(func.captures[capture.index].type, e.span);
-        if (scalars.length == 0) return closure.withValue(null);
+        auto layout = layoutOf(func.captures[capture.index].type, e.span);
+        if (layout.width == 0) return closure.withValue(null);
         size_t at = 0;
         foreach (before; func.captures[0 .. capture.index])
         {
@@ -1455,7 +1880,7 @@ private final class Generator
         }
         auto env = operandsOf(*capture.closure, closure.operands, 2)[1];
         auto held = environmentField(environmentFields(func), env, at);
-        return closure.then(held).then(loadScalars(scalars, held.value, 0, scalars.length));
+        return closure.then(held).then(loadScalars(layout, held.value, 0, layout.width));
     }
 
     /// The thunk for calling function `target` through a closure.
@@ -1471,7 +1896,7 @@ private final class Generator
         {
             foreach (type; paramTypes(param, span)) declared ~= "%s %%.a%s".format(type, declared.length);
         }
-        auto returned = llvmType(func.returnType, span);
+        auto returned = resultTypeOf(func.returnType, span);
         auto body = returned == "void"
             ? "  call void %s(%s)\n  ret void\n".format(mangled(target), declared.join(", "))
             : "  %%.r = call %s %s(%s)\n  ret %s %%.r\n".format(returned, mangled(target), declared.join(", "), returned);
@@ -1942,7 +2367,7 @@ private final class Generator
     /// The work runs through a guard nested in the running test's.
     private Fragment emitPanics(const Expr work, Span span)
     {
-        auto returned = llvmType(functionData(work.type).ret, span);
+        auto returned = resultTypeOf(functionData(work.type).ret, span);
         auto closure = emitExpr(work);
         auto parts = operandsOf(work, closure.operands, 2);
         auto code = _function.load("ptr", parts[0]);
@@ -2195,7 +2620,7 @@ private final class Generator
         if (type == types.char_) return callRuntimeForString("silver_format_char", value);
         if (type in _program.nativeTypes) return callRuntimeForString("silver_format_address", value);
         assert(types.isFunction(type), "lowering formats anything but a primitive or a function itself");
-        return loadScalars(descriptorScalars, value[0], 1, 2);
+        return loadScalars(flatLayout(descriptorScalars), value[0], 1, 2);
     }
 
     /// `lhs op rhs` through LLVM's overflow intrinsic, panicking if the result doesn't fit.
@@ -2326,15 +2751,32 @@ private final class Generator
             .withValue(null);
     }
 
-    /// Panics with `message` and the location of `span` if the `i1` operand `condition` is true.
+    /// Panics with `message` and the location of `span` if the `i1` operand `condition` is true,
+    /// through the function's one call of `silver_panic` (`emitPanicBlock`).
     private Fragment emitPanicIf(string condition, Span span, string message)
     {
         auto panicLabel = _function.newLabel("panic");
         auto okLabel = _function.newLabel("ok");
+        _function.panics ~= [panicLabel, cString(located(span)), cString(message)];
         return Fragment.branch(condition, panicLabel, okLabel)
             .then(Fragment.label(panicLabel))
-            .then(emitPanic(span, message))
+            .then(Fragment.jump(FunctionState.panicBlock))
             .then(Fragment.label(okLabel));
+    }
+
+    /// The call of `silver_panic` that each of the function's checks goes to, with the location
+    /// and message of the one that failed. LLVM's inliner counts every call in a function, so a
+    /// call for each check would make a small function with several too costly to inline.
+    private Fragment emitPanicBlock()
+    {
+        auto panics = _function.panics;
+        if (panics.length == 0) return Fragment.init;
+        string incoming(size_t at) => panics.map!(p => "[ %s, %%%s ]".format(p[at], p[0])).join(", ");
+        auto location = _function.result("phi ptr " ~ incoming(1));
+        auto message = _function.result("phi ptr " ~ incoming(2));
+        return Fragment.label(FunctionState.panicBlock).then(location).then(message)
+            .then(callRuntime("silver_panic", [location.value, message.value]))
+            .then(Fragment.unreachable());
     }
 
     /// Panics with `message` and the location of `span`, ending the current block.
@@ -2510,15 +2952,20 @@ private final class Generator
     /// while LLVM may keep only a pointer derived from one: a loop reading `xs[i - k]` can hold
     /// `xs - 8k`, which is in no block of ours, and drop `xs`. Each `asm` is opaque, so the value
     /// it's given has to be kept in a register or the frame up to it, which the collector scans;
-    /// it touches no memory LLVM can see, so nothing else is held back. A loop keeps the locals
-    /// declared before it that it names where it's left, which is outside it, and at its head
-    /// only when it calls something that stays a call, so a loop that becomes free of calls is
-    /// optimized as before. This covers the shapes known to need it; it isn't a proof.
+    /// it touches no memory LLVM can see but what it's given, so nothing else is held back. A loop
+    /// keeps the locals declared before it that it names where it's left, which is outside it, and
+    /// at its head only when it calls something that stays a call, so a loop that becomes free of
+    /// calls is optimized as before. This covers the shapes known to need it; it isn't a proof.
     ///
-    /// The pointers go to as few `asm`s as their registers allow, since LLVM's inliner counts each
-    /// as a call: a range's `next` that's left a loop is otherwise too costly to inline.
+    /// A value wider than `narrowest` is in memory already, so its memory is kept (`keepInMemory`).
+    /// A narrower one's pointers are loaded and go to as few `asm`s as their registers allow, which
+    /// leaves the slot free to be promoted, as a range's state must be to be optimized; LLVM's
+    /// inliner counts each `asm` as a call, and a range's `next` that's left a loop is otherwise
+    /// too costly to inline.
     private Fragment keepAlive(const(Local)[] locals, Span span)
     {
+        import std.range : iota;
+
         enum perAsm = 6;
         Fragment code;
         string[] values;
@@ -2536,12 +2983,18 @@ private final class Generator
             seen[local] = true;
             auto slot = _function.slots[local];
             if (slot is null) continue;
-            auto layout = scalarsOf(local.type, span);
+            auto layout = layoutOf(local.type, span);
             // An array's elements are kept; its header is in the same block.
             auto headers = countedAt(local.type, span).map!(counted => counted.header).array;
-            foreach (i, scalar; layout)
+            auto pointers = layout.scalars.length.iota.filter!(i => layout.scalars[i] == "ptr" && !headers.canFind(i));
+            if (pointers.empty) continue;
+            if (layout.width > narrowest)
             {
-                if (scalar != "ptr" || headers.canFind(i)) continue;
+                code = code.then(keepInMemory(layout, slot));
+                continue;
+            }
+            foreach (i; pointers)
+            {
                 auto value = loadScalars(layout, slot, i, 1);
                 code = code.then(value);
                 values ~= value.value;
@@ -2552,14 +3005,25 @@ private final class Generator
         return code.withValue(null);
     }
 
+    /// Makes LLVM keep the value laid out as `layout` at `pointer` in that memory, as it is now,
+    /// until this point. The `asm` reads it, so every store before it stays, and writes nothing,
+    /// so what's loaded from it before can be used after: a loop's pointers aren't loaded again
+    /// on each iteration. Without the read, LLVM deletes the stores, and the memory it keeps holds
+    /// nothing.
+    private Fragment keepInMemory(Layout layout, string pointer)
+    {
+        return Fragment.instruction("call void asm sideeffect \"\", \"*m\"(ptr readonly nocapture elementtype(%s) %s) #2"
+            .format(layout.type, pointer));
+    }
+
     private Fragment emit(const Expr e, const Return return_)
     {
-        auto scalars = _function.returnScalars;
+        auto scalars = _function.returnLayout.scalars;
         Fragment value;
         Fragment leave;
         if (scalars.length > 1)
         {
-            value = emitInto(*return_.value, scalars, FunctionState.resultSlot, true);
+            value = emitInto(*return_.value, _function.returnLayout, FunctionState.resultSlot, true);
             leave = Fragment.jump(FunctionState.returnBlock);
         }
         else
@@ -2592,51 +3056,100 @@ private final class Generator
         return place.pointer is null ? emitExpr(eval.expr) : place.code;
     }
 
-    /// A local that is itself with fields replaced has only those fields written, when working out
-    /// their values can't assign it. Any other value might read the local while it's being
-    /// evaluated, so it's evaluated first and then written.
+    /// A local that is itself with one field replaced, or a field of that field and so on down one
+    /// path, has only the field at the end of the path written, when working out its value can't
+    /// assign the local. That value is worked out before anything is written, and a field that is a
+    /// struct of its own is copied from where its value already is, which is the field itself or
+    /// apart from it, since a struct can't hold itself. Any other value, the local with two fields
+    /// replaced included, might read the local while it's being evaluated, so it's evaluated first
+    /// and then written; lowering replaces a `with`'s fields one at a time in a temporary.
     private Fragment emit(const Stmt s, const Assign assign)
     {
+        assert(assign.local !in _function.slots.borrowed, "lowering assigns no param that isn't mutable");
         auto slot = _function.slots[assign.local];
         if (slot is null) return emitExpr(assign.value);
-        auto layout = scalarsOf(assign.local.type, s.span);
+        auto layout = layoutOf(assign.local.type, s.span);
 
-        const(Expr)[] values;
-        size_t[] fields;
-        if (layout.length > 1 && replacesFields(assign.value, assign.local, values, fields))
+        // A block's statements run before anything is written, as they would before its value was
+        // worked out: `a.b.c = v` is the local with a field replaced after `v` is in a `let`.
+        Fragment code;
+        const(Expr)* value = &assign.value;
+        for (auto result = blockResult(*value); result !is null; result = blockResult(*value))
         {
-            auto type = assign.local.type;
-            const(string)[][] operands;
-            Fragment code;
-            foreach (i, field; fields)
-            {
-                auto held = emitHeld(type, field, values[i], s.span);
-                code = code.then(held);
-                operands ~= held.operands;
-            }
-            foreach (i, field; fields)
-            {
-                auto target = storedAt(type, field, s.span);
-                code = code.then(storeScalars(layout, slot, target.offset, operands[i]));
-            }
-            return code;
+            code = code.then(blockStatements(*value));
+            value = result;
         }
-        auto source = sourceOf(assign.value, layout);
-        return source.code.then(write(source, layout, slot));
+
+        Replaced leaf;
+        if (layout.width > 1 && replacesPath(*value, assign.local, assign.local.type, null, 0, leaf, s.span))
+        {
+            if (!isBoxedField(leaf.holder, leaf.index))
+            {
+                auto part = layoutOf(fieldTypes(leaf.holder)[leaf.index], s.span);
+                auto inside = addressOf(Place(Fragment.init, slot, layout, leaf.offset, part.width), part);
+                if (inside.value !is null)
+                {
+                    auto source = sourceOf(*leaf.value, part);
+                    return code.then(inside).then(source.code).withValue(null).then(write(source, part, inside.value));
+                }
+            }
+            auto held = emitHeld(leaf.holder, leaf.index, *leaf.value, s.span);
+            return code.then(held).withValue(null).then(storeScalars(layout, slot, leaf.offset, held.operands));
+        }
+        auto source = sourceOf(*value, layout);
+        return code.then(source.code).withValue(null).then(write(source, layout, slot));
     }
 
-    /// Whether `e` is `local` with fields replaced, one after another, by values that assign
-    /// nothing. `values` and `fields` are then each replacement and the index of the field it
-    /// replaces, in the order they're made.
-    private bool replacesFields(const Expr e, const Local local, ref const(Expr)[] values, ref size_t[] fields)
+    /// The value at the end of `e` when it is a block, and otherwise nothing.
+    private static const(Expr)* blockResult(const Expr e)
     {
         return e.kind.match!(
-            (const LocalRef use) => use.local is local,
+            (const Block block) => block.result,
+            _ => null,
+        );
+    }
+
+    /// The code of the statements of `e`, which is a block.
+    private Fragment blockStatements(const Expr e)
+    {
+        Fragment code;
+        e.kind.match!(
+            (const Block block) {
+                foreach (statement; block.statements) code = code.then(emitStmt(statement));
+            },
+            (_) {},
+        );
+        return code;
+    }
+
+    /// The field a local with a field replaced has replaced: field `index` of the record of type
+    /// `holder`, whose scalars start at `offset` among the local's, and its new value.
+    private struct Replaced
+    {
+        Type holder;
+        size_t index;
+        size_t offset;
+        const(Expr)* value;
+    }
+
+    /// Whether `e` is what `local` holds at `path`, which is laid out as `type` from scalar `offset`
+    /// of the local on, with one field replaced: by a value that assigns nothing, or by what the
+    /// local holds at that field with one of its own replaced, and so on. `leaf` is then the field
+    /// at the end. A boxed field is made anew, so the path stops at one.
+    private bool replacesPath(const Expr e, const Local local, Type type, const size_t[] path, size_t offset,
+        ref Replaced leaf, Span span)
+    {
+        return e.kind.match!(
             (const Update update) {
+                if (!isPathOf(*update.object, local, path)) return false;
+                auto at = offset + storedAt(type, update.index, span).offset;
+                if (!isBoxedField(type, update.index)
+                    && replacesPath(*update.value, local, fieldTypes(type)[update.index], path ~ update.index, at, leaf, span))
+                {
+                    return true;
+                }
                 if (!assignsNothing(*update.value)) return false;
-                if (!replacesFields(*update.object, local, values, fields)) return false;
-                values ~= *update.value;
-                fields ~= update.index;
+                leaf = Replaced(type, update.index, at, update.value);
                 return true;
             },
             _ => false,
@@ -2862,16 +3375,17 @@ private final class Generator
     {
         auto at = position(assign.index);
         auto type = elementOf(assign.local.type);
-        auto element = scalarsOf(type, s.span);
+        auto element = layoutOf(type, s.span);
         auto value = sourceOf(assign.value, element);
         auto slot = _function.slots[assign.local];
-        auto array = loadScalars(arrayScalars, slot, 0, 3);
+        auto arrays = flatLayout(arrayScalars);
+        auto array = loadScalars(arrays, slot, 0, 3);
         auto outside = _function.result("icmp uge i64 %s, %s".format(at.value, array.operands[1]));
         auto code = at.then(value.code).then(array).then(outside)
             .then(emitPanicIf(outside.value, s.span, "Index is out of range")).withValue(null);
-        if (element.length == 0) return code;
+        if (element.width == 0) return code;
 
-        auto layout = structOf(element);
+        auto layout = element.type;
         auto testLabel = _function.newLabel("assign.test");
         auto copyLabel = _function.newLabel("assign.copy");
         auto readyLabel = _function.newLabel("assign.ready");
@@ -2892,15 +3406,15 @@ private final class Generator
             .then(copied).then(Fragment.jump(readyLabel))
             .then(Fragment.label(readyLabel)).then(writable).then(pointer)
             .then(write(value, element, pointer.value))
-            .then(storeScalars(arrayScalars, slot, 0, [writable.operands[0]]))
-            .then(storeScalars(arrayScalars, slot, 2, [writable.operands[1]]));
+            .then(storeScalars(arrays, slot, 0, [writable.operands[0]]))
+            .then(storeScalars(arrays, slot, 2, [writable.operands[1]]));
     }
 
     private Fragment emit(const Stmt s, const Let let)
     {
         auto slot = _function.slots[let.local];
         if (slot is null) return emitExpr(let.value);
-        return emitInto(let.value, scalarsOf(let.local.type, s.span), slot);
+        return emitInto(let.value, layoutOf(let.local.type, s.span), slot);
     }
 
     // Counts. A buffer counts the places holding a pointer into it (`runtime/buffer.d`), and Core's
@@ -3012,7 +3526,7 @@ private final class Generator
 
     /// As `countOperands`, for a value in memory at `pointer`, which is laid out as `layout` and
     /// starts at scalar `offset` of it. Only the scalars asked about are loaded.
-    private Fragment countStored(int change, Type type, const string[] layout, string pointer, size_t offset, Span span)
+    private Fragment countStored(int change, Type type, Layout layout, string pointer, size_t offset, Span span)
     {
         return countEach(change, type, span, at => loadScalars(layout, pointer, offset + at, 1));
     }
@@ -3059,12 +3573,12 @@ private final class Generator
     {
         return move.place.kind.match!(
             (const Index index) {
-                auto element = scalarsOf(e.type, e.span);
-                if (element.length == 0 || !_layout.holdsArrays(e.type)) return emitExpr(*move.place);
+                auto element = layoutOf(e.type, e.span);
+                if (element.width == 0 || !_layout.holdsArrays(e.type)) return emitExpr(*move.place);
                 auto checked = emitIndexChecked(*move.place, index);
-                auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(structOf(element),
+                auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(element.type,
                     checked.operands[0], checked.operands[1]));
-                auto value = loadScalars(element, pointer.value, 0, element.length);
+                auto value = loadScalars(element, pointer.value, 0, element.width);
                 auto count = loadCount(checked.operands[2]);
                 auto alone = _function.result("icmp eq i64 %s, 1".format(count.value));
                 auto sharedLabel = _function.newLabel("move.shared");
@@ -3093,8 +3607,8 @@ private final class Generator
         auto outer = _function;
         _function = new FunctionState(Slots.init, null);
         scope (exit) _function = outer;
-        auto scalars = scalarsOf(element, span);
-        auto body = countStored(1, element, scalars, "%at", 0, span);
+        auto layout = layoutOf(element, span);
+        auto body = countStored(1, element, layout, "%at", 0, span);
         _thunkDefinitions ~= "define private void %s(ptr %%data, i64 %%from, i64 %%to, i64 %%skip) #0 {\n.entry:\n".format(name)
             ~ "  br label %head\nhead:\n"
             ~ "  %i = phi i64 [ %from, %.entry ], [ %next, %step ]\n"
@@ -3102,7 +3616,7 @@ private final class Generator
             ~ "  br i1 %more, label %body, label %done\nbody:\n"
             ~ "  %skipped = icmp eq i64 %i, %skip\n"
             ~ "  br i1 %skipped, label %step, label %count\ncount:\n"
-            ~ "  %%at = getelementptr %s, ptr %%data, i64 %%i\n".format(structOf(scalars))
+            ~ "  %%at = getelementptr %s, ptr %%data, i64 %%i\n".format(layout.type)
             ~ "%-(%s\n%)\n".format(body.code)
             ~ "  br label %step\nstep:\n"
             ~ "  %next = add i64 %i, 1\n"
@@ -3168,9 +3682,9 @@ private final class Generator
     }
 
     /// What a boxed field of type `field` points to: its value, or an option's payload.
-    private const(string)[] boxLayout(Type field, Span span)
+    private Layout boxLayout(Type field, Span span)
     {
-        return scalarsOf(isOption(field) ? _program.types.optionInner(field) : field, span);
+        return layoutOf(isOption(field) ? _program.types.optionInner(field) : field, span);
     }
 
     /// `e` evaluated, as field `index` of the record `type` holds it. A boxed field read from
@@ -3194,7 +3708,7 @@ private final class Generator
         auto layout = boxLayout(field, span);
         Fragment copied(const string[] contents)
         {
-            auto box = alloc(structOf(layout));
+            auto box = alloc(layout.type);
             return box.then(storeScalars(layout, box.value, 0, contents)).withValue(box.value);
         }
 
@@ -3218,9 +3732,9 @@ private final class Generator
         if (!isBoxedField(type, index)) return Fragment(null, held);
         auto field = fieldTypes(type)[index];
         auto layout = boxLayout(field, span);
-        if (!isOption(field)) return loadScalars(layout, held[0], 0, layout.length);
+        if (!isOption(field)) return loadScalars(layout, held[0], 0, layout.width);
         auto box = boxedOption(field, held[0], span);
-        auto payload = loadScalars(layout, box.operands[1], 0, layout.length);
+        auto payload = loadScalars(layout, box.operands[1], 0, layout.width);
         return box.then(payload).withOperands(box.operands[0] ~ payload.operands);
     }
 
@@ -3235,9 +3749,9 @@ private final class Generator
     }
 
     /// A constant of zeros laid out as `layout`, one for each layout.
-    private string noneOf(const string[] layout)
+    private string noneOf(Layout layout)
     {
-        auto type = structOf(layout);
+        auto type = layout.type;
         if (auto known = type in _nones) return *known;
         auto name = "@.none.%s".format(_nones.length);
         _nones[type] = name;
@@ -3286,7 +3800,7 @@ private final class Generator
     {
         Fragment code;
         string pointer;
-        const(string)[] layout;
+        Layout layout;
         size_t offset;
         size_t count;
     }
@@ -3294,63 +3808,55 @@ private final class Generator
     /// Where `e`'s value already is in memory: a local's slot, an array's element, a sum's payload,
     /// a boxed field's box, or a field of one of those. Reading one field of a wide record then
     /// loads only that field, and a whole value is copied without becoming operands. When there's
-    /// no such place, no code has been generated.
+    /// no such place, no code has been generated. `whereabouts` says which there is.
     private Place placeOf(const Expr e)
     {
+        if (!whereabouts(e).exists) return Place.init;
         return e.kind.match!(
             (const LocalRef use) {
-                auto layout = scalarsOf(use.local.type, e.span);
-                return Place(Fragment.init, _function.slots[use.local], layout, 0, layout.length);
+                auto layout = layoutOf(use.local.type, e.span);
+                return Place(Fragment.init, _function.slots[use.local], layout, 0, layout.width);
             },
             (const Field field) {
                 auto type = field.object.type;
                 if (isBoxedField(type, field.index))
                 {
-                    if (isOption(e.type)) return Place.init;
                     auto box = heldOperands(e, field);
                     auto layout = boxLayout(e.type, e.span);
-                    return Place(box.withValue(null), box.value, layout, 0, layout.length);
+                    return Place(box.withValue(null), box.value, layout, 0, layout.width);
                 }
                 auto at = storedAt(type, field.index, e.span);
                 auto outer = placeOf(*field.object);
-                if (outer.pointer is null) return Place.init;
                 return Place(outer.code, outer.pointer, outer.layout, outer.offset + at.offset, at.count);
             },
             (const Index index) {
-                auto element = scalarsOf(e.type, e.span);
-                if (element.length == 0) return Place.init;
+                auto element = layoutOf(e.type, e.span);
                 auto checked = emitIndexChecked(e, index);
-                auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(structOf(element),
+                auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(element.type,
                     checked.operands[0], checked.operands[1]));
-                return Place(checked.then(pointer).withValue(null), pointer.value, element, 0, element.length);
+                return Place(checked.then(pointer).withValue(null), pointer.value, element, 0, element.width);
             },
             (const Payload payload) {
                 auto type = payload.subject.type;
-                auto member = scalarsOf(e.type, e.span);
-                if (member.length == 0) return Place.init;
+                auto member = layoutOf(e.type, e.span);
                 if (isBoxedOption(*payload.subject))
                 {
                     auto held = boxOf(*payload.subject);
                     auto box = boxedOption(type, held.value, e.span);
-                    return Place(held.then(box).withValue(null), box.operands[1], member, 0, member.length);
+                    return Place(held.then(box).withValue(null), box.operands[1], member, 0, member.width);
                 }
                 if (isOption(type) || isErrorUnion(type))
                 {
                     auto outer = placeOf(*payload.subject);
-                    if (outer.pointer is null) return Place.init;
                     return Place(outer.code, outer.pointer, outer.layout, outer.offset + heldAt(type, payload.member, e.span),
-                        member.length);
+                        member.width);
                 }
-                if (member == ["ptr"]) return Place.init;
                 auto subject = emitExpr(*payload.subject);
                 auto box = operandsOf(*payload.subject, subject.operands, 2)[1];
-                return Place(subject.withValue(null), box, member, 0, member.length);
+                return Place(subject.withValue(null), box, member, 0, member.width);
             },
-            // Taking a local or a field of one is reading it; an element may be left where it is.
-            (const Move move) => move.place.kind.match!(
-                (const Index _) => Place.init,
-                _ => placeOf(*move.place)),
-            _ => Place.init,
+            (const Move move) => placeOf(*move.place),
+            _ => assert(0, "whereabouts finds no place here"),
         );
     }
 
@@ -3443,8 +3949,9 @@ private final class Generator
         auto member = isSum && !isAllMarkers(type) ? scalarsOf(membersOf(type)[inject.member], e.span) : null;
         if (inject.payload !is null && member.length > 0 && member != ["ptr"])
         {
-            auto box = alloc(structOf(member));
-            return box.then(emitInto(*inject.payload, member, box.value)).withOperands([tag, box.value]);
+            auto layout = layoutOf(membersOf(type)[inject.member], e.span);
+            auto box = alloc(layout.type);
+            return box.then(emitInto(*inject.payload, layout, box.value)).withOperands([tag, box.value]);
         }
 
         auto payload = inject.payload is null ? Fragment.init : emitExpr(*inject.payload);
@@ -3582,21 +4089,20 @@ private final class Generator
             return emitAll(literal.elements, operands).withOperands(["null", "%s".format(count), uncountedHeader()]);
         }
 
-        auto layout = structOf(element);
-        auto buffer = reserve("%s".format(count), elementSizeOf(layout), true);
-        return buffer.then(emitElements(literal, element, buffer.operands[0], "0")).withOperands(buffer.operands);
+        auto layout = layoutOf(elementOf(e.type), e.span);
+        auto buffer = reserve("%s".format(count), elementSizeOf(layout.type), true);
+        return buffer.then(emitElements(literal, layout, buffer.operands[0], "0")).withOperands(buffer.operands);
     }
 
     /// Evaluates each element of `literal`, which is made of `element`, and writes it where it
     /// goes: into `data`, from position `start` on, which has just been made room for them.
-    private Fragment emitElements(const ArrayLit literal, const string[] element, string data, string start)
+    private Fragment emitElements(const ArrayLit literal, Layout element, string data, string start)
     {
-        auto layout = structOf(element);
         Fragment code;
         foreach (i, ref value; literal.elements)
         {
             auto at = start == "0" ? Fragment.constant("%s".format(i)) : _function.result("add i64 %s, %s".format(start, i));
-            auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(layout, data, at.value));
+            auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(element.type, data, at.value));
             code = code.then(at).then(pointer).then(emitInto(value, element, pointer.value));
         }
         return code.withValue(null);
@@ -3608,7 +4114,7 @@ private final class Generator
     /// is asked for.
     private Fragment emitAppendElements(const Expr lhs, const ArrayLit literal, Type type, Span span)
     {
-        auto element = scalarsOf(type, span);
+        auto element = layoutOf(type, span);
         auto array = emitExpr(lhs);
         auto parts = operandsOf(lhs, array.operands, 3);
         immutable inPlace = literal.elements.all!(value => staysInside(value));
@@ -3617,17 +4123,16 @@ private final class Generator
 
         _function.usesOutSlots = true;
         auto moved = callRuntime("silver_array_append", [parts[0], parts[1], parts[2], "null", "%s".format(literal.elements.length),
-            elementSizeOf(structOf(element)), appendFlags(true, true), FunctionState.outData, FunctionState.outLength,
+            elementSizeOf(element.type), appendFlags(true, true), FunctionState.outData, FunctionState.outLength,
             FunctionState.outHeader]);
         auto grown = loadOutArray();
         auto code = array.then(evaluated).then(moved).then(grown).then(dupCopied(type, moved.value, grown.operands[0], parts[1], span));
         if (inPlace) return code.then(emitElements(literal, element, grown.operands[0], parts[1])).withOperands(grown.operands);
 
-        auto layout = structOf(element);
         foreach (i, value; values)
         {
             auto at = _function.result("add i64 %s, %s".format(parts[1], i));
-            auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(layout, grown.operands[0], at.value));
+            auto pointer = _function.result("getelementptr %s, ptr %s, i64 %s".format(element.type, grown.operands[0], at.value));
             code = code.then(at).then(pointer).then(storeScalars(element, pointer.value, 0, values[i]));
         }
         return code.withOperands(grown.operands);
@@ -3813,8 +4318,9 @@ private final class Generator
     {
         const(string)[][] operands;
         auto args = emitAll(cell.args, operands);
-        auto contents = scalarsOf(_program.cellContents[cell.op == CellOp.New ? e.type : cell.args[0].type], e.span);
-        auto layout = "i1" ~ contents;
+        auto contentsType = _program.cellContents[cell.op == CellOp.New ? e.type : cell.args[0].type];
+        auto contents = scalarsOf(contentsType, e.span);
+        auto layout = layoutOfParts(LayoutPart("i1") ~ partsOf(contentsType, e.span));
         /// Argument `index`, which is what a cell holds.
         const(string)[] held(size_t index) => operandsOf(cell.args[index], operands[index], contents.length);
 
@@ -3825,7 +4331,7 @@ private final class Generator
 
         if (cell.op == CellOp.New)
         {
-            auto object = alloc(structOf(layout));
+            auto object = alloc(layout.type);
             return args.then(object).then(fill(object.value, held(0))).withValue(object.value);
         }
         auto target = operandsOf(cell.args[0], operands[0], 1)[0];
@@ -3905,6 +4411,12 @@ private final class Generator
 
     /// How a value of `type` is laid out in memory, and returned.
     private string llvmType(Type type, Span span)
+    {
+        return layoutOf(type, span).type;
+    }
+
+    /// The LLVM type a function returning a value of `type` returns: its scalars, one after another.
+    private string resultTypeOf(Type type, Span span)
     {
         return structOf(scalarsOf(type, span));
     }

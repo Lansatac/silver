@@ -1,0 +1,7 @@
+// A lambda's result that no written type would make fit is said not to fit, with no advice:
+// writing `acc: String` would leave the seed `0` not fitting.
+def fold<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => seed
+
+def main(): Unit {
+    printl(fold([1, 2], 0, (acc, x) => "s"))
+}

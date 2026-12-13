@@ -1,0 +1,8 @@
+// A pattern read inside `Some` still has to be one for what the option holds.
+type Suit = Heart | Spade
+type Other = Left | Right
+
+def main(): Unit {
+    val s: Suit? = Heart
+    printl(s is Left)
+}

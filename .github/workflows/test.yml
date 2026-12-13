@@ -1,8 +1,8 @@
 # Runs the whole suite (runTests) on Linux and Windows, then the standard library's tests and the compiler
 # written in Silver's, each as a step of its own.
 # Linux runs it in the `build` stage of the dev container's Dockerfile, which the dev container is
-# built on, so both use the same pinned dmd, clang and redub. Windows takes dmd's version and
-# redub's version from the same Dockerfile.
+# built on, so both use the same pinned dmd, clang and redub. Windows takes dmd's, redub's and
+# LLVM's versions from the same Dockerfile.
 name: test
 
 # A change that touches only the documentation doesn't run it: nothing built or tested reads docs/.
@@ -107,6 +107,7 @@ jobs:
         run: |
           echo "dmd=$(sed -n 's/^ARG DMD_VERSION=//p' .devcontainer/Dockerfile)" >> "$GITHUB_OUTPUT"
           echo "redub=$(sed -n 's/^ARG REDUB_VERSION=//p' .devcontainer/Dockerfile)" >> "$GITHUB_OUTPUT"
+          echo "llvm=$(sed -n 's/^ARG LLVM_VERSION=//p' .devcontainer/Dockerfile)" >> "$GITHUB_OUTPUT"
 
       # redub runs several dmd processes at once, each taking gigabytes, and Windows refuses memory past
       # RAM plus the page file, where Linux overcommits. With the runner's own page file, dmd crashed
@@ -146,17 +147,36 @@ jobs:
           key: dub-windows-${{ hashFiles('dub.selections.json', '**/dub.json') }}
           restore-keys: dub-windows-
 
+      # LLVM's own release at the version the Dockerfile pins, since the image's LLVM is whichever it
+      # ships. Only the programs wanted are unpacked and kept.
+      - name: Cache LLVM's clang and lld-link
+        id: llvm-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/llvm
+          key: llvm-windows-${{ steps.pins.outputs.llvm }}
+
+      - name: Fetch LLVM's clang and lld-link
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p "$HOME/llvm"
+          version=${{ steps.pins.outputs.llvm }}
+          curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/clang+llvm-$version-x86_64-pc-windows-msvc.tar.xz" \
+            | tar -xJ -C "$HOME/llvm" --strip-components=2 --wildcards \
+                '*/bin/clang.exe' '*/bin/lld-link.exe' '*/bin/llvm-readobj.exe'
+
       # As a release does: silverc, in out, and the test executables, in build, find clang and lld-link
-      # in llvm beside themselves before the PATH. The image ships LLVM.
+      # in llvm beside themselves before the PATH.
       - name: Bundle LLVM's clang and lld-link
         run: |
-          $clang = Get-Command clang -ErrorAction SilentlyContinue
-          $llvm = if ($clang) { Split-Path $clang.Source } else { 'C:\Program Files\LLVM\bin' }
+          $llvm = "$HOME\llvm"
           foreach ($dir in 'out\llvm', 'build\llvm') {
             New-Item -ItemType Directory -Force $dir | Out-Null
             Copy-Item "$llvm\clang.exe", "$llvm\lld-link.exe" $dir
           }
           out\llvm\clang.exe --version
+          if (-not ((out\llvm\clang.exe --version | Select-Object -First 1) -match [regex]::Escape('${{ steps.pins.outputs.llvm }}'))) { throw 'clang is not the pinned version' }
           Get-ChildItem out\llvm | Format-Table Name, Length
           # Any DLL here that Windows doesn't have would have to be bundled too.
           foreach ($exe in 'clang', 'lld-link') {

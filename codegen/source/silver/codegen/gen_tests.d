@@ -5,8 +5,8 @@ module silver.codegen.gen_tests;
 version (unittest):
 
 import core.exception : AssertError;
-import std.algorithm : any, canFind, count, endsWith, filter, findSplitBefore, map, splitter, startsWith;
-import std.array : array, join;
+import std.algorithm : any, canFind, count, endsWith, filter, findSplitAfter, findSplitBefore, map, splitter, startsWith;
+import std.array : array, join, split;
 import std.file : mkdirRecurse, rmdirRecurse, tempDir, write;
 import std.format : format;
 import std.path : buildPath;
@@ -120,6 +120,26 @@ string[] functionLines(string ir, string first, string file = __FILE__, size_t l
     auto start = lines.countUntil!(text => text.startsWith(first));
     if (start < 0) throw new AssertError("No line starts with " ~ first ~ " in:\n" ~ ir, file, line);
     return lines[start .. start + lines[start .. $].countUntil("}")];
+}
+
+/// Fails the test unless every line of `ir` naming a struct is one that lays a value out in memory,
+/// builds one to return it, takes one apart after a call, or keeps one in memory alive: a struct is
+/// never another instruction's operand or result.
+void structsOnlyInMemory(string ir, string file = __FILE__, size_t line = __LINE__)
+{
+    import std.string : lineSplitter;
+
+    auto allowed = [" = type ", " = alloca ", " = getelementptr ", " = insertvalue ", " = extractvalue ", "  ret ",
+        " = call ", "define ", "call void @llvm.memcpy.", "@silver_alloc(", "@silver_array_append(", " constant ", "attributes #",
+        " global ", "call void asm sideeffect \"\", \"*m\"(ptr readonly nocapture elementtype(%T."];
+    auto others = ir.lineSplitter.filter!(text => (text.canFind("%T.") || text.canFind("{"))
+        && !text.startsWith("define ") && !text.startsWith("declare ") && !allowed.canFind!(use => text.canFind(use))).array;
+    auto calls = ir.lineSplitter.filter!(text => text.canFind(" = call ") && text.canFind("%T.") && !text.canFind(" = call %T.")
+        && !text.canFind("ptrtoint")).array;
+    if (others.length > 0 || calls.length > 0)
+    {
+        throw new AssertError("A struct is an operand or result in:\n" ~ (others ~ calls).join("\n"), file, line);
+    }
 }
 
 @("codegen compiles an empty main into a program that exits cleanly and prints nothing")
@@ -423,16 +443,8 @@ type Node(value: Int, next: Node?)
     ir.should.contain("getelementptr " ~ node);
 
     // A struct is laid out in memory, built to be returned and taken apart after a call, and is
-    // never another instruction's operand or result: every line naming one is one of these.
-    import std.string : lineSplitter;
-
-    auto allowed = [" = type ", " = alloca ", " = getelementptr ", " = insertvalue ", " = extractvalue ", "  ret ",
-        " = call ", "define ", "call void @llvm.memcpy.", "@silver_alloc(", "@silver_array_append(", " constant ", "attributes #"];
-    auto others = ir.lineSplitter.filter!(text => (text.canFind("%T.") || text.canFind("{"))
-        && !text.startsWith("define ") && !allowed.canFind!(use => text.canFind(use)));
-    others.should.equal(cast(string[])[]);
-    ir.lineSplitter.filter!(text => text.canFind(" = call ") && text.canFind("%T.") && !text.canFind(" = call %T.")
-        && !text.canFind("ptrtoint")).should.equal(cast(string[])[]);
+    // never another instruction's operand or result.
+    structsOnlyInMemory(ir);
 
     Run run;
     if (!compileAndRun(source, run)) return;
@@ -470,13 +482,13 @@ unittest
     import std.algorithm : maxElement;
     import std.string : lineSplitter;
 
-    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int)\n"
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int)\n"
         ~ "def sum(w: Wide): Int => w.a + w.l\n"
-        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)\n    printl(sum(w with (l = 30)))\n}";
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n    printl(sum(w with (l = 30)))\n}";
     auto ir = generateSource(source);
 
-    auto wide = structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }");
-    ir.count(" = type { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }").should.equal(1);
+    auto wide = structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }");
+    ir.count(" = type { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }").should.equal(1);
     ir.should.contain("getelementptr " ~ wide ~ ", ptr %w.addr, i32 0, i32 11");
     ir.lineSplitter.filter!(text => text.canFind(" = getelementptr ")).map!(text => text.length).maxElement.should.be.lessThan(80);
 
@@ -488,21 +500,21 @@ unittest
 @("codegen loads only the field read from an array's element, a sum's payload and an option in a local")
 unittest
 {
-    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int)\n"
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int)\n"
         ~ "type Shape = Box(wide: Wide, tag: Int) | Nothing\n"
         ~ "def third(ws: [Wide]): Int => ws[0].c\n"
         ~ "def tagOf(shape: Shape): Int => match shape {\n    Box(_, tag) => tag\n    Nothing => 0\n}\n"
         ~ "def last(maybe: Wide?): Int => if val w = maybe => w.l else 0\n"
-        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n"
         ~ "    printl(third([w]))\n    printl(tagOf(Box(w, 13)))\n    printl(last(w))\n    printl(last(None))\n}";
     auto ir = generateSource(source);
 
     size_t loads(string name) => functionLines(ir, "define internal i64 @\"main." ~ name ~ "\"").count!(text => text.canFind(" = load "));
     // The array's three scalars and the field; it's on no cycle, so it doesn't check the stack.
     loads("third").should.equal(4);
-    // Neither reads the twelve fields of the `Wide` beside the one wanted.
-    loads("tagOf").should.be.lessThan(12);
-    loads("last").should.be.lessThan(24);
+    // Neither reads the twenty fields of the `Wide` beside the one wanted.
+    loads("tagOf").should.be.lessThan(20);
+    loads("last").should.be.lessThan(40);
 
     Run run;
     if (!compileAndRun(source, run)) return;
@@ -512,20 +524,20 @@ unittest
 @("codegen copies a wide value that is already in memory whole, and writes only the field an assignment replaces")
 unittest
 {
-    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int)\n"
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int)\n"
         ~ "type Shape = Box(wide: Wide) | Nothing\n"
         ~ "def swap(w: Wide): Wide {\n    mutable val out = w\n    out = out with (a = out.l, l = out.a)\n    out\n}\n"
         ~ "def keep(ws: [Wide], w: Wide): [Wide] {\n    mutable val all = ws\n    all ~= [w]\n    all[0] = w\n    all\n}\n"
-        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)\n    val copy = w\n    val box = Box(copy)\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n    val copy = w\n    val box = Box(copy)\n"
         ~ "    val late = () => copy.l\n    val kept = keep([swap(w)], copy)\n"
         ~ "    printl(swap(w))\n    printl(box)\n    printl(late())\n    printl(kept[1].a + kept[0].l + kept.length())\n}";
     auto ir = generateSource(source);
 
     size_t stores(string[] lines) => lines.count!(text => text.canFind("  store i64"));
     size_t copies(string[] lines) => lines.count!(text => text.canFind("@llvm.memcpy"));
-    // Its parameter's twelve scalars arriving, the two fields swapped, and nothing else.
-    auto swap = functionLines(ir, "define internal " ~ structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }") ~ " @\"main.swap\"");
-    stores(swap).should.equal(14);
+    // The two fields swapped, and nothing else: the parameter arrives as its caller's place.
+    auto swap = functionLines(ir, "define internal " ~ structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }") ~ " @\"main.swap\"");
+    stores(swap).should.equal(2);
     copies(swap).should.equal(4);
     // The appended element and the assigned one, which the runtime says where to write. Neither is
     // stored a scalar at a time, as the parameter is.
@@ -539,15 +551,223 @@ unittest
 
     Run run;
     if (!compileAndRun(source, run)) return;
-    run.output.should.equal("Wide(12, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1)\nBox(Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))\n12\n"
+    run.output.should.equal("Wide(12, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1, 13, 14, 15, 16, 17, 18, 19, 20)\nBox(Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20))\n12\n"
         ~ "15\n");
+}
+
+@("a part of a value wider than sixteen scalars is a struct of its own in its holder's layout, and a type without one is laid out as before")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "type Around(inner: Wide)\n"
+        ~ "type Small(x: Int, y: Bool)\n"
+        ~ "type Holder(s: Small, t: Small, n: Int)\n"
+        ~ "def pick(two: Two, which: Bool): Wide? => if which => two.left else None\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    val two = Two(w, w with (j = 20), 3)\n"
+        ~ "    val all = [two, two with (n = 4)]\n    printl(all[1].right.j + all[1].n)\n"
+        ~ "    printl(pick(two, true))\n    printl((two.left, 5))\n    printl([Around(w)][0].inner.c)\n"
+        ~ "    val h = Holder(Small(1, true), Small(2, false), 3)\n    printl([h, h][1])\n}";
+    auto ir = generateSource(source);
+
+    // A type with nothing wider is laid out as its scalars one after another, as it always was,
+    // and an array's element is that size.
+    auto holder = structNamed(ir, "{ i64, i8, i64, i8, i64 }");
+    ir.should.contain("getelementptr (" ~ holder ~ ", ptr null, i32 1)");
+    // A field, a tuple's element and an option's payload wider than that are structs of their own,
+    // and a record around one value is laid out as that value.
+    auto wide = structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }");
+    auto two = structNamed(ir, "{ " ~ wide ~ ", " ~ wide ~ ", i64 }");
+    ir.should.contain("getelementptr (" ~ two ~ ", ptr null, i32 1)");
+    structNamed(ir, "{ i8, " ~ wide ~ " }");
+    structNamed(ir, "{ " ~ wide ~ ", i64 }");
+    ir.should.not.contain("{ " ~ wide ~ " }");
+    // A function still returns its result's scalars one after another.
+    ir.should.contain("define internal " ~ structNamed(ir, "{ i8, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }")
+        ~ " @\"main.pick\"");
+    structsOnlyInMemory(ir);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("24\nSome(Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18))\n(Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18), 5)\n3\n"
+        ~ "Holder(Small(1, true), Small(2, false), 3)\n");
+    optimized.should.equal(run);
+}
+
+@("moving a part of a value wider than sixteen scalars from one place to another is one copy, not a load and store a scalar")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
+        ~ "def twice(mutable two: Two): Unit {\n    bump(mutable two.left)\n}\n"
+        ~ "def mirrored(two: Two): Two => two with (left = two.right)\n"
+        ~ "def first(maybe: Wide?): Int {\n    if val w = maybe => w.a + w.j else 0\n}\n"
+        ~ "def swapped(mutable two: Two): Unit {\n    two = two with (left = two.right, right = two.left)\n}\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    mutable val two = Two(w, w with (a = 20), 3)\n"
+        ~ "    twice(mutable two)\n    printl(two.left.a)\n    printl(mirrored(two).left.a)\n"
+        ~ "    printl(first(two.right))\n    printl(first(None))\n    swapped(mutable two)\n    printl(two.left.a * 100 + two.right.a)\n}";
+    auto ir = generateSource(source);
+
+    string[] body(string name)
+    {
+        import std.algorithm : countUntil;
+        import std.string : lineSplitter;
+
+        auto lines = ir.lineSplitter.array;
+        auto start = lines.countUntil!(text => text.startsWith("define ") && text.canFind("@\"main." ~ name ~ "\"("));
+        assert(start >= 0, "no function " ~ name);
+        return lines[start .. start + lines[start .. $].countUntil("}")];
+    }
+
+    size_t copies(string[] lines) => lines.count!(text => text.canFind("@llvm.memcpy"));
+    size_t scalarStores(string[] lines) => lines.count!(text => text.canFind("  store i64"));
+    size_t loads(string[] lines) => lines.count!(text => text.canFind(" = load "));
+
+    // The field taken out for the mutable argument and put back: a copy each way.
+    auto twice = body("twice");
+    copies(twice).should.equal(2);
+    scalarStores(twice).should.equal(0);
+    loads(twice).should.equal(0);
+    // The result's scalars leaving, the parameter arriving as its caller's place; the field copied
+    // from the other and the whole copied to the result in between.
+    auto mirrored = body("mirrored");
+    scalarStores(mirrored).should.equal(0);
+    loads(mirrored).should.equal(37);
+    copies(mirrored).should.be.greaterThan(1);
+    // The option copied to its local and the payload bound from it; then the tag and two fields read.
+    auto first = body("first");
+    copies(first).should.equal(2);
+    loads(first).should.equal(3);
+    // Two fields swapped are copied, not stored a scalar at a time. That each is read before either
+    // is written is lowering's doing: it replaces them one at a time in a copy of `two`, each read
+    // from `two`, and the output below checks it.
+    auto swapped = body("swapped");
+    scalarStores(swapped).should.be.lessThan(19);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("2\n20\n30\n0\n2002\n");
+    optimized.should.equal(run);
+}
+
+@("a wide field two fields down, taken out for a mutable argument and put back, is a copy each way, and the field around it isn't loaded and stored a scalar at a time")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "type Outer(first: Two, second: Two, n: Int)\n"
+        ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
+        ~ "def deep(mutable outer: Outer): Unit {\n    bump(mutable outer.second.left)\n}\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n"
+        ~ "    mutable val outer = Outer(Two(w, w, 1), Two(w with (a = 20), w with (a = 30), 2), 3)\n"
+        ~ "    deep(mutable outer)\n    printl(outer.second.left.a)\n    printl(outer.second.right.a + outer.first.left.a)\n}";
+    auto ir = generateSource(source);
+
+    // What lowering writes for the put-back is `outer = outer with second = (outer.second with
+    // left = place)`: only `left` changes, so only it is written.
+    auto deep = functionLines(ir, "define internal void @\"main.deep\"(");
+    deep.count!(text => text.canFind("@llvm.memcpy")).should.equal(2);
+    deep.count!(text => text.canFind(" = load ")).should.equal(0);
+    deep.count!(text => text.canFind("  store ")).should.equal(0);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("21\n31\n");
+    optimized.should.equal(run);
+}
+
+@("assigning a field any number of fields down, or putting one back after a mutable argument, writes only that field, and a wide one is copied")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "type Outer(first: Two, second: Two, n: Int)\n"
+        ~ "type Top(outer: Outer, m: Int)\n"
+        ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
+        ~ "def deeper(mutable top: Top): Unit {\n    bump(mutable top.outer.second.left)\n"
+        ~ "    top.outer.first.right = top.outer.second.left\n    top.outer.second.right = top.outer.second.right\n"
+        ~ "    top.outer.second.right.j = top.outer.first.left.a\n}\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n"
+        ~ "    mutable val top = Top(Outer(Two(w, w, 1), Two(w with (a = 20), w with (a = 30), 2), 3), 4)\n"
+        ~ "    deeper(mutable top)\n    printl(top.outer.first.right.a * 100 + top.outer.second.left.a)\n"
+        ~ "    printl(top.outer.second.right.j * 100 + top.outer.second.right.a)\n    printl(top.outer.first.left)\n}";
+    auto ir = generateSource(source);
+
+    // Lowering puts an assigned field's value in a `let` first, and assigns the local in a block
+    // that ends with it, so each field assigned is two copies or two loads and stores, as the
+    // put-back three fields down is two copies. Nothing else of `top` is read or written.
+    auto deeper = functionLines(ir, "define internal void @\"main.deeper\"(");
+    deeper.count!(text => text.canFind("@llvm.memcpy")).should.equal(6);
+    deeper.count!(text => text.canFind(" = load ")).should.equal(2);
+    deeper.count!(text => text.canFind("  store ")).should.equal(2);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("2121\n130\nWide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n");
+    optimized.should.equal(run);
+}
+
+@("a param wider than sixteen scalars is the address of its caller's place, which the caller lends where it is or copies to a slot that calls share")
+unittest
+{
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)\n"
+        ~ "type Two(left: Wide, right: Wide, n: Int)\n"
+        ~ "type Narrow(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int)\n"
+        ~ "def total(w: Wide): Int => w.a + w.j\n"
+        ~ "def onward(w: Wide, n: Int): Int => if n == 0 => total(w) else onward(w, n - 1)\n"
+        ~ "def make(n: Int): Wide => Wide(n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n"
+        ~ "def sum(n: Narrow): Int => n.a + n.p\n"
+        ~ "def change(mutable w: Wide, seen: Wide): Int {\n    w.a = 50\n    seen.a\n}\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    val two = Two(w, w with (a = 20), 3)\n"
+        ~ "    printl(total(w) + total(two.right) + onward(w, 3))\n"
+        ~ "    printl(total(make(2)) + total(make(3)) + total(make(4)) + total(make(5)))\n    printl(total(w with (a = 6)))\n"
+        ~ "    printl(sum(Narrow(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)))\n"
+        ~ "    mutable val m = w\n    printl(change(mutable m, m) * 100 + m.a)\n}";
+    auto ir = generateSource(source);
+
+    // The callee reads through the pointer, which no one writes while it runs, and keeps nothing of it.
+    ir.should.contain("define internal i64 @\"main.total\"(ptr noalias nocapture nonnull readonly %w)");
+    ir.should.contain("define internal i64 @\"main.onward\"(ptr noalias nocapture nonnull readonly %w, i64 %n)");
+    // A value sixteen scalars wide is still its scalars.
+    ir.should.contain("define internal i64 @\"main.sum\"(" ~ iota(16).map!(i => "i64 %%n.%s".format(i)).join(", ") ~ ")");
+    // The callee reads only what it uses and stores nothing.
+    auto total = functionLines(ir, "define internal i64 @\"main.total\"(");
+    total.count!(text => text.canFind(" = load ")).should.equal(2);
+    total.count!(text => text.canFind("  store ")).should.equal(0);
+    // Passed on as it came.
+    functionLines(ir, "define internal i64 @\"main.onward\"(").count!(text => text.canFind("(ptr %w, i64 ")).should.equal(1);
+
+    auto main = functionLines(ir, "define internal void @\"main.main\"(");
+    auto wide = structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }");
+    // A local and a field of one are lent where they are.
+    main.count!(text => text.canFind("@\"main.total\"(ptr %w.addr)")).should.equal(1);
+    main.count!(text => text.canFind("@\"main.onward\"(ptr %w.addr, i64 3)")).should.equal(1);
+    // `two.right`'s address: once to write it when `two` is made, once to lend it.
+    main.count!(text => text.canFind("getelementptr " ~ structNamed(ir, "{ " ~ wide ~ ", " ~ wide ~ ", i64 }")
+        ~ ", ptr %two.addr, i32 0, i32 1")).should.equal(2);
+    // The four results of `make` are each written to a slot, and they share one, since none is in
+    // use once its call returns, as does the copy of `m` that `change` is given while `m` is passed
+    // to it mutably. With `w`, `m` and the local a `with` is built in, which is lent where it is,
+    // that's at most four slots of the type.
+    main.count!(text => text.canFind(" = alloca " ~ wide)).should.be.lessThan(5);
+    auto changed = main.filter!(text => text.canFind("@\"main.change\"(")).array;
+    changed.length.should.equal(1);
+    auto passed = changed[0].findSplitAfter("@\"main.change\"(")[1].findSplitBefore(")")[0].split(", ");
+    passed.length.should.equal(2);
+    passed[0].should.not.equal(passed[1]);
+
+    Run run, optimized;
+    if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
+    run.output.should.equal("52\n54\n16\n17\n150\n");
+    optimized.should.equal(run);
 }
 
 @("codegen reads a local's value before the code that assigns the local, in an array, an append and a record")
 unittest
 {
-    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int)\n"
-        ~ "def wide(n: Int): Wide => Wide(n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)\n"
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int)\n"
+        ~ "def wide(n: Int): Wide => Wide(n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n"
         ~ "def bump(mutable w: Wide): Int {\n    w = wide(w.a + 100)\n    w.a\n}\n"
         ~ "def main(): Unit {\n    mutable val w = wide(1)\n    val both = [w, {\n        w = wide(2)\n        w\n    }]\n    printl(both[0].a * 10 + both[1].a)\n"
         ~ "    mutable val all = [wide(0)]\n    all ~= [w, {\n        w = wide(3)\n        w\n    }]\n    printl(all[1].a * 10 + all[2].a)\n"
@@ -666,6 +886,51 @@ unittest
     kept.should.equal(["  call void asm sideeffect \"\", \"r,r,r,r,r,r\"", "  call void asm sideeffect \"\", \"r\""]);
 }
 
+// With `memory(inaccessiblemem: readwrite)` alone, clang -O2 keeps the slot and deletes every store to
+// it, and a keep that keeps nothing passes every test that runs a program.
+@("a value wider than sixteen scalars is kept alive in its memory, whose stores the optimizer keeps and whose pointers a loop doesn't load again")
+unittest
+{
+    import std.algorithm : all;
+    import std.file : readText;
+    import std.string : lineSplitter;
+    import silver.codegen.toolchain : optimizeIr;
+
+    auto source = "type Db(xs: [Int], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int)\n"
+        ~ "def walk(db: Db, n: Int): Int {\n    mutable val sum = 0\n    mutable val ys: [Int] = []\n"
+        ~ "    for i in 0..n { sum += db.xs[i % 3]; ys ~= [i] }\n    sum + ys[0] + db.o\n}\n"
+        ~ "def main(): Unit {\n    val db = Db([1, 2, 3], 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)\n    printl(walk(db, 5))\n}";
+    auto ir = generateSource(source);
+    auto keep = "  call void asm sideeffect \"\", \"*m\"(ptr readonly nocapture elementtype(%T.";
+    auto walk = functionLines(ir, "define internal i64 @\"main.walk\"");
+    // At the loop's head, since it appends, and where it's left: `db` by its address, `ys` loaded.
+    walk.filter!(text => text.startsWith(keep)).map!(text => text.split(" ")[$ - 2 .. $].join(" ")).array
+        .should.equal(["%db) #2", "%db) #2"]);
+    walk.count!(text => text.canFind("asm sideeffect \"\", \"r\"")).should.equal(2);
+
+    Run optimized;
+    if (!compileAndRun(source, optimized, Optimization.full)) return;
+    optimized.output.should.equal("24\n");
+
+    Toolchain toolchain;
+    if (findToolchain(toolchain) !is null) return;
+    auto directory = buildPath(tempDir, "silver-codegen-" ~ randomUUID().toString());
+    mkdirRecurse(directory);
+    scope (exit) rmdirRecurse(directory);
+    write(buildPath(directory, "main.ll"), ir);
+    optimizeIr(toolchain, buildPath(directory, "main.ll"), buildPath(directory, "optimized.ll")).succeeded.should.equal(true);
+    auto lines = readText(buildPath(directory, "optimized.ll")).lineSplitter.array;
+    // Once `walk` is inlined, what's kept is `main`'s slot.
+    auto kept = lines.filter!(text => text.canFind("asm sideeffect \"\", \"*m\"")).map!(text => text.findSplitBefore(") #")[0]
+        .split(" ")[$ - 1]).array;
+    kept.length.should.equal(3);
+    auto slot = kept[0];
+    kept.all!(name => name == slot).should.equal(true);
+    lines.any!(text => text.canFind(" = alloca %T.") && text.startsWith("  " ~ slot ~ " ")).should.equal(true);
+    lines.any!(text => text.startsWith("  store ptr ") && text.canFind(", ptr " ~ slot ~ ",")).should.equal(true);
+    lines.any!(text => text.canFind(" = load ") && text.canFind("ptr " ~ slot ~ ",")).should.equal(false);
+}
+
 @("codegen marks what lets clang optimize, and an optimized program prints and panics as an unoptimized one does")
 unittest
 {
@@ -684,6 +949,38 @@ unittest
     plain.output.startsWith("20\npanic: ").should.equal(true);
     optimized.should.equal(plain);
 }
+
+@("a function's checks share one call of silver_panic, which says where the one that failed is, so a small function with several stays cheap enough to inline")
+unittest
+{
+    import std.file : readText;
+    import silver.codegen.toolchain : optimizeIr;
+
+    auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)\n"
+        ~ "def see(t: Wide, n: Int): Int => t.a * 3 + t.e * 5 + t.j * 7 + n\n"
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    printl(see(w, 1))\n"
+        ~ "    printl(see(w with (j = 9223372036854775807), 1))\n}";
+    auto ir = generateSource(source);
+    auto see = functionLines(ir, "define internal i64 @\"main.see\"");
+    see.count!(text => text.canFind("@silver_panic(")).should.equal(1);
+    see.count!(text => text == "  br label %.panic").should.equal(6);
+
+    Run plain, optimized;
+    if (!compileAndRun(source, plain) || !compileAndRun(source, optimized, Optimization.full)) return;
+    plain.status.should.equal(101);
+    plain.output.should.equal("99\npanic: main.ag(2,54): Integer overflow\n");
+    optimized.should.equal(plain);
+
+    Toolchain toolchain;
+    if (findToolchain(toolchain) !is null) return;
+    auto directory = buildPath(tempDir, "silver-codegen-" ~ randomUUID().toString());
+    mkdirRecurse(directory);
+    scope (exit) rmdirRecurse(directory);
+    write(buildPath(directory, "main.ll"), ir);
+    optimizeIr(toolchain, buildPath(directory, "main.ll"), buildPath(directory, "optimized.ll")).succeeded.should.equal(true);
+    readText(buildPath(directory, "optimized.ll")).canFind("@main.see(").should.equal(false);
+}
+
 // Review 6 (silver-23b.9): with -O, `main.main` and whatever else is inlined into `silver_main` take
 // its attributes, and LLVM infers `nounwind` for it without `uwtable`, so the outermost frames get no
 // unwind table. A D Error from the runtime (out of memory) then aborts with "uncaught exception reached

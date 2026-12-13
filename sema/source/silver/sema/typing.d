@@ -89,6 +89,9 @@ package struct Typing
     SideTable!(Id!Expr, Type) constructedMembers;
     SideTable!(Id!Pattern, Type) patternSubjects;
     SideTable!(Id!Pattern, size_t) patternMembers;
+    /// For a pattern on an option that is written as one for what the option holds, how many
+    /// options it's read inside. Its `patternSubjects` entry is what's inside them.
+    SideTable!(Id!Pattern, size_t) patternPromotions;
     /// For a pattern on an error list that reaches through a declared sum the list names, which
     /// member that sum is, and the list. Its `patternSubjects` entry is the sum.
     SideTable!(Id!Pattern, size_t) patternsThrough;

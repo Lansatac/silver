@@ -1,0 +1,11 @@
+// A pattern read inside `Some` covers nothing of `None`.
+type Suit = Heart | Spade
+
+def name(s: Suit?): String => match s {
+    Heart => "heart"
+    Spade => "spade"
+}
+
+def main(): Unit {
+    printl(name(Heart))
+}

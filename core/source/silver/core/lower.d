@@ -2468,6 +2468,11 @@ private final class Lowering
     /// checked, and the lets for what the pattern binds. `value` is pure, so it can be repeated.
     private void takeApart(const ast.Pattern pattern, Expr value, ref Expr[] tests, ref Stmt[] binds)
     {
+        foreach (_; 0 .. _analysis.promotionsOf(pattern.id))
+        {
+            tests ~= isMember(value, 1);
+            value = payload(value, 1);
+        }
         Type list;
         if (auto through = _analysis.listMemberThrough(pattern.id, list))
         {

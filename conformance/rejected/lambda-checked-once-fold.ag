@@ -1,0 +1,10 @@
+// A lambda refuses no type its parameters take: the expected type makes the accumulator an
+// `Int` before the lambda is looked at, so what it returns has to be one, and isn't.
+def fold<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => seed
+def lookup(x: Int): Int? => Some(x)
+
+def main(): Unit {
+    val xs = [1, 2]
+    val r: Int? = fold(xs, 0, (a, x) => lookup(x))
+    printl(r)
+}

@@ -1,0 +1,87 @@
+// A pattern for what an option holds matches the option, as if written inside `Some`.
+type Trace = Damaged | Vertical | Horizontal | Wire(length: Int)
+
+def open(t: Trace?): String => match t {
+    Damaged | Vertical => "open"
+    Wire(1) => "short wire"
+    Wire(n) => "wire " ~ String(n)
+    None => "none"
+    _ => "closed"
+}
+
+def size(n: Int?): String => match n {
+    0 => "zero"
+    1 | 2 => "small"
+    k: Int => "big " ~ String(k)
+    None => "none"
+}
+
+def whole(t: Trace?): String => match t {
+    Damaged => "damaged"
+    Vertical | Horizontal => "line"
+    w: Wire => "wire " ~ String(w.length)
+    None => "none"
+}
+
+def deep(n: (Int?)?): String => match n {
+    7 => "seven"
+    k: Int => "int " ~ String(k)
+    Some(None) => "inner none"
+    None => "none"
+}
+
+def inside(pair: (Trace?, Int?)): String => match pair {
+    (Damaged, 0) => "damaged at zero"
+    (Some(Damaged), _) => "damaged"
+    (_, 0) => "zero"
+    _ => "other"
+}
+
+def present(n: Int?): String => match n {
+    Int => "int"
+    None => "none"
+}
+
+def yes(s: String?): Bool => s is "yes" | "y"
+
+def main(): Unit {
+    printl(open(Damaged))
+    printl(open(Horizontal))
+    printl(open(Wire(1)))
+    printl(open(Wire(3)))
+    printl(open(None))
+
+    printl(size(0))
+    printl(size(2))
+    printl(size(9))
+    printl(size(None))
+
+    printl(whole(Damaged))
+    printl(whole(Horizontal))
+    printl(whole(Wire(5)))
+    printl(whole(None))
+
+    printl(deep(7))
+    printl(deep(8))
+    printl(deep(Some(None)))
+    printl(deep(None))
+
+    printl(inside((Damaged, 0)))
+    printl(inside((Damaged, 1)))
+    printl(inside((None, 0)))
+    printl(inside((Vertical, None)))
+
+    printl(yes("y"))
+    printl(yes("no"))
+    printl(yes(None))
+
+    printl(present(3))
+    printl(present(None))
+
+    val up: Trace? = Wire(4)
+    if up is Wire(n) && n > 3 { printl("long wire " ~ String(n)) }
+    printl(up is Damaged)
+    printl(up is Trace)
+    val none: Trace? = None
+    printl(none is Damaged | Vertical | Horizontal | Wire(_))
+}

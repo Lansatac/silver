@@ -1,0 +1,8 @@
+// `h2(1, x => x)` is what its lambda's body makes it, checked with `x` an `Int`, and those
+// types stand: the shared type would need `x` to be a `Float`.
+def h2<T, U>(x: T, f: (T) -> U): (T, U) => (x, f(x))
+def eq<T>(a: T, b: T): T => b
+
+def main(): Unit {
+    printl(eq(h2(1, x => x), (2.5, 2.5)))
+}

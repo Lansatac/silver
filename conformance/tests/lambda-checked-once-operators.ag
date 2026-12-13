@@ -1,0 +1,18 @@
+// An operand of an operator whose type a value gives, not its lambda's body, is no different
+// from an argument of a generic call: its lambda refuses nothing, and is checked once, with the
+// type the operands share.
+def ap<T>(x: T, f: (T) -> T): T => f(x)
+def some<T>(x: T, f: (T) -> Bool): T? => if f(x) => Some(x) else None
+
+def main(): Unit {
+    printl(ap(1, y => y) + 2.5)
+    printl(ap(1, y => y) + ap(2.5, z => z))
+    printl(2.5 + ap(1, y => y))
+    printl(-ap(1, y => y) + 2.5)
+    printl(ap(1, y => y) == 2.5)
+    printl(ap(1, y => y) < 2.5)
+    printl([ap(1, y => y)] ~ [2.5])
+    printl(some(1, y => y > 0) ?? 2.5)
+    val f: Float = ap(1, y => y) + 0
+    printl(f)
+}

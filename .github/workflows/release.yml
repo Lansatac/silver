@@ -74,6 +74,7 @@ jobs:
         run: |
           echo "dmd=$(sed -n 's/^ARG DMD_VERSION=//p' .devcontainer/Dockerfile)" >> "$GITHUB_OUTPUT"
           echo "redub=$(sed -n 's/^ARG REDUB_VERSION=//p' .devcontainer/Dockerfile)" >> "$GITHUB_OUTPUT"
+          echo "llvm=$(sed -n 's/^ARG LLVM_VERSION=//p' .devcontainer/Dockerfile)" >> "$GITHUB_OUTPUT"
 
       - name: Enlarge the page file
         uses: al-cheb/configure-pagefile-action@v1.5
@@ -103,15 +104,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
-      # clang.exe and lld-link.exe, which package.sh copies into llvm/ of the archive, are the runner's.
+      # LLVM's own release at the version the Dockerfile pins, since the image's LLVM is whichever it
+      # ships. Only the programs wanted are unpacked and kept.
+      - name: Cache LLVM's clang and lld-link
+        id: llvm-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/llvm
+          key: llvm-windows-${{ steps.pins.outputs.llvm }}
+
+      - name: Fetch LLVM's clang and lld-link
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p "$HOME/llvm"
+          version=${{ steps.pins.outputs.llvm }}
+          curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/clang+llvm-$version-x86_64-pc-windows-msvc.tar.xz" \
+            | tar -xJ -C "$HOME/llvm" --strip-components=2 --wildcards \
+                '*/bin/clang.exe' '*/bin/lld-link.exe' '*/bin/llvm-readobj.exe'
+
+      # clang.exe and lld-link.exe, which package.sh copies into llvm/ of the archive, are LLVM's release
+      # at the pinned version, as the tests' are.
       - name: Package
         env:
           SILVER_VERSION_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           SILVER_REDUB_PARALLEL: "no"
         run: |
           export SILVER_VERSION="${SILVER_VERSION_TAG#v}"
-          llvm="C:/Program Files/LLVM/bin"
-          release/package.sh --llvm "$llvm"
+          "$HOME/llvm/clang.exe" --version | head -1 | grep -F "${{ steps.pins.outputs.llvm }}"
+          release/package.sh --llvm "$HOME/llvm"
 
       # Without clang on the PATH, so the archive's llvm/ does the compiling.
       - name: Smoke test
