@@ -122,7 +122,7 @@ test "last steps a range from the back when it can't be indexed, and stops at th
     expect(same(xs.reversed().filter(x => x != 1).last(), Some(2)))
 }
 
-test "any, all, find and contains stop at the first item that decides" {
+test "any, all, first(test) and contains stop at the first item that decides" {
     val calls = Ref("")
     val noisy = (x: Int) => {
         calls.set(calls.get() ~ "<{x}>")
@@ -134,9 +134,9 @@ test "any, all, find and contains stop at the first item that decides" {
     expect(calls.get() == "<1><2><3>")
     expect(!xs.map(noisy).all(x => x < 20))
     expect(calls.get() == "<1><2><3><1><2>")
-    expect(same(xs.map(noisy).find(x => x > 20), Some(30)))
+    expect(same(xs.map(noisy).first(x => x > 20), Some(30)))
     expect(calls.get() == "<1><2><3><1><2><1><2><3>")
-    expect(same(xs.find(x => x > 9), None))
+    expect(same(xs.first(x => x > 9), None))
     expect(!none.any(x => true))
     expect(none.all(x => false))
     expect(xs.contains(3))
@@ -198,4 +198,17 @@ test "sortedBy is stable, runs the key once for each item, and Descending orders
     expect(compare(Descending(1), Descending(2)) == Greater)
     expect(!(Descending("a") < Descending("b")))
     expect([Descending(1), Descending(3)].max() == Some(Descending(1)))
+}
+
+test "first, last, count and indexOf with a test stop or step as documented" {
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    val xs = numbers()
+    expect(same(xs.map(noisy).indexOf(x => x > 10), Some(1)))
+    expect(calls.get() == "<1><2>")
+    expect(xs.map(noisy).count(x => x > 10) == 4)
+    expect(same(xs.map(noisy).last(x => x < 30), Some(20)))
 }

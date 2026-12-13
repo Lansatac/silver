@@ -141,7 +141,11 @@ It's for where one type has to stand for many: two branches that build different
 | `isEmpty(range)` | Whether it has no items |
 | `any(range, test)` | Whether `test` is true for some item |
 | `all(range, test)` | Whether `test` is true for every item |
-| `find(range, test)` | The first item for which `test` is true, or `None` |
+| `first(range, test)` | The first item for which `test` is true, or `None` |
+| `last(range, test)` | The last item for which `test` is true, or `None` |
+| `count(range, test)` | How many items `test` is true for |
+| `indexOf(range, value)` | The position of the first item `==` to `value`, or `None` |
+| `indexOf(range, test)` | The position of the first item for which `test` is true, or `None` |
 | `contains(range, value)` | Whether some item is `==` to `value` |
 | `splitAt(range, n)` | Its first `n` items as an array, and the range after them |
 
@@ -149,13 +153,14 @@ It's for where one type has to stand for many: two branches that build different
 [1, 2, 3, 4].fold(0, (a, b) => a + b)     // 10
 "héllo".count()                           // 5
 [1, 2, 3].rest()                          // [2, 3]
-[1, 2, 3].find(x => x > 1)                // Some(2)
+[1, 2, 3].first(x => x > 1)               // Some(2)
+[1, 2, 3].indexOf(x => x > 1)             // Some(1)
 Countdown(5).splitAt(2)                   // ([5, 4], Countdown(3))
 ```
 
-- `count` and `isEmpty` take a `Sized` range's length. `last` indexes an `Indexed` range, and takes one step [from the back](#stepping-from-the-back) of a `Backward` one. Any other range is stepped.
+- `count` and `isEmpty` take a `Sized` range's length. `last` indexes an `Indexed` range, and takes one step [from the back](#stepping-from-the-back) of a `Backward` one. Any other range is stepped. `last(range, test)` steps a `Backward` range from the back until a match, and walks any other to the end.
 - `sum(range)`, the total of a range of numbers, waits for a bound that says a type is a number. Until then it's `fold(0, (a, b) => a + b)`.
-- `first`, `rest`, `isEmpty`, `any`, `all`, `find`, `contains` and `splitAt` stop as soon as they know the answer. The others step to the end.
+- `first` (with or without a test), `rest`, `isEmpty`, `any`, `all`, `indexOf`, `contains` and `splitAt` stop as soon as they know the answer. The others step to the end.
 - `splitAt` gives back the range after the items it took, so a range that keeps its state, such as a deck, can be consumed in parts.
 
 ## Ordering

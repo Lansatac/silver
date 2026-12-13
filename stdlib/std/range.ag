@@ -514,10 +514,63 @@ def all<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Bool {
     true
 }
 
-def find<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
+// The first item for which `test` is true, or `None`.
+def first<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
     val range = iterate(items)
     for item in range {
         if test(item) { return item }
+    }
+    None
+}
+
+// The last item for which `test` is true, or `None`. A `Backward` range is stepped from the back and
+// stops at the first match; any other is stepped to the end.
+def last<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
+    val range = iterate(items)
+    if type R: Backward<T> {
+        mutable val remaining = range
+        while val pair = nextBack(remaining) {
+            val (item, before) = pair
+            if test(item) { return item }
+            remaining = before
+        }
+        return None
+    }
+    mutable val result: T? = None
+    for item in range {
+        if test(item) { result = item }
+    }
+    result
+}
+
+// How many items `test` is true for.
+def count<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Int {
+    val range = iterate(items)
+    mutable val n = 0
+    for item in range {
+        if test(item) { n = n + 1 }
+    }
+    n
+}
+
+// The position of the first item `==` to `value`, or `None`.
+def indexOf<C: Iterable<R>, R: Range<T>, T>(items: C, value: T): Int? {
+    val range = iterate(items)
+    mutable val i = 0
+    for item in range {
+        if item == value { return i }
+        i = i + 1
+    }
+    None
+}
+
+// The position of the first item for which `test` is true, or `None`.
+def indexOf<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Int? {
+    val range = iterate(items)
+    mutable val i = 0
+    for item in range {
+        if test(item) { return i }
+        i = i + 1
     }
     None
 }
