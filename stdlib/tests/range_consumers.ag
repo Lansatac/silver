@@ -212,3 +212,20 @@ test "first, last, count and indexOf with a test stop or step as documented" {
     expect(xs.map(noisy).count(x => x > 10) == 4)
     expect(same(xs.map(noisy).last(x => x < 30), Some(20)))
 }
+
+test "last with a test indexes an Indexed range from the back, as last does, and stops at the first match" {
+    val calls = Ref("")
+    val noisy = (x: Int) => {
+        calls.set(calls.get() ~ "<{x}>")
+        x * 10
+    }
+    val xs = numbers()
+    expect(same(xs.map(noisy).last(x => x < 40), Some(30)))
+    expect(calls.get() == "<5><4><3>")
+    calls.set("")
+    expect(same(xs.map(noisy).step(2).last(x => x < 40), Some(30)))
+    expect(calls.get() == "<5><3>")
+    calls.set("")
+    expect(same(xs.map(noisy).step(1).last(x => x > 90), None))
+    expect(calls.get() == "<5><4><3><2><1>")
+}
