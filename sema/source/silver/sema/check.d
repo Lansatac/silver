@@ -2200,7 +2200,7 @@ private final class TypeChecker
     }
 
     /// Checks an expression whose value lands where Unit is expected: a Unit function's body, a
-    /// `while` body, an `if` without an `else`. Each leaf is held to the unused-value rule, through
+    /// `while` body, an `if` without an `else`, a statement in the middle of a block. Each leaf is held to the unused-value rule, through
     /// blocks and `if` and `match` arms, which need no common type.
     private Type checkDiscarded(const Expr expr, BodyContext ctx)
     {
@@ -2241,6 +2241,8 @@ private final class TypeChecker
     /// or any other value but `Unit`, `Never` and the `Unit?` of a `?.` call.
     private void reportDropped(const Expr expr, Type type)
     {
+        // `givesUnit` knows one `?.` node, so a whole `if`, `match` or block is split into its leaves first.
+        assert(!expr.kind.match!((const IfExpr _) => true, (const MatchExpr _) => true, (const BlockExpr _) => true, _ => false));
         if (_types.isErrorUnion(type))
         {
             reportUnhandled(expr.span, type);
@@ -2268,8 +2270,9 @@ private final class TypeChecker
                 checkAssign(assign, ctx);
             },
             // Only a block's last expression is its value, so anything else here was dropped by
-            // mistake, as with `val y = x` and `-1` from a `- 1` that started a line.
-            (const ExprStmt expr) => reportDropped(expr.expr, synthesize(expr.expr, ctx)),
+            // mistake, as with `val y = x` and `-1` from a `- 1` that started a line. An `if` or
+            // `match` is held to the rule arm by arm, as at the end of a Unit block.
+            (const ExprStmt expr) { checkDiscarded(expr.expr, ctx); },
             // A nested `def` lowers to a VarDecl, and name resolution reports a nested native or intrinsic.
             (const FunctionDecl _) {},
         );

@@ -2642,8 +2642,16 @@ unittest
         .shouldReport(DiagnosticCode.UnusedValue, At("f()", 2));
     analyzedMain(`None
     print(2)`).shouldReport(DiagnosticCode.UnusedValue, At("None", 1));
-    analyzedMain(`if true => 1 else 2
-    print(2)`).shouldReport(DiagnosticCode.UnusedValue, At("if true => 1 else 2", 1));
+    analyzedMain(`if true => 1 else print(1)
+    print(2)`).shouldReport(DiagnosticCode.UnusedValue, At("1", 1));
+    auto twoArms = analyzedMain(`if true => 1 else 2
+    print(2)`);
+    assert(twoArms.collector.diagnostics.length == 2);
+    foreach (i, arm; ["1", "2"])
+    {
+        assert(twoArms.collector.diagnostics[i].code == DiagnosticCode.UnusedValue);
+        assert(twoArms.collector.diagnostics[i].span.start == At(arm, 1).offsetIn(twoArms));
+    }
     analyzedMain(`val x = 2
     val y = x
     - 1
