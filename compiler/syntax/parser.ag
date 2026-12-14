@@ -680,7 +680,7 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): Int ! 
         val message = if functionKind == RequiredDef
             => "A function of an interface says what a type has to have, so its parameters are names, not patterns"
             else "A `native def` or an `intrinsic def` has no body to take a parameter apart in, so its parameters are names"
-        p.report(errorAt(p, childOf(p, firstPattern, 0), message))
+        p.report(errorAt(p, patternParamPattern(view(p), firstPattern), message))
     }
 
     match functionKind {
@@ -1039,7 +1039,7 @@ private def isBuiltin(name: String): Bool => match name {
 private def markerMember(mutable p: Parser, member: Int, typeParams: Int): Unit {
     val t = view(p)
     val inner = withoutParens(t, member)
-    val plain = kind(t, inner) == NamedType && child(t, inner, 0) == 0 && firstToken(t, inner) == mainToken(t, inner)
+    val plain = kind(t, inner) == NamedType && namedTypeArgs(t, inner) == 0 && firstToken(t, inner) == mainToken(t, inner)
     val (start, end) = typeExtent(t, member)
     val written = printType(t, member)
     if !plain {
@@ -1060,15 +1060,15 @@ private def view(p: Parser): Tree =>
 private def printType(t: Tree, node: Int): String {
     val parts = children(t, node)
     match kind(t, node) {
-        ParenType => printType(t, parts[0])
+        ParenType => printType(t, parenTypeInner(t, node))
         OptionType => {
-            val inner = withoutParens(t, parts[0])
+            val inner = withoutParens(t, optionTypeInner(t, node))
             val k = kind(t, inner)
             val parens = k == FunctionType || k == OptionType || k == ErrorUnionType || k == JoinedType
             if parens => "({printType(t, inner)})?" else "{printType(t, inner)}?"
         }
-        ArrayType => "[{printType(t, parts[0])}]"
-        DictionaryType => "[{printType(t, parts[0])}: {printType(t, parts[1])}]"
+        ArrayType => "[{printType(t, arrayTypeElement(t, node))}]"
+        DictionaryType => "[{printType(t, dictionaryTypeKey(t, node))}: {printType(t, dictionaryTypeValue(t, node))}]"
         NamedType => {
             mutable val text = ""
             mutable val first = true
@@ -1076,29 +1076,30 @@ private def printType(t: Tree, node: Int): String {
                 text ~= if first => word else ".{word}"
                 first = false
             }
-            if parts[0] == 0 => text else "{text}<{printTypes(t, children(t, parts[0]), ", ")}>"
+            if namedTypeArgs(t, node) == 0 => text else "{text}<{printTypes(t, children(t, namedTypeArgs(t, node)), ", ")}>"
         }
         FunctionType => {
+            val paramTypes = functionTypeParamTypes(t, node)
             mutable val params = ""
             mutable val i = 0
-            while i < length(parts) - 1 {
+            while i < length(paramTypes) {
                 if i > 0 {
                     params ~= ", "
                 }
-                if markedMutable(t, parts[i]) {
+                if markedMutable(t, paramTypes[i]) {
                     params ~= "mutable "
                 }
-                params ~= printType(t, parts[i])
+                params ~= printType(t, paramTypes[i])
                 i += 1
             }
-            "({params}) -> {printType(t, parts[length(parts) - 1])}"
+            "({params}) -> {printType(t, functionTypeResult(t, node))}"
         }
         UnitType => "()"
         TupleType => "({printTypes(t, parts, ", ")})"
         ErrorUnionType => {
-            mutable val text = "{printErrorPart(t, parts[0])} !"
+            mutable val text = "{printErrorPart(t, errorUnionSuccess(t, node))} !"
             mutable val separator = " "
-            for e in parts[1..] {
+            for e in errorUnionErrors(t, node) {
                 text ~= separator ~ printErrorPart(t, e)
                 separator = " | "
             }
@@ -1312,8 +1313,8 @@ private def parsePatternElement(mutable p: Parser): Int ! SyntaxError {
 // A `def` in a block. One with type parameters is an error once it's parsed.
 private def parseNestedFunction(mutable p: Parser, functionKind: FunctionKind): Int ! SyntaxError {
     val declaration = p.parseFunction(functionKind)?
-    if functionKind == OrdinaryDef && childOf(p, declaration, 0) != 0 {
-        val first = childOf(p, childOf(p, declaration, 0), 0)
+    if functionKind == OrdinaryDef && functionTypeParams(view(p), declaration) != 0 {
+        val first = childOf(p, functionTypeParams(view(p), declaration), 0)
         p.report(SyntaxError(p.tokens.starts[p.mains[first]], tokenEnd(p.data, p.tokens, p.mains[first]),
             "A nested `def` can't take type parameters, but it can use those of the function around it"))
     }

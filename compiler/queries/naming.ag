@@ -65,7 +65,7 @@ def itemNames(t: Tree, items: [Int]): [ItemName] {
     mutable val seen: [String: Int] = [:]
     for n in items {
         val bare = bareName(t, n)
-        val params = if isFunction(kind(t, n)) => writtenParams(t, child(t, n, 1)) else ""
+        val params = if isFunction(kind(t, n)) => writtenParams(t, functionParams(t, n)) else ""
         val whole = "{bare}{params}"
         val before = seen[whole] ?? 0
         seen[whole] = before + 1
@@ -77,16 +77,16 @@ def itemNames(t: Tree, items: [Int]): [ItemName] {
 // What an item is called, before a function's parameter types.
 def bareName(t: Tree, n: Int): String => match kind(t, n) {
     Test => {
-        val name = child(t, n, 0)
+        val name = testTitle(t, n)
         "test {slice(source(t), nodeStart(t, name), nodeEnd(t, name))}"
     }
     Conform => {
         mutable val interfaces: [String] = []
-        for i in children(t, child(t, n, 2)) {
+        for i in children(t, conformInterfaces(t, n)) {
             interfaces ~= [written(t, i)]
         }
-        val declared = if child(t, n, 0) == 0 => "" else written(t, child(t, n, 0))
-        "conform{declared} {written(t, child(t, n, 1))}: {joined(interfaces, " & ")}"
+        val declared = if conformTypeParams(t, n) == 0 => "" else written(t, conformTypeParams(t, n))
+        "conform{declared} {written(t, conformType(t, n))}: {joined(interfaces, " & ")}"
     }
     _ => tokenText(t, mainToken(t, n))
 }
@@ -96,7 +96,7 @@ def bareName(t: Tree, n: Int): String => match kind(t, n) {
 def writtenParams(t: Tree, params: Int): String {
     mutable val types: [String] = []
     for p in children(t, params) {
-        val typeNode = if kind(t, p) == Param => child(t, p, 0) else child(t, p, 1)
+        val typeNode = parameterAnnotation(t, p)
         val typeText = if typeNode == 0 => "_" else written(t, typeNode)
         types ~= [if isMutable(t, p) => "mutable {typeText}" else typeText]
     }

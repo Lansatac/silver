@@ -95,7 +95,7 @@ private def written(t: Tree, n: Int): Written {
     }
     val k = kind(t, n)
     if k == ParenType {
-        return written(t, child(t, n, 0))
+        return written(t, parenTypeInner(t, n))
     }
     val (start, end) = typeExtent(t, n)
     mutable val parts: [Written] = []
@@ -106,8 +106,8 @@ private def written(t: Tree, n: Int): Written {
         for i in 0..length(words) - 1 {
             path ~= if i == 0 => words[i] else ".{words[i]}"
         }
-        if child(t, n, 0) != 0 {
-            for a in children(t, child(t, n, 0)) {
+        if namedTypeArgs(t, n) != 0 {
+            for a in children(t, namedTypeArgs(t, n)) {
                 parts ~= [written(t, a)]
             }
         }
@@ -159,10 +159,10 @@ private def writtenValues(t: Tree, n: Int): [WrittenValue] {
         val k = kind(t, p)
         if k == Param || k == Field {
             val name = mainToken(t, p)
-            found ~= [WrittenValue(tokenText(t, name), written(t, child(t, p, 0)), k == Param && isMutable(t, p), tokenStart(t, name),
+            found ~= [WrittenValue(tokenText(t, name), written(t, if k == Param => paramType(t, p) else fieldType(t, p)), k == Param && isMutable(t, p), tokenStart(t, name),
                 tokenEnd(t, name))]
         } else if k == PatternParam {
-            found ~= [WrittenValue("", written(t, child(t, p, 1)), false, nodeStart(t, p), nodeEnd(t, p))]
+            found ~= [WrittenValue("", written(t, patternParamType(t, p)), false, nodeStart(t, p), nodeEnd(t, p))]
         }
     }
     found
@@ -185,51 +185,51 @@ private def computeDeclaration<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
     mutable val functions: [WrittenFunction] = []
     mutable val when: [WrittenParam] = []
     if k == Function || k == IntrinsicFunction {
-        typeParams = writtenParams(t, child(t, n, 0))
-        params = writtenValues(t, child(t, n, 1))
-        result = written(t, child(t, n, 2))
+        typeParams = writtenParams(t, functionTypeParams(t, n))
+        params = writtenValues(t, functionParams(t, n))
+        result = written(t, functionResult(t, n))
     } else if k == NativeFunction {
-        params = writtenValues(t, child(t, n, 1))
-        result = written(t, child(t, n, 2))
+        params = writtenValues(t, functionParams(t, n))
+        result = written(t, functionResult(t, n))
     } else if k == TypeDecl || k == IntrinsicType {
-        typeParams = writtenParams(t, child(t, n, 0))
-        hasFields = child(t, n, 1) != 0
-        fields = writtenValues(t, child(t, n, 1))
-        if k == TypeDecl && child(t, n, 2) != 0 {
+        typeParams = writtenParams(t, typeDeclTypeParams(t, n))
+        hasFields = typeDeclFields(t, n) != 0
+        fields = writtenValues(t, typeDeclFields(t, n))
+        if k == TypeDecl && typeDeclMembers(t, n) != 0 {
             hasMembers = true
-            for m in children(t, child(t, n, 2)) {
+            for m in children(t, typeDeclMembers(t, n)) {
                 members ~= writtenMember(t, m)
             }
         }
     } else if k == NativeType {
-        hasFields = child(t, n, 0) != 0
-        fields = writtenValues(t, child(t, n, 0))
+        hasFields = nativeTypeFields(t, n) != 0
+        fields = writtenValues(t, nativeTypeFields(t, n))
     } else if k == Alias || k == Constant {
-        target = written(t, child(t, n, 0))
+        target = written(t, if k == Alias => aliasTarget(t, n) else constantType(t, n))
     } else if k == Interface {
-        typeParams = writtenParams(t, child(t, n, 0))
-        if child(t, n, 1) != 0 {
-            for r in children(t, child(t, n, 1)) {
+        typeParams = writtenParams(t, interfaceTypeParams(t, n))
+        if interfaceRequires(t, n) != 0 {
+            for r in children(t, interfaceRequires(t, n)) {
                 requires ~= [written(t, r)]
             }
         }
-        for i in 2..childCount(t, n) {
-            val f = child(t, n, i)
+        for i in 0..interfaceFunctionCount(t, n) {
+            val f = interfaceFunction(t, n, i)
             if kind(t, f) == RequiredFunction {
                 val name = mainToken(t, f)
-                functions ~= [WrittenFunction(tokenText(t, name), writtenValues(t, child(t, f, 0)), written(t, child(t, f, 1)),
+                functions ~= [WrittenFunction(tokenText(t, name), writtenValues(t, requiredParams(t, f)), written(t, requiredResult(t, f)),
                     tokenStart(t, name), tokenEnd(t, name))]
             }
         }
     } else if k == Conform {
-        typeParams = writtenParams(t, child(t, n, 0))
-        target = written(t, child(t, n, 1))
-        if child(t, n, 2) != 0 {
-            for r in children(t, child(t, n, 2)) {
+        typeParams = writtenParams(t, conformTypeParams(t, n))
+        target = written(t, conformType(t, n))
+        if conformInterfaces(t, n) != 0 {
+            for r in children(t, conformInterfaces(t, n)) {
                 requires ~= [written(t, r)]
             }
         }
-        when = writtenParams(t, child(t, n, 3))
+        when = writtenParams(t, conformWhen(t, n))
     }
     val name = if k == Conform || k == Test => "" else tokenText(t, main)
     db.tables.declarations.store(item, Some(Declaration(k, name, tokenStart(t, main), tokenEnd(t, main), isPrivate(t, n), typeParams,
@@ -240,7 +240,7 @@ private def writtenMember(t: Tree, m: Int): [WrittenMember] {
     val k = kind(t, m)
     if k == InlineMember {
         val name = mainToken(t, m)
-        return [WrittenMember(tokenText(t, name), true, missing(), writtenValues(t, child(t, m, 0)), true, -1, tokenStart(t, name),
+        return [WrittenMember(tokenText(t, name), true, missing(), writtenValues(t, inlineMemberFields(t, m)), true, -1, tokenStart(t, name),
             tokenEnd(t, name))]
     }
     if k == ValuesMember {
@@ -248,7 +248,7 @@ private def writtenMember(t: Tree, m: Int): [WrittenMember] {
         return [WrittenMember(tokenText(t, name), true, missing(), [], false, childCount(t, m), tokenStart(t, name), tokenEnd(t, name))]
     }
     if k == ExistingMember {
-        val w = written(t, child(t, m, 0))
+        val w = written(t, existingMemberType(t, m))
         return [WrittenMember(w.name, false, w, [], false, -1, w.start, w.end)]
     }
     if k == Malformed {

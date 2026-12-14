@@ -182,13 +182,13 @@ private def computeHead<X>(mutable db: Db<Tables<X>>, file: Int): Bool {
     for n in children(t, root(t)) {
         val k = kind(t, n)
         if k == ModuleHeader {
-            moduleLine = Some(joined(nameWords(t, child(t, n, 0)), "."))
+            moduleLine = Some(joined(nameWords(t, moduleHeaderName(t, n)), "."))
         } else if k == Import {
             mutable val names: [String] = []
-            for i in 1..childCount(t, n) {
-                names ~= [tokenText(t, mainToken(t, child(t, n, i)))]
+            for i in 0..importNameCount(t, n) {
+                names ~= [tokenText(t, mainToken(t, importName(t, n, i)))]
             }
-            lines ~= [ImportLine(joined(nameWords(t, child(t, n, 0)), "."), names, isForward(t, n))]
+            lines ~= [ImportLine(joined(nameWords(t, importPath(t, n)), "."), names, isForward(t, n))]
         }
     }
     db.tables.heads.store(file, FileHead(moduleLine, lines))
@@ -203,14 +203,14 @@ private def computeShape<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
     val main = mainToken(t, n)
     val isIntrinsic = k == IntrinsicFunction || k == IntrinsicType || k == IntrinsicAlias
     mutable val typeParams: [String] = []
-    if (k == Function || k == IntrinsicFunction || k == TypeDecl || k == IntrinsicType || k == Interface) && child(t, n, 0) != 0 {
-        for p in children(t, child(t, n, 0)) {
+    if (k == Function || k == IntrinsicFunction || k == TypeDecl || k == IntrinsicType || k == Interface) && declarationTypeParams(t, n) != 0 {
+        for p in children(t, declarationTypeParams(t, n)) {
             typeParams ~= [tokenText(t, mainToken(t, p))]
         }
     }
     mutable val members: [SumMember] = []
-    if k == TypeDecl && child(t, n, 2) != 0 {
-        for m in children(t, child(t, n, 2)) {
+    if k == TypeDecl && typeDeclMembers(t, n) != 0 {
+        for m in children(t, typeDeclMembers(t, n)) {
             val mk = kind(t, m)
             if mk == ValuesMember {
                 members ~= [SumMember(tokenText(t, mainToken(t, m)), tokenStart(t, mainToken(t, m)), tokenEnd(t, mainToken(t, m)), true, [])]
@@ -219,7 +219,7 @@ private def computeShape<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
                 for _ in typeParams {
                     mentioned ~= [false]
                 }
-                mentions(t, child(t, m, 0), typeParams, mutable mentioned)
+                mentions(t, inlineMemberFields(t, m), typeParams, mutable mentioned)
                 mutable val params: [Int] = []
                 for i in 0..length(mentioned) {
                     if mentioned[i] {
@@ -230,8 +230,8 @@ private def computeShape<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
                     params)]
             } else if mk == NamedType && isPlain(t, m) {
                 members ~= [SumMember(tokenText(t, mainToken(t, m)), nodeStart(t, m), nodeEnd(t, m), true, [])]
-            } else if mk == ExistingMember && kind(t, child(t, m, 0)) == NamedType && isPlain(t, child(t, m, 0)) {
-                val named = child(t, m, 0)
+            } else if mk == ExistingMember && kind(t, existingMemberType(t, m)) == NamedType && isPlain(t, existingMemberType(t, m)) {
+                val named = existingMemberType(t, m)
                 members ~= [SumMember(tokenText(t, mainToken(t, named)), nodeStart(t, named), nodeEnd(t, named), false, [])]
             }
         }
@@ -261,7 +261,7 @@ private def mentions(t: Tree, n: Int, typeParams: [String], mutable mentioned: [
 }
 
 // Whether a NamedType is one name: no module path before it and no type arguments.
-private def isPlain(t: Tree, named: Int): Bool => firstToken(t, named) == mainToken(t, named) && child(t, named, 0) == 0
+private def isPlain(t: Tree, named: Int): Bool => firstToken(t, named) == mainToken(t, named) && namedTypeArgs(t, named) == 0
 
 private def itemKind(k: NodeKind): ItemKind => match k {
     Function | NativeFunction | IntrinsicFunction => FunctionItem

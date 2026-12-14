@@ -130,7 +130,7 @@ private def bigBody(t: Tree, from: Int, to: Int): Int {
     }
     for item in children(t, root(t)) {
         if firstToken(t, item) == from && (kind(t, item) == Function || kind(t, item) == Test) {
-            val body = child(t, item, childCount(t, item) - 1)
+            val body = if kind(t, item) == Function => functionBody(t, item) else testBody(t, item)
             val closed = kind(t, body) == Block && tokenKind(t, lastToken(t, body)) == RightBrace
             return if closed && childCount(t, body) > 0 => body else 0
         }

@@ -283,7 +283,7 @@ private def insideAFunction(mutable db: Database, file: Int): Int? {
     for item in db.split(file).items {
         val t = db.itemSyntax(item) ?? continue
         val n = root(t)
-        if kind(t, n) == Function && kind(t, child(t, n, 3)) == Block {
+        if kind(t, n) == Function && kind(t, functionBody(t, n)) == Block {
             return db.fileOffset(item, tokenStart(t, lastToken(t, n)))
         }
     }

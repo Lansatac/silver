@@ -12,10 +12,12 @@ def rejected(source: String): Bool => firstError(source) != None
 
 def nodeText(t: Tree, node: Int): String => slice(source(t), nodeStart(t, node), nodeEnd(t, node))
 
+// One of the children of a node that holds a list: a File, a Block, Params, Members.
+def nth(t: Tree, node: Int, index: Int): Int => child(t, node, index)
+
 // The body of the file's only function.
 def body(t: Tree): Int {
-    val function = child(t, root(t), 0)
-    child(t, function, childCount(t, function) - 1)
+    functionBody(t, nth(t, root(t), 0))
 }
 
 test "the text written back from the tree is the source, comments and line breaks included" {
@@ -33,20 +35,20 @@ test "a file's nodes hold what's written, by kind and children" {
     val file = root(t)
     expect(kind(t, file) == File)
     expect(childCount(t, file) == 1)
-    val function = child(t, file, 0)
+    val function = nth(t, file, 0)
     expect(kind(t, function) == Function)
     expect(tokenText(t, mainToken(t, function)) == "f")
-    expect(child(t, function, 0) == 0)
-    val params = child(t, function, 1)
+    expect(functionTypeParams(t, function) == 0)
+    val params = functionParams(t, function)
     expect(kind(t, params) == Params && childCount(t, params) == 1)
-    expect(tokenText(t, mainToken(t, child(t, params, 0))) == "a")
+    expect(tokenText(t, mainToken(t, nth(t, params, 0))) == "a")
     val product = body(t)
     expect(kind(t, product) == Binary && tokenText(t, mainToken(t, product)) == "*")
     expect(nodeText(t, product) == "(a + 1) * 2")
-    val sum = child(t, product, 0)
+    val sum = binaryLeft(t, product)
     expect(kind(t, sum) == Paren)
-    expect(kind(t, child(t, sum, 0)) == Binary)
-    expect(nodeText(t, child(t, sum, 0)) == "a + 1")
+    expect(kind(t, parenInner(t, sum)) == Binary)
+    expect(nodeText(t, parenInner(t, sum)) == "a + 1")
 }
 
 test "a node's children come before it" {
@@ -62,16 +64,16 @@ test "a node's children come before it" {
 
 test "what the D parser rewrites stays as it's written" {
     val compound = parse("def f(): Unit \{\n    a += 1\n}")
-    val assignment = child(compound, body(compound), 0)
+    val assignment = nth(compound, body(compound), 0)
     expect(kind(compound, assignment) == Assignment)
     expect(tokenKind(compound, mainToken(compound, assignment)) == PlusAssign)
 
     val sum = parse("type Shape = Circle(r: Float) | Square | :Int")
-    val members = child(sum, child(sum, root(sum), 0), 2)
+    val members = typeDeclMembers(sum, nth(sum, root(sum), 0))
     expect(kind(sum, members) == Members)
-    expect(kind(sum, child(sum, members, 0)) == InlineMember)
-    expect(kind(sum, child(sum, members, 1)) == NamedType)
-    expect(kind(sum, child(sum, members, 2)) == ExistingMember)
+    expect(kind(sum, nth(sum, members, 0)) == InlineMember)
+    expect(kind(sum, nth(sum, members, 1)) == NamedType)
+    expect(kind(sum, nth(sum, members, 2)) == ExistingMember)
 }
 
 test "an empty string hole is a syntax error that points at the hole and says how to write a brace" {
@@ -242,12 +244,12 @@ test "a declaration with no error in it has the tree it has in a correct file" {
     for i in [0, 2, 4] {
         expect(shapeOf(b, child(b, root(b), i)) == shapeOf(g, child(g, root(g), i)), good[i])
     }
-    expect(kind(b, child(b, root(b), 1)) == Malformed)
+    expect(kind(b, nth(b, root(b), 1)) == Malformed)
     // The statement after the bad one in the block keeps its tree.
-    val goodBody = child(g, child(g, root(g), 3), 3)
-    val badBody = child(b, child(b, root(b), 3), 3)
+    val goodBody = functionBody(g, nth(g, root(g), 3))
+    val badBody = functionBody(b, nth(b, root(b), 3))
     expect(childKinds(b, badBody) == [Malformed, Call])
-    expect(shapeOf(b, child(b, badBody, 1)) == shapeOf(g, child(g, goodBody, 1)))
+    expect(shapeOf(b, nth(b, badBody, 1)) == shapeOf(g, nth(g, goodBody, 1)))
 }
 
 test "one mistake gives one error, where it's made" {
@@ -260,7 +262,7 @@ test "one mistake gives one error, where it's made" {
         """
     val b = parse(bracket)
     expect(errorList(b) == [(offsetOf(bracket, "\n    h()"), "expected `)` or `,`, but got a new line")])
-    expect(childKinds(b, child(b, child(b, root(b), 0), 3)) == [Malformed, Call])
+    expect(childKinds(b, functionBody(b, nth(b, root(b), 0))) == [Malformed, Call])
 
     // A missing `=>` in a match arm: the other arms parse.
     val arrow = r"""
@@ -271,7 +273,7 @@ test "one mistake gives one error, where it's made" {
         """
     val a = parse(arrow)
     expect(errorList(a) == [(offsetOf(arrow, r#""one"#), r#"expected `=>`, but got `"`"#)])
-    expect(childKinds(a, child(a, child(a, root(a), 0), 3)) == [Identifier, Malformed, Arm])
+    expect(childKinds(a, functionBody(a, nth(a, root(a), 0))) == [Identifier, Malformed, Arm])
 
     // An expression left unfinished at the end of a line, in a block and at the top.
     val inBlock = r"""
@@ -306,7 +308,7 @@ test "one mistake gives one error, where it's made" {
         """
     val u = parse(text)
     expect(errorList(u) == [(offsetOf(text, "\n    g()"), r#"A string ends on the line it starts; this one has no closing `"`"#)])
-    expect(childKinds(u, child(u, child(u, root(u), 0), 3)) == [Malformed, Call])
+    expect(childKinds(u, functionBody(u, nth(u, root(u), 0))) == [Malformed, Call])
 }
 
 test "an expression left unfinished at the end of a line doesn't take the next statement with it" {
@@ -319,7 +321,7 @@ test "an expression left unfinished at the end of a line doesn't take the next s
         """
     val t = parse(source)
     expect(errorList(t) == [(offsetOf(source, "val c"), "expected an expression, but got `val`")])
-    expect(childKinds(t, child(t, child(t, root(t), 0), 3)) == [Malformed, Val, Identifier])
+    expect(childKinds(t, functionBody(t, nth(t, root(t), 0))) == [Malformed, Val, Identifier])
     expect(writeBack(t) == source)
 }
 
@@ -372,7 +374,7 @@ test "a block left open ends before its first line written as a declaration" {
     expect(errorList(t) == [(length(bytes(source)), "expected a new line or `;`, but got the end of the file"),
         (offsetOf(source, "def g"), "expected `}`, but got `def`")])
     expect(childKinds(t, root(t)) == [Function, Function, Function])
-    expect(childKinds(t, child(t, child(t, root(t), 0), 3)) == [If, Call])
+    expect(childKinds(t, functionBody(t, nth(t, root(t), 0))) == [If, Call])
     expect(writeBack(t) == source)
 
     // Generic functions after it: the D parser's first error, that the first is a nested `def` with
@@ -430,7 +432,7 @@ test "a check made once a construct is parsed doesn't stop the parse" {
     val t = parse(source)
     expect(length(errors(t)) == 6)
     expect(childKinds(t, root(t)) == [NativeLibrary, NativeLibrary, Constant, Conform, Function])
-    expect(childKinds(t, child(t, child(t, root(t), 4), 3)) == [Val, Assignment, Assignment])
+    expect(childKinds(t, functionBody(t, nth(t, root(t), 4))) == [Val, Assignment, Assignment])
 }
 
 test "the text written back from the tree is the source whatever the errors" {
@@ -491,7 +493,7 @@ test "each error records what the parser was reading at the top when it found it
         native library "a"
         native library "b"
         """)
-    expect(errorDeclaration(library, 0) == firstToken(library, children(library, root(library))[2]))
+    expect(errorDeclaration(library, 0) == firstToken(library, nth(library, root(library), 2)))
     // The stray `2` is read after f is finished, as part of no declaration.
     expect(errorDeclaration(parse("def f(): Int => 1 2\n"), 0) == -1)
     // A block left open: what's found while the declarations below are read as nested in it is its

@@ -421,7 +421,7 @@ def extent<X>(mutable db: Db<Tables<X>>, file: Int, at: Where): (Int, Int)? {
                     continue
                 }
                 if seen == index {
-                    val node = if name < 0 || name + 1 >= childCount(t, n) => n else child(t, n, name + 1)
+                    val node = if name < 0 || name >= importNameCount(t, n) => n else importName(t, n, name)
                     return Some((nodeStart(t, node), nodeEnd(t, node)))
                 }
                 seen += 1

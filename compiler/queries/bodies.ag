@@ -127,18 +127,18 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
     mutable val c = Checker(types, types, meanings, choices, [], [], [], [0], [], [], [:], [:])
     if k == Test {
         c.levels ~= [Level(Dropped, Wanted(cx.unit), 0)]
-        _ = db.check(cx, mutable c, child(t, top, 1), Dropped)
+        _ = db.check(cx, mutable c, testBody(t, top), Dropped)
     } else if k == Constant {
         val target = if val known = h => known.target else -1
         val want = if target >= 0 => Wanted(target) else Free
         c.levels ~= [Level(want, Free, 0)]
-        _ = db.check(cx, mutable c, child(t, top, 1), want)
+        _ = db.check(cx, mutable c, constantValue(t, top), want)
     } else {
         val known = h ?? return db.tables.bodies.store(item, None)
         val (bodyWant, returns) = wants(cx, if known.interfaceResult => -1 else known.result)
         c.levels ~= [Level(bodyWant, returns, 0)]
         db.boundFunctions(known, mutable c)
-        val params = child(t, top, 1)
+        val params = functionParams(t, top)
         if params != 0 {
             val nodes = children(t, params)
             for i in 0..length(nodes) {
@@ -146,7 +146,7 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
                 db.bindParameter(cx, mutable c, nodes[i], of)
             }
         }
-        _ = db.check(cx, mutable c, child(t, top, 3), bodyWant)
+        _ = db.check(cx, mutable c, functionBody(t, top), bodyWant)
     }
     db.tables.bodies.store(item, Some(Body(c.types, c.landsAs, c.meanings, c.choices, c.dropped, c.problems)))
 }
@@ -299,7 +299,7 @@ private def bindParameter<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
         cx.declare(mutable c, mainToken(cx.t, p), p, of, false, DuplicateParameter, "'{tokenText(cx.t, mainToken(cx.t, p))}' is " ~
             "already a parameter of this function")
     } else if k == PatternParam {
-        db.bindPattern(cx, mutable c, child(cx.t, p, 0), of, false)
+        db.bindPattern(cx, mutable c, patternParamPattern(cx.t, p), of, false)
     }
 }
 
@@ -312,7 +312,7 @@ private def bindPattern<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
     match kind(cx.t, p) {
         BindingPattern => {
             mutable val bound = of
-            val annotation = child(cx.t, p, 0)
+            val annotation = bindingPatternType(cx.t, p)
             if annotation != 0 {
                 bound = db.writtenType(cx, mutable c, annotation)
             }
@@ -335,9 +335,8 @@ private def bindPattern<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
             }
         }
         ConstructorPattern => {
-            val parts = children(cx.t, p)
-            for i in 1..length(parts) {
-                db.bindPattern(cx, mutable c, parts[i], cx.unknown, inAlternatives)
+            for argument in constructorPatternArguments(cx.t, p) {
+                db.bindPattern(cx, mutable c, argument, cx.unknown, inAlternatives)
             }
         }
         Alternatives => {
@@ -599,13 +598,13 @@ private def substituted<X>(mutable db: Db<Tables<X>>, fields: [FieldType], owner
 private def pathOf(t: Tree, n: Int): String? => match kind(t, n) {
     Identifier => Some(tokenText(t, mainToken(t, n)))
     Member => {
-        val before = pathOf(t, child(t, n, 0)) ?? return None
+        val before = pathOf(t, memberObject(t, n)) ?? return None
         Some("{before}.{tokenText(t, memberName(t, n))}")
     }
     _ => None
 }
 
-private def rootOf(t: Tree, n: Int): Int => if kind(t, n) == Member => rootOf(t, child(t, n, 0)) else n
+private def rootOf(t: Tree, n: Int): Int => if kind(t, n) == Member => rootOf(t, memberObject(t, n)) else n
 
 // ---- Checking ----
 
@@ -618,7 +617,7 @@ private def check<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker,
     }
     match kind(cx.t, n) {
         Paren => {
-            val inner = db.check(cx, mutable c, child(cx.t, n, 0), want)
+            val inner = db.check(cx, mutable c, parenInner(cx.t, n), want)
             c.types[n] = inner
             inner
         }
@@ -750,7 +749,7 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         StringLiteral => {
             mutable val finishes = true
             for hole in children(cx.t, n) {
-                if db.checkFree(cx, mutable c, child(cx.t, hole, 0)) == cx.never {
+                if db.checkFree(cx, mutable c, holeExpression(cx.t, hole)) == cx.never {
                     finishes = false
                 }
             }
@@ -761,7 +760,7 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         With => db.checkWith(cx, mutable c, n)
         Return => db.checkReturn(cx, mutable c, n)
         Fail => {
-            _ = db.checkFree(cx, mutable c, child(cx.t, n, 0))
+            _ = db.checkFree(cx, mutable c, failValue(cx.t, n))
             cx.never
         }
         Break | Continue => {
@@ -773,19 +772,19 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         }
         While => {
             c.openScope()
-            val condition = db.checkCondition(cx, mutable c, child(cx.t, n, 0), true)
+            val condition = db.checkCondition(cx, mutable c, whileCondition(cx.t, n), true)
             c.addLoops(1)
-            _ = db.check(cx, mutable c, child(cx.t, n, 1), Dropped)
+            _ = db.check(cx, mutable c, whileBody(cx.t, n), Dropped)
             c.addLoops(-1)
             c.closeScope()
             if condition == cx.never => cx.never else cx.unit
         }
         For => {
-            val iterated = db.checkFree(cx, mutable c, child(cx.t, n, 1))
+            val iterated = db.checkFree(cx, mutable c, forIterated(cx.t, n))
             c.openScope()
-            db.bindPattern(cx, mutable c, child(cx.t, n, 0), db.elementOf(cx, iterated), false)
+            db.bindPattern(cx, mutable c, forPattern(cx.t, n), db.elementOf(cx, iterated), false)
             c.addLoops(1)
-            _ = db.check(cx, mutable c, child(cx.t, n, 2), Dropped)
+            _ = db.check(cx, mutable c, forBody(cx.t, n), Dropped)
             c.addLoops(-1)
             c.closeScope()
             if iterated == cx.never => cx.never else cx.unit
@@ -799,8 +798,8 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
                 return result
             }
             // A comparison is a `Bool`, and can't finish when an operand that always runs can't.
-            val left = db.checkFree(cx, mutable c, child(cx.t, n, 0))
-            val right = db.checkFree(cx, mutable c, child(cx.t, n, 1))
+            val left = db.checkFree(cx, mutable c, binaryLeft(cx.t, n))
+            val right = db.checkFree(cx, mutable c, binaryRight(cx.t, n))
             match operator(cx.t, n) {
                 "==" | "!=" | "<" | "<=" | ">" | ">=" => if left == cx.never || right == cx.never => cx.never else cx.bool
                 "||" => if left == cx.never => cx.never else cx.bool
@@ -808,11 +807,11 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             }
         }
         Unary => {
-            val operand = db.checkFree(cx, mutable c, child(cx.t, n, 0))
+            val operand = db.checkFree(cx, mutable c, unaryOperand(cx.t, n))
             if operand == cx.never => cx.never else if tokenText(cx.t, mainToken(cx.t, n)) == "!" => cx.bool else cx.unknown
         }
         Instantiate => {
-            _ = db.checkFree(cx, mutable c, child(cx.t, n, 0))
+            _ = db.checkFree(cx, mutable c, instantiateName(cx.t, n))
             cx.unknown
         }
         TupleLiteral | ArrayLiteral | MapLiteral | RangeLiteral | Index | SafeMember | Assert | Propagate => {
@@ -866,9 +865,9 @@ private def isExpression(k: NodeKind): Bool => match k {
 private def checkStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Unit {
     match kind(cx.t, n) {
         Val => {
-            val annotation = child(cx.t, n, 0)
+            val annotation = valType(cx.t, n)
             val written = if annotation != 0 => db.writtenType(cx, mutable c, annotation) else -1
-            val value = child(cx.t, n, 1)
+            val value = valValue(cx.t, n)
             mutable val of = if written >= 0 => written else cx.unknown
             if value != 0 {
                 val got = db.check(cx, mutable c, value, if written >= 0 => Wanted(written) else Free)
@@ -880,11 +879,11 @@ private def checkStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
                 "'{tokenText(cx.t, mainToken(cx.t, n))}' is already declared in this scope")
         }
         PatternVal => {
-            val got = db.checkFree(cx, mutable c, child(cx.t, n, 1))
-            db.bindPattern(cx, mutable c, child(cx.t, n, 0), got, false)
+            val got = db.checkFree(cx, mutable c, patternValValue(cx.t, n))
+            db.bindPattern(cx, mutable c, patternValPattern(cx.t, n), got, false)
         }
         Discard => {
-            _ = db.checkFree(cx, mutable c, child(cx.t, n, 0))
+            _ = db.checkFree(cx, mutable c, discardValue(cx.t, n))
         }
         Assignment => db.checkAssignment(cx, mutable c, n)
         Function => db.checkNestedFunction(cx, mutable c, n)
@@ -896,8 +895,8 @@ private def checkStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
 }
 
 private def checkAssignment<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Unit {
-    val target = child(cx.t, n, 0)
-    val value = child(cx.t, n, 1)
+    val target = assignmentTarget(cx.t, n)
+    val value = assignmentValue(cx.t, n)
     mutable val want = Free
     if kind(cx.t, target) == TargetTuple {
         for part in children(cx.t, target) {
@@ -928,7 +927,7 @@ private def writtenParameters<X>(mutable db: Db<Tables<X>>, cx: Context, mutable
     mutable val written = true
     if params != 0 {
         for p in children(cx.t, params) {
-            val annotation = if kind(cx.t, p) == Param => child(cx.t, p, 0) else child(cx.t, p, 1)
+            val annotation = parameterAnnotation(cx.t, p)
             val of = if annotation != 0 => db.writtenType(cx, mutable c, annotation) else cx.unknown
             written = written && annotation != 0
             types ~= [of]
@@ -941,13 +940,13 @@ private def writtenParameters<X>(mutable db: Db<Tables<X>>, cx: Context, mutable
 // A `def` in a block: a local holding a function, declared before its body so that it can call
 // itself, and as one of several of its name in the block, which are overloads.
 private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Unit {
-    val params = child(cx.t, n, 1)
+    val params = functionParams(cx.t, n)
     val (types, mutables, written) = db.writtenParameters(cx, mutable c, params)
-    val resultNode = child(cx.t, n, 2)
+    val resultNode = functionResult(cx.t, n)
     val writtenResult = if resultNode != 0 => db.writtenAs(cx, mutable c, resultNode, true) else cx.unknown
     // A result written with an interface's name is the body's type, which a later layer works out.
     val result = if namesInterface(db, writtenResult) => cx.unknown else writtenResult
-    val of = if written && result != cx.unknown && child(cx.t, n, 0) == 0 => db.tables.typeNumber(FunctionOf(types, mutables, result))
+    val of = if written && result != cx.unknown && functionTypeParams(cx.t, n) == 0 => db.tables.typeNumber(FunctionOf(types, mutables, result))
         else cx.unknown
     cx.declare(mutable c, mainToken(cx.t, n), n, of, true, DuplicateDeclaration,
         "'{tokenText(cx.t, mainToken(cx.t, n))}' is already declared in this scope")
@@ -959,16 +958,16 @@ private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutab
             db.bindParameter(cx, mutable c, nodes[i], types[i])
         }
     }
-    _ = db.check(cx, mutable c, child(cx.t, n, 3), bodyWant)
+    _ = db.check(cx, mutable c, functionBody(cx.t, n), bodyWant)
     c.closeLevel()
 }
 
 // A lambda: its parameters, its body, and as a value a function type when every parameter's type and
 // its result are written. A later layer types the others where they go.
 private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
-    val params = child(cx.t, n, 0)
+    val params = lambdaParams(cx.t, n)
     val (types, mutables, written) = db.writtenParameters(cx, mutable c, params)
-    val resultNode = child(cx.t, n, 1)
+    val resultNode = lambdaResult(cx.t, n)
     val writtenResult = if resultNode != 0 => db.writtenAs(cx, mutable c, resultNode, true) else -1
     val result = if writtenResult >= 0 && namesInterface(db, writtenResult) => cx.unknown else writtenResult
     val (bodyWant, returns) = wants(cx, result)
@@ -979,7 +978,7 @@ private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
             db.bindParameter(cx, mutable c, nodes[i], types[i])
         }
     }
-    _ = db.check(cx, mutable c, child(cx.t, n, 2), bodyWant)
+    _ = db.check(cx, mutable c, lambdaBody(cx.t, n), bodyWant)
     c.closeLevel()
     if written && result >= 0 && result != cx.unknown && !contains(types, cx.unknown) {
         return db.tables.typeNumber(FunctionOf(types, mutables, result))
@@ -989,7 +988,7 @@ private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 
 private def checkReturn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
     val returns = c.levels[length(c.levels) - 1].returns
-    val value = child(cx.t, n, 0)
+    val value = returnValue(cx.t, n)
     if value != 0 {
         _ = db.check(cx, mutable c, value, returns)
     } else {
@@ -1011,21 +1010,21 @@ private def checkReturn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 // ---- if, match and conditions ----
 
 private def checkIf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int {
-    val otherwise = child(cx.t, n, 2)
+    val otherwise = ifElse(cx.t, n)
     c.openScope()
     val boundBefore = length(c.bound)
-    val condition = db.checkCondition(cx, mutable c, child(cx.t, n, 0), true)
+    val condition = db.checkCondition(cx, mutable c, ifCondition(cx.t, n), true)
     // Nothing is looked for in what can't be reached: a condition that can't finish makes the
     // `if` a `Never`, and its arms are checked with nothing expected.
     if condition == cx.never {
-        _ = db.check(cx, mutable c, child(cx.t, n, 1), if otherwise == 0 => Dropped else Free)
+        _ = db.check(cx, mutable c, ifThen(cx.t, n), if otherwise == 0 => Dropped else Free)
         c.bound = c.bound[0..boundBefore]
         c.closeScope()
         _ = db.check(cx, mutable c, otherwise, Free)
         c.types[n] = cx.never
         return cx.never
     }
-    val taken = db.check(cx, mutable c, child(cx.t, n, 1), if otherwise == 0 => Dropped else want)
+    val taken = db.check(cx, mutable c, ifThen(cx.t, n), if otherwise == 0 => Dropped else want)
     c.bound = c.bound[0..boundBefore]
     c.closeScope()
     if otherwise == 0 {
@@ -1040,18 +1039,16 @@ private def checkIf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checke
 }
 
 private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int {
-    val parts = children(cx.t, n)
-    val subject = db.checkFree(cx, mutable c, parts[0])
+    val subject = db.checkFree(cx, mutable c, matchSubject(cx.t, n))
     val armWant = if subject == cx.never => Free else want
     mutable val arms: [Int] = []
-    for i in 1..length(parts) {
-        val arm = parts[i]
+    for arm in matchArms(cx.t, n) {
         if kind(cx.t, arm) != Arm {
             continue
         }
         c.openScope()
-        db.bindPattern(cx, mutable c, child(cx.t, arm, 0), cx.unknown, false)
-        arms ~= [db.check(cx, mutable c, child(cx.t, arm, 1), armWant)]
+        db.bindPattern(cx, mutable c, armPattern(cx.t, arm), cx.unknown, false)
+        arms ~= [db.check(cx, mutable c, armBody(cx.t, arm), armWant)]
         c.closeScope()
     }
     val result = if subject == cx.never => cx.never else cx.joined(arms, want)
@@ -1093,27 +1090,27 @@ private def checkCondition<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
     match kind(cx.t, n) {
         Binary => {
             if operator(cx.t, n) == "&&" {
-                val left = db.checkCondition(cx, mutable c, child(cx.t, n, 0), false)
-                _ = db.checkCondition(cx, mutable c, child(cx.t, n, 1), false)
+                val left = db.checkCondition(cx, mutable c, binaryLeft(cx.t, n), false)
+                _ = db.checkCondition(cx, mutable c, binaryRight(cx.t, n), false)
                 val result = if left == cx.never => cx.never else cx.bool
                 c.types[n] = result
                 return result
             }
         }
         Paren => {
-            val result = db.checkCondition(cx, mutable c, child(cx.t, n, 0), whole)
+            val result = db.checkCondition(cx, mutable c, parenInner(cx.t, n), whole)
             c.types[n] = result
             return result
         }
         Is => {
-            val got = db.checkFree(cx, mutable c, child(cx.t, n, 0))
-            db.bindPattern(cx, mutable c, child(cx.t, n, 1), cx.unknown, false)
+            val got = db.checkFree(cx, mutable c, testedValue(cx.t, n))
+            db.bindPattern(cx, mutable c, testedPattern(cx.t, n), cx.unknown, false)
             val result = if got == cx.never => cx.never else cx.bool
             c.types[n] = result
             return result
         }
         OptionBinding => {
-            val got = db.checkFree(cx, mutable c, child(cx.t, n, 0))
+            val got = db.checkFree(cx, mutable c, optionBindingValue(cx.t, n))
             val inner = match typeOf(db, got) {
                 OptionOf(i) => i
                 UnionOf(success, _) => success
@@ -1194,7 +1191,7 @@ private def checkBefore<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
         _ = db.checkFree(cx, mutable c, n)
         return AType
     } else if k == Member {
-        match db.checkBefore(cx, mutable c, child(cx.t, n, 0)) {
+        match db.checkBefore(cx, mutable c, memberObject(cx.t, n)) {
             AModule(path) => {
                 val name = tokenText(cx.t, memberName(cx.t, n))
                 val longer = "{path}.{name}"
@@ -1258,9 +1255,8 @@ private def readField<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 type Callee = CallsEntity(entity: Entity) | CallsTyped(of: Int, name: String) | CallsConversion(to: Int) | CallsUnknown
 
 private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
-    val parts = children(cx.t, n)
-    val callee = parts[0]
-    val args = parts[1..length(parts)]
+    val callee = callCallee(cx.t, n)
+    val args = callArguments(cx.t, n)
     val target = db.calleeOf(cx, mutable c, callee)
     val result = match target {
         CallsEntity(e) => db.callEntity(cx, mutable c, n, callee, e, args)
@@ -1323,7 +1319,7 @@ private def calleeOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
             }
         }
         Member => {
-            match db.checkBefore(cx, mutable c, child(cx.t, callee, 0)) {
+            match db.checkBefore(cx, mutable c, memberObject(cx.t, callee)) {
                 AModule(path) => {
                     val name = tokenText(cx.t, memberName(cx.t, callee))
                     val reached = db.lookupIn(cx.file, path, name)
@@ -1515,16 +1511,14 @@ private def arguments(n: Int): String => if n == 1 => "1 argument" else "{n} arg
 
 // `x with (a = 1, b.c = 2)`: a value of `x`'s type, each path a field of it.
 private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
-    val parts = children(cx.t, n)
-    val of = db.checkFree(cx, mutable c, parts[0])
+    val of = db.checkFree(cx, mutable c, withObject(cx.t, n))
     if of == cx.never {
-        for i in 1..length(parts) {
-            _ = db.checkFree(cx, mutable c, child(cx.t, parts[i], 0))
+        for update in withUpdates(cx.t, n) {
+            _ = db.checkFree(cx, mutable c, fieldUpdateValue(cx.t, update))
         }
         return of
     }
-    for i in 1..length(parts) {
-        val update = parts[i]
+    for update in withUpdates(cx.t, n) {
         mutable val at = of
         for name in fieldPath(cx.t, update) {
             if at == cx.unknown || at == cx.never {
@@ -1564,7 +1558,7 @@ private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
             }
             at = next
         }
-        val value = child(cx.t, update, 0)
+        val value = fieldUpdateValue(cx.t, update)
         _ = db.check(cx, mutable c, value, if at == cx.unknown || at == cx.never || hasParams(db, at) => Free else Wanted(at))
     }
     of
