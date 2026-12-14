@@ -70,20 +70,23 @@ type Project(packages: [Int], prelude: Int)
 
 // ---- The item layer ----
 
+// An item's number, which a file's split gives each name in it (`ItemKey`).
+type ItemId(n: Int)
+
 // Where something is wrong in a file, with nothing that moves when a line is added elsewhere: in an
 // item, from `start` to `end` counted from the item's start; at an import, or with `name` at the
 // name it lists at that index; or at the `module` line. `extent` works out where that is now.
-type Where = InItem(item: Int, start: Int, end: Int) | InImport(index: Int, name: Int) | AtModuleLine
+type Where = InItem(item: ItemId, start: Int, end: Int) | InImport(index: Int, name: Int) | AtModuleLine
 
 // Something wrong, with its code.
 type Problem(code: Code, message: String, at: Where)
 
 // A file's items in the order they're written, each with its node in the file's tree, its start and
 // its syntax errors, then the file's own syntax errors; every offset is the file's.
-type FileSplit(items: [Int], nodes: [Int], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
+type FileSplit(items: [ItemId], nodes: [Int], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
 
 // The items a file declares, ordered by name so that moving one changes nothing.
-type ItemList(items: [Int], diagnostics: [Problem])
+type ItemList(items: [ItemId], diagnostics: [Problem])
 
 // A place in a file, its line and column counted from 1, the column in bytes.
 type Place(path: String, line: Int, column: Int)
@@ -113,7 +116,7 @@ type Shape(kind: ItemKind, name: String, isPrivate: Bool, isIntrinsic: Bool, nam
     typeParams: [String])
 
 // A declaration a name can mean: an item, or with `member` the type a sum's item declares by that name.
-type Entity(item: Int, member: String)
+type Entity(item: ItemId, member: String)
 
 // One declaration of a name in a file.
 type Decl(name: String, entity: Entity, isPrivate: Bool)
@@ -125,14 +128,14 @@ type Travelled(name: String, entity: Entity, line: Int, listed: Int)
 // The names a file declares, ordered by name and then by item's name, its conformances and its
 // tests, which aren't names, each ordered by its item's name, and what's wrong between its own
 // declarations, in the order written.
-type Declared(names: [Decl], conformances: [Int], tests: [Int], problems: [Problem])
+type Declared(names: [Decl], conformances: [ItemId], tests: [ItemId], problems: [Problem])
 
 // Where a module's name leads: the package whose name is the longest start of it, or -1, and the
 // file that is the module, or -1.
 type ModuleHome(home: Int, file: Int)
 
-// The `main` that makes a package a program: the file that declares it and its item, or -1 for both.
-type MainOf(file: Int, item: Int)
+// The `main` that makes a package a program: the file that declares it and its item.
+type MainOf(file: Int, item: ItemId)
 
 // A file's imports followed: for each, in the order written, the file of the module it names, or -1
 // when it can't be imported, with why in `problems`; then the files of `lang` and the prelude where
@@ -203,9 +206,9 @@ type TypeId(n: Int)
 // joined with `&`; and a type that isn't known, which every check passes over so that one mistake
 // is reported once.
 type TypeData = BuiltinType(name: String)
-    | NamedOf(item: Int, member: String, name: String, args: [TypeId], isInterface: Bool)
-    | ParamOf(owner: Int, index: Int, name: String)
-    | SelfOf(owner: Int)
+    | NamedOf(item: ItemId, member: String, name: String, args: [TypeId], isInterface: Bool)
+    | ParamOf(owner: ItemId, index: Int, name: String)
+    | SelfOf(owner: ItemId)
     | OptionOf(inner: TypeId)
     | ArrayOf(element: TypeId)
     | DictionaryOf(key: TypeId, value: TypeId)
@@ -271,16 +274,16 @@ type AliasTarget(of: TypeId?, cyclic: Bool)
 // ---- The conformance layer ----
 
 // A conformance item's `index`th interface, which is one conformance of a type to an interface.
-type ConformAt(item: Int, index: Int)
+type ConformAt(item: ItemId, index: Int)
 
 // One conformance a package or a file declares: the interface's item, and the head of the type that
 // conforms (`headOf`), "*" when that is a type parameter alone.
-type ConformEntry(at: ConformAt, iface: Int, head: String)
+type ConformEntry(at: ConformAt, iface: ItemId, head: String)
 
 // Where a type's conformance comes from: a conformance, with what its type parameters are for the
 // type asked about; or a bound on a type parameter, the `param`th of the item `owner`, or an
 // interface such a bound requires.
-type ConformSource = FromConformance(at: ConformAt, args: [TypeId]) | FromBound(owner: Int, param: Int)
+type ConformSource = FromConformance(at: ConformAt, args: [TypeId]) | FromBound(owner: ItemId, param: Int)
 
 // The conformance of a type to an interface as a package or a file sees it: none; one, with the
 // interface as it gives it, so with the arguments only the interface's results mention filled in;
@@ -293,7 +296,7 @@ type Conformance = NoConformance | OneConformance(source: ConformSource, iface: 
 // What each conformance query with more than a number to ask of is keyed by: a scope or a viewpoint,
 // a package's or a file's (`conformances.ag`), with an interface's item and a head, or with a type
 // and an interface type.
-type ConformKey = ScopeIndexKey(scope: Int, iface: Int, head: String) | VisibleKey(view: Int, iface: Int, head: String)
+type ConformKey = ScopeIndexKey(scope: Int, iface: ItemId, head: String) | VisibleKey(view: Int, iface: ItemId, head: String)
     | ConformsKey(view: Int, of: TypeId, iface: TypeId)
 
 // ---- The body layer ----
@@ -350,7 +353,7 @@ type Tables<X>(
     project: Memo<Project>,
     packageFiles: Memo<[Int]>,
     heads: Memo<FileHead>,
-    sequences: Memo<[Int]>,
+    sequences: Memo<[ItemId]>,
     shapes: Memo<Shape?>,
     declared: Memo<Declared>,
     declares: Memo<[Decl]>,
@@ -360,7 +363,7 @@ type Tables<X>(
     exports: Memo<Names>,
     lookups: Memo<Names>,
     checks: Memo<[Problem]>,
-    programs: Memo<MainOf>,
+    programs: Memo<MainOf?>,
     forwarding: Memo<[Bool]>,
     declarations: Memo<Declaration?>,
     headers: Memo<Header?>,

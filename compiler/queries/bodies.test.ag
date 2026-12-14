@@ -24,14 +24,14 @@ def problems(mutable db: Database, file: Int): [String] {
 }
 
 // The item a file declares by a name, the first of its overloads.
-def itemNamed(mutable db: Database, file: Int, name: String): Int {
+def itemNamed(mutable db: Database, file: Int, name: String): ItemId {
     for item in db.items(file).items {
         val shape = db.shape(item) ?? continue
         if shape.name == name {
             return item
         }
     }
-    -1
+    panic("no item {name}")
 }
 
 // The innermost node of an item's syntax whose text is `text`, the `nth` from the start; 0 if none.

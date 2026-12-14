@@ -44,9 +44,9 @@ def bodyQueries<X>(): [Entry<Tables<X>>] => [
 
 // None for an item that has no body: a type, an alias, an interface, a conformance, a native or
 // intrinsic function, and one its file no longer declares.
-def body<X>(mutable db: Db<Tables<X>>, item: Int): Body? => db.ask(bodyQ(), item)
+def body<X>(mutable db: Db<Tables<X>>, item: ItemId): Body? => db.ask(bodyQ(), item.n)
 
-def bodyCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] => db.ask(bodyCheckQ(), item)
+def bodyCheck<X>(mutable db: Db<Tables<X>>, item: ItemId): [Problem] => db.ask(bodyCheckQ(), item.n)
 
 // What's wrong with a file's bodies, item by item in the order of their names.
 def bodyProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
@@ -81,7 +81,7 @@ type Want = Free | Wanted(of: TypeId) | Dropped
 // type parameters in scope, the modules whose names can start a qualified name, the types every body
 // names, and whether its problems are kept, which they aren't when it has a syntax error, since
 // what's lost in a broken statement would be reported again where it's used.
-type Context(item: Int, file: Int, t: Tree, typeParams: [String], modules: [String], unit: TypeId, never: TypeId, unknown: TypeId,
+type Context(item: ItemId, file: Int, t: Tree, typeParams: [String], modules: [String], unit: TypeId, never: TypeId, unknown: TypeId,
     bool: TypeId, int: TypeId, float: TypeId, string: TypeId, char: TypeId, quiet: Bool)
 
 // A local in scope: its name, the node that binds it, its type, and whether it's a nested `def`, and
@@ -100,7 +100,8 @@ type Checker(types: [TypeId?], landsAs: [TypeId?], meanings: [Meaning], choices:
 
 // ---- Working out a body ----
 
-private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
+private def computeBody<X>(mutable db: Db<Tables<X>>, key: Int): Body? {
+    val item = ItemId(key)
     val t = db.itemSyntax(item) ?? return None
     val top = root(t)
     val k = kind(t, top)
@@ -204,7 +205,7 @@ private def boundFunctions<X>(mutable db: Db<Tables<X>>, h: FunctionHeader, muta
 
 private def addBoundFunctions<X>(mutable db: Db<Tables<X>>, interfaces: [TypeId], mutable c: Checker): Unit {
     mutable val pending = interfaces
-    mutable val seen = set<Int>()
+    mutable val seen = set<ItemId>()
     while length(pending) > 0 {
         val t = pending[length(pending) - 1]
         pending = pending[0..length(pending) - 1]
@@ -600,7 +601,7 @@ private def fieldsOf<X>(mutable db: Db<Tables<X>>, t: TypeId): [FieldType]? {
     }
 }
 
-private def substituted<X>(mutable db: Db<Tables<X>>, fields: [FieldType], owner: Int, args: [TypeId]): [FieldType] {
+private def substituted<X>(mutable db: Db<Tables<X>>, fields: [FieldType], owner: ItemId, args: [TypeId]): [FieldType] {
     mutable val out: [FieldType] = []
     for f in fields {
         out ~= [FieldType(f.name, if length(args) == 0 => f.of else db.substitute(f.of, owner, args))]
@@ -1593,7 +1594,8 @@ private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 // ---- The check over a typed body ----
 
 // A value nothing uses: an expression whose value lands where `Unit` is expected, which isn't `Unit`.
-private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
+private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem] {
+    val item = ItemId(key)
     val b = db.body(item) ?? return []
     val t = db.itemSyntax(item) ?? return []
     if length(errors(t)) > 0 {

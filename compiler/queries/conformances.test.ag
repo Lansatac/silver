@@ -18,14 +18,14 @@ def addIn(mutable db: Database, home: String, modulePath: String, text: String):
     db.setFileIn("{modulePath}.ag", home, modulePath, text)
 
 // The item a file declares by a name, the first of its overloads.
-def named(mutable db: Database, file: Int, name: String): Int {
+def named(mutable db: Database, file: Int, name: String): ItemId {
     for item in db.items(file).items {
         val shape = db.shape(item) ?? continue
         if shape.name == name {
             return item
         }
     }
-    -1
+    panic("no item {name}")
 }
 
 // A declared type or an interface of a file, with type arguments.
@@ -52,8 +52,8 @@ def texts(db: Database, ts: [TypeId]): String {
 }
 
 def sourceText(db: Database, s: ConformSource): String => match s {
-    FromConformance(at, args) => "{text(db.tables.itemKeys.get(at.item).name)} <{texts(db, args)}>"
-    FromBound(owner, param) => "bound {param} of {text(db.tables.itemKeys.get(owner).name)}"
+    FromConformance(at, args) => "{text(itemNameOf(db, at.item))} <{texts(db, args)}>"
+    FromBound(owner, param) => "bound {param} of {text(itemNameOf(db, owner))}"
 }
 
 def described(db: Database, c: Conformance): String => match c {

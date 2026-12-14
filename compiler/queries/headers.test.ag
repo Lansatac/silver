@@ -13,14 +13,14 @@ import silver.queries.types
 def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
 
 // The item a file declares by a name, the first of its overloads; a conformance by `conform`.
-def named(mutable db: Database, file: Int, name: String): Int {
+def named(mutable db: Database, file: Int, name: String): ItemId {
     for item in db.items(file).items {
         val shape = db.shape(item) ?? continue
         if shape.name == name || (name == "conform" && shape.kind == ConformItem) {
             return item
         }
     }
-    -1
+    panic("no item {name}")
 }
 
 // A type that's None where nothing is written, as text.

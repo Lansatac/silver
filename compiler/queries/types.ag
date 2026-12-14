@@ -133,7 +133,7 @@ private def grouped<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db,
 }
 
 // A type with the type parameters of `owner` replaced by `args`, the `index`th by `args[index]`.
-def substitute<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: Int, args: [TypeId]): TypeId {
+def substitute<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: ItemId, args: [TypeId]): TypeId {
     if !hasParams(db, t) {
         return t
     }
@@ -166,7 +166,7 @@ def substitute<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: Int, args: [TypeI
     }
 }
 
-def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [TypeId], owner: Int, args: [TypeId]): [TypeId] {
+def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [TypeId], owner: ItemId, args: [TypeId]): [TypeId] {
     mutable val out: [TypeId] = []
     for t in ts {
         out ~= [db.substitute(t, owner, args)]
@@ -205,14 +205,14 @@ def mentionsUnknown<X>(db: Db<Tables<X>>, t: TypeId): Bool => factsAbout(db, t).
 def mentionsSelf<X>(db: Db<Tables<X>>, t: TypeId): Bool => factsAbout(db, t).hasSelf
 
 // The indices of `owner`'s type parameters a type mentions, each once, in the order met.
-def paramsIn<X>(db: Db<Tables<X>>, t: TypeId, owner: Int): [Int] {
+def paramsIn<X>(db: Db<Tables<X>>, t: TypeId, owner: ItemId): [Int] {
     mutable val found: [Int] = []
     mutable val seen = set<TypeId>()
     db.collectParams(t, owner, mutable found, mutable seen)
     found
 }
 
-private def collectParams<X>(db: Db<Tables<X>>, t: TypeId, owner: Int, mutable found: [Int], mutable seen: Set<TypeId>): Unit {
+private def collectParams<X>(db: Db<Tables<X>>, t: TypeId, owner: ItemId, mutable found: [Int], mutable seen: Set<TypeId>): Unit {
     if !hasParams(db, t) || seen.contains(t) {
         return
     }
@@ -241,6 +241,15 @@ def contains(xs: [Int], x: Int): Bool {
 }
 
 def contains(xs: [TypeId], x: TypeId): Bool {
+    for y in xs {
+        if y == x {
+            return true
+        }
+    }
+    false
+}
+
+def contains(xs: [ItemId], x: ItemId): Bool {
     for y in xs {
         if y == x {
             return true

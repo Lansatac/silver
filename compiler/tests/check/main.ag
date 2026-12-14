@@ -328,7 +328,7 @@ private def give(mutable db: Database, c: Case, loaded: [String], mutable texts:
 
 private def isProgram(mutable db: Database, home: String): Bool {
     val number = db.packageOf(home) ?? return false
-    db.program(number).file >= 0
+    db.program(number) != None
 }
 
 // ---- What's wrong with a case ----

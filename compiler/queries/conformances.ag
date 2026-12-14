@@ -77,12 +77,12 @@ def seen<X>(mutable db: Db<Tables<X>>, view: Int): [Int] => db.ask(seenQ(), view
 // In the order of their files' paths, and in a file by the conformances' names.
 def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: Int): [ConformEntry] => db.ask(scopeConformancesQ(), scope)
 
-def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: Int, iface: Int, head: String): [ConformAt] {
+def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: Int, iface: ItemId, head: String): [ConformAt] {
     val key = db.tables.conformKeys.intern(ScopeIndexKey(scope, iface, head))
     db.ask(scopeIndexQ(), key)
 }
 
-def visible<X>(mutable db: Db<Tables<X>>, view: Int, iface: Int, head: String): [ConformAt] {
+def visible<X>(mutable db: Db<Tables<X>>, view: Int, iface: ItemId, head: String): [ConformAt] {
     val key = db.tables.conformKeys.intern(VisibleKey(view, iface, head))
     db.ask(visibleQ(), key)
 }
@@ -95,7 +95,7 @@ def conforms<X>(mutable db: Db<Tables<X>>, view: Int, of: TypeId, iface: TypeId)
     db.ask(conformsQ(), key)
 }
 
-def conformanceCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] => db.ask(conformanceCheckQ(), item)
+def conformanceCheck<X>(mutable db: Db<Tables<X>>, item: ItemId): [Problem] => db.ask(conformanceCheckQ(), item.n)
 
 // The overlaps a viewpoint reports: those it sees and no package it uses sees, so each is reported
 // once, by the lowest package (or file) that sees both. One is placed at the conformance the
@@ -158,7 +158,7 @@ def placedIn<X>(db: Db<Tables<X>>, p: Problem): Int => match p.at {
 // is with its parts left out.
 def headOf<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db, t) {
     BuiltinType(name) => "b{name}"
-    NamedOf(item, member, _, _, _) => "n{item}.{member}"
+    NamedOf(item, member, _, _, _) => "n{item.n}.{member}"
     ParamOf(_, _, _) => "*"
     SelfOf(_) => "S"
     OptionOf(_) => "?"
@@ -392,7 +392,7 @@ private def solveOnce<X>(mutable db: Db<Tables<X>>, view: Int, t: TypeId, iface:
 // Whether an interface type a conformance or a bound gives is the one asked for: the same interface,
 // and the same arguments where the interface's functions take them as parameters, or one the asker
 // leaves open.
-private def chooses<X>(mutable db: Db<Tables<X>>, given: TypeId, ifaceItem: Int, wanted: [TypeId], only: [Bool]): Bool {
+private def chooses<X>(mutable db: Db<Tables<X>>, given: TypeId, ifaceItem: ItemId, wanted: [TypeId], only: [Bool]): Bool {
     val args = match typeOf(db, given) {
         NamedOf(item, _, _, args, true) => if item == ifaceItem => args else return false
         _ => return false
@@ -411,7 +411,7 @@ private def chooses<X>(mutable db: Db<Tables<X>>, given: TypeId, ifaceItem: Int,
 
 // The interfaces a type parameter is known to conform to: its bounds, a conformance's `when` bounds
 // on it, and every interface those require, with their arguments.
-def boundsOf<X>(mutable db: Db<Tables<X>>, owner: Int, index: Int): [TypeId] {
+def boundsOf<X>(mutable db: Db<Tables<X>>, owner: ItemId, index: Int): [TypeId] {
     val h = db.header(owner) ?? return []
     mutable val queue: [TypeId] = []
     match h {
@@ -535,7 +535,7 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: Int, at: ConformAt, t: Typ
 
 // A type with `owner`'s parameters replaced by what they're bound to, and the unknown type for one
 // not bound yet.
-private def withBindings<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: Int, bindings: [TypeId?]): TypeId {
+private def withBindings<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: ItemId, bindings: [TypeId?]): TypeId {
     val unknown = db.errorType()
     mutable val args: [TypeId] = []
     for b in bindings {
@@ -546,7 +546,7 @@ private def withBindings<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: Int, bi
 
 // Whether a pattern, a type with `owner`'s parameters in it, is `t` with those parameters bound to
 // something, binding the ones not bound yet. Any other type parameter in either is itself.
-private def matches<X>(db: Db<Tables<X>>, pattern: TypeId, t: TypeId, owner: Int, mutable bindings: [TypeId?]): Bool {
+private def matches<X>(db: Db<Tables<X>>, pattern: TypeId, t: TypeId, owner: ItemId, mutable bindings: [TypeId?]): Bool {
     if !hasParams(db, pattern) {
         return pattern == t
     }
@@ -597,7 +597,8 @@ private def sameShape(a: TypeData, b: TypeData): Bool => match (a, b) {
 // Conforming to an interface needs a conformance, as the conformance's package or file sees it, to
 // each interface it requires, giving the arguments it requires; the conformance's `when` bounds are
 // known while looking.
-private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
+private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem] {
+    val item = ItemId(key)
     val h = db.conformHeader(item) ?? return []
     val d = db.conformDeclaration(item) ?? return []
     if mentionsUnknown(db, h.conforming) {
@@ -676,7 +677,7 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, view: Int): [Problem] 
             if b.entry.at == e.at {
                 continue
             }
-            val key = if b.scope == view => pairKey(e.at, b.entry.at) else "{e.at.item} {e.at.index}  {b.entry.at.item} {b.entry.at.index}"
+            val key = if b.scope == view => pairKey(e.at, b.entry.at) else "{e.at.item.n} {e.at.index}  {b.entry.at.item.n} {b.entry.at.index}"
             if done.contains(key) {
                 continue
             }
@@ -692,11 +693,11 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, view: Int): [Problem] 
 
 // The same key for a pair whichever is first.
 private def pairKey(a: ConformAt, b: ConformAt): String =>
-    if a.item < b.item || (a.item == b.item && a.index < b.index) => "{a.item} {a.index}  {b.item} {b.index}"
-    else "{b.item} {b.index}  {a.item} {a.index}"
+    if a.item.n < b.item.n || (a.item == b.item && a.index < b.index) => "{a.item.n} {a.index}  {b.item.n} {b.index}"
+    else "{b.item.n} {b.index}  {a.item.n} {a.index}"
 
 // A conformance the index gives, with its scope.
-private def seenAt<X>(mutable db: Db<Tables<X>>, at: ConformAt, iface: Int, head: String): Seen =>
+private def seenAt<X>(mutable db: Db<Tables<X>>, at: ConformAt, iface: ItemId, head: String): Seen =>
     Seen(ConformEntry(at, iface, head), db.viewOf(itemFile(db, at.item)))
 
 // What overlaps between conformances a viewpoint sees and doesn't declare, which it reports when no
@@ -752,15 +753,15 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: Int): [Problem] {
     mutable val ofInterface: [Int] = []
     mutable val ofHead: [Int] = []
     for e in entries {
-        ofInterface ~= [numbered(mutable numbers, "{e.entry.iface}")]
-        ofHead ~= [numbered(mutable numbers, "{e.entry.iface} {e.entry.head}")]
+        ofInterface ~= [numbered(mutable numbers, "{e.entry.iface.n}")]
+        ofHead ~= [numbered(mutable numbers, "{e.entry.iface.n} {e.entry.head}")]
     }
     val byInterface = groupsOf(ofInterface, length(numbers))
     val byHead = groupsOf(ofHead, length(numbers))
     mutable val found: [Problem] = []
     for i in 0..length(entries) {
         val a = entries[i]
-        val blankets = match numbers["{a.entry.iface} *"] {
+        val blankets = match numbers["{a.entry.iface.n} *"] {
             Some(g) => byHead.of(g)
             None => []
         }
@@ -933,7 +934,7 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: Int, a: Seen, b: Seen): 
 // Whether a type, with `owner`'s parameters in it, could conform to an interface as a viewpoint sees
 // it: some conformance to the interface has a type that's one with it once both have their parameters
 // bound, whatever that conformance's `when`.
-private def couldMeet<X>(mutable db: Db<Tables<X>>, view: Int, iface: Int, t: TypeId, owner: Int): Bool {
+private def couldMeet<X>(mutable db: Db<Tables<X>>, view: Int, iface: ItemId, t: TypeId, owner: ItemId): Bool {
     for head in [headOf(db, t), "*"] {
         for at in db.visible(view, iface, head) {
             val h = db.conformHeader(at.item) ?? continue
@@ -947,7 +948,7 @@ private def couldMeet<X>(mutable db: Db<Tables<X>>, view: Int, iface: Int, t: Ty
 }
 
 // A conformance with an error of its own, which is reported once, there.
-private def isFaulty<X>(mutable db: Db<Tables<X>>, item: Int, h: ConformHeader): Bool => length(h.problems) > 0 || length(db.headerCheck(item)) > 0
+private def isFaulty<X>(mutable db: Db<Tables<X>>, item: ItemId, h: ConformHeader): Bool => length(h.problems) > 0 || length(db.headerCheck(item)) > 0
 
 private def scopeName<X>(mutable db: Db<Tables<X>>, scope: Int): String =>
     if scope % 2 == 1 => "'{pathOf(db, scope / 2)}'" else "'{packageName(db, scope / 2)}'"
@@ -1001,7 +1002,7 @@ private def later<X>(mutable db: Db<Tables<X>>, a: Seen, b: Seen): Bool {
 }
 
 // Whether a type is a parameter of one of `owners`, which unification may bind.
-private def isVariable<X>(db: Db<Tables<X>>, t: TypeId, owners: [Int]): Bool => match typeOf(db, t) {
+private def isVariable<X>(db: Db<Tables<X>>, t: TypeId, owners: [ItemId]): Bool => match typeOf(db, t) {
     ParamOf(o, _, _) => contains(owners, o)
     _ => false
 }
@@ -1016,7 +1017,7 @@ private def walk<X>(db: Db<Tables<X>>, t: TypeId, s: [TypeId: TypeId]): TypeId {
 
 // Whether two types can be made one by binding the parameters of `owners` in them, binding them in
 // `s`.
-private def unify<X>(db: Db<Tables<X>>, x: TypeId, y: TypeId, owners: [Int], mutable s: [TypeId: TypeId]): Bool {
+private def unify<X>(db: Db<Tables<X>>, x: TypeId, y: TypeId, owners: [ItemId], mutable s: [TypeId: TypeId]): Bool {
     val a = walk(db, x, s)
     val b = walk(db, y, s)
     if a == b {
@@ -1052,7 +1053,7 @@ private def unify<X>(db: Db<Tables<X>>, x: TypeId, y: TypeId, owners: [Int], mut
     true
 }
 
-private def occurs<X>(db: Db<Tables<X>>, v: TypeId, t: TypeId, owners: [Int], s: [TypeId: TypeId]): Bool {
+private def occurs<X>(db: Db<Tables<X>>, v: TypeId, t: TypeId, owners: [ItemId], s: [TypeId: TypeId]): Bool {
     val at = walk(db, t, s)
     if at == v {
         return true
@@ -1069,7 +1070,7 @@ private def occurs<X>(db: Db<Tables<X>>, v: TypeId, t: TypeId, owners: [Int], s:
 }
 
 // A type with what unification bound put in, for a message.
-private def resolved<X>(mutable db: Db<Tables<X>>, t: TypeId, owners: [Int], s: [TypeId: TypeId]): TypeId {
+private def resolved<X>(mutable db: Db<Tables<X>>, t: TypeId, owners: [ItemId], s: [TypeId: TypeId]): TypeId {
     val at = walk(db, t, s)
     if !hasParams(db, at) || isVariable(db, at, owners) {
         return at

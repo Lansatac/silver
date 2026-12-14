@@ -35,7 +35,7 @@ import silver.queries.database
 
 def headQ<X>(): Query<Tables<X>, FileHead> => Query(headT, FileHead(None, []), (t, i) => t.heads.at(i),
     (mutable t, i, v) => t.heads.store(i, v), computeHead)
-def sequenceQ<X>(): Query<Tables<X>, [Int]> => Query(sequenceT, [], (t, i) => t.sequences.at(i),
+def sequenceQ<X>(): Query<Tables<X>, [ItemId]> => Query(sequenceT, [], (t, i) => t.sequences.at(i),
     (mutable t, i, v) => t.sequences.store(i, v), computeSequence)
 def shapeQ<X>(): Query<Tables<X>, Shape?> => Query(shapeT, None, (t, i) => t.shapes.at(i),
     (mutable t, i, v) => t.shapes.store(i, v), computeShape)
@@ -55,7 +55,7 @@ def lookupQ<X>(): Query<Tables<X>, Names> => Query(lookupT, Names([], []), (t, i
     (mutable t, i, v) => t.lookups.store(i, v), computeLookup)
 def checkQ<X>(): Query<Tables<X>, [Problem]> => Query(checkT, [], (t, i) => t.checks.at(i),
     (mutable t, i, v) => t.checks.store(i, v), computeCheck)
-def programQ<X>(): Query<Tables<X>, MainOf> => Query(programT, MainOf(-1, -1), (t, i) => t.programs.at(i),
+def programQ<X>(): Query<Tables<X>, MainOf?> => Query(programT, None, (t, i) => t.programs.at(i),
     (mutable t, i, v) => t.programs.store(i, v), computeProgram)
 def forwardingQ<X>(): Query<Tables<X>, [Bool]> => Query(forwardingT, [], (t, i) => t.forwarding.at(i),
     (mutable t, i, v) => t.forwarding.store(i, v), computeForwarding)
@@ -71,10 +71,10 @@ def nameQueries<X>(): [Entry<Tables<X>>] => [
 
 def head<X>(mutable db: Db<Tables<X>>, file: Int): FileHead => db.ask(headQ(), file)
 
-def sequence<X>(mutable db: Db<Tables<X>>, file: Int): [Int] => db.ask(sequenceQ(), file)
+def sequence<X>(mutable db: Db<Tables<X>>, file: Int): [ItemId] => db.ask(sequenceQ(), file)
 
 // None for an item its file no longer declares.
-def shape<X>(mutable db: Db<Tables<X>>, item: Int): Shape? => db.ask(shapeQ(), item)
+def shape<X>(mutable db: Db<Tables<X>>, item: ItemId): Shape? => db.ask(shapeQ(), item.n)
 
 def declared<X>(mutable db: Db<Tables<X>>, file: Int): Declared => db.ask(declaredQ(), file)
 
@@ -110,7 +110,7 @@ def check<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] => db.ask(checkQ()
 
 // The `main` of a package that is a program: the first, by its file's path, that a module of the
 // package declares.
-def program<X>(mutable db: Db<Tables<X>>, home: Int): MainOf => db.ask(programQ(), home)
+def program<X>(mutable db: Db<Tables<X>>, home: Int): MainOf? => db.ask(programQ(), home)
 
 // What `modulePath.name` means in a file, or None when the file reaches no module by that name: one
 // it imports in any form, `lang` and the prelude where it sees them, or itself.
@@ -149,7 +149,7 @@ def all(found: Names): [Entity] => found.near ~ found.far
 def isEmpty(found: Names): Bool => length(found.near) == 0 && length(found.far) == 0
 
 // Whether an entity is a function, which its item's name says: only a function's has parameters.
-def isFunction<X>(db: Db<Tables<X>>, e: Entity): Bool => e.member == "" && db.tables.itemKeys.get(e.item).name.params != ""
+def isFunction<X>(db: Db<Tables<X>>, e: Entity): Bool => e.member == "" && itemNameOf(db, e.item).params != ""
 
 // Whether a name is more than one declaration that aren't overloads of each other, which is an
 // error where the name is used.
@@ -191,10 +191,10 @@ private def computeHead<X>(mutable db: Db<Tables<X>>, file: Int): FileHead {
     FileHead(moduleLine, lines)
 }
 
-private def computeSequence<X>(mutable db: Db<Tables<X>>, file: Int): [Int] => db.split(file).items
+private def computeSequence<X>(mutable db: Db<Tables<X>>, file: Int): [ItemId] => db.split(file).items
 
-private def computeShape<X>(mutable db: Db<Tables<X>>, item: Int): Shape? {
-    val t = db.itemSyntax(item) ?? return None
+private def computeShape<X>(mutable db: Db<Tables<X>>, key: Int): Shape? {
+    val t = db.itemSyntax(ItemId(key)) ?? return None
     val n = root(t)
     val k = kind(t, n)
     val main = mainToken(t, n)
@@ -276,8 +276,8 @@ private def itemKind(k: NodeKind): ItemKind => match k {
 private def computeDeclared<X>(mutable db: Db<Tables<X>>, file: Int): Declared {
     mutable val names: [Decl] = []
     mutable val keys: [String] = []
-    mutable val conformances: [Int] = []
-    mutable val tests: [Int] = []
+    mutable val conformances: [ItemId] = []
+    mutable val tests: [ItemId] = []
     mutable val problems: [Problem] = []
     // 1 for a name that so far is functions, 2 for one that's something else.
     mutable val taken: [String: Int] = [:]
@@ -295,8 +295,8 @@ private def computeDeclared<X>(mutable db: Db<Tables<X>>, file: Int): Declared {
             tests ~= [item]
             continue
         }
-        val itemText = text(db.tables.itemKeys.get(item).name)
-        if db.tables.itemKeys.get(item).name.copy > 0 {
+        val itemText = text(itemNameOf(db, item))
+        if itemNameOf(db, item).copy > 0 {
             continue
         }
         val function = shape.kind == FunctionItem
@@ -332,10 +332,10 @@ private def computeDeclared<X>(mutable db: Db<Tables<X>>, file: Int): Declared {
 }
 
 // Items in the order of their names, which moving one doesn't change.
-private def byName<X>(db: Db<Tables<X>>, items: [Int]): [Int] {
+private def byName<X>(db: Db<Tables<X>>, items: [ItemId]): [ItemId] {
     mutable val names: [String] = []
     for item in items {
-        names ~= [text(db.tables.itemKeys.get(item).name)]
+        names ~= [text(itemNameOf(db, item))]
     }
     orderedBy(items, names)
 }
@@ -483,7 +483,7 @@ private def computeMemberForwards<X>(mutable db: Db<Tables<X>>, file: Int): [Tra
                     if m.owned {
                         found ~= [Travelled(m.name, Entity(e.item, m.name), i, j)]
                     } else {
-                        for referred in all(db.exports(db.tables.itemKeys.get(e.item).file, m.name)) {
+                        for referred in all(db.exports(itemFile(db, e.item), m.name)) {
                             if !isFunction(db, referred) {
                                 found ~= [Travelled(m.name, referred, i, j)]
                             }
@@ -626,7 +626,7 @@ private def byLevel<X>(db: Db<Tables<X>>, near: [Entity], far: [Entity]): Names 
 // What an entity is ordered by, which no number given along the way is part of: its file's path,
 // its item's name and its member.
 private def entityKey<X>(db: Db<Tables<X>>, e: Entity): String =>
-    "{pathOf(db, db.tables.itemKeys.get(e.item).file)} {text(db.tables.itemKeys.get(e.item).name)} {e.member}"
+    "{pathOf(db, itemFile(db, e.item))} {text(itemNameOf(db, e.item))} {e.member}"
 
 // Each entity once, in the order of their keys. A declaration is the same one however it's reached.
 private def distinct<X>(db: Db<Tables<X>>, entities: [Entity]): [Entity] {
@@ -738,18 +738,18 @@ private def computeForwarding<X>(mutable db: Db<Tables<X>>, file: Int): [Bool] {
 }
 
 // A file with no `module` line is a program of its own, and a companion test file has no `main`.
-private def computeProgram<X>(mutable db: Db<Tables<X>>, home: Int): MainOf {
+private def computeProgram<X>(mutable db: Db<Tables<X>>, home: Int): MainOf? {
     for file in db.packageFiles(home) {
         if db.head(file).moduleLine == None {
             continue
         }
         for d in db.declares(file, "main") {
             if isFunction(db, d.entity) {
-                return MainOf(file, d.entity.item)
+                return Some(MainOf(file, d.entity.item))
             }
         }
     }
-    MainOf(-1, -1)
+    None
 }
 
 // Whether a name written twice, for `before` and then for `offered`, is two declarations: the
@@ -889,8 +889,8 @@ def projectDiagnostics<X>(mutable db: Db<Tables<X>>): [Located] {
             found ~= [Located(Place("", 0, 0), PackageCycle, "What the packages use forms a cycle: {chain}")]
         }
         for used in db.uses(home) {
-            val main = db.program(used)
-            if main.file < 0 || used == home {
+            val main = db.program(used) ?? continue
+            if used == home {
                 continue
             }
             val shape = db.shape(main.item) ?? continue

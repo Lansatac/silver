@@ -264,7 +264,7 @@ def split<X>(mutable db: Db<Tables<X>>, file: Int): FileSplit => db.ask(splitQ()
 def items<X>(mutable db: Db<Tables<X>>, file: Int): ItemList => db.ask(itemsQ(), file)
 
 // None for an item its file no longer declares.
-def itemSyntax<X>(mutable db: Db<Tables<X>>, item: Int): Tree? => db.ask(syntaxQ(), item)
+def itemSyntax<X>(mutable db: Db<Tables<X>>, item: ItemId): Tree? => db.ask(syntaxQ(), item.n)
 
 // ---- Working them out ----
 
@@ -282,7 +282,7 @@ private def computeSplit<X>(mutable db: Db<Tables<X>>, file: Int): FileSplit {
     val nodes = declarations(t)
     val names = itemNames(t, nodes)
     val owners = errorOwners(t)
-    mutable val keys: [Int] = []
+    mutable val keys: [ItemId] = []
     mutable val starts: [Int] = []
     mutable val itemErrors: [[SyntaxError]] = []
     mutable val owned: [Bool] = []
@@ -290,7 +290,7 @@ private def computeSplit<X>(mutable db: Db<Tables<X>>, file: Int): FileSplit {
         owned ~= [false]
     }
     for i in 0..length(nodes) {
-        keys ~= [db.tables.itemKeys.intern(ItemKey(file, modulePath, names[i]))]
+        keys ~= [ItemId(db.tables.itemKeys.intern(ItemKey(file, modulePath, names[i])))]
         starts ~= [nodeStart(t, nodes[i])]
         mutable val own: [SyntaxError] = []
         for e in 0..length(owners) {
@@ -317,18 +317,18 @@ private def computeItems<X>(mutable db: Db<Tables<X>>, file: Int): ItemList {
     val parts = db.split(file)
     mutable val texts: [String] = []
     for item in parts.items {
-        texts ~= [text(db.tables.itemKeys.get(item).name)]
+        texts ~= [text(itemNameOf(db, item))]
     }
     mutable val written: [Int] = []
     for i in 0..length(texts) {
         written ~= [i]
     }
-    mutable val byName: [Int] = []
+    mutable val byName: [ItemId] = []
     mutable val diagnostics: [Problem] = []
     for i in orderedBy(written, texts) {
         val item = parts.items[i]
         byName ~= [item]
-        val name = db.tables.itemKeys.get(item).name
+        val name = itemNameOf(db, item)
         if name.copy > 0 {
             val t = db.tree(file) ?? continue
             val node = parts.nodes[i]
@@ -343,8 +343,9 @@ private def computeItems<X>(mutable db: Db<Tables<X>>, file: Int): ItemList {
     ItemList(byName, diagnostics)
 }
 
-private def computeSyntax<X>(mutable db: Db<Tables<X>>, item: Int): Tree? {
-    val file = db.tables.itemKeys.get(item).file
+private def computeSyntax<X>(mutable db: Db<Tables<X>>, key: Int): Tree? {
+    val item = ItemId(key)
+    val file = itemFile(db, item)
     val parts = db.split(file)
     for i in 0..length(parts.items) {
         if parts.items[i] == item {
@@ -358,17 +359,19 @@ private def computeSyntax<X>(mutable db: Db<Tables<X>>, item: Int): Tree? {
 // ---- Items by name, and places in a file ----
 
 // `module.name`, with a function's parameter types and a duplicate's number.
-def itemName<X>(db: Db<Tables<X>>, item: Int): String => qualified(db.tables.itemKeys.get(item).modulePath, db.tables.itemKeys.get(item).name)
+private def itemKey<X>(db: Db<Tables<X>>, item: ItemId): ItemKey => db.tables.itemKeys.get(item.n)
 
-def itemFile<X>(db: Db<Tables<X>>, item: Int): Int => db.tables.itemKeys.get(item).file
+def itemName<X>(db: Db<Tables<X>>, item: ItemId): String => qualified(itemKey(db, item).modulePath, itemKey(db, item).name)
 
-def itemNameOf<X>(db: Db<Tables<X>>, item: Int): ItemName => db.tables.itemKeys.get(item).name
+def itemFile<X>(db: Db<Tables<X>>, item: ItemId): Int => itemKey(db, item).file
+
+def itemNameOf<X>(db: Db<Tables<X>>, item: ItemId): ItemName => itemKey(db, item).name
 
 // The item a file declares by a name as `text` writes it (`limit`, `size(Shape)`, `test "adds"`).
-def findItem<X>(mutable db: Db<Tables<X>>, path: String, name: String): Int? {
+def findItem<X>(mutable db: Db<Tables<X>>, path: String, name: String): ItemId? {
     val file = fileOf(db, path) ?? return None
     for item in db.items(file).items {
-        if text(db.tables.itemKeys.get(item).name) == name {
+        if text(itemNameOf(db, item)) == name {
             return item
         }
     }
@@ -376,8 +379,8 @@ def findItem<X>(mutable db: Db<Tables<X>>, path: String, name: String): Int? {
 }
 
 // Where an offset in an item's syntax is in its file, worked out from where the item starts now.
-def fileOffset<X>(mutable db: Db<Tables<X>>, item: Int, offset: Int): Int? {
-    val parts = db.split(db.tables.itemKeys.get(item).file)
+def fileOffset<X>(mutable db: Db<Tables<X>>, item: ItemId, offset: Int): Int? {
+    val parts = db.split(itemFile(db, item))
     for i in 0..length(parts.items) {
         if parts.items[i] == item {
             return parts.starts[i] + offset
@@ -428,7 +431,7 @@ def place<X>(mutable db: Db<Tables<X>>, file: Int, problem: Problem): Place? {
 }
 
 // An item's syntax errors, as problems of the item.
-def syntaxDiagnostics<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
+def syntaxDiagnostics<X>(mutable db: Db<Tables<X>>, item: ItemId): [Problem] {
     val t = db.itemSyntax(item) ?? return []
     mutable val found: [Problem] = []
     for e in errors(t) {

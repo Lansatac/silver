@@ -13,7 +13,7 @@ val itemUserT: Int = tableCount
 val listUserT: Int = tableCount + 1
 
 def itemUser(mutable db: Database, item: Int): Bool {
-    _ = db.itemSyntax(item)
+    _ = db.itemSyntax(ItemId(item))
     false
 }
 
@@ -28,13 +28,13 @@ val path: String = "a.ag"
 
 def set(mutable db: Database, text: String): Int => db.setFile(path, "a", text)
 
-def itemNamed(mutable db: Database, name: String): Int => db.findItem(path, name) ?? panic("no item {name}")
+def itemNamed(mutable db: Database, name: String): ItemId => db.findItem(path, name) ?? panic("no item {name}")
 
 // Asks for everything there is about the file, as a later layer would.
 def askAll(mutable db: Database, file: Int): Unit {
     _ = db.refresh(listUserT, file)
     for item in db.items(file).items {
-        _ = db.refresh(itemUserT, item)
+        _ = db.refresh(itemUserT, item.n)
     }
 }
 
@@ -54,9 +54,9 @@ def since(db: Database, before: [Int]): (Int, Int, Int, Int, Int, Int) {
 }
 
 // Whether what depends on one item ran when asked again.
-def userRan(mutable db: Database, item: Int): Bool {
+def userRan(mutable db: Database, item: ItemId): Bool {
     val before = executedIn(db, itemUserT)
-    _ = db.refresh(itemUserT, item)
+    _ = db.refresh(itemUserT, item.n)
     executedIn(db, itemUserT) > before
 }
 

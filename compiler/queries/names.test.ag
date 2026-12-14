@@ -800,7 +800,7 @@ test "a file with no module line and a companion don't make their package a prog
     _ = db.setCompanion("shapes.circle.test.ag", "shapes.circle.ag", "def main(): Unit \{ }\n")
     expect(db.projectProblems() == [])
     val shapes = db.packageOf("shapes") ?? panic("no package")
-    expect(db.program(shapes) == MainOf(-1, -1))
+    expect(db.program(shapes) == None)
 }
 
 test "packages whose lists lead back to themselves are an error" {
@@ -860,7 +860,7 @@ test "a script is nobody's module and isn't one of its package's files, until it
     val loose = db.packageOf("") ?? panic("no package")
     expect(db.problems(file) == ["AG0002 1:1"])
     expect(length(db.packageFiles(loose)) == 1)
-    expect(db.program(loose) == MainOf(-1, -1))
+    expect(db.program(loose) == None)
     _ = db.add("hello", "module hello\nval x: Int = 1\n")
     expect(db.problems(file) == [])
     expect(db.means(file, "x") == " | hello.x")
