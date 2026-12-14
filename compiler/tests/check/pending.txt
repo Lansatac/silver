@@ -60,6 +60,7 @@ rejected/shared-type-match-arms-differ
 #
 # Generic calls, bounds and lambdas (silver-ynm4.8).
 rejected/argument-count-value
+rejected/lambda-checked-once-value-given
 rejected/shared-type-calls-differ
 rejected/shared-type-form-lambda-body
 rejected/shared-type-lambda-annotations
