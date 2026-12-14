@@ -51,8 +51,12 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: FileId): [Located] {
 def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: PackageId): [Located] {
     mutable val found: [Located] = []
     mutable val listed = set<String>()
-    for scope in db.seen(packageView(home)) {
-        for p in db.usedOverlaps(PackageId(scope / 2)) {
+    for scope in db.seen(PackageView(home)) {
+        val used = match scope {
+            PackageView(used) => used
+            FileView(_) => continue
+        }
+        for p in db.usedOverlaps(used) {
             val file = placedIn(db, p) ?? continue
             for d in db.located(file, [p]) {
                 val key = "{d.code.number} {d.place.path}:{d.place.line}:{d.place.column}"

@@ -189,7 +189,7 @@ def withGlue(mutable db: Database): Unit {
     _ = db.addIn("report", "report", "module report\nimport geometry\n")
 }
 
-def view(mutable db: Database, home: String): Int => packageView(db.packageOf(home) ?? panic("no {home}"))
+def view(mutable db: Database, home: String): View => PackageView(db.packageOf(home) ?? panic("no {home}"))
 
 // How a package sees a type's conformance to an interface.
 def seenAs(mutable db: Database, home: String, of: TypeId, iface: TypeId): String {

@@ -257,3 +257,21 @@ def contains(xs: [ItemId], x: ItemId): Bool {
     }
     false
 }
+
+def contains(xs: [PackageId], x: PackageId): Bool {
+    for y in xs {
+        if y == x {
+            return true
+        }
+    }
+    false
+}
+
+def contains(xs: [View], x: View): Bool {
+    for y in xs {
+        if y == x {
+            return true
+        }
+    }
+    false
+}

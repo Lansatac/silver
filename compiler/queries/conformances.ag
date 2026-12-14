@@ -36,7 +36,7 @@ import std.set
 // How many conformances in turn a search through `when` bounds can need, as the D compiler has it.
 val conformDepth: Int = 32
 
-def seenQ<X>(): Query<Tables<X>, [Int]> => Query(seenT, [], (t, i) => t.seen.at(i),
+def seenQ<X>(): Query<Tables<X>, [View]> => Query(seenT, [], (t, i) => t.seen.at(i),
     (mutable t, i, v) => t.seen.store(i, v), computeSeen)
 def scopeConformancesQ<X>(): Query<Tables<X>, [ConformEntry]> => Query(scopeConformancesT, [], (t, i) => t.scopeConformances.at(i),
     (mutable t, i, v) => t.scopeConformances.store(i, v), computeScopeConformances)
@@ -59,18 +59,23 @@ def conformanceQueries<X>(): [Entry<Tables<X>>] => [
 
 // ---- Viewpoints ----
 
-def packageView(home: PackageId): Int => 2 * home.n
-def fileView(file: FileId): Int => 2 * file.n + 1
+// What the queries asked of a viewpoint or a scope alone are keyed by, and the viewpoint a key is.
+private def viewKey(view: View): Int => match view {
+    PackageView(home) => 2 * home.n
+    FileView(file) => 2 * file.n + 1
+}
+
+private def keyView(key: Int): View => if key % 2 == 1 => FileView(FileId(key / 2)) else PackageView(PackageId(key / 2))
 
 // What a file sees conformances as: its package, or for a script or a companion, itself.
-def viewOf<X>(mutable db: Db<Tables<X>>, file: FileId): Int {
+def viewOf<X>(mutable db: Db<Tables<X>>, file: FileId): View {
     val info = db.fileInfo(file)
     if info.companionOf != None || info.isScript {
-        return fileView(file)
+        return FileView(file)
     }
     match info.home {
-        Some(home) => packageView(home)
-        None => fileView(file)
+        Some(home) => PackageView(home)
+        None => FileView(file)
     }
 }
 
@@ -78,17 +83,17 @@ def viewOf<X>(mutable db: Db<Tables<X>>, file: FileId): Int {
 
 // The scopes a viewpoint sees: a file's own first (a companion's, then the script it's the companion
 // of), then packages in the order of their names.
-def seen<X>(mutable db: Db<Tables<X>>, view: Int): [Int] => db.ask(seenQ(), view)
+def seen<X>(mutable db: Db<Tables<X>>, view: View): [View] => db.ask(seenQ(), viewKey(view))
 
 // In the order of their files' paths, and in a file by the conformances' names.
-def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: Int): [ConformEntry] => db.ask(scopeConformancesQ(), scope)
+def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: View): [ConformEntry] => db.ask(scopeConformancesQ(), viewKey(scope))
 
-def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: Int, iface: ItemId, head: String): [ConformAt] {
+def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: View, iface: ItemId, head: String): [ConformAt] {
     val key = db.tables.conformKeys.intern(ScopeIndexKey(scope, iface, head))
     db.ask(scopeIndexQ(), key)
 }
 
-def visible<X>(mutable db: Db<Tables<X>>, view: Int, iface: ItemId, head: String): [ConformAt] {
+def visible<X>(mutable db: Db<Tables<X>>, view: View, iface: ItemId, head: String): [ConformAt] {
     val key = db.tables.conformKeys.intern(VisibleKey(view, iface, head))
     db.ask(visibleQ(), key)
 }
@@ -96,7 +101,7 @@ def visible<X>(mutable db: Db<Tables<X>>, view: Int, iface: ItemId, head: String
 // The conformance of a type to an interface type as `view` sees it. Arguments of the interface that
 // only its results mention don't choose: the answer says what they are, and the asker compares. An
 // argument that's the unknown type (`errorType`) is one the asker doesn't know yet, and any will do.
-def conforms<X>(mutable db: Db<Tables<X>>, view: Int, of: TypeId, iface: TypeId): Conformance {
+def conforms<X>(mutable db: Db<Tables<X>>, view: View, of: TypeId, iface: TypeId): Conformance {
     val key = db.tables.conformKeys.intern(ConformsKey(view, of, iface))
     db.ask(conformsQ(), key)
 }
@@ -107,7 +112,7 @@ def conformanceCheck<X>(mutable db: Db<Tables<X>>, item: ItemId): [Problem] => d
 // once, by the lowest package (or file) that sees both. One is placed at the conformance the
 // viewpoint declares, or the later of two it declares, or when it declares neither, the later of
 // the two by path and place.
-def overlaps<X>(mutable db: Db<Tables<X>>, view: Int): [Problem] => db.ask(overlapsQ(), view)
+def overlaps<X>(mutable db: Db<Tables<X>>, view: View): [Problem] => db.ask(overlapsQ(), viewKey(view))
 
 // What's wrong with a file's conformances: their requirements, and what overlaps where it sees them,
 // placed in the file.
@@ -129,7 +134,7 @@ def conformanceProblems<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
 // packages it uses that overlap where it uses both.
 def usedOverlaps<X>(mutable db: Db<Tables<X>>, home: PackageId): [Problem] {
     mutable val found: [Problem] = []
-    for p in db.overlaps(packageView(home)) {
+    for p in db.overlaps(PackageView(home)) {
         if val file = placedIn(db, p) {
             if db.fileInfo(file).home != Some(home) {
                 found ~= [p]
@@ -143,7 +148,7 @@ def usedOverlaps<X>(mutable db: Db<Tables<X>>, home: PackageId): [Problem] {
 // it doesn't declare that overlap only where it sees them.
 def overlapsElsewhere<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
     val view = db.viewOf(file)
-    if view != fileView(file) {
+    if view != FileView(file) {
         return []
     }
     mutable val found: [Problem] = []
@@ -180,23 +185,25 @@ def headOf<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db, t) {
 
 // ---- Working them out ----
 
-private def computeSeen<X>(mutable db: Db<Tables<X>>, view: Int): [Int] {
-    mutable val scopes: [Int] = []
-    if view % 2 == 1 {
-        val file = FileId(view / 2)
-        val info = db.fileInfo(file)
-        scopes ~= [view]
-        if val tested = info.companionOf {
-            if db.fileInfo(tested).isScript {
-                scopes ~= [fileView(tested)]
+private def computeSeen<X>(mutable db: Db<Tables<X>>, key: Int): [View] {
+    val view = keyView(key)
+    mutable val scopes: [View] = []
+    val home = match view {
+        PackageView(home) => home
+        FileView(file) => {
+            val info = db.fileInfo(file)
+            scopes ~= [view]
+            if val tested = info.companionOf {
+                if db.fileInfo(tested).isScript {
+                    scopes ~= [FileView(tested)]
+                }
             }
+            if val home = info.home {
+                scopes ~= db.seen(PackageView(home))
+            }
+            return scopes
         }
-        if val home = info.home {
-            scopes ~= db.seen(packageView(home))
-        }
-        return scopes
     }
-    val home = PackageId(view / 2)
     mutable val found: [PackageId] = [home]
     mutable val reached = set<PackageId>()
     reached.add(home)
@@ -216,7 +223,7 @@ private def computeSeen<X>(mutable db: Db<Tables<X>>, view: Int): [Int] {
         names ~= [packageName(db, p)]
     }
     for p in orderedBy(found, names) {
-        scopes ~= [packageView(p)]
+        scopes ~= [PackageView(p)]
     }
     scopes
 }
@@ -245,8 +252,11 @@ private def directUses<X>(mutable db: Db<Tables<X>>, home: PackageId): [PackageI
     found
 }
 
-private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, scope: Int): [ConformEntry] {
-    val files = if scope % 2 == 1 => [FileId(scope / 2)] else db.packageFiles(PackageId(scope / 2))
+private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, key: Int): [ConformEntry] {
+    val files = match keyView(key) {
+        PackageView(home) => db.packageFiles(home)
+        FileView(file) => [file]
+    }
     mutable val found: [ConformEntry] = []
     for file in files {
         for item in db.declared(file).conformances {
@@ -324,7 +334,7 @@ type Question(of: TypeId, iface: TypeId)
 // answer that needs more is `TooDeep`; an answer is kept with its height, so whether it's too deep
 // doesn't depend on where it was first asked. One still being worked out is `TooDeep`, since a
 // question that comes back to itself never ends.
-private def solve<X>(mutable db: Db<Tables<X>>, view: Int, t: TypeId, iface: TypeId, budget: Int,
+private def solve<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface: TypeId, budget: Int,
         mutable asked: [Question: Asked]): Solved {
     if budget < 0 {
         return Solved(TooDeep, 0)
@@ -349,7 +359,7 @@ private def solve<X>(mutable db: Db<Tables<X>>, view: Int, t: TypeId, iface: Typ
     found
 }
 
-private def solveOnce<X>(mutable db: Db<Tables<X>>, view: Int, t: TypeId, iface: TypeId, budget: Int,
+private def solveOnce<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface: TypeId, budget: Int,
         mutable asked: [Question: Asked]): Solved {
     val (ifaceItem, wanted) = match typeOf(db, iface) {
         NamedOf(item, _, _, args, true) => (item, args)
@@ -469,7 +479,7 @@ def boundsOf<X>(mutable db: Db<Tables<X>>, owner: ItemId, index: Int): [TypeId] 
 // it mentions, then its `when` bounds, each asked of what its parameter is, which give the
 // parameters only they decide. A bound that isn't met keeps it from applying even when another
 // needed too deep a search, so which is written first doesn't matter.
-private def apply<X>(mutable db: Db<Tables<X>>, view: Int, at: ConformAt, t: TypeId, budget: Int,
+private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: TypeId, budget: Int,
         mutable asked: [Question: Asked]): Applied {
     val h = db.conformHeader(at.item) ?? return DoesNotApply(0)
     if at.index >= length(h.interfaces) {
@@ -661,11 +671,12 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Pr
 // ---- Overlaps ----
 
 // A conformance as a viewpoint sees it: which, from which scope, and its interface and head.
-type Seen(entry: ConformEntry, scope: Int)
+type Seen(entry: ConformEntry, scope: View)
 
 // The pairs that involve the viewpoint's own conformances are found through the index, by each one's
 // interface and head, and the others by `belowPairs`.
-private def computeOverlaps<X>(mutable db: Db<Tables<X>>, view: Int): [Problem] {
+private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem] {
+    val view = keyView(number)
     mutable val found: [Problem] = []
     mutable val done = set<String>()
     val own = db.scopeConformances(view)
@@ -720,27 +731,30 @@ private def seenAt<X>(mutable db: Db<Tables<X>>, at: ConformAt, iface: ItemId, h
 // below sees both. With a conformance of a type parameter alone, which applies to a type that meets
 // its bounds, it's when none below finds them overlapping, since a conformance that only this
 // viewpoint sees can make a type meet them.
-private def belowPairs<X>(mutable db: Db<Tables<X>>, view: Int): [Problem] {
+private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
     val scopes = db.seen(view)
     val own = db.scopeConformances(view)
-    mutable val lowers: [Int] = []
-    if view % 2 == 1 {
-        val info = db.fileInfo(FileId(view / 2))
-        val tested: FileId? = match info.companionOf {
-            Some(of) => if db.fileInfo(of).isScript => Some(of) else None
-            None => None
+    mutable val lowers: [View] = []
+    match view {
+        FileView(file) => {
+            val info = db.fileInfo(file)
+            val tested: FileId? = match info.companionOf {
+                Some(of) => if db.fileInfo(of).isScript => Some(of) else None
+                None => None
+            }
+            if val script = tested {
+                lowers ~= [FileView(script)]
+            } else if val home = info.home {
+                lowers ~= [PackageView(home)]
+            }
         }
-        if val script = tested {
-            lowers ~= [fileView(script)]
-        } else if val home = info.home {
-            lowers ~= [packageView(home)]
-        }
-    } else {
-        for u in db.directUses(PackageId(view / 2)) {
-            lowers ~= [packageView(u)]
+        PackageView(home) => {
+            for u in db.directUses(home) {
+                lowers ~= [PackageView(u)]
+            }
         }
     }
-    mutable val below: [[Int]] = []
+    mutable val below: [[View]] = []
     for l in lowers {
         below ~= [db.seen(l)]
     }
@@ -860,7 +874,7 @@ private def of(groups: Groups, g: Int): [Int] => groups.places[groups.starts[g].
 // to the types that could meet its bounds, so it overlaps another when, for each bound, some
 // conformance to it that the viewpoint sees has a type that could be the other's, whatever that
 // conformance's `when`. One with an error of its own is passed over.
-private def overlap<X>(mutable db: Db<Tables<X>>, view: Int, a: Seen, b: Seen): Problem? {
+private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen): Problem? {
     val ha = db.conformHeader(a.entry.at.item) ?? return None
     val hb = db.conformHeader(b.entry.at.item) ?? return None
     if mentionsUnknown(db, ha.conforming) || mentionsUnknown(db, hb.conforming) {
@@ -952,7 +966,7 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: Int, a: Seen, b: Seen): 
 // Whether a type, with `owner`'s parameters in it, could conform to an interface as a viewpoint sees
 // it: some conformance to the interface has a type that's one with it once both have their parameters
 // bound, whatever that conformance's `when`.
-private def couldMeet<X>(mutable db: Db<Tables<X>>, view: Int, iface: ItemId, t: TypeId, owner: ItemId): Bool {
+private def couldMeet<X>(mutable db: Db<Tables<X>>, view: View, iface: ItemId, t: TypeId, owner: ItemId): Bool {
     for head in [headOf(db, t), "*"] {
         for at in db.visible(view, iface, head) {
             val h = db.conformHeader(at.item) ?? continue
@@ -968,8 +982,10 @@ private def couldMeet<X>(mutable db: Db<Tables<X>>, view: Int, iface: ItemId, t:
 // A conformance with an error of its own, which is reported once, there.
 private def isFaulty<X>(mutable db: Db<Tables<X>>, item: ItemId, h: ConformHeader): Bool => length(h.problems) > 0 || length(db.headerCheck(item)) > 0
 
-private def scopeName<X>(mutable db: Db<Tables<X>>, scope: Int): String =>
-    if scope % 2 == 1 => "'{pathOf(db, FileId(scope / 2))}'" else "'{packageName(db, PackageId(scope / 2))}'"
+private def scopeName<X>(mutable db: Db<Tables<X>>, scope: View): String => match scope {
+    PackageView(home) => "'{packageName(db, home)}'"
+    FileView(file) => "'{pathOf(db, file)}'"
+}
 
 // "every `Range`" for a conformance of a type parameter alone whose `when` bound is a `Range`, and
 // "every type" for one with none.

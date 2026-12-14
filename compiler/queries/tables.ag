@@ -299,11 +299,14 @@ type ConformSource = FromConformance(at: ConformAt, args: [TypeId]) | FromBound(
 type Conformance = NoConformance | OneConformance(source: ConformSource, iface: TypeId)
     | TwoConformances(first: ConformSource, second: ConformSource) | TooDeep
 
-// What each conformance query with more than a number to ask of is keyed by: a scope or a viewpoint,
-// a package's or a file's (`conformances.ag`), with an interface's item and a head, or with a type
-// and an interface type.
-type ConformKey = ScopeIndexKey(scope: Int, iface: ItemId, head: String) | VisibleKey(view: Int, iface: ItemId, head: String)
-    | ConformsKey(view: Int, of: TypeId, iface: TypeId)
+// What conformances are seen from, and where they're declared, which is a scope: a package, or a
+// script or a companion test file (`conformances.ag`).
+type View = PackageView(home: PackageId) | FileView(file: FileId)
+
+// What each conformance query with more than a number to ask of is keyed by: a scope or a viewpoint
+// with an interface's item and a head, or with a type and an interface type.
+type ConformKey = ScopeIndexKey(scope: View, iface: ItemId, head: String) | VisibleKey(view: View, iface: ItemId, head: String)
+    | ConformsKey(view: View, of: TypeId, iface: TypeId)
 
 // ---- The body layer ----
 
@@ -375,7 +378,7 @@ type Tables<X>(
     headers: Memo<Header?>,
     aliasTypes: Memo<AliasTarget>,
     headerChecks: Memo<[Problem]>,
-    seen: Memo<[Int]>,
+    seen: Memo<[View]>,
     scopeConformances: Memo<[ConformEntry]>,
     scopeIndexes: Memo<[ConformAt]>,
     visible: Memo<[ConformAt]>,
