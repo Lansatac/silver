@@ -1,0 +1,64 @@
+// A query as one value: the number of its table, what it answers in a cycle, where its answers
+// are kept and how one is worked out. What an author writes for a query is that value, a `Memo`
+// field in their tables for it to name, and a function that asks:
+//
+//   def wordsQ(): Query<Tables, Int> => Query(wordsT, 0, (t, i) => t.words.at(i), (mutable t, i, v) => t.words.store(i, v), computeWords)
+//   def words(mutable db: Db<Tables>, file: Int): Int => db.ask(wordsQ(), file)
+//
+// A compute asks other queries and returns its answer, and the engine stores it: a compute never
+// writes to a table, its own or another query's.
+module silver.db.query
+
+import silver.db.engine
+import silver.db.memo
+
+// `T` is the author's tables. `read` and `write` name one field of them, the query's memo, and are
+// what a reference to that field would be: `t.words.at(i)` and `t.words.store(i, v)`, whatever the
+// field. `read` gives one answer and not the memo, since a memo handed out by value leaves its
+// array shared, and the next answer stored then copies the whole array. `onCycle` is what the query
+// answers while it asks, through others, for itself.
+type Query<T, V>(table: Int, onCycle: V, read: (T, Int) -> V?, write: (mutable T, Int, V) -> Bool,
+    compute: (mutable Db<T>, Int) -> V)
+
+// A query as a database keeps it, its answer's type gone: `run` works out one key's answer, stores
+// it and says whether it differs from the one before. A query that keeps no answer, as tests use
+// to count what runs, is written as one of these.
+type Entry<T>(table: Int, run: (mutable Db<T>, Int) -> Bool)
+
+def entry<T, V>(q: Query<T, V>): Entry<T> => Entry(q.table, (mutable db: Db<T>, index: Int) => {
+    val value = q.compute(mutable db, index)
+    q.write(mutable db.tables, index, value)
+})
+
+// A database of the queries listed, which have to be in the order of their tables, numbered from 0.
+def newDb<T>(tables: T, queries: [Entry<T>]): Db<T> {
+    mutable val computes: [(mutable Db<T>, Int) -> Bool] = []
+    for i in 0..length(queries) {
+        if queries[i].table != i {
+            panic("a database's query {i} says its table is {queries[i].table}")
+        }
+        computes ~= [queries[i].run]
+    }
+    Db(newEngine(length(computes)), tables, computes)
+}
+
+// A query's answer, asked from inside another query or by a client.
+def ask<T, V>(mutable db: Db<T>, q: Query<T, V>, index: Int): V {
+    if !db.refresh(q.table, index) {
+        return q.onCycle
+    }
+    q.read(db.tables, index) ?? panic("no answer for a query that was asked")
+}
+
+// Gives an input its value.
+def set<T, V>(mutable db: Db<T>, q: Query<T, V>, index: Int, value: V): Unit {
+    val changed = q.write(mutable db.tables, index, value)
+    db.engine.inputSet(q.table, index, changed)
+}
+
+// What an input was last given, for the client functions that keep inputs in step with each other;
+// a query asks instead.
+def given<T, V>(db: Db<T>, q: Query<T, V>, index: Int): V? => q.read(db.tables, index)
+
+// The compute of an input that has to be set before it's asked for.
+def unset<T, V>(mutable db: Db<T>, index: Int): V => panic("an input that was never set")

@@ -12,38 +12,38 @@ import silver.queries.layers
 import silver.queries.types
 import silver.queries.conformances
 
-def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
+def add(mutable db: Database, modulePath: String, text: String): FileId => db.setFile("{modulePath}.ag", modulePath, text)
 
-def addIn(mutable db: Database, home: String, modulePath: String, text: String): Int =>
+def addIn(mutable db: Database, home: String, modulePath: String, text: String): FileId =>
     db.setFileIn("{modulePath}.ag", home, modulePath, text)
 
 // The item a file declares by a name, the first of its overloads.
-def named(mutable db: Database, file: Int, name: String): Int {
+def named(mutable db: Database, file: FileId, name: String): ItemId {
     for item in db.items(file).items {
         val shape = db.shape(item) ?? continue
         if shape.name == name {
             return item
         }
     }
-    -1
+    panic("no item {name}")
 }
 
 // A declared type or an interface of a file, with type arguments.
-def typeNamed(mutable db: Database, file: Int, name: String, args: [Int]): Int {
+def typeNamed(mutable db: Database, file: FileId, name: String, args: [TypeId]): TypeId {
     val item = db.named(file, name)
     val shape = db.shape(item) ?? panic("no {name}")
     db.tables.typeNumber(NamedOf(item, "", name, args, shape.kind == InterfaceItem))
 }
 
 // The type of a function's parameter.
-def parameterType(mutable db: Database, file: Int, function: String, index: Int): Int {
-    val h = db.header(db.named(file, function)) ?? panic("no {function}")
+def parameterType(mutable db: Database, file: FileId, function: String, index: Int): TypeId {
+    val h = db.functionHeader(db.named(file, function)) ?? panic("no {function}")
     h.params[index].of
 }
 
-def builtin(mutable db: Database, name: String): Int => db.builtinType(name)
+def builtin(mutable db: Database, name: String): TypeId => db.builtinType(name)
 
-def texts(db: Database, ts: [Int]): String {
+def texts(db: Database, ts: [TypeId]): String {
     mutable val out: [String] = []
     for t in ts {
         out ~= [typeText(db, t)]
@@ -52,8 +52,8 @@ def texts(db: Database, ts: [Int]): String {
 }
 
 def sourceText(db: Database, s: ConformSource): String => match s {
-    FromConformance(at, args) => "{text(db.tables.itemNames[at.item])} <{texts(db, args)}>"
-    FromBound(owner, param) => "bound {param} of {text(db.tables.itemNames[owner])}"
+    FromConformance(at, args) => "{text(itemNameOf(db, at.item))} <{texts(db, args)}>"
+    FromBound(owner, param) => "bound {param} of {text(itemNameOf(db, owner))}"
 }
 
 def described(db: Database, c: Conformance): String => match c {
@@ -64,13 +64,13 @@ def described(db: Database, c: Conformance): String => match c {
 }
 
 // How a file sees a type's conformance to an interface.
-def asks(mutable db: Database, file: Int, of: Int, iface: Int): String {
+def asks(mutable db: Database, file: FileId, of: TypeId, iface: TypeId): String {
     val view = db.viewOf(file)
     val c = db.conforms(view, of, iface)
     described(db, c)
 }
 
-def problems(mutable db: Database, file: Int): [String] {
+def problems(mutable db: Database, file: FileId): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
         out ~= ["{d.code.number} {d.place.line}"]
@@ -189,10 +189,10 @@ def withGlue(mutable db: Database): Unit {
     _ = db.addIn("report", "report", "module report\nimport geometry\n")
 }
 
-def view(mutable db: Database, home: String): Int => packageView(db.packageOf(home) ?? panic("no {home}"))
+def view(mutable db: Database, home: String): View => PackageView(db.packageOf(home) ?? panic("no {home}"))
 
 // How a package sees a type's conformance to an interface.
-def seenAs(mutable db: Database, home: String, of: Int, iface: Int): String {
+def seenAs(mutable db: Database, home: String, of: TypeId, iface: TypeId): String {
     val c = db.conforms(db.view(home), of, iface)
     described(db, c)
 }
@@ -210,7 +210,7 @@ test "a library conforming a pair it declares neither of is seen by a user, and 
     expect(db.seenAs("json", point, json) == "none")
     expect(db.seenAs("report", point, json) == "none")
     // What overlaps is only where glue and glue2 are both used.
-    expect(db.usedOverlaps(db.packageOf("app") ?? -1) == [])
+    expect(db.usedOverlaps(db.packageOf("app") ?? panic("no app")) == [])
 }
 
 test "two used packages that conform one pair overlap where both are used, and nowhere else" {
@@ -222,12 +222,12 @@ test "two used packages that conform one pair overlap where both are used, and n
     val json = db.typeNamed(jsonFile, "Json", [])
     expect(startsWith(db.seenAs("both", point, json), "two: "))
     expect(db.seenAs("glue2", point, json) == "conform Point: Json <> as Json")
-    val found = db.packageDiagnostics(db.packageOf("both") ?? -1)
+    val found = db.packageDiagnostics(db.packageOf("both") ?? panic("no both"))
     expect(length(found) == 1)
     expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
     expect(endsWith(found[0].message, "'both' sees both, from 'glue2' and 'glue'"))
     for home in ["glue", "glue2", "app", "geometry"] {
-        expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
+        expect(db.packageDiagnostics(db.packageOf(home) ?? panic("no {home}")) == [])
     }
     for path in ["glue.ag", "glue2.ag", "both.ag"] {
         val file = db.fileOf(path) ?? panic("no {path}")
@@ -272,20 +272,20 @@ test "a type that meets a bound only where both of two packages are used has two
     _ = db.addIn("app", "app", "module app\n")
     _ = db.addIn("top", "top", "module top\n")
     val lib = db.fileOf("lib.ag") ?? panic("no lib")
-    val both = db.typeNamed(db.fileOf("geo.ag") ?? -1, "Both", [])
+    val both = db.typeNamed(db.fileOf("geo.ag") ?? panic("no geo"), "Both", [])
     val iterable = db.typeNamed(lib, "Iterable", [db.errorType()])
     expect(db.seenAs("iter", both, iterable) == "conform Both: Iterable<[Int]> <> as Iterable<[Int]>")
     expect(db.seenAs("rng", both, iterable) == "conform<R,T> R: Iterable<R> <Both, Int> as Iterable<Both>")
     expect(startsWith(db.seenAs("app", both, iterable), "two: "))
     // Worked out by app, the lowest that sees it, and reported for app and for top, which sees app.
     for home in ["app", "top"] {
-        val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
+        val found = db.packageDiagnostics(db.packageOf(home) ?? panic("no {home}"))
         expect(length(found) == 1)
         expect(found[0].code == OverlappingConformance && found[0].place.path == "lib.ag")
         expect(endsWith(found[0].message, "'app' sees both, from 'lib' and 'iter'"))
     }
     for home in ["lib", "geo", "iter", "rng"] {
-        expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
+        expect(db.packageDiagnostics(db.packageOf(home) ?? panic("no {home}")) == [])
     }
 }
 
@@ -355,7 +355,7 @@ val edited: String = r"""
     }
     """
 
-def askAll(mutable db: Database, file: Int): [String] {
+def askAll(mutable db: Database, file: FileId): [String] {
     val json = db.typeNamed(file, "Json", [])
     val point = db.typeNamed(file, "Point", [])
     val points = db.tables.typeNumber(ArrayOf(point))
@@ -481,7 +481,7 @@ test "an overlap two packages report, neither using the other, is listed once fo
     _ = db.addIn("p2", "p2", "module p2\n")
     _ = db.addIn("top", "top", "module top\n")
     for home in ["p1", "p2", "top"] {
-        val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
+        val found = db.packageDiagnostics(db.packageOf(home) ?? panic("no {home}"))
         expect(length(found) == 1)
         expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
     }

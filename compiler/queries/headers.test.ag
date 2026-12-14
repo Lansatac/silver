@@ -10,20 +10,26 @@ import silver.queries.names
 import silver.queries.layers
 import silver.queries.types
 
-def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
+def add(mutable db: Database, modulePath: String, text: String): FileId => db.setFile("{modulePath}.ag", modulePath, text)
 
 // The item a file declares by a name, the first of its overloads; a conformance by `conform`.
-def named(mutable db: Database, file: Int, name: String): Int {
+def named(mutable db: Database, file: FileId, name: String): ItemId {
     for item in db.items(file).items {
         val shape = db.shape(item) ?? continue
         if shape.name == name || (name == "conform" && shape.kind == ConformItem) {
             return item
         }
     }
-    -1
+    panic("no item {name}")
 }
 
-def texts(db: Database, ts: [Int]): String {
+// A type that's None where nothing is written, as text.
+def textOf(db: Database, t: TypeId?): String => match t {
+    Some(of) => typeText(db, of)
+    None => "-"
+}
+
+def texts(db: Database, ts: [TypeId]): String {
     mutable val out: [String] = []
     for t in ts {
         out ~= [typeText(db, t)]
@@ -32,17 +38,17 @@ def texts(db: Database, ts: [Int]): String {
 }
 
 // A function's parameter types and result as the D compiler writes them.
-def signature(mutable db: Database, file: Int, name: String): String {
-    val h = db.header(db.named(file, name)) ?? return "none"
-    mutable val params: [Int] = []
+def signature(mutable db: Database, file: FileId, name: String): String {
+    val h = db.functionHeader(db.named(file, name)) ?? return "none"
+    mutable val params: [TypeId] = []
     for p in h.params {
         params ~= [p.of]
     }
-    "({texts(db, params)}): {if h.result < 0 => "-" else typeText(db, h.result)}"
+    "({texts(db, params)}): {textOf(db, h.result)}"
 }
 
 // Each problem of a file as its code and where it starts, `AG0024 2:8`.
-def problems(mutable db: Database, file: Int): [String] {
+def problems(mutable db: Database, file: FileId): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
         out ~= ["{d.code.number} {d.place.line}:{d.place.column}"]
@@ -73,7 +79,7 @@ test "a function's type parameters, bounds, parameters and result" {
     mutable val db = newDatabase()
     val file = db.add("kinds", kinds)
     expect(db.signature(file, "f") == "([T], [String: Int], (mutable Int) -> Int?, Int ! Oops | String): (T, [Box<Int>])?")
-    val h = db.header(db.named(file, "f")) ?? return
+    val h = db.functionHeader(db.named(file, "f")) ?? return
     expect(length(h.typeParams) == 1 && h.typeParams[0].name == "T")
     expect(texts(db, h.typeParams[0].bounds) == "Json, Sized")
     expect(!h.interfaceResult)
@@ -84,31 +90,34 @@ test "a function's type parameters, bounds, parameters and result" {
 test "an interface-named result is recorded as one" {
     mutable val db = newDatabase()
     val file = db.add("kinds", kinds)
-    val h = db.header(db.named(file, "squares")) ?? return
+    val h = db.functionHeader(db.named(file, "squares")) ?? return
     expect(h.interfaceResult)
-    expect(typeText(db, h.result) == "Range<Int>")
+    expect(textOf(db, h.result) == "Range<Int>")
 }
 
 test "a type's parameters, fields and members, a member taking the parameters it mentions" {
     mutable val db = newDatabase()
     val file = db.add("kinds", kinds)
-    val h = db.header(db.named(file, "Shape")) ?? return
+    val h = db.typeHeader(db.named(file, "Shape")) ?? return
     mutable val members: [String] = []
     for m in h.members {
         members ~= ["{m.name}={typeText(db, m.of)}{if m.owned => "" else "*"}"]
     }
     expect(members == ["Circle=Circle", "Tagged=Tagged<T>", "Nothing=Nothing", "Box=Box<T>*", "=Int?*"])
-    val box = db.header(db.named(file, "Box")) ?? return
+    val box = db.typeHeader(db.named(file, "Box")) ?? return
     expect(length(box.fields) == 1 && box.fields[0].name == "value" && typeText(db, box.fields[0].of) == "T")
 }
 
 test "an alias names what it names with every alias followed, and a constant has its type" {
     mutable val db = newDatabase()
     val file = db.add("kinds", kinds)
-    val many = db.header(db.named(file, "Many")) ?? return
-    expect(typeText(db, many.target) == "[Box<Int>]")
-    val limit = db.header(db.named(file, "limit")) ?? return
-    expect(typeText(db, limit.target) == "Int")
+    val many = match db.header(db.named(file, "Many")) {
+        a: AliasHeader => a.target
+        _ => return
+    }
+    expect(textOf(db, many) == "[Box<Int>]")
+    val limit = db.constantHeader(db.named(file, "limit")) ?? return
+    expect(textOf(db, limit.of) == "Int")
 }
 
 test "an interface's functions and what it requires, with Self" {
@@ -118,10 +127,10 @@ test "an interface's functions and what it requires, with Self" {
         interface Sized { def size(value: Self): Int }
         interface Indexed<T>: Sized { def opIndex(value: Self, index: Int): T }
         """)
-    val h = db.header(db.named(file, "Indexed")) ?? return
+    val h = db.interfaceHeader(db.named(file, "Indexed")) ?? return
     expect(texts(db, h.requires) == "Sized")
     expect(length(h.functions) == 1 && h.functions[0].name == "opIndex")
-    expect(typeText(db, h.functions[0].params[0].of) == "Self" && typeText(db, h.functions[0].result) == "T")
+    expect(typeText(db, h.functions[0].params[0].of) == "Self" && textOf(db, h.functions[0].result) == "T")
     val indexed = db.named(file, "Indexed")
     expect(resultsOnly(db, indexed, h) == [true])
 }
@@ -129,7 +138,7 @@ test "an interface's functions and what it requires, with Self" {
 test "a conformance's parameters, type, interfaces and when" {
     mutable val db = newDatabase()
     val file = db.add("kinds", kinds)
-    val h = db.header(db.named(file, "conform")) ?? return
+    val h = db.conformHeader(db.named(file, "conform")) ?? return
     expect(length(h.typeParams) == 1 && h.typeParams[0].name == "T")
     expect(typeText(db, h.conforming) == "Box<T>")
     expect(texts(db, h.interfaces) == "Json, Sized")
@@ -139,18 +148,18 @@ test "a conformance's parameters, type, interfaces and when" {
 test "the same types are the same numbers, and a type's number doesn't depend on what was asked first" {
     mutable val a = newDatabase()
     val first = a.add("kinds", kinds)
-    val f = a.header(a.named(first, "f")) ?? return
-    val total = a.header(a.named(first, "total")) ?? return
+    val f = a.functionHeader(a.named(first, "f")) ?? return
+    val total = a.functionHeader(a.named(first, "total")) ?? return
     mutable val b = newDatabase()
     val second = b.add("kinds", kinds)
-    val total2 = b.header(b.named(second, "total")) ?? return
-    val f2 = b.header(b.named(second, "f")) ?? return
-    expect(typeText(a, f.result) == typeText(b, f2.result))
+    val total2 = b.functionHeader(b.named(second, "total")) ?? return
+    val f2 = b.functionHeader(b.named(second, "f")) ?? return
+    expect(textOf(a, f.result) == textOf(b, f2.result))
     expect(typeText(a, total.params[0].of) == typeText(b, total2.params[0].of))
     expect(a.problems(first) == b.problems(second))
     // The same type written twice is one number.
     val again = a.add("other", "module other\ntype Box<T>(value: T)\ndef g(b: (Int, Bool)?): Unit => ()\n")
-    val g = a.header(a.named(again, "g")) ?? return
+    val g = a.functionHeader(a.named(again, "g")) ?? return
     expect(g.params[0].of == total.params[1].of)
 }
 
@@ -191,11 +200,11 @@ test "aliases that name each other" {
     // C names an alias that names itself, and isn't one itself.
     expect(db.problems(file) == ["AG0040 2:7", "AG0040 3:7"])
     val broken = db.aliasType(db.named(file, "C")).of
-    expect(typeText(db, broken) == "Error")
+    expect(textOf(db, broken) == "Error")
     _ = db.add("a", "module a\nalias A = [B]\nalias B = Int?\nalias C = A\n")
     expect(db.problems(file) == [])
     val fixed = db.aliasType(db.named(file, "C")).of
-    expect(typeText(db, fixed) == "[Int?]")
+    expect(textOf(db, fixed) == "[Int?]")
 }
 
 test "type parameters named twice, like a built-in type, or like a type of the module" {
@@ -314,7 +323,7 @@ val edited: String = r"""
     def g(n: Int): Int => n
     """
 
-def askAll(mutable db: Database, file: Int): Unit {
+def askAll(mutable db: Database, file: FileId): Unit {
     for item in db.items(file).items {
         _ = db.header(item)
         _ = db.headerCheck(item)
@@ -344,14 +353,14 @@ test "a field added reruns the type's own header and the checks that look inside
     // Point's header; Point's check and Line's, which looks inside Point.
     expect(executedIn(db, headerT) == headers + 1)
     expect(executedIn(db, headerCheckT) == checks + 2)
-    val point = db.header(db.named(file, "Point")) ?? return
+    val point = db.typeHeader(db.named(file, "Point")) ?? return
     expect(length(point.fields) == 2)
 }
 
 // ---- Found in review: these fail until the defects they show are fixed ----
 
 // Each problem as its code and line, for a place the D compiler gives only by line.
-def lines(mutable db: Database, file: Int): [String] {
+def lines(mutable db: Database, file: FileId): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
         out ~= ["{d.code.number} {d.place.line}"]

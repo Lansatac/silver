@@ -17,11 +17,11 @@ import silver.queries.headers
 type Fit = Fits(steps: Int) | DoesNotFit | Undecided
 
 // Whether a value of type `s` fits where `x` is expected. `Never` fits everything.
-def fit<X>(mutable db: Db<Tables<X>>, s: Int, x: Int): Fit => db.fitWithin(s, x, 0)
+def fit<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId): Fit => db.fitWithin(s, x, 0)
 
 private val sumDepth: Int = 16
 
-private def fitWithin<X>(mutable db: Db<Tables<X>>, s: Int, x: Int, depth: Int): Fit {
+private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth: Int): Fit {
     if s == x {
         return Fits(0)
     }
@@ -58,7 +58,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: Int, x: Int, depth: Int):
         }
         NamedOf(item, member, _, args, isInterface) => {
             if member == "" && !isInterface && depth < sumDepth {
-                if val h = db.header(item) {
+                if val h = db.typeHeader(item) {
                     for m in h.members {
                         val of = db.substitute(m.of, item, args)
                         if of == s {
@@ -82,7 +82,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: Int, x: Int, depth: Int):
 }
 
 // Whether every error `from` lists is one `to` lists, or a member of a sum `to` lists.
-private def listsAll<X>(mutable db: Db<Tables<X>>, to: [Int], from: [Int]): Bool {
+private def listsAll<X>(mutable db: Db<Tables<X>>, to: [TypeId], from: [TypeId]): Bool {
     for e in from {
         mutable val found = contains(to, e)
         for t in to {
@@ -103,12 +103,12 @@ private def listsAll<X>(mutable db: Db<Tables<X>>, to: [Int], from: [Int]): Bool
 }
 
 // Whether a type is a declared sum.
-def isSum<X>(mutable db: Db<Tables<X>>, t: Int): Bool => match typeOf(db, t) {
+def isSum<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool => match typeOf(db, t) {
     NamedOf(item, member, _, _, isInterface) => {
         if member != "" || isInterface {
             return false
         }
-        val h = db.header(item) ?? return false
+        val h = db.typeHeader(item) ?? return false
         length(h.members) > 0
     }
     _ => false
@@ -118,14 +118,14 @@ private val decidableSize: Int = 64
 
 // Whether what this layer knows decides fits involving a type: it mentions no type parameter,
 // `Self`, interface, unknown type, function type or `intrinsic alias`.
-private def decides<X>(mutable db: Db<Tables<X>>, t: Int): Bool {
+private def decides<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
     if hasParams(db, t) || mentionsSelf(db, t) || namesInterface(db, t) || mentionsUnknown(db, t) || typeSize(db, t) > decidableSize {
         return false
     }
     db.plainParts(t)
 }
 
-private def plainParts<X>(mutable db: Db<Tables<X>>, t: Int): Bool {
+private def plainParts<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
     match typeOf(db, t) {
         FunctionOf(_, _, _) => {
             return false

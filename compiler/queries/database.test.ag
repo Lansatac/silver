@@ -12,29 +12,29 @@ import silver.queries.layers
 val itemUserT: Int = tableCount
 val listUserT: Int = tableCount + 1
 
-def itemUser(mutable db: Database, item: Int): Bool {
-    _ = db.itemSyntax(item)
+def itemUser(mutable db: Database, key: Int): Bool {
+    _ = db.itemSyntax(ItemId(key))
     false
 }
 
-def listUser(mutable db: Database, file: Int): Bool {
-    _ = db.items(file)
+def listUser(mutable db: Database, key: Int): Bool {
+    _ = db.items(FileId(key))
     false
 }
 
-def testDatabase(): Database => newDb(newTables(()), computes() ~ [itemUser, listUser])
+def testDatabase(): Database => newDb(newTables(()), queries() ~ [Entry(itemUserT, itemUser), Entry(listUserT, listUser)])
 
 val path: String = "a.ag"
 
-def set(mutable db: Database, text: String): Int => db.setFile(path, "a", text)
+def set(mutable db: Database, text: String): FileId => db.setFile(path, "a", text)
 
-def itemNamed(mutable db: Database, name: String): Int => db.findItem(path, name) ?? panic("no item {name}")
+def itemNamed(mutable db: Database, name: String): ItemId => db.findItem(path, name) ?? panic("no item {name}")
 
 // Asks for everything there is about the file, as a later layer would.
-def askAll(mutable db: Database, file: Int): Unit {
-    _ = db.refresh(listUserT, file)
+def askAll(mutable db: Database, file: FileId): Unit {
+    _ = db.refresh(listUserT, file.n)
     for item in db.items(file).items {
-        _ = db.refresh(itemUserT, item)
+        _ = db.refresh(itemUserT, item.n)
     }
 }
 
@@ -54,13 +54,13 @@ def since(db: Database, before: [Int]): (Int, Int, Int, Int, Int, Int) {
 }
 
 // Whether what depends on one item ran when asked again.
-def userRan(mutable db: Database, item: Int): Bool {
+def userRan(mutable db: Database, item: ItemId): Bool {
     val before = executedIn(db, itemUserT)
-    _ = db.refresh(itemUserT, item)
+    _ = db.refresh(itemUserT, item.n)
     executedIn(db, itemUserT) > before
 }
 
-def names(mutable db: Database, file: Int): [String] {
+def names(mutable db: Database, file: FileId): [String] {
     mutable val found: [String] = []
     for item in db.items(file).items {
         found ~= [itemName(db, item)]

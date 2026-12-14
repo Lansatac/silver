@@ -1,0 +1,25 @@
+// Small integers for the things queries are keyed by, so a query's key is a number and asking by
+// number never hashes: a path, or a value made of several parts, such as a file with a name.
+module silver.db.pool
+
+// Numbers are given in the order values are first seen and never taken back, so a number means the
+// same value for the rest of the session whatever is edited. A pool doesn't say how many it has
+// numbered: what's been numbered so far depends on what was asked first, which no answer may turn on.
+type Pool<K>(numbers: [K: Int], values: [K])
+
+def newPool<K>(): Pool<K> => Pool([:], [])
+
+def intern<K>(mutable pool: Pool<K>, value: K): Int {
+    if val found = pool.numbers[value] {
+        return found
+    }
+    val number = length(pool.values)
+    pool.numbers[value] = number
+    pool.values ~= [value]
+    number
+}
+
+// The number of a value that has one, without giving it one.
+def find<K>(pool: Pool<K>, value: K): Int? => pool.numbers[value]
+
+def get<K>(pool: Pool<K>, number: Int): K => pool.values[number]

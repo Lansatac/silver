@@ -5,9 +5,9 @@
 // expressions are, and `layers.ag` puts them together.
 //
 // `Tables<X>` ends in a slot, `more`, for the tables of a package that adds queries of its own: its
-// tables are a type of its own in the slot, its queries take `Db<Tables<ItsTables<Y>>>`, and its
-// computes go after `computes()`, numbered from `tableCount`. Every query here is generic in `X`,
-// which it never looks at.
+// tables are a type of its own in the slot, its queries take `Db<Tables<ItsTables<Y>>>`, and they
+// go after `queries()`, numbered from `tableCount`. Every query here is generic in `X`, which it
+// never looks at.
 module silver.queries.tables
 
 import std.range
@@ -58,32 +58,41 @@ val tableCount: Int = 36
 
 // ---- What a client says of a file and of the project ----
 
+// A file's number, which the `files` pool gives its path; a package's, which `packages` gives its
+// name; and a module's, which `modules` gives its name.
+type FileId(n: Int)
+type PackageId(n: Int)
+type ModuleId(n: Int)
+
 // The module a file is by its package and its path, the package it's in, for a companion test file
-// the file it's the companion of, else -1, and whether it's a script: a file with no `module` line,
+// the file it's the companion of, and whether it's a script: a file with no `module` line,
 // named after itself, that is nobody's module. A script in no package is given a package of its own
 // by the client, which says what it uses. A companion is kept with only `companionOf`, and
 // `fileInfo` answers its module's name and package as they are when asked.
-type FileInfo(modulePath: String, home: Int, companionOf: Int, isScript: Bool)
+type FileInfo(modulePath: String, home: PackageId?, companionOf: FileId?, isScript: Bool)
 
-// The packages there are, and the prelude's module, or -1 for none.
-type Project(packages: [Int], prelude: Int)
+// The packages there are, and the prelude's module, if there is one.
+type Project(packages: [PackageId], prelude: ModuleId?)
 
 // ---- The item layer ----
+
+// An item's number, which a file's split gives each name in it (`ItemKey`).
+type ItemId(n: Int)
 
 // Where something is wrong in a file, with nothing that moves when a line is added elsewhere: in an
 // item, from `start` to `end` counted from the item's start; at an import, or with `name` at the
 // name it lists at that index; or at the `module` line. `extent` works out where that is now.
-type Where = InItem(item: Int, start: Int, end: Int) | InImport(index: Int, name: Int) | AtModuleLine
+type Where = InItem(item: ItemId, start: Int, end: Int) | InImport(index: Int, name: Int) | AtModuleLine
 
 // Something wrong, with its code.
 type Problem(code: Code, message: String, at: Where)
 
 // A file's items in the order they're written, each with its node in the file's tree, its start and
 // its syntax errors, then the file's own syntax errors; every offset is the file's.
-type FileSplit(items: [Int], nodes: [Int], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
+type FileSplit(items: [ItemId], nodes: [Int], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
 
 // The items a file declares, ordered by name so that moving one changes nothing.
-type ItemList(items: [Int], diagnostics: [Problem])
+type ItemList(items: [ItemId], diagnostics: [Problem])
 
 // A place in a file, its line and column counted from 1, the column in bytes.
 type Place(path: String, line: Int, column: Int)
@@ -113,7 +122,7 @@ type Shape(kind: ItemKind, name: String, isPrivate: Bool, isIntrinsic: Bool, nam
     typeParams: [String])
 
 // A declaration a name can mean: an item, or with `member` the type a sum's item declares by that name.
-type Entity(item: Int, member: String)
+type Entity(item: ItemId, member: String)
 
 // One declaration of a name in a file.
 type Decl(name: String, entity: Entity, isPrivate: Bool)
@@ -125,19 +134,19 @@ type Travelled(name: String, entity: Entity, line: Int, listed: Int)
 // The names a file declares, ordered by name and then by item's name, its conformances and its
 // tests, which aren't names, each ordered by its item's name, and what's wrong between its own
 // declarations, in the order written.
-type Declared(names: [Decl], conformances: [Int], tests: [Int], problems: [Problem])
+type Declared(names: [Decl], conformances: [ItemId], tests: [ItemId], problems: [Problem])
 
-// Where a module's name leads: the package whose name is the longest start of it, or -1, and the
-// file that is the module, or -1.
-type ModuleHome(home: Int, file: Int)
+// Where a module's name leads: the package whose name is the longest start of it, and the file that
+// is the module, if there is one of each.
+type ModuleHome(home: PackageId?, file: FileId?)
 
-// The `main` that makes a package a program: the file that declares it and its item, or -1 for both.
-type MainOf(file: Int, item: Int)
+// The `main` that makes a package a program: the file that declares it and its item.
+type MainOf(file: FileId, item: ItemId)
 
-// A file's imports followed: for each, in the order written, the file of the module it names, or -1
+// A file's imports followed: for each, in the order written, the file of the module it names, or None
 // when it can't be imported, with why in `problems`; then the files of `lang` and the prelude where
-// the file sees them without an import, or -1.
-type Imports(targets: [Int], lang: Int, prelude: Int, problems: [Problem])
+// the file sees them without an import.
+type Imports(targets: [FileId?], lang: FileId?, prelude: FileId?, problems: [Problem])
 
 // What a name means, as `modules.md` has it: `near` is what was written by name (a file's own
 // declarations and the imports and forwards that list the name), `far` what blanket imports and
@@ -172,12 +181,29 @@ type WrittenMember(name: String, owned: Bool, written: Written, fields: [Written
 // A function an interface requires.
 type WrittenFunction(name: String, params: [WrittenValue], result: Written, start: Int, end: Int)
 
+// Who gives a function its body or a type its values: its own declaration, native code, or the
+// compiler.
+type Origin = Ordinary | Native | Intrinsic
+
 // What an item's declaration says above its body, as written: what `header` resolves. A function's
-// body, a constant's value and a test's body aren't in it, so editing them leaves it equal. `form`
-// is the item's node kind; `fields` are a product's or a native type's, and a sum's shared fields.
-type Declaration(form: NodeKind, name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, typeParams: [WrittenParam],
-    params: [WrittenValue], result: Written, fields: [WrittenValue], hasFields: Bool, members: [WrittenMember],
-    hasMembers: Bool, target: Written, requires: [Written], functions: [WrittenFunction], when: [WrittenParam])
+// body, a constant's value and a test's body aren't in it, so editing them leaves it equal. A test
+// and a conformance have no name. A type's `fields` are a product's or a native type's, and a sum's
+// shared fields; an `intrinsic alias` has no target written.
+type Declaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool) =
+    FunctionDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, origin: Origin,
+        typeParams: [WrittenParam], params: [WrittenValue], result: Written)
+    | TypeDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, origin: Origin,
+        typeParams: [WrittenParam], fields: [WrittenValue], hasFields: Bool, members: [WrittenMember], hasMembers: Bool)
+    | AliasDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, isIntrinsic: Bool, target: Written)
+    | ConstantDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, of: Written)
+    | InterfaceDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, typeParams: [WrittenParam],
+        requires: [Written], functions: [WrittenFunction])
+    | ConformDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, typeParams: [WrittenParam],
+        conforming: Written, interfaces: [Written], when: [WrittenParam])
+    | TestDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool)
+
+// A type's number in the type table, which `typeNumber` gives.
+type TypeId(n: Int)
 
 // A type in the type table: a built-in one by its name; a declared type, interface, or a member a
 // sum declares (`member`), with its name as written for messages and its type arguments; a type
@@ -186,42 +212,60 @@ type Declaration(form: NodeKind, name: String, nameStart: Int, nameEnd: Int, isP
 // joined with `&`; and a type that isn't known, which every check passes over so that one mistake
 // is reported once.
 type TypeData = BuiltinType(name: String)
-    | NamedOf(item: Int, member: String, name: String, args: [Int], isInterface: Bool)
-    | ParamOf(owner: Int, index: Int, name: String)
-    | SelfOf(owner: Int)
-    | OptionOf(inner: Int)
-    | ArrayOf(element: Int)
-    | DictionaryOf(key: Int, value: Int)
-    | TupleOf(elements: [Int])
-    | FunctionOf(params: [Int], mutables: [Bool], result: Int)
-    | UnionOf(success: Int, errors: [Int])
-    | JoinedOf(parts: [Int])
+    | NamedOf(item: ItemId, member: String, name: String, args: [TypeId], isInterface: Bool)
+    | ParamOf(owner: ItemId, index: Int, name: String)
+    | SelfOf(owner: ItemId)
+    | OptionOf(inner: TypeId)
+    | ArrayOf(element: TypeId)
+    | DictionaryOf(key: TypeId, value: TypeId)
+    | TupleOf(elements: [TypeId])
+    | FunctionOf(params: [TypeId], mutables: [Bool], result: TypeId)
+    | UnionOf(success: TypeId, errors: [TypeId])
+    | JoinedOf(parts: [TypeId])
     | UnresolvedType
 
 // A type parameter and its bounds, each an interface; a `when` bound of a conformance, `param`
 // being the index of the parameter it's on.
-type TypeParameter(name: String, bounds: [Int])
-type WhenBound(param: Int, bounds: [Int])
-type Parameter(name: String, of: Int, isMutable: Bool)
-type FieldType(name: String, of: Int)
+type TypeParameter(name: String, bounds: [TypeId])
+type WhenBound(param: Int, bounds: [TypeId])
+type Parameter(name: String, of: TypeId, isMutable: Bool)
+type FieldType(name: String, of: TypeId)
 // A member of a sum: the type it is, whether the sum declares it, and its fields if it's a product
 // the sum declares.
-type MemberType(name: String, of: Int, owned: Bool, fields: [FieldType])
-type RequiredType(name: String, params: [Parameter], result: Int)
+type MemberType(name: String, of: TypeId, owned: Bool, fields: [FieldType])
+type RequiredType(name: String, params: [Parameter], result: TypeId?)
 
-// A declaration's written types resolved, as numbers in the type table; -1 where nothing is written.
-// Which fields mean something is by `form`, the item's node kind:
-//   - a function (ordinary, native or intrinsic): `typeParams`, `params`, `result`, and
-//     `interfaceResult` when the result names an interface, whose type is then the body's;
-//   - a type (product, sum, native or intrinsic): `typeParams`, `fields` (a sum's shared fields), `members`;
-//   - an alias: `target`, the type it names with every alias in it followed;
-//   - an interface: `typeParams`, `requires`, `functions`, in which `Self` is `SelfOf(item)`;
-//   - a constant: `target`, its type;
-//   - a conformance: `typeParams`, `conforming`, its `interfaces` and its `when` bounds.
-// `problems` are what's wrong with the declaration that its own text and what its names mean show.
-type Header(form: NodeKind, typeParams: [TypeParameter], params: [Parameter], result: Int, interfaceResult: Bool,
-    fields: [FieldType], members: [MemberType], target: Int, requires: [Int], functions: [RequiredType], conforming: Int,
-    interfaces: [Int], when: [WhenBound], problems: [Problem])
+// A declaration's written types resolved, as numbers in the type table; a result or a constant's type
+// is None where nothing is written. A function's `interfaceResult` is whether its result names an
+// interface, whose type is then the body's; a type's `fields` are a sum's shared fields when it has
+// `members`; an alias's `target` has every alias in it followed, and is None for an `intrinsic alias`; in an interface's `requires` and
+// `functions`, `Self` is `SelfOf(item)`. `problems` are what's wrong with the declaration that its
+// own text and what its names mean show. A test has no header.
+type Header = FunctionHeader(typeParams: [TypeParameter], params: [Parameter], result: TypeId?, interfaceResult: Bool, problems: [Problem])
+    | TypeHeader(typeParams: [TypeParameter], fields: [FieldType], members: [MemberType], isIntrinsic: Bool, problems: [Problem])
+    | AliasHeader(target: TypeId?, problems: [Problem])
+    | ConstantHeader(of: TypeId?, problems: [Problem])
+    | InterfaceHeader(typeParams: [TypeParameter], requires: [TypeId], functions: [RequiredType], problems: [Problem])
+    | ConformHeader(typeParams: [TypeParameter], conforming: TypeId, interfaces: [TypeId], when: [WhenBound], problems: [Problem])
+
+// Every member has `problems`, and all but an alias and a constant `typeParams`; a shared field
+// can't be an array, so these read them from whichever member a header is.
+def problems(h: Header): [Problem] => match h {
+    f: FunctionHeader => f.problems
+    t: TypeHeader => t.problems
+    a: AliasHeader => a.problems
+    c: ConstantHeader => c.problems
+    i: InterfaceHeader => i.problems
+    c: ConformHeader => c.problems
+}
+
+def typeParams(h: Header): [TypeParameter] => match h {
+    f: FunctionHeader => f.typeParams
+    t: TypeHeader => t.typeParams
+    i: InterfaceHeader => i.typeParams
+    c: ConformHeader => c.typeParams
+    AliasHeader | ConstantHeader => []
+}
 
 // What every type is known to be from the moment it's interned, so that asking costs nothing:
 // how many types make it up, itself included (capped, as a type made of shared parts can be
@@ -230,51 +274,56 @@ type Header(form: NodeKind, typeParams: [TypeParameter], params: [Parameter], re
 type TypeFacts(size: Int, hasParams: Bool, hasSelf: Bool, hasInterface: Bool, hasUnknown: Bool)
 
 // The type an alias names, with the aliases it names followed, or `UnresolvedType` and `cyclic` when
-// following them leads back to it.
-type AliasTarget(of: Int, cyclic: Bool)
+// following them leads back to it. `of` is None only in the answer a cycle of queries would have.
+type AliasTarget(of: TypeId?, cyclic: Bool)
 
 // ---- The conformance layer ----
 
 // A conformance item's `index`th interface, which is one conformance of a type to an interface.
-type ConformAt(item: Int, index: Int)
+type ConformAt(item: ItemId, index: Int)
 
 // One conformance a package or a file declares: the interface's item, and the head of the type that
 // conforms (`headOf`), "*" when that is a type parameter alone.
-type ConformEntry(at: ConformAt, iface: Int, head: String)
+type ConformEntry(at: ConformAt, iface: ItemId, head: String)
 
 // Where a type's conformance comes from: a conformance, with what its type parameters are for the
 // type asked about; or a bound on a type parameter, the `param`th of the item `owner`, or an
 // interface such a bound requires.
-type ConformSource = FromConformance(at: ConformAt, args: [Int]) | FromBound(owner: Int, param: Int)
+type ConformSource = FromConformance(at: ConformAt, args: [TypeId]) | FromBound(owner: ItemId, param: Int)
 
 // The conformance of a type to an interface as a package or a file sees it: none; one, with the
 // interface as it gives it, so with the arguments only the interface's results mention filled in;
 // two, which overlap, or which the question can't tell apart since it leaves an argument the
 // interface's parameters mention open; or a search through `when` bounds that went deeper than
 // `conformDepth` and was given up.
-type Conformance = NoConformance | OneConformance(source: ConformSource, iface: Int)
+type Conformance = NoConformance | OneConformance(source: ConformSource, iface: TypeId)
     | TwoConformances(first: ConformSource, second: ConformSource) | TooDeep
 
-// What a conformance query is keyed by: a viewpoint, a package's or a file's (`conformances.ag`),
-// and a type, an interface's item or an interface type, and a head.
-type ConformKey(view: Int, of: Int, iface: Int, head: String)
+// What conformances are seen from, and where they're declared, which is a scope: a package, or a
+// script or a companion test file (`conformances.ag`).
+type View = PackageView(home: PackageId) | FileView(file: FileId)
+
+// What each conformance query with more than a number to ask of is keyed by: a scope or a viewpoint
+// with an interface's item and a head, or with a type and an interface type.
+type ConformKey = ScopeIndexKey(scope: View, iface: ItemId, head: String) | VisibleKey(view: View, iface: ItemId, head: String)
+    | ConformsKey(view: View, of: TypeId, iface: TypeId)
 
 // ---- The body layer ----
 
 // What a name or a field in a body means: a declaration; the `index`th field of the type `owner`; a
 // local, by the node of the item's syntax that binds it (a parameter's Param, a `val`, a binding in
 // a pattern, an `if val`'s OptionBinding, a nested `def`); or nothing that's known.
-type Meaning = NoMeaning | MeansEntity(entity: Entity) | MeansField(owner: Int, index: Int) | MeansLocal(binding: Int)
+type Meaning = NoMeaning | MeansEntity(entity: Entity) | MeansField(owner: TypeId, index: Int) | MeansLocal(binding: Int)
 
 // What a call calls: a function, with its type arguments; a type's constructor, or that of a member
 // a sum declares, with the type's arguments; a conversion to a built-in type; a function value; or
 // nothing that's known.
-type Choice = NoChoice | CallsFunction(entity: Entity, typeArgs: [Int]) | Constructs(entity: Entity, typeArgs: [Int])
-    | Converts(to: Int) | CallsValue
+type Choice = NoChoice | CallsFunction(entity: Entity, typeArgs: [TypeId]) | Constructs(entity: Entity, typeArgs: [TypeId])
+    | Converts(to: TypeId) | CallsValue
 
 // An item's body typed, each table by the node numbers of the item's syntax (`itemSyntax`): each
-// expression's type, -1 for a node that isn't one; the type it lands as where a promotion makes it
-// another, else -1; what each name, field and call means; then the expressions whose value lands
+// expression's type, None for a node that isn't one; the type it lands as where a promotion makes it
+// another, else None; what each name, field and call means; then the expressions whose value lands
 // where `Unit` is expected, in the order met, which the check over a body holds to being `Unit`; and
 // what's wrong, placed in the item. An expression this layer can't type has the unknown type, which
 // fits everything and is never reported again.
@@ -284,12 +333,23 @@ type Choice = NoChoice | CallsFunction(entity: Entity, typeArgs: [Int]) | Constr
 // in `val x: Int? = (n)` with `n: Int`, `(n)` is `Int?` and `n` is `Int` landing as `Int?`. One whose
 // value is dropped is `Unit`, its parts' values dropped where they are, so the dropped list holds
 // each arm's and each block's last value rather than the form.
-type Body(types: [Int], landsAs: [Int], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem])
+type Body(types: [TypeId?], landsAs: [TypeId?], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem])
 
-// The answers of each query, then the numbers given to files, items, modules, packages and pairs of
-// a file and a name. An item's number is given the first time its file's split names it, and stands
-// for that name in that file from then on; `itemFiles`, `itemModules` and `itemNames` are indexed by
-// it, as `pairFiles` and `pairNames` are by a pair's.
+// What an item's number stands for: a name in a file, with the module the file was when the number
+// was given.
+type ItemKey(file: FileId, modulePath: String, name: ItemName)
+
+// A file with a name, which the queries that answer for one name are keyed by.
+type Pair(file: FileId, name: String)
+
+// What `moduleFile` is keyed by: a package and a module's name.
+type ModuleKey(home: PackageId, modulePath: String)
+
+// The answers of each query, then the pools that number what they're keyed by: files, items,
+// modules, packages, pairs of a file and a name, types and conformance questions. An item's number
+// is given the first time its file's split names it, and stands for that name in that file from
+// then on. `typeFacts` is by a type's number, and is the one array kept beside a pool: a type's
+// facts are worked out from its parts' when it's numbered (`typeNumber`).
 type Tables<X>(
     sources: Memo<String?>,
     infos: Memo<FileInfo>,
@@ -297,12 +357,12 @@ type Tables<X>(
     splits: Memo<FileSplit>,
     items: Memo<ItemList>,
     syntax: Memo<Tree?>,
-    moduleFiles: Memo<Int>,
-    uses: Memo<[Int]>,
+    moduleFiles: Memo<FileId?>,
+    uses: Memo<[PackageId]>,
     project: Memo<Project>,
-    packageFiles: Memo<[Int]>,
+    packageFiles: Memo<[FileId]>,
     heads: Memo<FileHead>,
-    sequences: Memo<[Int]>,
+    sequences: Memo<[ItemId]>,
     shapes: Memo<Shape?>,
     declared: Memo<Declared>,
     declares: Memo<[Decl]>,
@@ -312,13 +372,13 @@ type Tables<X>(
     exports: Memo<Names>,
     lookups: Memo<Names>,
     checks: Memo<[Problem]>,
-    programs: Memo<MainOf>,
+    programs: Memo<MainOf?>,
     forwarding: Memo<[Bool]>,
     declarations: Memo<Declaration?>,
     headers: Memo<Header?>,
     aliasTypes: Memo<AliasTarget>,
     headerChecks: Memo<[Problem]>,
-    seen: Memo<[Int]>,
+    seen: Memo<[View]>,
     scopeConformances: Memo<[ConformEntry]>,
     scopeIndexes: Memo<[ConformAt]>,
     visible: Memo<[ConformAt]>,
@@ -327,21 +387,15 @@ type Tables<X>(
     overlaps: Memo<[Problem]>,
     bodies: Memo<Body?>,
     bodyChecks: Memo<[Problem]>,
-    files: Interner,
-    itemKeys: Interner,
-    itemFiles: [Int],
-    itemModules: [String],
-    itemNames: [ItemName],
-    modules: Interner,
-    packages: Interner,
-    pairs: Interner,
-    pairFiles: [Int],
-    pairNames: [String],
-    types: Interner,
-    typeData: [TypeData],
+    files: Pool<String>,
+    itemKeys: Pool<ItemKey>,
+    modules: Pool<String>,
+    moduleKeys: Pool<ModuleKey>,
+    packages: Pool<String>,
+    pairs: Pool<Pair>,
+    types: Pool<TypeData>,
     typeFacts: [TypeFacts],
-    conformKeys: Interner,
-    conformKeyData: [ConformKey],
+    conformKeys: Pool<ConformKey>,
     more: X
 )
 
@@ -349,48 +403,16 @@ type Tables<X>(
 alias Database = Db<Tables<Unit>>
 
 def newTables<X>(more: X): Tables<X> => Tables(
-    memo(None), memo(FileInfo("", -1, -1, false)), memo(None), memo(FileSplit([], [], [], [], [])), memo(ItemList([], [])), memo(None),
-    memo(-1), memo([]), memo(Project([], -1)), memo([]),
-    memo(FileHead(None, [])), memo([]), memo(None), memo(Declared([], [], [], [])), memo([]),
-    memo(ModuleHome(-1, -1)), memo(Imports([], -1, -1, [])), memo([]), memo(Names([], [])), memo(Names([], [])), memo([]), memo(MainOf(-1, -1)), memo([]),
-    memo(None), memo(None), memo(AliasTarget(-1, true)), memo([]),
-    memo([]), memo([]), memo([]), memo([]), memo(NoConformance), memo([]), memo([]),
-    memo(None), memo([]),
-    newInterner(), newInterner(), [], [], [],
-    newInterner(), newInterner(), newInterner(), [], [],
-    newInterner(), [], [],
-    newInterner(), [],
+    memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(),
+    memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(),
+    memo(), memo(), memo(), memo(),
+    memo(), memo(), memo(), memo(), memo(), memo(), memo(),
+    memo(), memo(),
+    newPool(), newPool(), newPool(), newPool(), newPool(), newPool(),
+    newPool(), [],
+    newPool(),
     more
 )
-
-def itemKey<X>(mutable tables: Tables<X>, file: Int, modulePath: String, name: ItemName): Int {
-    val key = tables.itemKeys.intern("{file} {qualified(modulePath, name)}")
-    if key == length(tables.itemFiles) {
-        tables.itemFiles ~= [file]
-        tables.itemModules ~= [modulePath]
-        tables.itemNames ~= [name]
-    }
-    key
-}
-
-// The number of a file with a name, which the queries that answer for one name are keyed by.
-def pair<X>(mutable tables: Tables<X>, file: Int, name: String): Int {
-    val key = tables.pairs.intern("{file} {name}")
-    if key == length(tables.pairFiles) {
-        tables.pairFiles ~= [file]
-        tables.pairNames ~= [name]
-    }
-    key
-}
-
-// The number of a conformance query's key.
-def conformKey<X>(mutable tables: Tables<X>, kind: String, k: ConformKey): Int {
-    val number = tables.conformKeys.intern("{kind} {k.view} {k.of} {k.iface} {k.head}")
-    if number == length(tables.conformKeyData) {
-        tables.conformKeyData ~= [k]
-    }
-    number
-}
 
 // `items` in the order of their keys, `keys[i]` being the key of `items[i]`.
 def orderedBy<T, K: Ord>(items: [T], keys: [K]): [T] {

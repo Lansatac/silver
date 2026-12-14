@@ -328,16 +328,16 @@ private def give(mutable db: Database, c: Case, loaded: [String], mutable texts:
 
 private def isProgram(mutable db: Database, home: String): Bool {
     val number = db.packageOf(home) ?? return false
-    db.program(number).file >= 0
+    db.program(number) != None
 }
 
 // ---- What's wrong with a case ----
 
 // The files a case's program is made of: the one it starts from, its companion, and every file an
 // import reaches from them, `lang` and the prelude included.
-private def reached(mutable db: Database, c: Case): [Int] {
-    mutable val files: [Int] = []
-    mutable val seen = set<Int>()
+private def reached(mutable db: Database, c: Case): [FileId] {
+    mutable val files: [FileId] = []
+    mutable val seen = set<FileId>()
     for path in [Some(c.start), c.companion] {
         if val given = path {
             if val file = db.fileOf(given) {
@@ -349,8 +349,9 @@ private def reached(mutable db: Database, c: Case): [Int] {
     mutable val next = 0
     while next < length(files) {
         val followed = db.imports(files[next])
-        for target in followed.targets ~ [followed.lang, followed.prelude] {
-            if target >= 0 && !seen.contains(target) {
+        for followedTo in followed.targets ~ [followed.lang, followed.prelude] {
+            val target = followedTo ?? continue
+            if !seen.contains(target) {
                 seen.add(target)
                 files ~= [target]
             }
@@ -364,8 +365,7 @@ private def reached(mutable db: Database, c: Case): [Int] {
 private def verdict(mutable db: Database, c: Case): String {
     mutable val found = db.projectDiagnostics()
     if val start = db.fileOf(c.start) {
-        val home = db.fileInfo(start).home
-        if home >= 0 {
+        if val home = db.fileInfo(start).home {
             found ~= db.packageDiagnostics(home)
         }
     }

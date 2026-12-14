@@ -11,17 +11,17 @@ import silver.queries.conformances
 import silver.queries.bodies
 import std.set
 
-// Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
-// appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
-def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ nameComputes() ~ headerComputes() ~
-    conformanceComputes() ~ bodyComputes()
+// Every layer's queries, in the order of their tables. A query that keeps no answer, as tests use to
+// count what runs, can be appended and numbered from `tableCount`; one that keeps an answer has its
+// table in the slot.
+def queries<X>(): [Entry<Tables<X>>] => itemQueries() ~ nameQueries() ~ headerQueries() ~ conformanceQueries() ~ bodyQueries()
 
-def newDatabase(): Database => newDb(newTables(()), computes())
+def newDatabase(): Database => newDb(newTables(()), queries())
 
 // Every message about a file, where it is now, in the order of their places: its syntax errors and
 // what `items` says, and what's wrong with its names, its declarations' types, its conformances and
 // its bodies, an earlier layer's first where two are at one place.
-def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
+def diagnostics<X>(mutable db: Db<Tables<X>>, file: FileId): [Located] {
     val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file) ~ db.conformanceProblems(file) ~
         db.bodyProblems(file))
     mutable val ordered: [Located] = []
@@ -36,7 +36,9 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
     ordered ~= names[next..length(names)]
     // What only this file sees that's placed in another, after its own.
     for p in db.overlapsElsewhere(file) {
-        ordered ~= db.located(placedIn(db, p), [p])
+        if val elsewhere = placedIn(db, p) {
+            ordered ~= db.located(elsewhere, [p])
+        }
     }
     ordered
 }
@@ -46,12 +48,17 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
 // both, placed in a file of a package that one uses. Each overlap is worked out once, by the lowest
 // package that sees it, and every package that sees that one has it here. Two packages neither of
 // which uses the other can each report one; it's listed once, as the first reports it.
-def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: Int): [Located] {
+def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: PackageId): [Located] {
     mutable val found: [Located] = []
     mutable val listed = set<String>()
-    for scope in db.seen(packageView(home)) {
-        for p in db.usedOverlaps(scope / 2) {
-            for d in db.located(placedIn(db, p), [p]) {
+    for scope in db.seen(PackageView(home)) {
+        val used = match scope {
+            PackageView(used) => used
+            FileView(_) => continue
+        }
+        for p in db.usedOverlaps(used) {
+            val file = placedIn(db, p) ?? continue
+            for d in db.located(file, [p]) {
                 val key = "{d.code.number} {d.place.path}:{d.place.line}:{d.place.column}"
                 if !listed.contains(key) {
                     listed.add(key)

@@ -25,39 +25,74 @@ import silver.queries.names
 import silver.queries.types
 import std.set
 
-def headerComputes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => [computeDeclaration, computeHeader, computeAliasType,
-    computeHeaderCheck]
+def declarationQ<X>(): Query<Tables<X>, Declaration?> => Query(declarationT, None, (t, i) => t.declarations.at(i),
+    (mutable t, i, v) => t.declarations.store(i, v), computeDeclaration)
+def headerQ<X>(): Query<Tables<X>, Header?> => Query(headerT, None, (t, i) => t.headers.at(i),
+    (mutable t, i, v) => t.headers.store(i, v), computeHeader)
+def aliasTypeQ<X>(): Query<Tables<X>, AliasTarget> => Query(aliasTypeT, AliasTarget(None, true), (t, i) => t.aliasTypes.at(i),
+    (mutable t, i, v) => t.aliasTypes.store(i, v), computeAliasType)
+def headerCheckQ<X>(): Query<Tables<X>, [Problem]> => Query(headerCheckT, [], (t, i) => t.headerChecks.at(i),
+    (mutable t, i, v) => t.headerChecks.store(i, v), computeHeaderCheck)
+
+// This layer's queries, in the order of their tables.
+def headerQueries<X>(): [Entry<Tables<X>>] => [
+    entry(declarationQ<X>()), entry(headerQ<X>()), entry(aliasTypeQ<X>()), entry(headerCheckQ<X>())
+]
 
 // ---- Asking ----
 
 // None for an item its file no longer declares.
-def declaration<X>(mutable db: Db<Tables<X>>, item: Int): Declaration? {
-    val ok = db.refresh(declarationT, item)
-    answer(db.tables.declarations, item, ok)
-}
+def declaration<X>(mutable db: Db<Tables<X>>, item: ItemId): Declaration? => db.ask(declarationQ(), item.n)
 
 // None for an item its file no longer declares, and for a test, which has no types.
-def header<X>(mutable db: Db<Tables<X>>, item: Int): Header? {
-    val ok = db.refresh(headerT, item)
-    answer(db.tables.headers, item, ok)
+def header<X>(mutable db: Db<Tables<X>>, item: ItemId): Header? => db.ask(headerQ(), item.n)
+
+def aliasType<X>(mutable db: Db<Tables<X>>, item: ItemId): AliasTarget => db.ask(aliasTypeQ(), item.n)
+
+def headerCheck<X>(mutable db: Db<Tables<X>>, item: ItemId): [Problem] => db.ask(headerCheckQ(), item.n)
+
+// An item's header when it's of one kind, and None when it's of another, as when it has none.
+def functionHeader<X>(mutable db: Db<Tables<X>>, item: ItemId): FunctionHeader? => match db.header(item) {
+    h: FunctionHeader => Some(h)
+    _ => None
 }
 
-def aliasType<X>(mutable db: Db<Tables<X>>, item: Int): AliasTarget {
-    val ok = db.refresh(aliasTypeT, item)
-    answer(db.tables.aliasTypes, item, ok)
+def typeHeader<X>(mutable db: Db<Tables<X>>, item: ItemId): TypeHeader? => match db.header(item) {
+    h: TypeHeader => Some(h)
+    _ => None
 }
 
-def headerCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
-    val ok = db.refresh(headerCheckT, item)
-    answer(db.tables.headerChecks, item, ok)
+def constantHeader<X>(mutable db: Db<Tables<X>>, item: ItemId): ConstantHeader? => match db.header(item) {
+    h: ConstantHeader => Some(h)
+    _ => None
+}
+
+def interfaceHeader<X>(mutable db: Db<Tables<X>>, item: ItemId): InterfaceHeader? => match db.header(item) {
+    h: InterfaceHeader => Some(h)
+    _ => None
+}
+
+def conformHeader<X>(mutable db: Db<Tables<X>>, item: ItemId): ConformHeader? => match db.header(item) {
+    h: ConformHeader => Some(h)
+    _ => None
+}
+
+def typeDeclaration<X>(mutable db: Db<Tables<X>>, item: ItemId): TypeDeclaration? => match db.declaration(item) {
+    d: TypeDeclaration => Some(d)
+    _ => None
+}
+
+def conformDeclaration<X>(mutable db: Db<Tables<X>>, item: ItemId): ConformDeclaration? => match db.declaration(item) {
+    d: ConformDeclaration => Some(d)
+    _ => None
 }
 
 // What's wrong with the types of a file's declarations, item by item in the order of their names.
-def headerProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
+def headerProblems<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
     mutable val found: [Problem] = []
     for item in db.items(file).items {
         if val h = db.header(item) {
-            found ~= h.problems
+            found ~= problems(h)
         }
         found ~= db.headerCheck(item)
     }
@@ -69,14 +104,16 @@ def headerProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
 // what it's for. The interfaces it requires aren't read: a parameter one of them takes in an argument
 // still can't tell two conformances apart, since this interface's functions, found by their
 // arguments, would differ only in what they return.
-def resultsOnly<X>(db: Db<Tables<X>>, iface: Int, h: Header): [Bool] {
+def resultsOnly<X>(db: Db<Tables<X>>, iface: ItemId, h: InterfaceHeader): [Bool] {
     mutable val inResults: [Int] = []
     mutable val inParams: [Int] = []
     for f in h.functions {
         for p in f.params {
             inParams ~= paramsIn(db, p.of, iface)
         }
-        inResults ~= paramsIn(db, f.result, iface)
+        if val result = f.result {
+            inResults ~= paramsIn(db, result, iface)
+        }
     }
     mutable val only: [Bool] = []
     for i in 0..length(h.typeParams) {
@@ -95,7 +132,7 @@ private def written(t: Tree, n: Int): Written {
     }
     val k = kind(t, n)
     if k == ParenType {
-        return written(t, child(t, n, 0))
+        return written(t, parenTypeInner(t, n))
     }
     val (start, end) = typeExtent(t, n)
     mutable val parts: [Written] = []
@@ -106,8 +143,8 @@ private def written(t: Tree, n: Int): Written {
         for i in 0..length(words) - 1 {
             path ~= if i == 0 => words[i] else ".{words[i]}"
         }
-        if child(t, n, 0) != 0 {
-            for a in children(t, child(t, n, 0)) {
+        if namedTypeArgs(t, n) != 0 {
+            for a in children(t, namedTypeArgs(t, n)) {
                 parts ~= [written(t, a)]
             }
         }
@@ -159,88 +196,85 @@ private def writtenValues(t: Tree, n: Int): [WrittenValue] {
         val k = kind(t, p)
         if k == Param || k == Field {
             val name = mainToken(t, p)
-            found ~= [WrittenValue(tokenText(t, name), written(t, child(t, p, 0)), k == Param && isMutable(t, p), tokenStart(t, name),
+            found ~= [WrittenValue(tokenText(t, name), written(t, if k == Param => paramType(t, p) else fieldType(t, p)), k == Param && isMutable(t, p), tokenStart(t, name),
                 tokenEnd(t, name))]
         } else if k == PatternParam {
-            found ~= [WrittenValue("", written(t, child(t, p, 1)), false, nodeStart(t, p), nodeEnd(t, p))]
+            found ~= [WrittenValue("", written(t, patternParamType(t, p)), false, nodeStart(t, p), nodeEnd(t, p))]
         }
     }
     found
 }
 
-private def computeDeclaration<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    val t = db.itemSyntax(item) ?? return db.tables.declarations.store(item, None)
+private def computeDeclaration<X>(mutable db: Db<Tables<X>>, key: Int): Declaration? {
+    val t = db.itemSyntax(ItemId(key)) ?? return None
     val n = root(t)
     val k = kind(t, n)
     val main = mainToken(t, n)
-    mutable val typeParams: [WrittenParam] = []
-    mutable val params: [WrittenValue] = []
-    mutable val result = missing()
-    mutable val fields: [WrittenValue] = []
-    mutable val hasFields = false
-    mutable val members: [WrittenMember] = []
-    mutable val hasMembers = false
-    mutable val target = missing()
-    mutable val requires: [Written] = []
-    mutable val functions: [WrittenFunction] = []
-    mutable val when: [WrittenParam] = []
-    if k == Function || k == IntrinsicFunction {
-        typeParams = writtenParams(t, child(t, n, 0))
-        params = writtenValues(t, child(t, n, 1))
-        result = written(t, child(t, n, 2))
-    } else if k == NativeFunction {
-        params = writtenValues(t, child(t, n, 1))
-        result = written(t, child(t, n, 2))
-    } else if k == TypeDecl || k == IntrinsicType {
-        typeParams = writtenParams(t, child(t, n, 0))
-        hasFields = child(t, n, 1) != 0
-        fields = writtenValues(t, child(t, n, 1))
-        if k == TypeDecl && child(t, n, 2) != 0 {
-            hasMembers = true
-            for m in children(t, child(t, n, 2)) {
-                members ~= writtenMember(t, m)
-            }
-        }
-    } else if k == NativeType {
-        hasFields = child(t, n, 0) != 0
-        fields = writtenValues(t, child(t, n, 0))
-    } else if k == Alias || k == Constant {
-        target = written(t, child(t, n, 0))
-    } else if k == Interface {
-        typeParams = writtenParams(t, child(t, n, 0))
-        if child(t, n, 1) != 0 {
-            for r in children(t, child(t, n, 1)) {
-                requires ~= [written(t, r)]
-            }
-        }
-        for i in 2..childCount(t, n) {
-            val f = child(t, n, i)
-            if kind(t, f) == RequiredFunction {
-                val name = mainToken(t, f)
-                functions ~= [WrittenFunction(tokenText(t, name), writtenValues(t, child(t, f, 0)), written(t, child(t, f, 1)),
-                    tokenStart(t, name), tokenEnd(t, name))]
-            }
-        }
-    } else if k == Conform {
-        typeParams = writtenParams(t, child(t, n, 0))
-        target = written(t, child(t, n, 1))
-        if child(t, n, 2) != 0 {
-            for r in children(t, child(t, n, 2)) {
-                requires ~= [written(t, r)]
-            }
-        }
-        when = writtenParams(t, child(t, n, 3))
-    }
     val name = if k == Conform || k == Test => "" else tokenText(t, main)
-    db.tables.declarations.store(item, Some(Declaration(k, name, tokenStart(t, main), tokenEnd(t, main), isPrivate(t, n), typeParams,
-        params, result, fields, hasFields, members, hasMembers, target, requires, functions, when)))
+    val start = tokenStart(t, main)
+    val end = tokenEnd(t, main)
+    val hidden = isPrivate(t, n)
+    val d: Declaration = match k {
+        Function | IntrinsicFunction => FunctionDeclaration(name, start, end, hidden, if k == Function => Ordinary else Intrinsic,
+            writtenParams(t, functionTypeParams(t, n)), writtenValues(t, functionParams(t, n)), written(t, functionResult(t, n)))
+        NativeFunction => FunctionDeclaration(name, start, end, hidden, Native, [], writtenValues(t, functionParams(t, n)),
+            written(t, functionResult(t, n)))
+        TypeDecl | IntrinsicType => {
+            mutable val members: [WrittenMember] = []
+            val hasMembers = k == TypeDecl && typeDeclMembers(t, n) != 0
+            if hasMembers {
+                for m in children(t, typeDeclMembers(t, n)) {
+                    members ~= writtenMember(t, m)
+                }
+            }
+            TypeDeclaration(name, start, end, hidden, if k == TypeDecl => Ordinary else Intrinsic,
+                writtenParams(t, typeDeclTypeParams(t, n)), writtenValues(t, typeDeclFields(t, n)), typeDeclFields(t, n) != 0, members,
+                hasMembers)
+        }
+        NativeType => TypeDeclaration(name, start, end, hidden, Native, [], writtenValues(t, nativeTypeFields(t, n)),
+            nativeTypeFields(t, n) != 0, [], false)
+        Alias => AliasDeclaration(name, start, end, hidden, false, written(t, aliasTarget(t, n)))
+        IntrinsicAlias => AliasDeclaration(name, start, end, hidden, true, missing())
+        Constant => ConstantDeclaration(name, start, end, hidden, written(t, constantType(t, n)))
+        Interface => {
+            mutable val requires: [Written] = []
+            if interfaceRequires(t, n) != 0 {
+                for r in children(t, interfaceRequires(t, n)) {
+                    requires ~= [written(t, r)]
+                }
+            }
+            mutable val functions: [WrittenFunction] = []
+            for i in 0..interfaceFunctionCount(t, n) {
+                val f = interfaceFunction(t, n, i)
+                if kind(t, f) == RequiredFunction {
+                    val required = mainToken(t, f)
+                    functions ~= [WrittenFunction(tokenText(t, required), writtenValues(t, requiredParams(t, f)),
+                        written(t, requiredResult(t, f)), tokenStart(t, required), tokenEnd(t, required))]
+                }
+            }
+            InterfaceDeclaration(name, start, end, hidden, writtenParams(t, interfaceTypeParams(t, n)), requires, functions)
+        }
+        Conform => {
+            mutable val interfaces: [Written] = []
+            if conformInterfaces(t, n) != 0 {
+                for r in children(t, conformInterfaces(t, n)) {
+                    interfaces ~= [written(t, r)]
+                }
+            }
+            ConformDeclaration(name, start, end, hidden, writtenParams(t, conformTypeParams(t, n)), written(t, conformType(t, n)),
+                interfaces, writtenParams(t, conformWhen(t, n)))
+        }
+        Test => TestDeclaration(name, start, end, hidden)
+        _ => return None
+    }
+    Some(d)
 }
 
 private def writtenMember(t: Tree, m: Int): [WrittenMember] {
     val k = kind(t, m)
     if k == InlineMember {
         val name = mainToken(t, m)
-        return [WrittenMember(tokenText(t, name), true, missing(), writtenValues(t, child(t, m, 0)), true, -1, tokenStart(t, name),
+        return [WrittenMember(tokenText(t, name), true, missing(), writtenValues(t, inlineMemberFields(t, m)), true, -1, tokenStart(t, name),
             tokenEnd(t, name))]
     }
     if k == ValuesMember {
@@ -248,7 +282,7 @@ private def writtenMember(t: Tree, m: Int): [WrittenMember] {
         return [WrittenMember(tokenText(t, name), true, missing(), [], false, childCount(t, m), tokenStart(t, name), tokenEnd(t, name))]
     }
     if k == ExistingMember {
-        val w = written(t, child(t, m, 0))
+        val w = written(t, existingMemberType(t, m))
         return [WrittenMember(w.name, false, w, [], false, -1, w.start, w.end)]
     }
     if k == Malformed {
@@ -263,9 +297,9 @@ private def writtenMember(t: Tree, m: Int): [WrittenMember] {
 // ---- Resolving a declaration's types ----
 
 // What a written type is resolved in: the item and its file, the type parameters in scope (the
-// item's own), the interface whose `Self` is in scope or -1, the aliases being followed when an
+// item's own), the interface whose `Self` is in scope if one is, the aliases being followed when an
 // alias's type is being worked out (else empty), and whether a private type is an error here.
-type Scope(item: Int, file: Int, params: [String], iface: Int, following: [Int], public: Bool)
+type Scope(item: ItemId, file: FileId, params: [String], iface: ItemId?, following: [ItemId], public: Bool)
 
 // Where an interface name may stand for a type: nowhere; as the whole type of a module-level `def`'s
 // parameter; inside a `def`'s result; or as the whole result, where the success side of an error
@@ -275,12 +309,12 @@ type Allowed = NoInterface | WholeParameter | InResult | WholeResult
 // The problems found while resolving, and whether to keep them: an alias followed by another's
 // resolution is reported by its own header. `followed` holds what each alias met while following a
 // chain came to, so that one named twice is followed once.
-type Found(problems: [Problem], report: Bool, cyclic: Bool, intoCycle: Bool, followed: [Int: Followed])
+type Found(problems: [Problem], report: Bool, cyclic: Bool, intoCycle: Bool, followed: [ItemId: Followed])
 
 // What following an alias came to: its type, whether it led into a cycle, and whether to the alias
 // being worked out. Neither depends on the chain it was met on: an alias that leads back to one
 // on the chain is on a cycle with it, and leads into that cycle wherever it's met.
-type Followed(of: Int, intoCycle: Bool, cyclic: Bool)
+type Followed(of: TypeId, intoCycle: Bool, cyclic: Bool)
 
 private def problem(mutable found: Found, scope: Scope, code: Code, message: String, start: Int, end: Int): Unit {
     if found.report {
@@ -288,9 +322,14 @@ private def problem(mutable found: Found, scope: Scope, code: Code, message: Str
     }
 }
 
-private def resolve<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allowed: Allowed, mutable found: Found): Int {
+// A written type resolved, or None where nothing is written; `resolve` is for a type the syntax
+// always has.
+private def resolveWritten<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allowed: Allowed, mutable found: Found): TypeId? =>
+    if w.form == WMissing => None else Some(db.resolve(scope, w, allowed, mutable found))
+
+private def resolve<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allowed: Allowed, mutable found: Found): TypeId {
     match w.form {
-        WMissing => -1
+        WMissing => db.errorType()
         WNamed => db.resolveNamed(scope, w, allowed, mutable found)
         WUnit => db.builtinType("Unit")
         WOption => {
@@ -355,15 +394,15 @@ private def resolve<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allo
 
 private def inside(allowed: Allowed): Allowed => if allowed == WholeResult || allowed == InResult => InResult else NoInterface
 
-private def resolveAll<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Written], allowed: Allowed, mutable found: Found): [Int] {
-    mutable val out: [Int] = []
+private def resolveAll<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Written], allowed: Allowed, mutable found: Found): [TypeId] {
+    mutable val out: [TypeId] = []
     for w in ws {
         out ~= [db.resolve(scope, w, allowed, mutable found)]
     }
     out
 }
 
-private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allowed: Allowed, mutable found: Found): Int {
+private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allowed: Allowed, mutable found: Found): TypeId {
     val args = db.resolveAll(scope, w.parts, inside(allowed), mutable found)
     if w.path == "" {
         for i in 0..length(scope.params) {
@@ -372,9 +411,11 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
                 return db.tables.typeNumber(ParamOf(scope.item, i, w.name))
             }
         }
-        if w.name == "Self" && scope.iface >= 0 {
-            db.noArguments(scope, w, mutable found)
-            return db.tables.typeNumber(SelfOf(scope.iface))
+        if w.name == "Self" {
+            if val iface = scope.iface {
+                db.noArguments(scope, w, mutable found)
+                return db.tables.typeNumber(SelfOf(iface))
+            }
         }
         if val builtin = builtinNamed(w.name) {
             db.noArguments(scope, w, mutable found)
@@ -424,7 +465,8 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
             return db.tables.typeNumber(NamedOf(e.item, "", shape.name, [], false))
         }
         if length(scope.following) == 0 {
-            return db.aliasType(e.item).of
+            val target = db.aliasType(e.item).of
+            return target ?? db.errorType()
         }
         return db.follow(e.item, scope.following, mutable found)
     }
@@ -456,10 +498,10 @@ private def noArguments<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, 
 // A type written in an item's body, node `n` of its syntax `t`, resolved as a declaration's types
 // are, with what's wrong with it placed in the item: `params` are the type parameters in scope. An
 // interface is a type there only as the result of a lambda or a nested `def` (`asResult`).
-def bodyType<X>(mutable db: Db<Tables<X>>, item: Int, params: [String], t: Tree, n: Int, asResult: Bool): (Int, [Problem]) {
+def bodyType<X>(mutable db: Db<Tables<X>>, item: ItemId, params: [String], t: Tree, n: Int, asResult: Bool): (TypeId?, [Problem]) {
     mutable val found = Found([], true, false, false, [:])
-    val scope = Scope(item, itemFile(db, item), params, -1, [], false)
-    val resolved = db.resolve(scope, written(t, n), if asResult => WholeResult else NoInterface, mutable found)
+    val scope = Scope(item, itemFile(db, item), params, None, [], false)
+    val resolved = db.resolveWritten(scope, written(t, n), if asResult => WholeResult else NoInterface, mutable found)
     (resolved, found.problems)
 }
 
@@ -473,7 +515,7 @@ def isType<X>(mutable db: Db<Tables<X>>, e: Entity): Bool {
 }
 
 // An alias's type worked out while following a chain of aliases, which `following` holds.
-private def follow<X>(mutable db: Db<Tables<X>>, item: Int, following: [Int], mutable found: Found): Int {
+private def follow<X>(mutable db: Db<Tables<X>>, item: ItemId, following: [ItemId], mutable found: Found): TypeId {
     if contains(following, item) {
         // Only an alias on the cycle names itself; one that leads into it is only unknown.
         if following[0] == item {
@@ -487,10 +529,13 @@ private def follow<X>(mutable db: Db<Tables<X>>, item: Int, following: [Int], mu
         found.intoCycle = found.intoCycle || known.intoCycle
         return known.of
     }
-    val d = db.declaration(item) ?? return db.errorType()
-    val scope = Scope(item, itemFile(db, item), [], -1, following ~ [item], false)
+    val target = match db.declaration(item) {
+        d: AliasDeclaration => d.target
+        _ => return db.errorType()
+    }
+    val scope = Scope(item, itemFile(db, item), [], None, following ~ [item], false)
     mutable val quiet = Found([], false, false, false, found.followed)
-    val t = db.resolve(scope, d.target, NoInterface, mutable quiet)
+    val t = db.resolve(scope, target, NoInterface, mutable quiet)
     found.followed = quiet.followed
     found.followed[item] = Followed(t, quiet.intoCycle, quiet.cyclic)
     found.cyclic = found.cyclic || quiet.cyclic
@@ -498,148 +543,179 @@ private def follow<X>(mutable db: Db<Tables<X>>, item: Int, following: [Int], mu
     t
 }
 
-private def computeAliasType<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
+private def computeAliasType<X>(mutable db: Db<Tables<X>>, key: Int): AliasTarget {
     mutable val found = Found([], false, false, false, [:])
-    val t = db.follow(item, [], mutable found)
-    db.tables.aliasTypes.store(item, if found.intoCycle => AliasTarget(db.errorType(), found.cyclic) else AliasTarget(t, false))
+    val t = db.follow(ItemId(key), [], mutable found)
+    if found.intoCycle => AliasTarget(db.errorType(), found.cyclic) else AliasTarget(t, false)
 }
 
 // ---- A header ----
 
-private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    val d = db.declaration(item) ?? return db.tables.headers.store(item, None)
-    val k = d.form
-    if k == Test {
-        return db.tables.headers.store(item, None)
+private def computeHeader<X>(mutable db: Db<Tables<X>>, key: Int): Header? {
+    val item = ItemId(key)
+    val d = db.declaration(item) ?? return None
+    if d is TestDeclaration {
+        return None
     }
     val file = itemFile(db, item)
     mutable val found = Found([], true, false, false, [:])
     // Nothing imports a companion test file, so what it declares is never seen outside it.
-    val exposes = !d.isPrivate && db.fileInfo(file).companionOf < 0 && (k == Function || k == NativeFunction || k == IntrinsicFunction
-        || k == Constant || k == TypeDecl || k == NativeType || k == Alias || k == Interface)
-    mutable val names: [String] = []
-    for p in d.typeParams {
-        names ~= [p.name]
-    }
-    val scope = Scope(item, file, names, if k == Interface => item else -1, [], exposes)
-    db.checkDeclaredName(scope, d, mutable found)
-    val typeParams = db.typeParameters(scope, d, mutable found)
-    mutable val params: [Parameter] = []
-    mutable val result = -1
-    mutable val interfaceResult = false
-    mutable val fields: [FieldType] = []
-    mutable val members: [MemberType] = []
-    mutable val target = -1
-    mutable val requires: [Int] = []
-    mutable val functions: [RequiredType] = []
-    mutable val conforming = -1
-    mutable val interfaces: [Int] = []
-    mutable val when: [WhenBound] = []
-    if k == Function || k == NativeFunction || k == IntrinsicFunction {
-        val hasBody = k == Function
-        for p in d.params {
-            val allowed = if hasBody && (p.annotation.form == WNamed || p.annotation.form == WJoined) => WholeParameter else NoInterface
-            params ~= [Parameter(p.name, db.resolve(scope, p.annotation, allowed, mutable found), p.isMutable)]
-        }
-        result = db.resolve(scope, d.result, if hasBody => WholeResult else NoInterface, mutable found)
-        interfaceResult = result >= 0 && namesInterface(db, result)
-        if d.name == "main" && hasBody {
-            db.checkMain(scope, d, params, result, mutable found)
-        }
-    } else if k == TypeDecl || k == NativeType || k == IntrinsicType {
-        fields = db.fieldTypes(scope, d.fields, mutable found)
-        val own = db.shape(item) ?? return db.tables.headers.store(item, None)
-        for m in d.members {
-            if !m.owned {
-                members ~= [MemberType(m.name, db.resolve(scope, m.written, NoInterface, mutable found), false, [])]
-            } else {
-                // The member's type parameters are the ones its shape says its fields mention, as
-                // what names it is held to.
-                mutable val args: [Int] = []
-                for s in own.members {
-                    if s.owned && s.name == m.name {
-                        for i in s.params {
-                            args ~= [db.tables.typeNumber(ParamOf(item, i, names[i]))]
-                        }
-                        break
-                    }
-                }
-                members ~= [MemberType(m.name, db.tables.typeNumber(NamedOf(item, m.name, m.name, args, false)), true,
-                    db.fieldTypes(scope, m.fields, mutable found))]
-            }
-        }
-    } else if k == Alias {
-        target = db.resolve(scope, d.target, NoInterface, mutable found)
-        if db.aliasType(item).cyclic {
-            problem(mutable found, scope, RecursiveAlias, "The alias `{d.name}` names itself, through what it names", d.nameStart,
-                d.nameEnd)
-        }
-    } else if k == Constant {
-        target = db.resolve(scope, d.target, NoInterface, mutable found)
-    } else if k == Interface {
-        requires = db.interfacesOf(scope, d.requires, mutable found)
-        for f in d.functions {
-            mutable val ps: [Parameter] = []
-            mutable val takesSelf = false
+    val seen = !d.isPrivate && db.fileInfo(file).companionOf == None
+    match d {
+        f: FunctionDeclaration => {
+            val scope = Scope(item, file, names(f.typeParams), None, [], seen)
+            val parameters = db.typeParameters(scope, f.typeParams, None, mutable found)
+            val hasBody = f.origin == Ordinary
+            mutable val params: [Parameter] = []
             for p in f.params {
-                val t = db.resolve(scope, p.annotation, NoInterface, mutable found)
-                takesSelf = takesSelf || mentionsSelf(db, t)
-                ps ~= [Parameter(p.name, t, p.isMutable)]
+                val allowed = if hasBody && (p.annotation.form == WNamed || p.annotation.form == WJoined) => WholeParameter else NoInterface
+                params ~= [Parameter(p.name, db.resolve(scope, p.annotation, allowed, mutable found), p.isMutable)]
             }
-            if !takesSelf {
-                problem(mutable found, scope, InvalidBound, "`{f.name}` has to take a `Self`, since a function is found by what it's " ~
-                    "given; for one that only returns a `Self`, take `of: Of<Self>` to say which type is meant", f.start, f.end)
+            val result = db.resolveWritten(scope, f.result, if hasBody => WholeResult else NoInterface, mutable found)
+            if f.name == "main" && hasBody {
+                db.checkMain(scope, f, params, result, mutable found)
             }
-            functions ~= [RequiredType(f.name, ps, db.resolve(scope, f.result, NoInterface, mutable found))]
+            val interfaceResult = match result {
+                Some(given) => namesInterface(db, given)
+                None => false
+            }
+            Some(FunctionHeader(parameters, params, result, interfaceResult, found.problems))
         }
-    } else if k == Conform {
-        conforming = db.resolve(scope, d.target, NoInterface, mutable found)
-        interfaces = db.interfacesOf(scope, d.requires, mutable found)
-        for w in d.when {
-            mutable val index = -1
-            for i in 0..length(names) {
-                if names[i] == w.name {
-                    index = i
-                }
+        t: TypeDeclaration => {
+            val own = names(t.typeParams)
+            val scope = Scope(item, file, own, None, [], seen && t.origin != Intrinsic)
+            if t.origin != Intrinsic {
+                checkDeclaredName(scope, d, mutable found)
             }
-            if index < 0 {
-                problem(mutable found, scope, UnknownWhenParameter, "`{w.name}` isn't a type parameter of this conformance; " ~
-                    "declare it in the `<>` after `conform`", w.start, w.end)
-                continue
-            }
-            mutable val already = false
-            for b in when {
-                already = already || b.param == index
-            }
-            if already {
-                problem(mutable found, scope, DuplicateDeclaration, "`{w.name}` has a `when` bound already; join its interfaces " ~
-                    "with `&`, as `{w.name}: A & B`", w.start, w.end)
-                continue
-            }
-            when ~= [WhenBound(index, db.interfacesOf(scope, w.bounds, mutable found))]
-        }
-        match typeOf(db, conforming) {
-            ParamOf(_, _, name) => {
-                mutable val own = true
-                for i in interfaces {
-                    match typeOf(db, i) {
-                        NamedOf(declaring, _, _, _, _) => {
-                            own = own && itemFile(db, declaring) == file
+            val parameters = db.typeParameters(scope, t.typeParams,
+                Some("A type's parameter can't have a bound yet; put the bound on the functions that need it"), mutable found)
+            val fields = db.fieldTypes(scope, t.fields, mutable found)
+            val shape = db.shape(item) ?? return None
+            mutable val members: [MemberType] = []
+            for m in t.members {
+                if !m.owned {
+                    members ~= [MemberType(m.name, db.resolve(scope, m.written, NoInterface, mutable found), false, [])]
+                } else {
+                    // The member's type parameters are the ones its shape says its fields mention, as
+                    // what names it is held to.
+                    mutable val args: [TypeId] = []
+                    for s in shape.members {
+                        if s.owned && s.name == m.name {
+                            for i in s.params {
+                                args ~= [db.tables.typeNumber(ParamOf(item, i, own[i]))]
+                            }
+                            break
                         }
-                        _ => ()
                     }
-                }
-                if !own {
-                    problem(mutable found, scope, ConformsTypeParameter, "`{name}` is a type parameter, so this would conform every " ~
-                        "type that meets its `when` bounds, which only the module that declares the interface can do",
-                        d.target.start, d.target.end)
+                    members ~= [MemberType(m.name, db.tables.typeNumber(NamedOf(item, m.name, m.name, args, false)), true,
+                        db.fieldTypes(scope, m.fields, mutable found))]
                 }
             }
-            _ => ()
+            Some(TypeHeader(parameters, fields, members, t.origin == Intrinsic, found.problems))
         }
+        a: AliasDeclaration => {
+            if a.isIntrinsic {
+                return Some(AliasHeader(None, []))
+            }
+            val scope = Scope(item, file, [], None, [], seen)
+            checkDeclaredName(scope, d, mutable found)
+            val target = db.resolveWritten(scope, a.target, NoInterface, mutable found)
+            if db.aliasType(item).cyclic {
+                problem(mutable found, scope, RecursiveAlias, "The alias `{a.name}` names itself, through what it names", a.nameStart,
+                    a.nameEnd)
+            }
+            Some(AliasHeader(target, found.problems))
+        }
+        c: ConstantDeclaration => {
+            val of = db.resolveWritten(Scope(item, file, [], None, [], seen), c.of, NoInterface, mutable found)
+            Some(ConstantHeader(of, found.problems))
+        }
+        i: InterfaceDeclaration => {
+            val scope = Scope(item, file, names(i.typeParams), Some(item), [], seen)
+            checkDeclaredName(scope, d, mutable found)
+            val parameters = db.typeParameters(scope, i.typeParams, Some("An interface's type parameter can't have a bound"), mutable found)
+            val requires = db.interfacesOf(scope, i.requires, mutable found)
+            mutable val functions: [RequiredType] = []
+            for f in i.functions {
+                mutable val ps: [Parameter] = []
+                mutable val takesSelf = false
+                for p in f.params {
+                    val t = db.resolve(scope, p.annotation, NoInterface, mutable found)
+                    takesSelf = takesSelf || mentionsSelf(db, t)
+                    ps ~= [Parameter(p.name, t, p.isMutable)]
+                }
+                if !takesSelf {
+                    problem(mutable found, scope, InvalidBound, "`{f.name}` has to take a `Self`, since a function is found by what it's " ~
+                        "given; for one that only returns a `Self`, take `of: Of<Self>` to say which type is meant", f.start, f.end)
+                }
+                functions ~= [RequiredType(f.name, ps, db.resolveWritten(scope, f.result, NoInterface, mutable found))]
+            }
+            Some(InterfaceHeader(parameters, requires, functions, found.problems))
+        }
+        c: ConformDeclaration => db.conformanceHeader(item, file, c, mutable found)
+        TestDeclaration => None
     }
-    db.tables.headers.store(item, Some(Header(k, typeParams, params, result, interfaceResult, fields, members, target, requires,
-        functions, conforming, interfaces, when, found.problems)))
+}
+
+private def names(ps: [WrittenParam]): [String] {
+    mutable val found: [String] = []
+    for p in ps {
+        found ~= [p.name]
+    }
+    found
+}
+
+private def conformanceHeader<X>(mutable db: Db<Tables<X>>, item: ItemId, file: FileId, d: ConformDeclaration, mutable found: Found): Header? {
+    val declared = names(d.typeParams)
+    val scope = Scope(item, file, declared, None, [], false)
+    val parameters = db.typeParameters(scope, d.typeParams,
+        Some("A conformance's type parameter takes its bounds in `when`, as `conform<T> Box<T>: Json when T: Json`"), mutable found)
+    val conforming = db.resolve(scope, d.conforming, NoInterface, mutable found)
+    val interfaces = db.interfacesOf(scope, d.interfaces, mutable found)
+    mutable val when: [WhenBound] = []
+    for w in d.when {
+        mutable val index = -1
+        for i in 0..length(declared) {
+            if declared[i] == w.name {
+                index = i
+            }
+        }
+        if index < 0 {
+            problem(mutable found, scope, UnknownWhenParameter, "`{w.name}` isn't a type parameter of this conformance; " ~
+                "declare it in the `<>` after `conform`", w.start, w.end)
+            continue
+        }
+        mutable val already = false
+        for b in when {
+            already = already || b.param == index
+        }
+        if already {
+            problem(mutable found, scope, DuplicateDeclaration, "`{w.name}` has a `when` bound already; join its interfaces " ~
+                "with `&`, as `{w.name}: A & B`", w.start, w.end)
+            continue
+        }
+        when ~= [WhenBound(index, db.interfacesOf(scope, w.bounds, mutable found))]
+    }
+    match typeOf(db, conforming) {
+        ParamOf(_, _, name) => {
+            mutable val own = true
+            for i in interfaces {
+                match typeOf(db, i) {
+                    NamedOf(declaring, _, _, _, _) => {
+                        own = own && itemFile(db, declaring) == file
+                    }
+                    _ => ()
+                }
+            }
+            if !own {
+                problem(mutable found, scope, ConformsTypeParameter, "`{name}` is a type parameter, so this would conform every " ~
+                    "type that meets its `when` bounds, which only the module that declares the interface can do",
+                    d.conforming.start, d.conforming.end)
+            }
+        }
+        _ => ()
+    }
+    Some(ConformHeader(parameters, conforming, interfaces, when, found.problems))
 }
 
 private def fieldTypes<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [WrittenValue], mutable found: Found): [FieldType] {
@@ -651,8 +727,8 @@ private def fieldTypes<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [WrittenV
 }
 
 // Each written type as an interface, as a bound or a conformance names them.
-private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Written], mutable found: Found): [Int] {
-    mutable val out: [Int] = []
+private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Written], mutable found: Found): [TypeId] {
+    mutable val out: [TypeId] = []
     for w in ws {
         val t = db.resolve(scope, w, InResult, mutable found)
         match typeOf(db, t) {
@@ -674,22 +750,22 @@ private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Writte
 }
 
 // A declared type's, alias's or interface's name can't be a built-in one.
-private def checkDeclaredName<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration, mutable found: Found): Unit {
-    val k = d.form
-    if (k == TypeDecl || k == NativeType || k == Alias || k == Interface) && isBuiltinName(d.name) {
+private def checkDeclaredName(scope: Scope, d: Declaration, mutable found: Found): Unit {
+    if isBuiltinName(d.name) {
         problem(mutable found, scope, DuplicateDeclaration, "'{d.name}' is a built-in name", d.nameStart, d.nameEnd)
     }
 }
 
 // A declaration's type parameters and their bounds: no two of one name, none named like a built-in
-// type or a type of its module, and bounds only on a module-level `def`'s.
-private def typeParameters<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration, mutable found: Found): [TypeParameter] {
+// type or a type of its module, and bounds only on a module-level `def`'s; `refused` is what to say
+// of a bound elsewhere.
+private def typeParameters<X>(mutable db: Db<Tables<X>>, scope: Scope, ps: [WrittenParam], refused: String?, mutable found: Found): [TypeParameter] {
     mutable val out: [TypeParameter] = []
-    for i in 0..length(d.typeParams) {
-        val p = d.typeParams[i]
+    for i in 0..length(ps) {
+        val p = ps[i]
         mutable val before = false
         for j in 0..i {
-            before = before || d.typeParams[j].name == p.name
+            before = before || ps[j].name == p.name
         }
         if before {
             problem(mutable found, scope, DuplicateDeclaration, "`{p.name}` is already a type parameter of this declaration", p.start,
@@ -700,13 +776,10 @@ private def typeParameters<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declar
             problem(mutable found, scope, DuplicateDeclaration, "`{p.name}` is already a type in this module, so it can't also name " ~
                 "a type parameter", p.start, p.end)
         }
-        if length(p.bounds) > 0 && d.form != Function && d.form != IntrinsicFunction {
-            val message = match d.form {
-                Conform => "A conformance's type parameter takes its bounds in `when`, as `conform<T> Box<T>: Json when T: Json`"
-                Interface => "An interface's type parameter can't have a bound"
-                _ => "A type's parameter can't have a bound yet; put the bound on the functions that need it"
+        if length(p.bounds) > 0 {
+            if val message = refused {
+                problem(mutable found, scope, InvalidBound, message, p.start, p.end)
             }
-            problem(mutable found, scope, InvalidBound, message, p.start, p.end)
         }
         out ~= [TypeParameter(p.name, db.interfacesOf(scope, p.bounds, mutable found))]
     }
@@ -714,7 +787,7 @@ private def typeParameters<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declar
 }
 
 // Whether a file declares a type, an alias or an interface of a name.
-private def declaresType<X>(mutable db: Db<Tables<X>>, file: Int, name: String): Bool {
+private def declaresType<X>(mutable db: Db<Tables<X>>, file: FileId, name: String): Bool {
     for d in db.declares(file, name) {
         if db.isType(d.entity) {
             return true
@@ -725,16 +798,16 @@ private def declaresType<X>(mutable db: Db<Tables<X>>, file: Int, name: String):
 
 // `main` takes nothing, or the program's arguments as a `[String]` it doesn't change, and returns
 // `Unit` or `Unit ! E`.
-private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration, params: [Parameter], result: Int,
+private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: FunctionDeclaration, params: [Parameter], result: TypeId?,
     mutable found: Found): Unit {
-    if result >= 0 {
+    if val given = result {
         val unit = db.builtinType("Unit")
-        val fallible = match typeOf(db, result) {
+        val fallible = match typeOf(db, given) {
             UnionOf(success, _) => success == unit
             UnresolvedType => true
             _ => false
         }
-        if result != unit && !fallible {
+        if given != unit && !fallible {
             problem(mutable found, scope, MainInvalidDefinition, "`main` must return `Unit`, or `Unit ! E` for an error type `E`",
                 d.nameStart, d.nameEnd)
         }
@@ -759,37 +832,45 @@ private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration
 
 // ---- What needs other items' headers ----
 
-private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    val h = db.header(item) ?? return db.tables.headerChecks.store(item, [])
-    val d = db.declaration(item) ?? return db.tables.headerChecks.store(item, [])
+private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem] {
+    val item = ItemId(key)
+    val h = db.header(item) ?? return []
+    val d = db.declaration(item) ?? return []
     mutable val found = Found([], true, false, false, [:])
-    val scope = Scope(item, itemFile(db, item), [], -1, [], false)
-    val k = h.form
-    if k == TypeDecl || k == NativeType {
-        db.checkBuildable(scope, h, d, mutable found)
-        if length(h.typeParams) > 0 {
-            db.checkGrowth(scope, h, d, mutable found)
+    val scope = Scope(item, itemFile(db, item), [], None, [], false)
+    match (h, d) {
+        (t: TypeHeader, td: TypeDeclaration) => {
+            if !t.isIntrinsic {
+                db.checkBuildable(scope, t, td, mutable found)
+                if length(t.typeParams) > 0 {
+                    db.checkGrowth(scope, t, td, mutable found)
+                }
+            }
         }
-    } else if k == Interface {
-        if val through = db.requirementCycle(item, h) {
-            problem(mutable found, scope, RequiresItself, "`{d.name}` requires itself{through}", d.nameStart, d.nameEnd)
+        (i: InterfaceHeader, _) => {
+            if val through = db.requirementCycle(item, i) {
+                problem(mutable found, scope, RequiresItself, "`{d.name}` requires itself{through}", d.nameStart, d.nameEnd)
+            }
         }
-    } else if k == Conform {
-        db.checkDecided(scope, h, d, mutable found)
-        for w in h.when {
-            db.checkBounds(scope, d.typeParams[w.param], w.bounds, mutable found)
+        (c: ConformHeader, cd: ConformDeclaration) => {
+            db.checkDecided(scope, c, cd, mutable found)
+            for w in c.when {
+                db.checkBounds(scope, cd.typeParams[w.param], w.bounds, mutable found)
+            }
         }
-    } else if k == Function || k == IntrinsicFunction {
-        for i in 0..length(h.typeParams) {
-            db.checkBounds(scope, d.typeParams[i], h.typeParams[i].bounds, mutable found)
+        (f: FunctionHeader, fd: FunctionDeclaration) => {
+            for i in 0..length(f.typeParams) {
+                db.checkBounds(scope, fd.typeParams[i], f.typeParams[i].bounds, mutable found)
+            }
         }
+        _ => ()
     }
-    db.tables.headerChecks.store(item, found.problems)
+    found.problems
 }
 
 // The arguments that are a generic type's own parameters.
-private def ownParams<X>(mutable db: Db<Tables<X>>, item: Int, h: Header): [Int] {
-    mutable val args: [Int] = []
+private def ownParams<X>(mutable db: Db<Tables<X>>, item: ItemId, h: TypeHeader): [TypeId] {
+    mutable val args: [TypeId] = []
     for i in 0..length(h.typeParams) {
         args ~= [db.tables.typeNumber(ParamOf(item, i, h.typeParams[i].name))]
     }
@@ -798,7 +879,7 @@ private def ownParams<X>(mutable db: Db<Tables<X>>, item: Int, h: Header): [Int]
 
 // For a member a sum declares, written `NamedOf` with the sum's parameters it takes, the indices
 // of those parameters.
-private def memberPositions<X>(db: Db<Tables<X>>, t: Int): [Int] {
+private def memberPositions<X>(db: Db<Tables<X>>, t: TypeId): [Int] {
     mutable val positions: [Int] = []
     match typeOf(db, t) {
         NamedOf(_, _, _, args, _) => {
@@ -824,10 +905,10 @@ private def memberPositions<X>(db: Db<Tables<X>>, t: Int): [Int] {
 // means it can't be built. Each starts at none and grows until nothing changes, so a type that
 // could only be built from a value of itself is left with none. A slot is an item reached, with
 // its header and its nodes from `bases[slot]`: the type's, then one for each member in order.
-type Building(slots: [Int: Int], items: [Int], headers: [Header], bases: [Int], needs: [[Int]], dependents: [[Int]],
+type Building(slots: [ItemId: Int], items: [ItemId], headers: [TypeHeader], bases: [Int], needs: [[Int]], dependents: [[Int]],
     queued: [Bool], queue: [Int])
 
-private def checkBuildable<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d: Declaration, mutable found: Found): Unit {
+private def checkBuildable<X>(mutable db: Db<Tables<X>>, scope: Scope, h: TypeHeader, d: TypeDeclaration, mutable found: Found): Unit {
     mutable val b = Building([:], [], [], [], [], [], [], [])
     _ = db.slotOf(mutable b, scope.item)
     mutable val next = 0
@@ -845,7 +926,7 @@ private def checkBuildable<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header
         }
     }
     val base = b.bases[0]
-    val ending = if d.form == NativeType => "; a native type holds a structure by value, so it can't contain itself"
+    val ending = if d.origin == Native => "; a native type holds a structure by value, so it can't contain itself"
         else "; an option or array field would end the recursion"
     if length(b.needs[base]) == 0 {
         val why = if length(h.members) == 0 => db.unbuildableField(mutable b, scope.item, h.fields) else "none of its members can be"
@@ -865,13 +946,13 @@ private def checkBuildable<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header
 
 // The slot of an item, given it and queued to be worked out the first time; -1 for one that isn't a
 // declared type, whose values need nothing.
-private def slotOf<X>(mutable db: Db<Tables<X>>, mutable b: Building, item: Int): Int {
+private def slotOf<X>(mutable db: Db<Tables<X>>, mutable b: Building, item: ItemId): Int {
     if val known = b.slots[item] {
         return known
     }
     mutable val s = -1
-    if val h = db.header(item) {
-        if h.form == TypeDecl || h.form == NativeType {
+    if val h = db.typeHeader(item) {
+        if !h.isIntrinsic {
             s = length(b.items)
             b.items ~= [item]
             b.headers ~= [h]
@@ -893,7 +974,7 @@ private def workOut<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int): 
     val item = b.items[s]
     val h = b.headers[s]
     val base = b.bases[s]
-    mutable val memo: [Int: [Int]] = [:]
+    mutable val memo: [TypeId: [Int]] = [:]
     mutable val changed = false
     mutable val sets: [Int] = []
     if length(h.members) == 0 {
@@ -921,8 +1002,8 @@ private def workOut<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int): 
     changed
 }
 
-private def fieldNeeds<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: Int, fields: [FieldType],
-    mutable memo: [Int: [Int]]): [Int] {
+private def fieldNeeds<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: ItemId, fields: [FieldType],
+    mutable memo: [TypeId: [Int]]): [Int] {
     mutable val sets = [0]
     for f in fields {
         sets = both(sets, db.canBuild(mutable b, s, within, f.of, mutable memo))
@@ -933,10 +1014,7 @@ private def fieldNeeds<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int
 // The sets of `within`'s type parameters any one of which being buildable makes a value of a type
 // buildable, by what's known so far, recording that the slot `s` (or -1 for none) depends on the
 // types it names. A type is worked out once for each time a slot is.
-private def canBuild<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: Int, t: Int, mutable memo: [Int: [Int]]): [Int] {
-    if t < 0 {
-        return [0]
-    }
+private def canBuild<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: ItemId, t: TypeId, mutable memo: [TypeId: [Int]]): [Int] {
     if val known = memo[t] {
         return known
     }
@@ -963,8 +1041,8 @@ private def canBuild<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, 
     sets
 }
 
-private def namedNeeds<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: Int, item: Int, member: String, args: [Int],
-    mutable memo: [Int: [Int]]): [Int] {
+private def namedNeeds<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int, within: ItemId, item: ItemId, member: String, args: [TypeId],
+    mutable memo: [TypeId: [Int]]): [Int] {
     val named = db.slotOf(mutable b, item)
     if named < 0 {
         return [0]
@@ -1006,9 +1084,9 @@ private def namedNeeds<X>(mutable db: Db<Tables<X>>, mutable b: Building, s: Int
 }
 
 // The first of some fields whose type can't be built, as a reason, once the needs are known.
-private def unbuildableField<X>(mutable db: Db<Tables<X>>, mutable b: Building, item: Int, fields: [FieldType]): String {
+private def unbuildableField<X>(mutable db: Db<Tables<X>>, mutable b: Building, item: ItemId, fields: [FieldType]): String {
     for f in fields {
-        mutable val memo: [Int: [Int]] = [:]
+        mutable val memo: [TypeId: [Int]] = [:]
         if length(db.canBuild(mutable b, -1, item, f.of, mutable memo)) == 0 {
             return "its field `{f.name}: {typeText(db, f.of)}` can't be"
         }
@@ -1057,7 +1135,7 @@ private def minimal(sets: [Int]): [Int] {
 // A use, in the declared type `from`, of the generic type `to` (a sum, for a member it declares) with
 // `args` in terms of `from`'s parameters, `positions[k]` being the parameter of `to` that `args[k]`
 // is for; and `field`, the field of `from` it's in when `from` is a product, else -1.
-type Use(from: Int, to: Int, member: String, name: String, args: [Int], positions: [Int], field: Int)
+type Use(from: ItemId, to: ItemId, member: String, name: String, args: [TypeId], positions: [Int], field: Int)
 
 // An edge from a type parameter to one of a type it uses, whose argument mentions the first; it grows
 // unless the argument is the parameter itself.
@@ -1065,13 +1143,13 @@ type Edge(to: Int, use: Int, grows: Bool)
 
 // The type parameters a generic type's own lead to by its uses and theirs, each a node: the slot of
 // an item reached has its header and its parameters' nodes from `bases[slot]`.
-type Growth(slots: [Int: Int], items: [Int], headers: [Header], bases: [Int], uses: [Use], edges: [[Edge]])
+type Growth(slots: [ItemId: Int], items: [ItemId], headers: [TypeHeader], bases: [Int], uses: [Use], edges: [[Edge]])
 
 // A generic type grows when following its uses leads from one of its parameters, through an edge
 // that grows, back to that parameter: around such a cycle the arguments get larger every time. With
 // none, around every cycle they only pass parameters along or swap them, and there are finitely
 // many instances. This is the D compiler's check, from one type's parameters.
-private def checkGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d: Declaration, mutable found: Found): Unit {
+private def checkGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: TypeHeader, d: TypeDeclaration, mutable found: Found): Unit {
     mutable val g = Growth([:], [], [], [], [], [])
     _ = db.growthSlot(mutable g, scope.item)
     mutable val next = 0
@@ -1093,13 +1171,13 @@ private def checkGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d
     }
 }
 
-private def growthSlot<X>(mutable db: Db<Tables<X>>, mutable g: Growth, item: Int): Int {
+private def growthSlot<X>(mutable db: Db<Tables<X>>, mutable g: Growth, item: ItemId): Int {
     if val known = g.slots[item] {
         return known
     }
     mutable val s = -1
-    if val h = db.header(item) {
-        if (h.form == TypeDecl || h.form == NativeType) && length(h.typeParams) > 0 {
+    if val h = db.typeHeader(item) {
+        if !h.isIntrinsic && length(h.typeParams) > 0 {
             s = length(g.items)
             g.items ~= [item]
             g.headers ~= [h]
@@ -1130,10 +1208,10 @@ private def loadUses<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int): U
     }
 }
 
-private def usesIn<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int, t: Int, field: Int): Unit {
+private def usesIn<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int, t: TypeId, field: Int): Unit {
     val from = g.items[s]
-    mutable val named: [Int] = []
-    mutable val seen = set<Int>()
+    mutable val named: [TypeId] = []
+    mutable val seen = set<TypeId>()
     db.namedIn(t, mutable named, mutable seen)
     for n in named {
         match typeOf(db, n) {
@@ -1178,7 +1256,7 @@ private def usesIn<X>(mutable db: Db<Tables<X>>, mutable g: Growth, s: Int, t: I
 }
 
 // The declared types in a type that mention a type parameter, outermost first, each once.
-private def namedIn<X>(db: Db<Tables<X>>, t: Int, mutable found: [Int], mutable seen: Set<Int>): Unit {
+private def namedIn<X>(db: Db<Tables<X>>, t: TypeId, mutable found: [TypeId], mutable seen: Set<TypeId>): Unit {
     if !hasParams(db, t) || seen.contains(t) {
         return
     }
@@ -1233,7 +1311,7 @@ private def way(g: Growth, start: Int, goal: Int): [Int]? {
 
 // Reported at the field a product's cycle starts in, or at a sum's name, with the instances
 // following the cycle leads to: around it twice, or once when it's long.
-private def reportGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d: Declaration, g: Growth, cycle: [Int],
+private def reportGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: TypeHeader, d: TypeDeclaration, g: Growth, cycle: [Int],
     mutable found: Found): Unit {
     mutable val current = db.ownParams(scope.item, h)
     val self = db.tables.typeNumber(NamedOf(scope.item, "", d.name, current, false))
@@ -1242,7 +1320,7 @@ private def reportGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, 
     for _ in 0..laps {
         for u in cycle {
             val use = g.uses[u]
-            mutable val args: [Int] = []
+            mutable val args: [TypeId] = []
             for a in use.args {
                 args ~= [db.substitute(a, use.from, current)]
             }
@@ -1265,8 +1343,8 @@ private def reportGrowth<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, 
 }
 
 // The interfaces an interface's requirements lead through back to it, as ", through `B`", or None.
-private def requirementCycle<X>(mutable db: Db<Tables<X>>, item: Int, h: Header): String? {
-    mutable val reached: [Int] = []
+private def requirementCycle<X>(mutable db: Db<Tables<X>>, item: ItemId, h: InterfaceHeader): String? {
+    mutable val reached: [ItemId] = []
     mutable val via: [Int] = []
     mutable val names: [String] = []
     for r in h.requires {
@@ -1291,7 +1369,8 @@ private def requirementCycle<X>(mutable db: Db<Tables<X>>, item: Int, h: Header)
             }
             return Some(if chain == "" => "" else ", through {chain}")
         }
-        if val other = db.header(at) {
+        // What's required may be a type, by mistake, which requires nothing.
+        if val other = db.interfaceHeader(at) {
             for r in other.requires {
                 match typeOf(db, r) {
                     NamedOf(further, _, name, _, _) => {
@@ -1312,8 +1391,8 @@ private def requirementCycle<X>(mutable db: Db<Tables<X>>, item: Int, h: Header)
 
 // Every type parameter of a conformance is in its type, or decided by a `when` bound on one that
 // is: in an argument of the bound's interface that only the interface's results mention.
-private def checkDecided<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, d: Declaration, mutable found: Found): Unit {
-    mutable val decided = if h.conforming >= 0 => paramsIn(db, h.conforming, scope.item) else []
+private def checkDecided<X>(mutable db: Db<Tables<X>>, scope: Scope, h: ConformHeader, d: ConformDeclaration, mutable found: Found): Unit {
+    mutable val decided = paramsIn(db, h.conforming, scope.item)
     mutable val changed = true
     while changed {
         changed = false
@@ -1324,7 +1403,7 @@ private def checkDecided<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, 
             for b in w.bounds {
                 match typeOf(db, b) {
                     NamedOf(iface, _, _, args, true) => {
-                        val ih = db.header(iface) ?? continue
+                        val ih = db.interfaceHeader(iface) ?? continue
                         val only = resultsOnly(db, iface, ih)
                         for i in 0..length(args) {
                             if i < length(only) && only[i] {
@@ -1354,7 +1433,7 @@ private def checkDecided<X>(mutable db: Db<Tables<X>>, scope: Scope, h: Header, 
 
 // Two bounds on one parameter to one interface that differ only where the interface's results alone
 // mention its arguments can't both hold, since a type has one conformance to it.
-private def checkBounds<X>(mutable db: Db<Tables<X>>, scope: Scope, p: WrittenParam, bounds: [Int], mutable found: Found): Unit {
+private def checkBounds<X>(mutable db: Db<Tables<X>>, scope: Scope, p: WrittenParam, bounds: [TypeId], mutable found: Found): Unit {
     for i in 0..length(bounds) {
         for j in 0..i {
             match (typeOf(db, bounds[j]), typeOf(db, bounds[i])) {
@@ -1362,7 +1441,7 @@ private def checkBounds<X>(mutable db: Db<Tables<X>>, scope: Scope, p: WrittenPa
                     if a != b || first == second {
                         continue
                     }
-                    val ih = db.header(a) ?? continue
+                    val ih = db.interfaceHeader(a) ?? continue
                     val only = resultsOnly(db, a, ih)
                     mutable val sameElsewhere = true
                     for k in 0..length(first) {

@@ -1,0 +1,47 @@
+type Pair(file: Int, name: String)
+
+test "a value gets the next number the first time it is seen, and the same one after" {
+    mutable val paths: Pool<String> = newPool()
+    expect(paths.intern("a/b.ag") == 0)
+    expect(paths.intern("a/c.ag") == 1)
+    expect(paths.intern("a/b.ag") == 0)
+}
+
+test "a number names its value" {
+    mutable val paths: Pool<String> = newPool()
+    val b = paths.intern("a/b.ag")
+    val c = paths.intern("a/c.ag")
+    expect(get(paths, c) == "a/c.ag")
+    expect(get(paths, b) == "a/b.ag")
+}
+
+test "finding a value doesn't give it a number" {
+    mutable val paths: Pool<String> = newPool()
+    expect(find(paths, "a.ag") == None)
+    val a = paths.intern("a.ag")
+    expect(a == 0)
+    expect(find(paths, "a.ag") == Some(a))
+}
+
+test "a value of several parts is numbered by what it is" {
+    mutable val pairs: Pool<Pair> = newPool()
+    val first = pairs.intern(Pair(1, "size"))
+    expect(pairs.intern(Pair(2, "size")) != first)
+    expect(pairs.intern(Pair(1, "length")) != first)
+    expect(pairs.intern(Pair(1, "size")) == first)
+    expect(get(pairs, first) == Pair(1, "size"))
+}
+
+test "numbers hold while values are added in between" {
+    mutable val paths: Pool<String> = newPool()
+    val first = paths.intern("first")
+    mutable val numbers: [Int] = []
+    for i in 0..1000 {
+        numbers ~= [paths.intern("file{i}")]
+    }
+    expect(paths.intern("first") == first)
+    for i in 0..1000 {
+        expect(paths.intern("file{i}") == numbers[i])
+        expect(get(paths, numbers[i]) == "file{i}")
+    }
+}
