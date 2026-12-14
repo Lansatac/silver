@@ -9,12 +9,12 @@ import silver.queries.tables
 import std.set
 
 // The number of a type, given it the first time, when its facts are worked out from its parts'.
-def typeNumber<X>(mutable tables: Tables<X>, data: TypeData): Int {
+def typeNumber<X>(mutable tables: Tables<X>, data: TypeData): TypeId {
     val number = tables.types.intern(data)
     if number == length(tables.typeFacts) {
         tables.typeFacts ~= [factsOf(tables.typeFacts, data)]
     }
-    number
+    TypeId(number)
 }
 
 private val sizeCap: Int = 1000000000
@@ -44,7 +44,7 @@ private def factsOf(known: [TypeFacts], data: TypeData): TypeFacts {
         _ => ()
     }
     for p in partsOfData(data) {
-        val f = known[p]
+        val f = known[p.n]
         size = if size + f.size > sizeCap => sizeCap else size + f.size
         hasParams = hasParams || f.hasParams
         hasSelf = hasSelf || f.hasSelf
@@ -54,13 +54,13 @@ private def factsOf(known: [TypeFacts], data: TypeData): TypeFacts {
     TypeFacts(size, hasParams, hasSelf, hasInterface, hasUnknown)
 }
 
-private def factsAbout<X>(db: Db<Tables<X>>, t: Int): TypeFacts => if t < 0 => TypeFacts(1, false, false, false, true) else db.tables.typeFacts[t]
+private def factsAbout<X>(db: Db<Tables<X>>, t: TypeId): TypeFacts => db.tables.typeFacts[t.n]
 
-def typeOf<X>(db: Db<Tables<X>>, t: Int): TypeData => if t < 0 => UnresolvedType else db.tables.types.get(t)
+def typeOf<X>(db: Db<Tables<X>>, t: TypeId): TypeData => db.tables.types.get(t.n)
 
-def errorType<X>(mutable db: Db<Tables<X>>): Int => db.tables.typeNumber(UnresolvedType)
+def errorType<X>(mutable db: Db<Tables<X>>): TypeId => db.tables.typeNumber(UnresolvedType)
 
-def builtinType<X>(mutable db: Db<Tables<X>>, name: String): Int => db.tables.typeNumber(BuiltinType(name))
+def builtinType<X>(mutable db: Db<Tables<X>>, name: String): TypeId => db.tables.typeNumber(BuiltinType(name))
 
 // The built-in types by the names they're written with, and what each is: `Int64` is `Int`,
 // `UInt64` is `UInt` and `Float64` is `Float`.
@@ -79,7 +79,7 @@ def isBuiltinName(name: String): Bool => builtinNamed(name) != None || name == "
 
 // A type as the D compiler writes it in messages: `Int?`, `[Int]`, `[String: Int]`, `(Int, Bool)`,
 // `(mutable Int) -> Int`, `Int ! A | B`, `Box<Int>`, `Range<Int> & Sized`.
-def typeText<X>(db: Db<Tables<X>>, t: Int): String => match typeOf(db, t) {
+def typeText<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db, t) {
     BuiltinType(name) => name
     NamedOf(_, _, name, args, _) => if length(args) == 0 => name else "{name}<{texts(db, args, ", ")}>"
     ParamOf(_, _, name) => name
@@ -111,7 +111,7 @@ def typeText<X>(db: Db<Tables<X>>, t: Int): String => match typeOf(db, t) {
     UnresolvedType => "Error"
 }
 
-private def texts<X>(db: Db<Tables<X>>, ts: [Int], between: String): String {
+private def texts<X>(db: Db<Tables<X>>, ts: [TypeId], between: String): String {
     mutable val out = ""
     for i in 0..length(ts) {
         if i > 0 {
@@ -122,18 +122,18 @@ private def texts<X>(db: Db<Tables<X>>, ts: [Int], between: String): String {
     out
 }
 
-private def needsParensInOption<X>(db: Db<Tables<X>>, t: Int): Bool => match typeOf(db, t) {
+private def needsParensInOption<X>(db: Db<Tables<X>>, t: TypeId): Bool => match typeOf(db, t) {
     OptionOf(_) | FunctionOf(_, _, _) | UnionOf(_, _) | JoinedOf(_) => true
     _ => false
 }
 
-private def grouped<X>(db: Db<Tables<X>>, t: Int): String => match typeOf(db, t) {
+private def grouped<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db, t) {
     UnionOf(_, _) | FunctionOf(_, _, _) => "({typeText(db, t)})"
     _ => typeText(db, t)
 }
 
 // A type with the type parameters of `owner` replaced by `args`, the `index`th by `args[index]`.
-def substitute<X>(mutable db: Db<Tables<X>>, t: Int, owner: Int, args: [Int]): Int {
+def substitute<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: Int, args: [TypeId]): TypeId {
     if !hasParams(db, t) {
         return t
     }
@@ -166,8 +166,8 @@ def substitute<X>(mutable db: Db<Tables<X>>, t: Int, owner: Int, args: [Int]): I
     }
 }
 
-def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [Int], owner: Int, args: [Int]): [Int] {
-    mutable val out: [Int] = []
+def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [TypeId], owner: Int, args: [TypeId]): [TypeId] {
+    mutable val out: [TypeId] = []
     for t in ts {
         out ~= [db.substitute(t, owner, args)]
     }
@@ -175,9 +175,9 @@ def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [Int], owner: Int, args: [In
 }
 
 // The types directly inside a type: its arguments, elements, parameters and result, and the like.
-def partsOf<X>(db: Db<Tables<X>>, t: Int): [Int] => partsOfData(typeOf(db, t))
+def partsOf<X>(db: Db<Tables<X>>, t: TypeId): [TypeId] => partsOfData(typeOf(db, t))
 
-private def partsOfData(data: TypeData): [Int] => match data {
+private def partsOfData(data: TypeData): [TypeId] => match data {
     NamedOf(_, _, _, args, _) => args
     OptionOf(inner) => [inner]
     ArrayOf(element) => [element]
@@ -190,29 +190,29 @@ private def partsOfData(data: TypeData): [Int] => match data {
 }
 
 // How many types make up a type, itself included, up to a billion.
-def typeSize<X>(db: Db<Tables<X>>, t: Int): Int => factsAbout(db, t).size
+def typeSize<X>(db: Db<Tables<X>>, t: TypeId): Int => factsAbout(db, t).size
 
 // Whether a type mentions a type parameter of anything.
-def hasParams<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasParams
+def hasParams<X>(db: Db<Tables<X>>, t: TypeId): Bool => factsAbout(db, t).hasParams
 
 // Whether a type names an interface anywhere in it.
-def namesInterface<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasInterface
+def namesInterface<X>(db: Db<Tables<X>>, t: TypeId): Bool => factsAbout(db, t).hasInterface
 
 // Whether a type is, or has in it, a type that isn't known.
-def mentionsUnknown<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasUnknown
+def mentionsUnknown<X>(db: Db<Tables<X>>, t: TypeId): Bool => factsAbout(db, t).hasUnknown
 
 // Whether a type mentions `Self`.
-def mentionsSelf<X>(db: Db<Tables<X>>, t: Int): Bool => factsAbout(db, t).hasSelf
+def mentionsSelf<X>(db: Db<Tables<X>>, t: TypeId): Bool => factsAbout(db, t).hasSelf
 
 // The indices of `owner`'s type parameters a type mentions, each once, in the order met.
-def paramsIn<X>(db: Db<Tables<X>>, t: Int, owner: Int): [Int] {
+def paramsIn<X>(db: Db<Tables<X>>, t: TypeId, owner: Int): [Int] {
     mutable val found: [Int] = []
-    mutable val seen = set<Int>()
+    mutable val seen = set<TypeId>()
     db.collectParams(t, owner, mutable found, mutable seen)
     found
 }
 
-private def collectParams<X>(db: Db<Tables<X>>, t: Int, owner: Int, mutable found: [Int], mutable seen: Set<Int>): Unit {
+private def collectParams<X>(db: Db<Tables<X>>, t: TypeId, owner: Int, mutable found: [Int], mutable seen: Set<TypeId>): Unit {
     if !hasParams(db, t) || seen.contains(t) {
         return
     }
@@ -232,6 +232,15 @@ private def collectParams<X>(db: Db<Tables<X>>, t: Int, owner: Int, mutable foun
 }
 
 def contains(xs: [Int], x: Int): Bool {
+    for y in xs {
+        if y == x {
+            return true
+        }
+    }
+    false
+}
+
+def contains(xs: [TypeId], x: TypeId): Bool {
     for y in xs {
         if y == x {
             return true

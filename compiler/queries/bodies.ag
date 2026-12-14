@@ -60,11 +60,11 @@ def bodyProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
     found
 }
 
-// The type of a node of the item's syntax, -1 for one that isn't an expression.
-def typeAt(b: Body, node: Int): Int => if node > 0 && node < length(b.types) => b.types[node] else -1
+// The type of a node of the item's syntax, None for one that isn't an expression.
+def typeAt(b: Body, node: Int): TypeId? => if node > 0 && node < length(b.types) => b.types[node] else None
 
 // The type a node lands as, which is its own type unless a promotion makes it another.
-def landsAt(b: Body, node: Int): Int => if node > 0 && node < length(b.landsAs) && b.landsAs[node] >= 0 => b.landsAs[node]
+def landsAt(b: Body, node: Int): TypeId? => if node > 0 && node < length(b.landsAs) && b.landsAs[node] != None => b.landsAs[node]
     else typeAt(b, node)
 
 def meaningAt(b: Body, node: Int): Meaning => if node > 0 && node < length(b.meanings) => b.meanings[node] else NoMeaning
@@ -75,18 +75,18 @@ def choiceAt(b: Body, node: Int): Choice => if node > 0 && node < length(b.choic
 
 // What a place asks of the value that lands in it: nothing, a type, or nothing because the value is
 // dropped where `Unit` is expected.
-type Want = Free | Wanted(of: Int) | Dropped
+type Want = Free | Wanted(of: TypeId) | Dropped
 
 // What a body is checked in that doesn't change while it is: the item, its file and syntax, the
 // type parameters in scope, the modules whose names can start a qualified name, the types every body
 // names, and whether its problems are kept, which they aren't when it has a syntax error, since
 // what's lost in a broken statement would be reported again where it's used.
-type Context(item: Int, file: Int, t: Tree, typeParams: [String], modules: [String], unit: Int, never: Int, unknown: Int,
-    bool: Int, int: Int, float: Int, string: Int, char: Int, quiet: Bool)
+type Context(item: Int, file: Int, t: Tree, typeParams: [String], modules: [String], unit: TypeId, never: TypeId, unknown: TypeId,
+    bool: TypeId, int: TypeId, float: TypeId, string: TypeId, char: TypeId, quiet: Bool)
 
 // A local in scope: its name, the node that binds it, its type, and whether it's a nested `def`, and
 // one of several of its name in its block, which are overloads.
-type Local(name: String, binding: Int, of: Int, isDef: Bool, overloaded: Bool)
+type Local(name: String, binding: Int, of: TypeId, isDef: Bool, overloaded: Bool)
 
 // A function being checked, the item's own or a lambda or a nested `def` in it: what its body and
 // its `return`s are checked against, and how many loops of its own are around the node being checked.
@@ -95,7 +95,7 @@ type Level(body: Want, returns: Want, loops: Int)
 // What a check has found so far, by node, and where it is: the locals in scope with where each
 // scope's start, the functions being checked, the names of the functions bounds supply, and what
 // names mean in the module, kept for the body's check.
-type Checker(types: [Int], landsAs: [Int], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem],
+type Checker(types: [TypeId?], landsAs: [TypeId?], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem],
     locals: [Local], scopes: [Int], levels: [Level], bound: [String], names: [String: Names], byName: [String: [Int]])
 
 // ---- Working out a body ----
@@ -118,11 +118,11 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
     val cx = Context(item, file, t, names, db.visibleModules(file), db.builtinType("Unit"), db.builtinType("Never"),
         db.errorType(), db.builtinType("Bool"), db.builtinType("Int"), db.builtinType("Float"), db.builtinType("String"),
         db.builtinType("Char"), length(errors(t)) > 0)
-    mutable val types: [Int] = []
+    mutable val types: [TypeId?] = []
     mutable val meanings: [Meaning] = []
     mutable val choices: [Choice] = []
     for _ in 0..nodeCount(t) {
-        types ~= [-1]
+        types ~= [None]
         meanings ~= [NoMeaning]
         choices ~= [NoChoice]
     }
@@ -131,11 +131,14 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
         c.levels ~= [Level(Dropped, Wanted(cx.unit), 0)]
         _ = db.check(cx, mutable c, testBody(t, top), Dropped)
     } else if k == Constant {
-        val target = match h {
+        val target: TypeId? = match h {
             constant: ConstantHeader => constant.of
-            _ => -1
+            _ => None
         }
-        val want = if target >= 0 => Wanted(target) else Free
+        val want = match target {
+            Some(of) => Wanted(of)
+            None => Free
+        }
         c.levels ~= [Level(want, Free, 0)]
         _ = db.check(cx, mutable c, constantValue(t, top), want)
     } else {
@@ -143,7 +146,7 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
             function: FunctionHeader => function
             _ => return None
         }
-        val (bodyWant, returns) = wants(cx, if known.interfaceResult => -1 else known.result)
+        val (bodyWant, returns) = wants(cx, if known.interfaceResult => None else known.result)
         c.levels ~= [Level(bodyWant, returns, 0)]
         db.boundFunctions(known, mutable c)
         val params = functionParams(t, top)
@@ -161,10 +164,12 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
 
 // What a function's body and its `return`s are checked against, for a written result: nothing when
 // there's none, a type, or for `Unit` a body whose value is dropped and returns of a `Unit`.
-private def wants(cx: Context, result: Int): (Want, Want) =>
-    if result < 0 || result == cx.unknown => (Free, Free)
-    else if result == cx.unit => (Dropped, Wanted(cx.unit))
-    else (Wanted(result), Wanted(result))
+private def wants(cx: Context, result: TypeId?): (Want, Want) {
+    val written = result ?? return (Free, Free)
+    if written == cx.unknown => (Free, Free)
+    else if written == cx.unit => (Dropped, Wanted(cx.unit))
+    else (Wanted(written), Wanted(written))
+}
 
 // The modules a qualified name in a file can start with: those it imports, its own, and `lang` and
 // the prelude where it sees them.
@@ -185,7 +190,7 @@ private def visibleModules<X>(mutable db: Db<Tables<X>>, file: Int): [String] {
 // The names of the functions a function's bounds supply, and the interfaces its parameters are
 // written as, with those of every interface they require.
 private def boundFunctions<X>(mutable db: Db<Tables<X>>, h: FunctionHeader, mutable c: Checker): Unit {
-    mutable val interfaces: [Int] = []
+    mutable val interfaces: [TypeId] = []
     for p in h.typeParams {
         interfaces ~= p.bounds
     }
@@ -197,7 +202,7 @@ private def boundFunctions<X>(mutable db: Db<Tables<X>>, h: FunctionHeader, muta
     db.addBoundFunctions(interfaces, mutable c)
 }
 
-private def addBoundFunctions<X>(mutable db: Db<Tables<X>>, interfaces: [Int], mutable c: Checker): Unit {
+private def addBoundFunctions<X>(mutable db: Db<Tables<X>>, interfaces: [TypeId], mutable c: Checker): Unit {
     mutable val pending = interfaces
     mutable val seen = set<Int>()
     while length(pending) > 0 {
@@ -274,7 +279,7 @@ private def addLoops(mutable c: Checker, by: Int): Unit {
 // Declares a local whose name is token `name`, bound by node `binding`. Two of one name in a scope
 // are `duplicate`, and a name of a local of an enclosing scope is hidden, which is an error too.
 // Several nested `def`s of one name in a block are overloads of each other.
-private def declare(cx: Context, mutable c: Checker, name: Int, binding: Int, of: Int, isDef: Bool, duplicate: Code,
+private def declare(cx: Context, mutable c: Checker, name: Int, binding: Int, of: TypeId, isDef: Bool, duplicate: Code,
     duplicateMessage: String): Unit {
     val text = tokenText(cx.t, name)
     if text == "_" {
@@ -301,7 +306,7 @@ private def declare(cx: Context, mutable c: Checker, name: Int, binding: Int, of
 
 // A parameter of the item's function, a lambda or a nested `def`: a name, or a tuple pattern taking
 // its argument apart.
-private def bindParameter<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Int, of: Int): Unit {
+private def bindParameter<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Int, of: TypeId): Unit {
     val k = kind(cx.t, p)
     if k == Param {
         cx.declare(mutable c, mainToken(cx.t, p), p, of, false, DuplicateParameter, "'{tokenText(cx.t, mainToken(cx.t, p))}' is " ~
@@ -313,7 +318,7 @@ private def bindParameter<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
 
 // Declares what a pattern binds, as `val` would, each name with its part of `of` where that's known.
 // Of several alternatives, a name is declared once.
-private def bindPattern<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Int, of: Int, inAlternatives: Bool): Unit {
+private def bindPattern<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Int, of: TypeId, inAlternatives: Bool): Unit {
     if p == 0 {
         return
     }
@@ -361,15 +366,15 @@ private def declaredHere<X>(db: Db<Tables<X>>, c: Checker, name: String): Bool {
 }
 
 // A type written in the body, with what's wrong with it.
-private def writtenType<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int =>
+private def writtenType<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId =>
     db.writtenAs(cx, mutable c, n, false)
 
-private def writtenAs<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, asResult: Bool): Int {
+private def writtenAs<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, asResult: Bool): TypeId {
     val (resolved, found) = db.bodyType(cx.item, cx.typeParams, cx.t, n, asResult)
     if !cx.quiet {
         c.problems ~= found
     }
-    if resolved < 0 => cx.unknown else resolved
+    resolved ?? cx.unknown
 }
 
 private def problem(cx: Context, mutable c: Checker, code: Code, message: String, n: Int): Unit =>
@@ -479,7 +484,7 @@ private def oneEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 // The type of a declaration used as a value: a constant's; a function's that isn't generic; a
 // marker's, which for one a sum declares is the sum's; a type with no fields' own value; a
 // constructor's that isn't generic. Anything else is unknown here.
-private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, e: Entity): Int {
+private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, e: Entity): TypeId {
     val shape = db.shape(e.item) ?? return cx.unknown
     if e.member != "" {
         if db.memberHasFields(e) || length(shape.typeParams) > 0 {
@@ -490,20 +495,21 @@ private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, e: Entity): Int {
     match shape.kind {
         ConstantItem => {
             val h = db.constantHeader(e.item) ?? return cx.unknown
-            if h.of < 0 => cx.unknown else h.of
+            h.of ?? cx.unknown
         }
         FunctionItem => {
             val h = db.functionHeader(e.item) ?? return cx.unknown
-            if isGeneric(db, h) || h.interfaceResult || h.result < 0 {
+            val result = h.result ?? return cx.unknown
+            if isGeneric(db, h) || h.interfaceResult {
                 return cx.unknown
             }
-            mutable val params: [Int] = []
+            mutable val params: [TypeId] = []
             mutable val mutables: [Bool] = []
             for p in h.params {
                 params ~= [p.of]
                 mutables ~= [p.isMutable]
             }
-            db.tables.typeNumber(FunctionOf(params, mutables, h.result))
+            db.tables.typeNumber(FunctionOf(params, mutables, result))
         }
         TypeItem => {
             val d = db.typeDeclaration(e.item) ?? return cx.unknown
@@ -515,7 +521,7 @@ private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, e: Entity): Int {
                 return if d.origin == Ordinary => own else cx.unknown
             }
             val h = db.typeHeader(e.item) ?? return cx.unknown
-            mutable val params: [Int] = []
+            mutable val params: [TypeId] = []
             mutable val mutables: [Bool] = []
             for f in h.fields {
                 params ~= [f.of]
@@ -554,7 +560,7 @@ private def memberHasFields<X>(mutable db: Db<Tables<X>>, e: Entity): Bool {
 
 // The fields a value of a type has, its type's own and a sum's shared ones, with the type's arguments
 // put in; None when this layer can't say, which is never reported.
-private def fieldsOf<X>(mutable db: Db<Tables<X>>, t: Int): [FieldType]? {
+private def fieldsOf<X>(mutable db: Db<Tables<X>>, t: TypeId): [FieldType]? {
     match typeOf(db, t) {
         BuiltinType(name) => if name == "Never" => None else Some([])
         NamedOf(item, member, _, args, isInterface) => {
@@ -570,7 +576,7 @@ private def fieldsOf<X>(mutable db: Db<Tables<X>>, t: Int): [FieldType]? {
                 return Some(db.substituted(h.fields, item, args))
             }
             // A member's arguments are the sum's parameters its fields mention, in order.
-            mutable val full: [Int] = []
+            mutable val full: [TypeId] = []
             for _ in shape.typeParams {
                 full ~= [db.errorType()]
             }
@@ -594,7 +600,7 @@ private def fieldsOf<X>(mutable db: Db<Tables<X>>, t: Int): [FieldType]? {
     }
 }
 
-private def substituted<X>(mutable db: Db<Tables<X>>, fields: [FieldType], owner: Int, args: [Int]): [FieldType] {
+private def substituted<X>(mutable db: Db<Tables<X>>, fields: [FieldType], owner: Int, args: [TypeId]): [FieldType] {
     mutable val out: [FieldType] = []
     for f in fields {
         out ~= [FieldType(f.name, if length(args) == 0 => f.of else db.substitute(f.of, owner, args))]
@@ -619,7 +625,7 @@ private def rootOf(t: Tree, n: Int): Int => if kind(t, n) == Member => rootOf(t,
 // Checks node `n` against what `want` asks of it and records what it is. The answer is the type it
 // lands as: what was wanted, `Unit` for a dropped value, its own type when nothing was wanted, `Never`
 // when it doesn't finish, and the unknown type when it isn't known or is wrong.
-private def check<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int {
+private def check<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): TypeId {
     if n == 0 {
         return cx.unknown
     }
@@ -641,10 +647,10 @@ private def check<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker,
     }
 }
 
-private def checkFree<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int => db.check(cx, mutable c, n, Free)
+private def checkFree<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId => db.check(cx, mutable c, n, Free)
 
 // Records `own` as node `n`'s type and lands it where `want` says.
-private def land<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, own: Int, want: Want): Int {
+private def land<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, own: TypeId, want: Want): TypeId {
     c.types[n] = own
     match want {
         Free => own
@@ -656,7 +662,7 @@ private def land<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, 
     }
 }
 
-private def landIn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, own: Int, x: Int): Int {
+private def landIn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, own: TypeId, x: TypeId): TypeId {
     if own == cx.unknown {
         return own
     }
@@ -670,8 +676,7 @@ private def landIn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
         Undecided => x
         DoesNotFit => {
             // A member a sum declares, built where the member is expected, is the member.
-            val member = db.builtMember(c, n)
-            if member >= 0 {
+            if val member = db.builtMember(c, n) {
                 match db.fit(member, x) {
                     Fits(steps) => {
                         c.types[n] = member
@@ -690,26 +695,26 @@ private def landIn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
 }
 
 // The member a node builds, as a marker or a constructor of a member a sum that isn't generic
-// declares, whose own type is the sum's; else -1.
-private def builtMember<X>(mutable db: Db<Tables<X>>, c: Checker, n: Int): Int {
+// declares, whose own type is the sum's; else None.
+private def builtMember<X>(mutable db: Db<Tables<X>>, c: Checker, n: Int): TypeId? {
     val e = match c.meanings[n] {
         MeansEntity(entity) => entity
         _ => match c.choices[n] {
             Constructs(entity, _) => entity
-            _ => return -1
+            _ => return None
         }
     }
     if e.member == "" {
-        return -1
+        return None
     }
-    val shape = db.shape(e.item) ?? return -1
-    if length(shape.typeParams) > 0 => -1 else db.tables.typeNumber(NamedOf(e.item, e.member, e.member, [], false))
+    val shape = db.shape(e.item) ?? return None
+    if length(shape.typeParams) > 0 => None else Some(db.tables.typeNumber(NamedOf(e.item, e.member, e.member, [], false)))
 }
 
 // A number literal: its default type where that fits or nothing's expected, and otherwise, where a
 // number type is expected through any option and error-union layers, that type, its range checked
 // by a later layer. Against anything else it's left to that layer.
-private def checkNumber<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want, default: Int): Int {
+private def checkNumber<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want, default: TypeId): TypeId {
     val x = match want {
         Wanted(of) => of
         _ => return db.land(cx, mutable c, n, default, want)
@@ -717,26 +722,27 @@ private def checkNumber<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
     match db.fit(default, x) {
         Fits(_) => db.land(cx, mutable c, n, default, want)
         _ => {
-            val core = db.numberIn(x)
-            if core < 0 || (default == cx.float && !isFloat(db, core)) {
-                c.types[n] = cx.unknown
-                return cx.unknown
+            if val core = db.numberIn(x) {
+                if default != cx.float || isFloat(db, core) {
+                    c.types[n] = core
+                    if core != x {
+                        c.landsAs[n] = x
+                    }
+                    return x
+                }
             }
-            c.types[n] = core
-            if core != x {
-                c.landsAs[n] = x
-            }
-            x
+            c.types[n] = cx.unknown
+            cx.unknown
         }
     }
 }
 
-// The number type an expected type has inside its option and error-union layers, or -1.
-private def numberIn<X>(db: Db<Tables<X>>, x: Int): Int => match typeOf(db, x) {
+// The number type an expected type has inside its option and error-union layers, or None.
+private def numberIn<X>(db: Db<Tables<X>>, x: TypeId): TypeId? => match typeOf(db, x) {
     OptionOf(inner) => db.numberIn(inner)
     UnionOf(success, _) => db.numberIn(success)
-    BuiltinType(name) => if isNumber(name) => x else -1
-    _ => -1
+    BuiltinType(name) => if isNumber(name) => Some(x) else None
+    _ => None
 }
 
 private def isNumber(name: String): Bool => match name {
@@ -744,11 +750,11 @@ private def isNumber(name: String): Bool => match name {
     _ => false
 }
 
-private def isFloat<X>(db: Db<Tables<X>>, t: Int): Bool => typeOf(db, t) == BuiltinType("Float") || typeOf(db, t) == BuiltinType("Float32")
+private def isFloat<X>(db: Db<Tables<X>>, t: TypeId): Bool => typeOf(db, t) == BuiltinType("Float") || typeOf(db, t) == BuiltinType("Float32")
 
 // The type of an expression whose type doesn't depend on what's expected of it, or that this layer
 // checks only with nothing expected.
-private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
+private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId {
     match kind(cx.t, n) {
         Identifier => db.checkName(cx, mutable c, n)
         BoolLiteral => cx.bool
@@ -834,7 +840,7 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
 
 // What a `for` over a value of a type gives: an array's elements, a string's characters, and
 // otherwise what a later layer works out.
-private def elementOf<X>(db: Db<Tables<X>>, cx: Context, t: Int): Int => match typeOf(db, t) {
+private def elementOf<X>(db: Db<Tables<X>>, cx: Context, t: TypeId): TypeId => match typeOf(db, t) {
     ArrayOf(element) => element
     BuiltinType(name) => if name == "String" => cx.char else cx.unknown
     _ => cx.unknown
@@ -842,7 +848,7 @@ private def elementOf<X>(db: Db<Tables<X>>, cx: Context, t: Int): Int => match t
 
 // ---- Blocks and statements ----
 
-private def checkBlock<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int {
+private def checkBlock<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): TypeId {
     c.openScope()
     val statements = children(cx.t, n)
     val last = length(statements) - 1
@@ -860,7 +866,7 @@ private def checkBlock<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
 }
 
 // The `()` a block with no value, or an `if` with no `else`, gives, where it lands.
-private def landUnit<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int => match want {
+private def landUnit<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): TypeId => match want {
     Wanted(x) => db.landIn(cx, mutable c, n, cx.unit, x)
     _ => cx.unit
 }
@@ -874,12 +880,16 @@ private def checkStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
     match kind(cx.t, n) {
         Val => {
             val annotation = valType(cx.t, n)
-            val written = if annotation != 0 => db.writtenType(cx, mutable c, annotation) else -1
+            val written: TypeId? = if annotation != 0 => Some(db.writtenType(cx, mutable c, annotation)) else None
             val value = valValue(cx.t, n)
-            mutable val of = if written >= 0 => written else cx.unknown
+            mutable val of = written ?? cx.unknown
             if value != 0 {
-                val got = db.check(cx, mutable c, value, if written >= 0 => Wanted(written) else Free)
-                if written < 0 || got == cx.never {
+                val want = match written {
+                    Some(x) => Wanted(x)
+                    None => Free
+                }
+                val got = db.check(cx, mutable c, value, want)
+                if written == None || got == cx.never {
                     of = got
                 }
             }
@@ -911,26 +921,27 @@ private def checkAssignment<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c
             _ = db.checkTarget(cx, mutable c, part)
         }
     } else {
-        val of = db.checkTarget(cx, mutable c, target)
-        if operator(cx.t, n) == "=" && of >= 0 && of != cx.unknown && of != cx.never {
-            want = Wanted(of)
+        if val of = db.checkTarget(cx, mutable c, target) {
+            if operator(cx.t, n) == "=" && of != cx.unknown && of != cx.never {
+                want = Wanted(of)
+            }
         }
     }
     _ = db.check(cx, mutable c, value, want)
 }
 
-// A place assigned to, checked as reading it would be; -1 for `_`.
-private def checkTarget<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
+// A place assigned to, checked as reading it would be; None for `_`.
+private def checkTarget<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId? {
     if kind(cx.t, n) == Identifier && tokenText(cx.t, mainToken(cx.t, n)) == "_" {
-        return -1
+        return None
     }
-    db.checkFree(cx, mutable c, n)
+    Some(db.checkFree(cx, mutable c, n))
 }
 
 // The types written for the parameters of a lambda or a nested `def`, node `params` (0 for none),
 // the unknown type where one isn't written; whether each is `mutable`; and whether every one is written.
-private def writtenParameters<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, params: Int): ([Int], [Bool], Bool) {
-    mutable val types: [Int] = []
+private def writtenParameters<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, params: Int): ([TypeId], [Bool], Bool) {
+    mutable val types: [TypeId] = []
     mutable val mutables: [Bool] = []
     mutable val written = true
     if params != 0 {
@@ -972,12 +983,15 @@ private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutab
 
 // A lambda: its parameters, its body, and as a value a function type when every parameter's type and
 // its result are written. A later layer types the others where they go.
-private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
+private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId {
     val params = lambdaParams(cx.t, n)
     val (types, mutables, written) = db.writtenParameters(cx, mutable c, params)
     val resultNode = lambdaResult(cx.t, n)
-    val writtenResult = if resultNode != 0 => db.writtenAs(cx, mutable c, resultNode, true) else -1
-    val result = if writtenResult >= 0 && namesInterface(db, writtenResult) => cx.unknown else writtenResult
+    mutable val result: TypeId? = None
+    if resultNode != 0 {
+        val writtenResult = db.writtenAs(cx, mutable c, resultNode, true)
+        result = if namesInterface(db, writtenResult) => cx.unknown else writtenResult
+    }
     val (bodyWant, returns) = wants(cx, result)
     c.openLevel(bodyWant, returns)
     if params != 0 {
@@ -988,13 +1002,14 @@ private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
     }
     _ = db.check(cx, mutable c, lambdaBody(cx.t, n), bodyWant)
     c.closeLevel()
-    if written && result >= 0 && result != cx.unknown && !contains(types, cx.unknown) {
-        return db.tables.typeNumber(FunctionOf(types, mutables, result))
+    val given = result ?? return cx.unknown
+    if written && given != cx.unknown && !contains(types, cx.unknown) {
+        return db.tables.typeNumber(FunctionOf(types, mutables, given))
     }
     cx.unknown
 }
 
-private def checkReturn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
+private def checkReturn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId {
     val returns = c.levels[length(c.levels) - 1].returns
     val value = returnValue(cx.t, n)
     if value != 0 {
@@ -1017,7 +1032,7 @@ private def checkReturn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 
 // ---- if, match and conditions ----
 
-private def checkIf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int {
+private def checkIf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): TypeId {
     val otherwise = ifElse(cx.t, n)
     c.openScope()
     val boundBefore = length(c.bound)
@@ -1046,10 +1061,10 @@ private def checkIf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checke
     result
 }
 
-private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): Int {
+private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, want: Want): TypeId {
     val subject = db.checkFree(cx, mutable c, matchSubject(cx.t, n))
     val armWant = if subject == cx.never => Free else want
-    mutable val arms: [Int] = []
+    mutable val arms: [TypeId] = []
     for arm in matchArms(cx.t, n) {
         if kind(cx.t, arm) != Arm {
             continue
@@ -1067,8 +1082,8 @@ private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
 // What an `if`'s or `match`'s arms come to together: `Never` when none finishes; where something's
 // wanted or the value's dropped, what they each land as; and with nothing expected, the type they
 // all have, or one a later layer works out when they differ.
-private def joined(cx: Context, arms: [Int], want: Want): Int {
-    mutable val finishing: [Int] = []
+private def joined(cx: Context, arms: [TypeId], want: Want): TypeId {
+    mutable val finishing: [TypeId] = []
     for a in arms {
         if a != cx.never {
             finishing ~= [a]
@@ -1094,7 +1109,7 @@ private def joined(cx: Context, arms: [Int], want: Want): Int {
 // A condition of an `if` or `while`, or a part of one joined by `&&`: what `is` and `if val` bind
 // is declared in the scope that's open, which holds the branch taken, and an `if type` adds the
 // functions its bounds supply. A condition that's none of these is a `Bool`.
-private def checkCondition<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, whole: Bool): Int {
+private def checkCondition<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, whole: Bool): TypeId {
     match kind(cx.t, n) {
         Binary => {
             if operator(cx.t, n) == "&&" {
@@ -1129,10 +1144,12 @@ private def checkCondition<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
             return if got == cx.never => cx.never else cx.bool
         }
         TypeTest => {
-            mutable val interfaces: [Int] = []
+            mutable val interfaces: [TypeId] = []
             for b in children(cx.t, n) {
                 val (resolved, _) = db.bodyType(cx.item, cx.typeParams, cx.t, b, false)
-                interfaces ~= [resolved]
+                if val bound = resolved {
+                    interfaces ~= [bound]
+                }
             }
             db.addBoundFunctions(interfaces, mutable c)
             return cx.bool
@@ -1144,7 +1161,7 @@ private def checkCondition<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
 
 // ---- Names, fields and calls ----
 
-private def checkName<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
+private def checkName<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId {
     val name = tokenText(cx.t, mainToken(cx.t, n))
     if name == "_" {
         return cx.unknown
@@ -1170,7 +1187,7 @@ private def checkName<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 
 // What the object before a `.` is: a value, with its type; a type, before a type function's name;
 // or a module, by the name written so far.
-type Before = AValue(of: Int) | AType | AModule(path: String)
+type Before = AValue(of: TypeId) | AType | AModule(path: String)
 
 private def checkBefore<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Before {
     val k = kind(cx.t, n)
@@ -1233,7 +1250,7 @@ private def checkBefore<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 }
 
 // `x.name` read as a value: a field, or a name in a module.
-private def checkMember<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
+private def checkMember<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId {
     match db.checkBefore(cx, mutable c, n) {
         AValue(of) => of
         _ => cx.unknown
@@ -1241,7 +1258,7 @@ private def checkMember<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 }
 
 // The field `name` of node `n` of a value of type `of`, reporting a field the type doesn't have.
-private def readField<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, of: Int): Int {
+private def readField<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, of: TypeId): TypeId {
     if of == cx.never {
         return cx.never
     }
@@ -1260,9 +1277,9 @@ private def readField<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 // What a call's callee is: a declaration; a value of a type, by the name it's called by; a
 // conversion to a built-in type; or what a later layer works out (overloads, generic functions'
 // type arguments written, a function a bound supplies, a type function, a method call).
-type Callee = CallsEntity(entity: Entity) | CallsTyped(of: Int, name: String) | CallsConversion(to: Int) | CallsUnknown
+type Callee = CallsEntity(entity: Entity) | CallsTyped(of: TypeId, name: String) | CallsConversion(to: TypeId) | CallsUnknown
 
-private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
+private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId {
     val callee = callCallee(cx.t, n)
     val args = callArguments(cx.t, n)
     val target = db.calleeOf(cx, mutable c, callee)
@@ -1285,7 +1302,7 @@ private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
     }
     // A call given an argument that can't finish is never made.
     for a in args {
-        if c.types[a] == cx.never {
+        if c.types[a] == Some(cx.never) {
             return cx.never
         }
     }
@@ -1369,7 +1386,7 @@ private def calleeOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
 // A call of a declaration: a function, a type's constructor, a constructor of a member a sum
 // declares, or a constant holding a function.
 private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, callee: Int, e: Entity,
-    args: [Int]): Int {
+    args: [Int]): TypeId {
     val shape = db.shape(e.item) ?? return db.unknownCall(cx, mutable c, args)
     val shown = tokenText(cx.t, mainToken(cx.t, callee))
     if e.member != "" {
@@ -1400,16 +1417,17 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             } else {
                 for i in 0..length(args) {
                     val p = h.params[i].of
-                    _ = db.check(cx, mutable c, args[i], if generic || p < 0 => Free else Wanted(p))
+                    _ = db.check(cx, mutable c, args[i], if generic => Free else Wanted(p))
                 }
             }
-            if h.interfaceResult || h.result < 0 {
+            val result = h.result ?? return cx.unknown
+            if h.interfaceResult {
                 return cx.unknown
             }
-            if generic && (hasParams(db, h.result) || namesInterface(db, h.result)) {
+            if generic && (hasParams(db, result) || namesInterface(db, result)) {
                 return cx.unknown
             }
-            h.result
+            result
         }
         TypeItem => {
             val d = db.typeDeclaration(e.item) ?? return db.unknownCall(cx, mutable c, args)
@@ -1427,13 +1445,13 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         }
         ConstantItem => {
             val h = db.constantHeader(e.item) ?? return db.unknownCall(cx, mutable c, args)
-            db.callValue(cx, mutable c, n, if h.of < 0 => cx.unknown else h.of, shown, args)
+            db.callValue(cx, mutable c, n, h.of ?? cx.unknown, shown, args)
         }
         _ => db.unknownCall(cx, mutable c, args)
     }
 }
 
-private def unknownCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, args: [Int]): Int {
+private def unknownCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, args: [Int]): TypeId {
     db.freeArguments(cx, mutable c, args)
     cx.unknown
 }
@@ -1453,14 +1471,14 @@ private def giveFields<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
     }
     for i in 0..length(args) {
         val of = fields[i].of
-        _ = db.check(cx, mutable c, args[i], if of < 0 || hasParams(db, of) => Free else Wanted(of))
+        _ = db.check(cx, mutable c, args[i], if hasParams(db, of) => Free else Wanted(of))
     }
 }
 
 // A call of a value: a function type's parameters and result, and anything else that's known is
 // not a function.
-private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, of: Int, name: String,
-    args: [Int]): Int {
+private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, of: TypeId, name: String,
+    args: [Int]): TypeId {
     match typeOf(db, of) {
         FunctionOf(params, _, result) => {
             c.choices[n] = CallsValue
@@ -1492,8 +1510,8 @@ private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
     }
 }
 
-private def notCallable<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, of: Int, name: String,
-    args: [Int]): Int {
+private def notCallable<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, of: TypeId, name: String,
+    args: [Int]): TypeId {
     val message = if name == "" => "Expression of type `{typeText(db, of)}` is not function-like and cannot be called"
         else "`{name}` is a value, not a function, so it can't be called"
     cx.problem(mutable c, NotCallable, message, n)
@@ -1518,7 +1536,7 @@ private def countMessage<X>(db: Db<Tables<X>>, shown: String, params: [Parameter
 private def arguments(n: Int): String => if n == 1 => "1 argument" else "{n} arguments"
 
 // `x with (a = 1, b.c = 2)`: a value of `x`'s type, each path a field of it.
-private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): Int {
+private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId {
     val of = db.checkFree(cx, mutable c, withObject(cx.t, n))
     if of == cx.never {
         for update in withUpdates(cx.t, n) {
@@ -1552,19 +1570,19 @@ private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
                 break
             }
             val fields = known ?? []
-            mutable val next = -1
+            mutable val next: TypeId? = None
             for f in fields {
                 if f.name == tokenText(cx.t, name) {
                     next = f.of
                 }
             }
-            if next < 0 {
+            if next == None {
                 cx.problemAt(mutable c, UnknownMember, "Type `{typeText(db, at)}` has no member named `{tokenText(cx.t, name)}`",
                     tokenStart(cx.t, name), tokenEnd(cx.t, name))
                 at = cx.unknown
                 break
             }
-            at = next
+            at = next ?? cx.unknown
         }
         val value = fieldUpdateValue(cx.t, update)
         _ = db.check(cx, mutable c, value, if at == cx.unknown || at == cx.never || hasParams(db, at) => Free else Wanted(at))
@@ -1585,8 +1603,8 @@ private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem]
     val never = db.builtinType("Never")
     mutable val found: [Problem] = []
     for n in b.dropped {
-        val of = b.types[n]
-        if of < 0 || of == unit || of == never || mentionsUnknown(db, of) {
+        val of = b.types[n] ?? continue
+        if of == unit || of == never || mentionsUnknown(db, of) {
             continue
         }
         val message = match typeOf(db, of) {

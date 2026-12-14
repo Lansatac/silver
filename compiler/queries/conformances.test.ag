@@ -29,21 +29,21 @@ def named(mutable db: Database, file: Int, name: String): Int {
 }
 
 // A declared type or an interface of a file, with type arguments.
-def typeNamed(mutable db: Database, file: Int, name: String, args: [Int]): Int {
+def typeNamed(mutable db: Database, file: Int, name: String, args: [TypeId]): TypeId {
     val item = db.named(file, name)
     val shape = db.shape(item) ?? panic("no {name}")
     db.tables.typeNumber(NamedOf(item, "", name, args, shape.kind == InterfaceItem))
 }
 
 // The type of a function's parameter.
-def parameterType(mutable db: Database, file: Int, function: String, index: Int): Int {
+def parameterType(mutable db: Database, file: Int, function: String, index: Int): TypeId {
     val h = db.functionHeader(db.named(file, function)) ?? panic("no {function}")
     h.params[index].of
 }
 
-def builtin(mutable db: Database, name: String): Int => db.builtinType(name)
+def builtin(mutable db: Database, name: String): TypeId => db.builtinType(name)
 
-def texts(db: Database, ts: [Int]): String {
+def texts(db: Database, ts: [TypeId]): String {
     mutable val out: [String] = []
     for t in ts {
         out ~= [typeText(db, t)]
@@ -64,7 +64,7 @@ def described(db: Database, c: Conformance): String => match c {
 }
 
 // How a file sees a type's conformance to an interface.
-def asks(mutable db: Database, file: Int, of: Int, iface: Int): String {
+def asks(mutable db: Database, file: Int, of: TypeId, iface: TypeId): String {
     val view = db.viewOf(file)
     val c = db.conforms(view, of, iface)
     described(db, c)
@@ -192,7 +192,7 @@ def withGlue(mutable db: Database): Unit {
 def view(mutable db: Database, home: String): Int => packageView(db.packageOf(home) ?? panic("no {home}"))
 
 // How a package sees a type's conformance to an interface.
-def seenAs(mutable db: Database, home: String, of: Int, iface: Int): String {
+def seenAs(mutable db: Database, home: String, of: TypeId, iface: TypeId): String {
     val c = db.conforms(db.view(home), of, iface)
     described(db, c)
 }

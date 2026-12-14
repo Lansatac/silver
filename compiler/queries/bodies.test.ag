@@ -68,9 +68,9 @@ def hover(mutable db: Database, file: Int, item: String, text: String, nth: Int)
     if n == 0 {
         return "no node"
     }
-    val of = typeAt(b, n)
-    val lands = landsAt(b, n)
-    val shown = if of < 0 => "-" else typeText(db, of)
+    val of = typeAt(b, n) ?? return "-"
+    val lands = landsAt(b, n) ?? of
+    val shown = typeText(db, of)
     if lands != of => "{shown} as {typeText(db, lands)}" else shown
 }
 
@@ -154,7 +154,7 @@ test "each call says what it calls" {
     expect(db.choiceOf(file, "f", "double(p.x)", 0) == CallsFunction(Entity(db.itemNamed(file, "double"), ""), []))
     expect(db.choiceOf(file, "g", "Circle(1.0)", 0) == Constructs(Entity(db.itemNamed(file, "Shape"), "Circle"), []))
     val h = db.functionHeader(db.itemNamed(file, "h")) ?? return
-    expect(db.choiceOf(file, "h", "Int(x)", 0) == Converts(h.result))
+    expect(db.choiceOf(file, "h", "Int(x)", 0) == Converts(h.result ?? db.errorType()))
 }
 
 test "a body that isn't a function's, a constant's or a test's has none" {
