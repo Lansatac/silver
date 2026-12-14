@@ -231,43 +231,7 @@ private def collectParams<X>(db: Db<Tables<X>>, t: TypeId, owner: ItemId, mutabl
     }
 }
 
-def contains(xs: [Int], x: Int): Bool {
-    for y in xs {
-        if y == x {
-            return true
-        }
-    }
-    false
-}
-
-def contains(xs: [TypeId], x: TypeId): Bool {
-    for y in xs {
-        if y == x {
-            return true
-        }
-    }
-    false
-}
-
-def contains(xs: [ItemId], x: ItemId): Bool {
-    for y in xs {
-        if y == x {
-            return true
-        }
-    }
-    false
-}
-
-def contains(xs: [PackageId], x: PackageId): Bool {
-    for y in xs {
-        if y == x {
-            return true
-        }
-    }
-    false
-}
-
-def contains(xs: [View], x: View): Bool {
+def contains<T>(xs: [T], x: T): Bool {
     for y in xs {
         if y == x {
             return true
