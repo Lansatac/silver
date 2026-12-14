@@ -1,6 +1,6 @@
 // A query added to the compiler's database from outside silver.queries, as a later package's will
 // be: its table is a type of its own in the slot `Tables` ends with, its number follows the last of
-// silver.queries', and its compute goes after theirs. It asks their queries and they know nothing
+// silver.queries', and it goes after theirs in the database's list. It asks their queries and they know nothing
 // of it.
 module silver.check.slot
 
@@ -13,15 +13,14 @@ val importCountT: Int = tableCount
 type Counts<Y>(importCounts: Memo<Int>, more: Y)
 
 // How many imports a file has.
-def importCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: Int): Int {
-    val ok = db.refresh(importCountT, file)
-    answer(db.tables.more.importCounts, file, ok)
-}
+def importCountQ<Y>(): Query<Tables<Counts<Y>>, Int> => Query(importCountT, 0, (t, i) => t.more.importCounts.at(i),
+    (mutable t, i, v) => t.more.importCounts.store(i, v), computeImportCount)
 
-private def computeImportCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: Int): Bool =>
-    db.tables.more.importCounts.store(file, length(db.head(file).imports))
+def importCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: Int): Int => db.ask(importCountQ(), file)
 
-def countingDatabase(): Db<Tables<Counts<Unit>>> => newDb(newTables(Counts(memo(0), ())), computes() ~ [computeImportCount])
+private def computeImportCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: Int): Int => length(db.head(file).imports)
+
+def countingDatabase(): Db<Tables<Counts<Unit>>> => newDb(newTables(Counts(memo(), ())), queries() ~ [entry(importCountQ<Unit>())])
 
 test "a package outside silver.queries adds a query whose table is in the slot" {
     mutable val db = countingDatabase()

@@ -1,0 +1,32 @@
+import silver.db.engine
+import silver.db.memo
+
+val sizeT: Int = 0
+val twiceT: Int = 1
+
+type Tables(sizes: Memo<Int>, twices: Memo<Int>)
+
+def sizeQ(): Query<Tables, Int> => Query(sizeT, 0, (t, i) => t.sizes.at(i), (mutable t, i, v) => t.sizes.store(i, v), unset)
+def twiceQ(): Query<Tables, Int> => Query(twiceT, 0, (t, i) => t.twices.at(i), (mutable t, i, v) => t.twices.store(i, v), computeTwice)
+
+def computeTwice(mutable db: Db<Tables>, i: Int): Int => 2 * db.ask(sizeQ(), i)
+
+test "a query's answer is what its compute returns, kept in the memo it names" {
+    mutable val db = newDb(Tables(memo(), memo()), [entry(sizeQ()), entry(twiceQ())])
+    db.set(sizeQ(), 3, 21)
+    expect(db.ask(twiceQ(), 3) == 42)
+    expect(db.tables.twices.answers[3] == Some(42))
+    expect(db.given(sizeQ(), 3) == Some(21))
+    expect(db.given(sizeQ(), 4) == None)
+    expect(db.ask(twiceQ(), 3) == 42)
+    expect(executedIn(db, twiceT) == 1)
+}
+
+test "a database refuses queries that aren't listed in the order of their tables" {
+    expect(panics(() => {
+        _ = newDb(Tables(memo(), memo()), [entry(twiceQ()), entry(sizeQ())])
+    }) == "a database's query 0 says its table is 1")
+    expect(panics(() => {
+        _ = newDb(Tables(memo(), memo()), [entry(sizeQ()), entry(sizeQ())])
+    }) == "a database's query 1 says its table is 0")
+}

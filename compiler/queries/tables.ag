@@ -5,9 +5,9 @@
 // expressions are, and `layers.ag` puts them together.
 //
 // `Tables<X>` ends in a slot, `more`, for the tables of a package that adds queries of its own: its
-// tables are a type of its own in the slot, its queries take `Db<Tables<ItsTables<Y>>>`, and its
-// computes go after `computes()`, numbered from `tableCount`. Every query here is generic in `X`,
-// which it never looks at.
+// tables are a type of its own in the slot, its queries take `Db<Tables<ItsTables<Y>>>`, and they
+// go after `queries()`, numbered from `tableCount`. Every query here is generic in `X`, which it
+// never looks at.
 module silver.queries.tables
 
 import std.range
@@ -349,13 +349,11 @@ type Tables<X>(
 alias Database = Db<Tables<Unit>>
 
 def newTables<X>(more: X): Tables<X> => Tables(
-    memo(None), memo(FileInfo("", -1, -1, false)), memo(None), memo(FileSplit([], [], [], [], [])), memo(ItemList([], [])), memo(None),
-    memo(-1), memo([]), memo(Project([], -1)), memo([]),
-    memo(FileHead(None, [])), memo([]), memo(None), memo(Declared([], [], [], [])), memo([]),
-    memo(ModuleHome(-1, -1)), memo(Imports([], -1, -1, [])), memo([]), memo(Names([], [])), memo(Names([], [])), memo([]), memo(MainOf(-1, -1)), memo([]),
-    memo(None), memo(None), memo(AliasTarget(-1, true)), memo([]),
-    memo([]), memo([]), memo([]), memo([]), memo(NoConformance), memo([]), memo([]),
-    memo(None), memo([]),
+    memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(),
+    memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(),
+    memo(), memo(), memo(), memo(),
+    memo(), memo(), memo(), memo(), memo(), memo(), memo(),
+    memo(), memo(),
     newInterner(), newInterner(), [], [], [],
     newInterner(), newInterner(), newInterner(), [], [],
     newInterner(), [], [],

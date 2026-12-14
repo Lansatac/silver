@@ -22,7 +22,7 @@ def listUser(mutable db: Database, file: Int): Bool {
     false
 }
 
-def testDatabase(): Database => newDb(newTables(()), computes() ~ [itemUser, listUser])
+def testDatabase(): Database => newDb(newTables(()), queries() ~ [Entry(itemUserT, itemUser), Entry(listUserT, listUser)])
 
 val path: String = "a.ag"
 

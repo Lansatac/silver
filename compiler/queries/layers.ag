@@ -11,12 +11,12 @@ import silver.queries.conformances
 import silver.queries.bodies
 import std.set
 
-// Indexed by table number. A query that keeps no answer, as tests use to count what runs, can be
-// appended and numbered from `tableCount`; one that keeps an answer has its table in the slot.
-def computes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => itemComputes() ~ nameComputes() ~ headerComputes() ~
-    conformanceComputes() ~ bodyComputes()
+// Every layer's queries, in the order of their tables. A query that keeps no answer, as tests use to
+// count what runs, can be appended and numbered from `tableCount`; one that keeps an answer has its
+// table in the slot.
+def queries<X>(): [Entry<Tables<X>>] => itemQueries() ~ nameQueries() ~ headerQueries() ~ conformanceQueries() ~ bodyQueries()
 
-def newDatabase(): Database => newDb(newTables(()), computes())
+def newDatabase(): Database => newDb(newTables(()), queries())
 
 // Every message about a file, where it is now, in the order of their places: its syntax errors and
 // what `items` says, and what's wrong with its names, its declarations' types, its conformances and

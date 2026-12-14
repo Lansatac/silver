@@ -30,21 +30,23 @@ import silver.queries.headers
 import silver.queries.fit
 import std.set
 
-def bodyComputes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => [computeBody, computeBodyCheck]
+def bodyQ<X>(): Query<Tables<X>, Body?> => Query(bodyT, None, (t, i) => t.bodies.at(i),
+    (mutable t, i, v) => t.bodies.store(i, v), computeBody)
+def bodyCheckQ<X>(): Query<Tables<X>, [Problem]> => Query(bodyCheckT, [], (t, i) => t.bodyChecks.at(i),
+    (mutable t, i, v) => t.bodyChecks.store(i, v), computeBodyCheck)
+
+// This layer's queries, in the order of their tables.
+def bodyQueries<X>(): [Entry<Tables<X>>] => [
+    entry(bodyQ<X>()), entry(bodyCheckQ<X>())
+]
 
 // ---- Asking ----
 
 // None for an item that has no body: a type, an alias, an interface, a conformance, a native or
 // intrinsic function, and one its file no longer declares.
-def body<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
-    val ok = db.refresh(bodyT, item)
-    answer(db.tables.bodies, item, ok)
-}
+def body<X>(mutable db: Db<Tables<X>>, item: Int): Body? => db.ask(bodyQ(), item)
 
-def bodyCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
-    val ok = db.refresh(bodyCheckT, item)
-    answer(db.tables.bodyChecks, item, ok)
-}
+def bodyCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] => db.ask(bodyCheckQ(), item)
 
 // What's wrong with a file's bodies, item by item in the order of their names.
 def bodyProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
@@ -98,12 +100,12 @@ type Checker(types: [Int], landsAs: [Int], meanings: [Meaning], choices: [Choice
 
 // ---- Working out a body ----
 
-private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    val t = db.itemSyntax(item) ?? return db.tables.bodies.store(item, None)
+private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
+    val t = db.itemSyntax(item) ?? return None
     val top = root(t)
     val k = kind(t, top)
     if k != Function && k != Constant && k != Test {
-        return db.tables.bodies.store(item, None)
+        return None
     }
     val h = db.header(item)
     mutable val typeParams: [String] = []
@@ -134,7 +136,7 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         c.levels ~= [Level(want, Free, 0)]
         _ = db.check(cx, mutable c, constantValue(t, top), want)
     } else {
-        val known = h ?? return db.tables.bodies.store(item, None)
+        val known = h ?? return None
         val (bodyWant, returns) = wants(cx, if known.interfaceResult => -1 else known.result)
         c.levels ~= [Level(bodyWant, returns, 0)]
         db.boundFunctions(known, mutable c)
@@ -148,7 +150,7 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         }
         _ = db.check(cx, mutable c, functionBody(t, top), bodyWant)
     }
-    db.tables.bodies.store(item, Some(Body(c.types, c.landsAs, c.meanings, c.choices, c.dropped, c.problems)))
+    Some(Body(c.types, c.landsAs, c.meanings, c.choices, c.dropped, c.problems))
 }
 
 // What a function's body and its `return`s are checked against, for a written result: nothing when
@@ -1567,11 +1569,11 @@ private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 // ---- The check over a typed body ----
 
 // A value nothing uses: an expression whose value lands where `Unit` is expected, which isn't `Unit`.
-private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    val b = db.body(item) ?? return db.tables.bodyChecks.store(item, [])
-    val t = db.itemSyntax(item) ?? return db.tables.bodyChecks.store(item, [])
+private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
+    val b = db.body(item) ?? return []
+    val t = db.itemSyntax(item) ?? return []
     if length(errors(t)) > 0 {
-        return db.tables.bodyChecks.store(item, [])
+        return []
     }
     val unit = db.builtinType("Unit")
     val never = db.builtinType("Never")
@@ -1588,5 +1590,5 @@ private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         }
         found ~= [Problem(UnusedValue, message, InItem(item, nodeStart(t, n), nodeEnd(t, n)))]
     }
-    db.tables.bodyChecks.store(item, found)
+    found
 }

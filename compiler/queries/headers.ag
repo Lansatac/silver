@@ -25,32 +25,31 @@ import silver.queries.names
 import silver.queries.types
 import std.set
 
-def headerComputes<X>(): [(mutable Db<Tables<X>>, Int) -> Bool] => [computeDeclaration, computeHeader, computeAliasType,
-    computeHeaderCheck]
+def declarationQ<X>(): Query<Tables<X>, Declaration?> => Query(declarationT, None, (t, i) => t.declarations.at(i),
+    (mutable t, i, v) => t.declarations.store(i, v), computeDeclaration)
+def headerQ<X>(): Query<Tables<X>, Header?> => Query(headerT, None, (t, i) => t.headers.at(i),
+    (mutable t, i, v) => t.headers.store(i, v), computeHeader)
+def aliasTypeQ<X>(): Query<Tables<X>, AliasTarget> => Query(aliasTypeT, AliasTarget(-1, true), (t, i) => t.aliasTypes.at(i),
+    (mutable t, i, v) => t.aliasTypes.store(i, v), computeAliasType)
+def headerCheckQ<X>(): Query<Tables<X>, [Problem]> => Query(headerCheckT, [], (t, i) => t.headerChecks.at(i),
+    (mutable t, i, v) => t.headerChecks.store(i, v), computeHeaderCheck)
+
+// This layer's queries, in the order of their tables.
+def headerQueries<X>(): [Entry<Tables<X>>] => [
+    entry(declarationQ<X>()), entry(headerQ<X>()), entry(aliasTypeQ<X>()), entry(headerCheckQ<X>())
+]
 
 // ---- Asking ----
 
 // None for an item its file no longer declares.
-def declaration<X>(mutable db: Db<Tables<X>>, item: Int): Declaration? {
-    val ok = db.refresh(declarationT, item)
-    answer(db.tables.declarations, item, ok)
-}
+def declaration<X>(mutable db: Db<Tables<X>>, item: Int): Declaration? => db.ask(declarationQ(), item)
 
 // None for an item its file no longer declares, and for a test, which has no types.
-def header<X>(mutable db: Db<Tables<X>>, item: Int): Header? {
-    val ok = db.refresh(headerT, item)
-    answer(db.tables.headers, item, ok)
-}
+def header<X>(mutable db: Db<Tables<X>>, item: Int): Header? => db.ask(headerQ(), item)
 
-def aliasType<X>(mutable db: Db<Tables<X>>, item: Int): AliasTarget {
-    val ok = db.refresh(aliasTypeT, item)
-    answer(db.tables.aliasTypes, item, ok)
-}
+def aliasType<X>(mutable db: Db<Tables<X>>, item: Int): AliasTarget => db.ask(aliasTypeQ(), item)
 
-def headerCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
-    val ok = db.refresh(headerCheckT, item)
-    answer(db.tables.headerChecks, item, ok)
-}
+def headerCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] => db.ask(headerCheckQ(), item)
 
 // What's wrong with the types of a file's declarations, item by item in the order of their names.
 def headerProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
@@ -168,8 +167,8 @@ private def writtenValues(t: Tree, n: Int): [WrittenValue] {
     found
 }
 
-private def computeDeclaration<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    val t = db.itemSyntax(item) ?? return db.tables.declarations.store(item, None)
+private def computeDeclaration<X>(mutable db: Db<Tables<X>>, item: Int): Declaration? {
+    val t = db.itemSyntax(item) ?? return None
     val n = root(t)
     val k = kind(t, n)
     val main = mainToken(t, n)
@@ -232,8 +231,8 @@ private def computeDeclaration<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         when = writtenParams(t, conformWhen(t, n))
     }
     val name = if k == Conform || k == Test => "" else tokenText(t, main)
-    db.tables.declarations.store(item, Some(Declaration(k, name, tokenStart(t, main), tokenEnd(t, main), isPrivate(t, n), typeParams,
-        params, result, fields, hasFields, members, hasMembers, target, requires, functions, when)))
+    Some(Declaration(k, name, tokenStart(t, main), tokenEnd(t, main), isPrivate(t, n), typeParams,
+        params, result, fields, hasFields, members, hasMembers, target, requires, functions, when))
 }
 
 private def writtenMember(t: Tree, m: Int): [WrittenMember] {
@@ -498,19 +497,19 @@ private def follow<X>(mutable db: Db<Tables<X>>, item: Int, following: [Int], mu
     t
 }
 
-private def computeAliasType<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
+private def computeAliasType<X>(mutable db: Db<Tables<X>>, item: Int): AliasTarget {
     mutable val found = Found([], false, false, false, [:])
     val t = db.follow(item, [], mutable found)
-    db.tables.aliasTypes.store(item, if found.intoCycle => AliasTarget(db.errorType(), found.cyclic) else AliasTarget(t, false))
+    if found.intoCycle => AliasTarget(db.errorType(), found.cyclic) else AliasTarget(t, false)
 }
 
 // ---- A header ----
 
-private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    val d = db.declaration(item) ?? return db.tables.headers.store(item, None)
+private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Header? {
+    val d = db.declaration(item) ?? return None
     val k = d.form
     if k == Test {
-        return db.tables.headers.store(item, None)
+        return None
     }
     val file = itemFile(db, item)
     mutable val found = Found([], true, false, false, [:])
@@ -548,7 +547,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
         }
     } else if k == TypeDecl || k == NativeType || k == IntrinsicType {
         fields = db.fieldTypes(scope, d.fields, mutable found)
-        val own = db.shape(item) ?? return db.tables.headers.store(item, None)
+        val own = db.shape(item) ?? return None
         for m in d.members {
             if !m.owned {
                 members ~= [MemberType(m.name, db.resolve(scope, m.written, NoInterface, mutable found), false, [])]
@@ -638,8 +637,8 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
             _ => ()
         }
     }
-    db.tables.headers.store(item, Some(Header(k, typeParams, params, result, interfaceResult, fields, members, target, requires,
-        functions, conforming, interfaces, when, found.problems)))
+    Some(Header(k, typeParams, params, result, interfaceResult, fields, members, target, requires,
+        functions, conforming, interfaces, when, found.problems))
 }
 
 private def fieldTypes<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [WrittenValue], mutable found: Found): [FieldType] {
@@ -759,9 +758,9 @@ private def checkMain<X>(mutable db: Db<Tables<X>>, scope: Scope, d: Declaration
 
 // ---- What needs other items' headers ----
 
-private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
-    val h = db.header(item) ?? return db.tables.headerChecks.store(item, [])
-    val d = db.declaration(item) ?? return db.tables.headerChecks.store(item, [])
+private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, item: Int): [Problem] {
+    val h = db.header(item) ?? return []
+    val d = db.declaration(item) ?? return []
     mutable val found = Found([], true, false, false, [:])
     val scope = Scope(item, itemFile(db, item), [], -1, [], false)
     val k = h.form
@@ -784,7 +783,7 @@ private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, item: Int): Bool {
             db.checkBounds(scope, d.typeParams[i], h.typeParams[i].bounds, mutable found)
         }
     }
-    db.tables.headerChecks.store(item, found.problems)
+    found.problems
 }
 
 // The arguments that are a generic type's own parameters.
