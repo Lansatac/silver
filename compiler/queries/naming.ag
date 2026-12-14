@@ -60,10 +60,10 @@ def errorOwners(t: Tree): [Int] {
 }
 
 // The names of `declarations(t)`, in the same order, no two the same.
-def itemNames(t: Tree, items: [Int]): [ItemName] {
+def itemNames(t: Tree, nodes: [Int]): [ItemName] {
     mutable val names: [ItemName] = []
     mutable val seen: [String: Int] = [:]
-    for n in items {
+    for n in nodes {
         val bare = bareName(t, n)
         val params = if isFunction(kind(t, n)) => writtenParams(t, functionParams(t, n)) else ""
         val whole = "{bare}{params}"

@@ -106,10 +106,12 @@ def setUses<X>(mutable db: Db<Tables<X>>, home: String, uses: [String]): Unit {
 def setFile<X>(mutable db: Db<Tables<X>>, path: String, modulePath: String, text: String): FileId =>
     db.setFileIn(path, "", modulePath, text)
 
+private def fileNumber<X>(mutable db: Db<Tables<X>>, path: String): FileId => FileId(db.tables.files.intern(path))
+
 // Sets the text of a module of a package, and the name its package and its path give it, which is
 // the name an import from a package that uses that one finds it by.
 def setFileIn<X>(mutable db: Db<Tables<X>>, path: String, home: String, modulePath: String, text: String): FileId {
-    val file = FileId(db.tables.files.intern(path))
+    val file = db.fileNumber(path)
     val number = db.packageNumber(home)
     db.setInfo(file, FileInfo(modulePath, Some(number), None, false))
     db.setModuleFile(number, modulePath, file)
@@ -122,7 +124,7 @@ def setFileIn<X>(mutable db: Db<Tables<X>>, path: String, home: String, modulePa
 // client says, which decides what it uses. It's nobody's module, whatever its name, and isn't one of
 // its package's files.
 def setScript<X>(mutable db: Db<Tables<X>>, path: String, home: String, name: String, text: String): FileId {
-    val file = FileId(db.tables.files.intern(path))
+    val file = db.fileNumber(path)
     db.setInfo(file, FileInfo(name, Some(db.packageNumber(home)), None, true))
     db.setSource(file, Some(text))
     file
@@ -131,8 +133,8 @@ def setScript<X>(mutable db: Db<Tables<X>>, path: String, home: String, name: St
 // Sets the text of a companion test file and the file it's the companion of, whose module and
 // package it has, whenever that file is given and whatever it's given as later. No import finds it.
 def setCompanion<X>(mutable db: Db<Tables<X>>, path: String, of: String, text: String): FileId {
-    val file = FileId(db.tables.files.intern(path))
-    db.setInfo(file, FileInfo("", None, Some(FileId(db.tables.files.intern(of))), false))
+    val file = db.fileNumber(path)
+    db.setInfo(file, FileInfo("", None, Some(db.fileNumber(of)), false))
     db.setSource(file, Some(text))
     file
 }
