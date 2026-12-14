@@ -10,9 +10,8 @@ import std.set
 
 // The number of a type, given it the first time, when its facts are worked out from its parts'.
 def typeNumber<X>(mutable tables: Tables<X>, data: TypeData): Int {
-    val number = tables.types.intern(typeKey(data))
-    if number == length(tables.typeData) {
-        tables.typeData ~= [data]
+    val number = tables.types.intern(data)
+    if number == length(tables.typeFacts) {
         tables.typeFacts ~= [factsOf(tables.typeFacts, data)]
     }
     number
@@ -57,34 +56,11 @@ private def factsOf(known: [TypeFacts], data: TypeData): TypeFacts {
 
 private def factsAbout<X>(db: Db<Tables<X>>, t: Int): TypeFacts => if t < 0 => TypeFacts(1, false, false, false, true) else db.tables.typeFacts[t]
 
-def typeOf<X>(db: Db<Tables<X>>, t: Int): TypeData => if t < 0 => UnresolvedType else db.tables.typeData[t]
+def typeOf<X>(db: Db<Tables<X>>, t: Int): TypeData => if t < 0 => UnresolvedType else db.tables.types.get(t)
 
 def errorType<X>(mutable db: Db<Tables<X>>): Int => db.tables.typeNumber(UnresolvedType)
 
 def builtinType<X>(mutable db: Db<Tables<X>>, name: String): Int => db.tables.typeNumber(BuiltinType(name))
-
-private def typeKey(data: TypeData): String => match data {
-    BuiltinType(name) => "b {name}"
-    NamedOf(item, member, name, args, isInterface) => "n {item} {member} {name} {numbers(args)} {isInterface}"
-    ParamOf(owner, index, name) => "p {owner} {index} {name}"
-    SelfOf(owner) => "s {owner}"
-    OptionOf(inner) => "o {inner}"
-    ArrayOf(element) => "a {element}"
-    DictionaryOf(key, value) => "d {key} {value}"
-    TupleOf(elements) => "t {numbers(elements)}"
-    FunctionOf(params, mutables, result) => "f {numbers(params)} {mutables} {result}"
-    UnionOf(success, errors) => "u {success} {numbers(errors)}"
-    JoinedOf(parts) => "j {numbers(parts)}"
-    UnresolvedType => "?"
-}
-
-private def numbers(xs: [Int]): String {
-    mutable val out = ""
-    for x in xs {
-        out ~= "{x},"
-    }
-    out
-}
 
 // The built-in types by the names they're written with, and what each is: `Int64` is `Int`,
 // `UInt64` is `UInt` and `Float64` is `Float`.

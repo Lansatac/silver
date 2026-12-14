@@ -5,4 +5,4 @@ module silver.db
 forward import silver.db.engine
 forward import silver.db.memo
 forward import silver.db.query
-forward import silver.db.interner
+forward import silver.db.pool

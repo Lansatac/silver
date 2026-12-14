@@ -139,7 +139,7 @@ def setCompanion<X>(mutable db: Db<Tables<X>>, path: String, of: String, text: S
 
 // A removed file has no tree and no items, and is no module.
 def removeFile<X>(mutable db: Db<Tables<X>>, path: String): Unit {
-    if val file = lookup(db.tables.files, path) {
+    if val file = find(db.tables.files, path) {
         db.setSource(file, None)
         db.forget(file)
     }
@@ -154,7 +154,7 @@ private def currentModuleFile<X>(db: Db<Tables<X>>, key: Int): Int =>
 // What `moduleFile` is keyed by: a package and a module's name. A module is looked for only among
 // the files of the package its name leads to, so a file of another package with that name isn't it.
 private def moduleKey<X>(mutable db: Db<Tables<X>>, home: Int, modulePath: String): Int =>
-    db.tables.modules.intern("{home} {modulePath}")
+    db.tables.moduleKeys.intern(ModuleKey(home, modulePath))
 
 private def currentPackageFiles<X>(db: Db<Tables<X>>, home: Int): [Int] =>
     db.given(packageFilesQ(), home) ?? []
@@ -213,14 +213,14 @@ private def setSource<X>(mutable db: Db<Tables<X>>, file: Int, text: String?): U
 }
 
 // The number of a file that has been set.
-def fileOf<X>(db: Db<Tables<X>>, path: String): Int? => lookup(db.tables.files, path)
+def fileOf<X>(db: Db<Tables<X>>, path: String): Int? => find(db.tables.files, path)
 
-def pathOf<X>(db: Db<Tables<X>>, file: Int): String => nameOf(db.tables.files, file)
+def pathOf<X>(db: Db<Tables<X>>, file: Int): String => get(db.tables.files, file)
 
 // The number of a package that has been named.
-def packageOf<X>(db: Db<Tables<X>>, name: String): Int? => lookup(db.tables.packages, name)
+def packageOf<X>(db: Db<Tables<X>>, name: String): Int? => find(db.tables.packages, name)
 
-def packageName<X>(db: Db<Tables<X>>, home: Int): String => if home < 0 => "" else nameOf(db.tables.packages, home)
+def packageName<X>(db: Db<Tables<X>>, home: Int): String => if home < 0 => "" else get(db.tables.packages, home)
 
 // ---- Asking ----
 
@@ -290,7 +290,7 @@ private def computeSplit<X>(mutable db: Db<Tables<X>>, file: Int): FileSplit {
         owned ~= [false]
     }
     for i in 0..length(nodes) {
-        keys ~= [db.tables.itemKey(file, modulePath, names[i])]
+        keys ~= [db.tables.itemKeys.intern(ItemKey(file, modulePath, names[i]))]
         starts ~= [nodeStart(t, nodes[i])]
         mutable val own: [SyntaxError] = []
         for e in 0..length(owners) {
@@ -317,7 +317,7 @@ private def computeItems<X>(mutable db: Db<Tables<X>>, file: Int): ItemList {
     val parts = db.split(file)
     mutable val texts: [String] = []
     for item in parts.items {
-        texts ~= [text(db.tables.itemNames[item])]
+        texts ~= [text(db.tables.itemKeys.get(item).name)]
     }
     mutable val written: [Int] = []
     for i in 0..length(texts) {
@@ -328,7 +328,7 @@ private def computeItems<X>(mutable db: Db<Tables<X>>, file: Int): ItemList {
     for i in orderedBy(written, texts) {
         val item = parts.items[i]
         byName ~= [item]
-        val name = db.tables.itemNames[item]
+        val name = db.tables.itemKeys.get(item).name
         if name.copy > 0 {
             val t = db.tree(file) ?? continue
             val node = parts.nodes[i]
@@ -344,7 +344,7 @@ private def computeItems<X>(mutable db: Db<Tables<X>>, file: Int): ItemList {
 }
 
 private def computeSyntax<X>(mutable db: Db<Tables<X>>, item: Int): Tree? {
-    val file = db.tables.itemFiles[item]
+    val file = db.tables.itemKeys.get(item).file
     val parts = db.split(file)
     for i in 0..length(parts.items) {
         if parts.items[i] == item {
@@ -358,17 +358,17 @@ private def computeSyntax<X>(mutable db: Db<Tables<X>>, item: Int): Tree? {
 // ---- Items by name, and places in a file ----
 
 // `module.name`, with a function's parameter types and a duplicate's number.
-def itemName<X>(db: Db<Tables<X>>, item: Int): String => qualified(db.tables.itemModules[item], db.tables.itemNames[item])
+def itemName<X>(db: Db<Tables<X>>, item: Int): String => qualified(db.tables.itemKeys.get(item).modulePath, db.tables.itemKeys.get(item).name)
 
-def itemFile<X>(db: Db<Tables<X>>, item: Int): Int => db.tables.itemFiles[item]
+def itemFile<X>(db: Db<Tables<X>>, item: Int): Int => db.tables.itemKeys.get(item).file
 
-def itemNameOf<X>(db: Db<Tables<X>>, item: Int): ItemName => db.tables.itemNames[item]
+def itemNameOf<X>(db: Db<Tables<X>>, item: Int): ItemName => db.tables.itemKeys.get(item).name
 
 // The item a file declares by a name as `text` writes it (`limit`, `size(Shape)`, `test "adds"`).
 def findItem<X>(mutable db: Db<Tables<X>>, path: String, name: String): Int? {
     val file = fileOf(db, path) ?? return None
     for item in db.items(file).items {
-        if text(db.tables.itemNames[item]) == name {
+        if text(db.tables.itemKeys.get(item).name) == name {
             return item
         }
     }
@@ -377,7 +377,7 @@ def findItem<X>(mutable db: Db<Tables<X>>, path: String, name: String): Int? {
 
 // Where an offset in an item's syntax is in its file, worked out from where the item starts now.
 def fileOffset<X>(mutable db: Db<Tables<X>>, item: Int, offset: Int): Int? {
-    val parts = db.split(db.tables.itemFiles[item])
+    val parts = db.split(db.tables.itemKeys.get(item).file)
     for i in 0..length(parts.items) {
         if parts.items[i] == item {
             return parts.starts[i] + offset

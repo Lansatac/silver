@@ -78,12 +78,12 @@ def seen<X>(mutable db: Db<Tables<X>>, view: Int): [Int] => db.ask(seenQ(), view
 def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: Int): [ConformEntry] => db.ask(scopeConformancesQ(), scope)
 
 def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: Int, iface: Int, head: String): [ConformAt] {
-    val key = db.tables.conformKey("s", ConformKey(scope, -1, iface, head))
+    val key = db.tables.conformKeys.intern(ConformKey(ScopeIndexKey, scope, -1, iface, head))
     db.ask(scopeIndexQ(), key)
 }
 
 def visible<X>(mutable db: Db<Tables<X>>, view: Int, iface: Int, head: String): [ConformAt] {
-    val key = db.tables.conformKey("v", ConformKey(view, -1, iface, head))
+    val key = db.tables.conformKeys.intern(ConformKey(VisibleKey, view, -1, iface, head))
     db.ask(visibleQ(), key)
 }
 
@@ -91,7 +91,7 @@ def visible<X>(mutable db: Db<Tables<X>>, view: Int, iface: Int, head: String): 
 // only its results mention don't choose: the answer says what they are, and the asker compares. An
 // argument that's the unknown type (`errorType`) is one the asker doesn't know yet, and any will do.
 def conforms<X>(mutable db: Db<Tables<X>>, view: Int, of: Int, iface: Int): Conformance {
-    val key = db.tables.conformKey("q", ConformKey(view, of, iface, ""))
+    val key = db.tables.conformKeys.intern(ConformKey(ConformsKey, view, of, iface, ""))
     db.ask(conformsQ(), key)
 }
 
@@ -251,7 +251,7 @@ private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, scope: Int): 
 }
 
 private def computeScopeIndex<X>(mutable db: Db<Tables<X>>, key: Int): [ConformAt] {
-    val k = db.tables.conformKeyData[key]
+    val k = db.tables.conformKeys.get(key)
     mutable val found: [ConformAt] = []
     for e in db.scopeConformances(k.view) {
         if e.iface == k.iface && e.head == k.head {
@@ -262,7 +262,7 @@ private def computeScopeIndex<X>(mutable db: Db<Tables<X>>, key: Int): [ConformA
 }
 
 private def computeVisible<X>(mutable db: Db<Tables<X>>, key: Int): [ConformAt] {
-    val k = db.tables.conformKeyData[key]
+    val k = db.tables.conformKeys.get(key)
     mutable val found: [ConformAt] = []
     for scope in db.seen(k.view) {
         found ~= db.scopeIndex(scope, k.iface, k.head)
@@ -271,7 +271,7 @@ private def computeVisible<X>(mutable db: Db<Tables<X>>, key: Int): [ConformAt] 
 }
 
 private def computeConforms<X>(mutable db: Db<Tables<X>>, key: Int): Conformance {
-    val k = db.tables.conformKeyData[key]
+    val k = db.tables.conformKeys.get(key)
     mutable val asked: [String: Asked] = [:]
     val found = db.solve(k.view, k.of, k.iface, conformDepth, mutable asked).answer
     found

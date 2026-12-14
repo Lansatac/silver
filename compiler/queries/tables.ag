@@ -287,9 +287,12 @@ type ConformSource = FromConformance(at: ConformAt, args: [Int]) | FromBound(own
 type Conformance = NoConformance | OneConformance(source: ConformSource, iface: Int)
     | TwoConformances(first: ConformSource, second: ConformSource) | TooDeep
 
+// Which conformance query a key is for.
+type ConformKind = ScopeIndexKey | VisibleKey | ConformsKey
+
 // What a conformance query is keyed by: a viewpoint, a package's or a file's (`conformances.ag`),
 // and a type, an interface's item or an interface type, and a head.
-type ConformKey(view: Int, of: Int, iface: Int, head: String)
+type ConformKey(kind: ConformKind, view: Int, of: Int, iface: Int, head: String)
 
 // ---- The body layer ----
 
@@ -318,10 +321,21 @@ type Choice = NoChoice | CallsFunction(entity: Entity, typeArgs: [Int]) | Constr
 // each arm's and each block's last value rather than the form.
 type Body(types: [Int], landsAs: [Int], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem])
 
-// The answers of each query, then the numbers given to files, items, modules, packages and pairs of
-// a file and a name. An item's number is given the first time its file's split names it, and stands
-// for that name in that file from then on; `itemFiles`, `itemModules` and `itemNames` are indexed by
-// it, as `pairFiles` and `pairNames` are by a pair's.
+// What an item's number stands for: a name in a file, with the module the file was when the number
+// was given.
+type ItemKey(file: Int, modulePath: String, name: ItemName)
+
+// A file with a name, which the queries that answer for one name are keyed by.
+type Pair(file: Int, name: String)
+
+// What `moduleFile` is keyed by: a package and a module's name.
+type ModuleKey(home: Int, modulePath: String)
+
+// The answers of each query, then the pools that number what they're keyed by: files, items,
+// modules, packages, pairs of a file and a name, types and conformance questions. An item's number
+// is given the first time its file's split names it, and stands for that name in that file from
+// then on. `typeFacts` is by a type's number, and is the one array kept beside a pool: a type's
+// facts are worked out from its parts' when it's numbered (`typeNumber`).
 type Tables<X>(
     sources: Memo<String?>,
     infos: Memo<FileInfo>,
@@ -359,21 +373,15 @@ type Tables<X>(
     overlaps: Memo<[Problem]>,
     bodies: Memo<Body?>,
     bodyChecks: Memo<[Problem]>,
-    files: Interner,
-    itemKeys: Interner,
-    itemFiles: [Int],
-    itemModules: [String],
-    itemNames: [ItemName],
-    modules: Interner,
-    packages: Interner,
-    pairs: Interner,
-    pairFiles: [Int],
-    pairNames: [String],
-    types: Interner,
-    typeData: [TypeData],
+    files: Pool<String>,
+    itemKeys: Pool<ItemKey>,
+    modules: Pool<String>,
+    moduleKeys: Pool<ModuleKey>,
+    packages: Pool<String>,
+    pairs: Pool<Pair>,
+    types: Pool<TypeData>,
     typeFacts: [TypeFacts],
-    conformKeys: Interner,
-    conformKeyData: [ConformKey],
+    conformKeys: Pool<ConformKey>,
     more: X
 )
 
@@ -386,41 +394,11 @@ def newTables<X>(more: X): Tables<X> => Tables(
     memo(), memo(), memo(), memo(),
     memo(), memo(), memo(), memo(), memo(), memo(), memo(),
     memo(), memo(),
-    newInterner(), newInterner(), [], [], [],
-    newInterner(), newInterner(), newInterner(), [], [],
-    newInterner(), [], [],
-    newInterner(), [],
+    newPool(), newPool(), newPool(), newPool(), newPool(), newPool(),
+    newPool(), [],
+    newPool(),
     more
 )
-
-def itemKey<X>(mutable tables: Tables<X>, file: Int, modulePath: String, name: ItemName): Int {
-    val key = tables.itemKeys.intern("{file} {qualified(modulePath, name)}")
-    if key == length(tables.itemFiles) {
-        tables.itemFiles ~= [file]
-        tables.itemModules ~= [modulePath]
-        tables.itemNames ~= [name]
-    }
-    key
-}
-
-// The number of a file with a name, which the queries that answer for one name are keyed by.
-def pair<X>(mutable tables: Tables<X>, file: Int, name: String): Int {
-    val key = tables.pairs.intern("{file} {name}")
-    if key == length(tables.pairFiles) {
-        tables.pairFiles ~= [file]
-        tables.pairNames ~= [name]
-    }
-    key
-}
-
-// The number of a conformance query's key.
-def conformKey<X>(mutable tables: Tables<X>, kind: String, k: ConformKey): Int {
-    val number = tables.conformKeys.intern("{kind} {k.view} {k.of} {k.iface} {k.head}")
-    if number == length(tables.conformKeyData) {
-        tables.conformKeyData ~= [k]
-    }
-    number
-}
 
 // `items` in the order of their keys, `keys[i]` being the key of `items[i]`.
 def orderedBy<T, K: Ord>(items: [T], keys: [K]): [T] {

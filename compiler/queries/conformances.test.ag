@@ -52,8 +52,8 @@ def texts(db: Database, ts: [Int]): String {
 }
 
 def sourceText(db: Database, s: ConformSource): String => match s {
-    FromConformance(at, args) => "{text(db.tables.itemNames[at.item])} <{texts(db, args)}>"
-    FromBound(owner, param) => "bound {param} of {text(db.tables.itemNames[owner])}"
+    FromConformance(at, args) => "{text(db.tables.itemKeys.get(at.item).name)} <{texts(db, args)}>"
+    FromBound(owner, param) => "bound {param} of {text(db.tables.itemKeys.get(owner).name)}"
 }
 
 def described(db: Database, c: Conformance): String => match c {

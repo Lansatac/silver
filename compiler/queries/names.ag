@@ -80,7 +80,7 @@ def declared<X>(mutable db: Db<Tables<X>>, file: Int): Declared => db.ask(declar
 
 // A file's own declarations of a name, private ones included.
 def declares<X>(mutable db: Db<Tables<X>>, file: Int, name: String): [Decl] {
-    val key = db.tables.pair(file, name)
+    val key = db.tables.pairs.intern(Pair(file, name))
     db.ask(declaresQ(), key)
 }
 
@@ -96,13 +96,13 @@ def memberForwards<X>(mutable db: Db<Tables<X>>, file: Int): [Travelled] => db.a
 
 // What the module that `file` is offers under a name: its public declarations and what it forwards.
 def exports<X>(mutable db: Db<Tables<X>>, file: Int, name: String): Names {
-    val key = db.tables.pair(file, name)
+    val key = db.tables.pairs.intern(Pair(file, name))
     db.ask(exportsQ(), key)
 }
 
 // What a name written alone means in a file.
 def lookup<X>(mutable db: Db<Tables<X>>, file: Int, name: String): Names {
-    val key = db.tables.pair(file, name)
+    val key = db.tables.pairs.intern(Pair(file, name))
     db.ask(lookupQ(), key)
 }
 
@@ -149,7 +149,7 @@ def all(found: Names): [Entity] => found.near ~ found.far
 def isEmpty(found: Names): Bool => length(found.near) == 0 && length(found.far) == 0
 
 // Whether an entity is a function, which its item's name says: only a function's has parameters.
-def isFunction<X>(db: Db<Tables<X>>, e: Entity): Bool => e.member == "" && db.tables.itemNames[e.item].params != ""
+def isFunction<X>(db: Db<Tables<X>>, e: Entity): Bool => e.member == "" && db.tables.itemKeys.get(e.item).name.params != ""
 
 // Whether a name is more than one declaration that aren't overloads of each other, which is an
 // error where the name is used.
@@ -295,8 +295,8 @@ private def computeDeclared<X>(mutable db: Db<Tables<X>>, file: Int): Declared {
             tests ~= [item]
             continue
         }
-        val itemText = text(db.tables.itemNames[item])
-        if db.tables.itemNames[item].copy > 0 {
+        val itemText = text(db.tables.itemKeys.get(item).name)
+        if db.tables.itemKeys.get(item).name.copy > 0 {
             continue
         }
         val function = shape.kind == FunctionItem
@@ -335,14 +335,14 @@ private def computeDeclared<X>(mutable db: Db<Tables<X>>, file: Int): Declared {
 private def byName<X>(db: Db<Tables<X>>, items: [Int]): [Int] {
     mutable val names: [String] = []
     for item in items {
-        names ~= [text(db.tables.itemNames[item])]
+        names ~= [text(db.tables.itemKeys.get(item).name)]
     }
     orderedBy(items, names)
 }
 
 private def computeDeclares<X>(mutable db: Db<Tables<X>>, key: Int): [Decl] {
-    val name = db.tables.pairNames[key]
-    val names = db.declared(db.tables.pairFiles[key]).names
+    val name = db.tables.pairs.get(key).name
+    val names = db.declared(db.tables.pairs.get(key).file).names
     // The first declaration of the name, by halving.
     mutable val low = 0
     mutable val high = length(names)
@@ -367,16 +367,16 @@ private def computeDeclares<X>(mutable db: Db<Tables<X>>, key: Int): [Decl] {
 // puts a file, while it has files. No module's name ends in `package`: a package's root module has
 // the package's own name.
 //
-// What numbers the interners have given so far is never what an answer turns on, here or in any
+// What numbers the pools have given so far is never what an answer turns on, here or in any
 // query: that would change with no input changing, and nothing would run again.
 private def computeModuleHome<X>(mutable db: Db<Tables<X>>, moduleNumber: Int): ModuleHome {
-    val name = nameOf(db.tables.modules, moduleNumber)
+    val name = get(db.tables.modules, moduleNumber)
     val declared = db.project().packages
     val data = bytes(name)
     mutable val home = -1
     mutable val end = length(data)
     while end > 0 && home < 0 {
-        if val number = lookup(db.tables.packages, slice(name, 0, end)) {
+        if val number = find(db.tables.packages, slice(name, 0, end)) {
             if has(declared, number) {
                 home = number
             }
@@ -483,7 +483,7 @@ private def computeMemberForwards<X>(mutable db: Db<Tables<X>>, file: Int): [Tra
                     if m.owned {
                         found ~= [Travelled(m.name, Entity(e.item, m.name), i, j)]
                     } else {
-                        for referred in all(db.exports(db.tables.itemFiles[e.item], m.name)) {
+                        for referred in all(db.exports(db.tables.itemKeys.get(e.item).file, m.name)) {
                             if !isFunction(db, referred) {
                                 found ~= [Travelled(m.name, referred, i, j)]
                             }
@@ -530,8 +530,8 @@ private def travelled<X>(mutable db: Db<Tables<X>>, file: Int, name: String): [E
 }
 
 private def computeExports<X>(mutable db: Db<Tables<X>>, key: Int): Names {
-    val file = db.tables.pairFiles[key]
-    val name = db.tables.pairNames[key]
+    val file = db.tables.pairs.get(key).file
+    val name = db.tables.pairs.get(key).name
     mutable val near: [Entity] = []
     mutable val far: [Entity] = []
     for d in db.declares(file, name) {
@@ -575,8 +575,8 @@ private def own<X>(mutable db: Db<Tables<X>>, file: Int, info: FileInfo, name: S
 }
 
 private def computeLookup<X>(mutable db: Db<Tables<X>>, key: Int): Names {
-    val file = db.tables.pairFiles[key]
-    val name = db.tables.pairNames[key]
+    val file = db.tables.pairs.get(key).file
+    val name = db.tables.pairs.get(key).name
     mutable val near = db.own(file, db.fileInfo(file), name)
     mutable val far: [Entity] = []
     val lines = db.head(file).imports
@@ -626,7 +626,7 @@ private def byLevel<X>(db: Db<Tables<X>>, near: [Entity], far: [Entity]): Names 
 // What an entity is ordered by, which no number given along the way is part of: its file's path,
 // its item's name and its member.
 private def entityKey<X>(db: Db<Tables<X>>, e: Entity): String =>
-    "{pathOf(db, db.tables.itemFiles[e.item])} {text(db.tables.itemNames[e.item])} {e.member}"
+    "{pathOf(db, db.tables.itemKeys.get(e.item).file)} {text(db.tables.itemKeys.get(e.item).name)} {e.member}"
 
 // Each entity once, in the order of their keys. A declaration is the same one however it's reached.
 private def distinct<X>(db: Db<Tables<X>>, entities: [Entity]): [Entity] {
@@ -882,7 +882,7 @@ def projectDiagnostics<X>(mutable db: Db<Tables<X>>): [Located] {
     val project = db.project()
     val packages = project.packages
     if project.prelude >= 0 && db.moduleHome(project.prelude).file < 0 {
-        found ~= [Located(Place("", 0, 0), ModuleNotFound, "The prelude, '{nameOf(db.tables.modules, project.prelude)}', wasn't found")]
+        found ~= [Located(Place("", 0, 0), ModuleNotFound, "The prelude, '{get(db.tables.modules, project.prelude)}', wasn't found")]
     }
     for home in packages {
         if val chain = db.usesLeadBack(home) {
