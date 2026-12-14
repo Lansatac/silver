@@ -10,10 +10,10 @@ import silver.queries.names
 import silver.queries.layers
 import silver.queries.types
 
-def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
+def add(mutable db: Database, modulePath: String, text: String): FileId => db.setFile("{modulePath}.ag", modulePath, text)
 
 // The item a file declares by a name, the first of its overloads; a conformance by `conform`.
-def named(mutable db: Database, file: Int, name: String): ItemId {
+def named(mutable db: Database, file: FileId, name: String): ItemId {
     for item in db.items(file).items {
         val shape = db.shape(item) ?? continue
         if shape.name == name || (name == "conform" && shape.kind == ConformItem) {
@@ -38,7 +38,7 @@ def texts(db: Database, ts: [TypeId]): String {
 }
 
 // A function's parameter types and result as the D compiler writes them.
-def signature(mutable db: Database, file: Int, name: String): String {
+def signature(mutable db: Database, file: FileId, name: String): String {
     val h = db.functionHeader(db.named(file, name)) ?? return "none"
     mutable val params: [TypeId] = []
     for p in h.params {
@@ -48,7 +48,7 @@ def signature(mutable db: Database, file: Int, name: String): String {
 }
 
 // Each problem of a file as its code and where it starts, `AG0024 2:8`.
-def problems(mutable db: Database, file: Int): [String] {
+def problems(mutable db: Database, file: FileId): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
         out ~= ["{d.code.number} {d.place.line}:{d.place.column}"]
@@ -323,7 +323,7 @@ val edited: String = r"""
     def g(n: Int): Int => n
     """
 
-def askAll(mutable db: Database, file: Int): Unit {
+def askAll(mutable db: Database, file: FileId): Unit {
     for item in db.items(file).items {
         _ = db.header(item)
         _ = db.headerCheck(item)
@@ -360,7 +360,7 @@ test "a field added reruns the type's own header and the checks that look inside
 // ---- Found in review: these fail until the defects they show are fixed ----
 
 // Each problem as its code and line, for a place the D compiler gives only by line.
-def lines(mutable db: Database, file: Int): [String] {
+def lines(mutable db: Database, file: FileId): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
         out ~= ["{d.code.number} {d.place.line}"]

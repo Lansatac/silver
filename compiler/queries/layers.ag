@@ -21,7 +21,7 @@ def newDatabase(): Database => newDb(newTables(()), queries())
 // Every message about a file, where it is now, in the order of their places: its syntax errors and
 // what `items` says, and what's wrong with its names, its declarations' types, its conformances and
 // its bodies, an earlier layer's first where two are at one place.
-def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
+def diagnostics<X>(mutable db: Db<Tables<X>>, file: FileId): [Located] {
     val names = db.located(file, db.nameProblems(file) ~ db.headerProblems(file) ~ db.conformanceProblems(file) ~
         db.bodyProblems(file))
     mutable val ordered: [Located] = []
@@ -36,7 +36,9 @@ def diagnostics<X>(mutable db: Db<Tables<X>>, file: Int): [Located] {
     ordered ~= names[next..length(names)]
     // What only this file sees that's placed in another, after its own.
     for p in db.overlapsElsewhere(file) {
-        ordered ~= db.located(placedIn(db, p), [p])
+        if val elsewhere = placedIn(db, p) {
+            ordered ~= db.located(elsewhere, [p])
+        }
     }
     ordered
 }
@@ -51,7 +53,8 @@ def packageDiagnostics<X>(mutable db: Db<Tables<X>>, home: Int): [Located] {
     mutable val listed = set<String>()
     for scope in db.seen(packageView(home)) {
         for p in db.usedOverlaps(scope / 2) {
-            for d in db.located(placedIn(db, p), [p]) {
+            val file = placedIn(db, p) ?? continue
+            for d in db.located(file, [p]) {
                 val key = "{d.code.number} {d.place.path}:{d.place.line}:{d.place.column}"
                 if !listed.contains(key) {
                     listed.add(key)

@@ -49,7 +49,7 @@ def body<X>(mutable db: Db<Tables<X>>, item: ItemId): Body? => db.ask(bodyQ(), i
 def bodyCheck<X>(mutable db: Db<Tables<X>>, item: ItemId): [Problem] => db.ask(bodyCheckQ(), item.n)
 
 // What's wrong with a file's bodies, item by item in the order of their names.
-def bodyProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
+def bodyProblems<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
     mutable val found: [Problem] = []
     for item in db.items(file).items {
         if val b = db.body(item) {
@@ -81,7 +81,7 @@ type Want = Free | Wanted(of: TypeId) | Dropped
 // type parameters in scope, the modules whose names can start a qualified name, the types every body
 // names, and whether its problems are kept, which they aren't when it has a syntax error, since
 // what's lost in a broken statement would be reported again where it's used.
-type Context(item: ItemId, file: Int, t: Tree, typeParams: [String], modules: [String], unit: TypeId, never: TypeId, unknown: TypeId,
+type Context(item: ItemId, file: FileId, t: Tree, typeParams: [String], modules: [String], unit: TypeId, never: TypeId, unknown: TypeId,
     bool: TypeId, int: TypeId, float: TypeId, string: TypeId, char: TypeId, quiet: Bool)
 
 // A local in scope: its name, the node that binds it, its type, and whether it's a nested `def`, and
@@ -174,15 +174,15 @@ private def wants(cx: Context, result: TypeId?): (Want, Want) {
 
 // The modules a qualified name in a file can start with: those it imports, its own, and `lang` and
 // the prelude where it sees them.
-private def visibleModules<X>(mutable db: Db<Tables<X>>, file: Int): [String] {
+private def visibleModules<X>(mutable db: Db<Tables<X>>, file: FileId): [String] {
     mutable val found: [String] = [db.fileInfo(file).modulePath]
     for line in db.head(file).imports {
         found ~= [line.path]
     }
     val followed = db.imports(file)
     for implicit in [followed.lang, followed.prelude] {
-        if implicit >= 0 {
-            found ~= [db.fileInfo(implicit).modulePath]
+        if val reached = implicit {
+            found ~= [db.fileInfo(reached).modulePath]
         }
     }
     found
@@ -418,9 +418,13 @@ private def named<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker,
 private def notInModule<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, reached: Names?, path: String, name: String,
     n: Int): Unit {
     val target = db.reachedModule(cx.file, path)
+    val declared = match target {
+        Some(file) => length(db.declares(file, name)) > 0
+        None => false
+    }
     if reached == None {
         cx.problem(mutable c, UnknownName, "No imported module is named '{path}.{name}'", n)
-    } else if target >= 0 && length(db.declares(target, name)) > 0 {
+    } else if declared {
         cx.problem(mutable c, PrivateMember, "'{name}' is private to '{path}'", n)
     } else {
         cx.problem(mutable c, UnknownModuleMember, "Module '{path}' has no '{name}'", n)

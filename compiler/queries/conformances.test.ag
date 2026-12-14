@@ -12,13 +12,13 @@ import silver.queries.layers
 import silver.queries.types
 import silver.queries.conformances
 
-def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
+def add(mutable db: Database, modulePath: String, text: String): FileId => db.setFile("{modulePath}.ag", modulePath, text)
 
-def addIn(mutable db: Database, home: String, modulePath: String, text: String): Int =>
+def addIn(mutable db: Database, home: String, modulePath: String, text: String): FileId =>
     db.setFileIn("{modulePath}.ag", home, modulePath, text)
 
 // The item a file declares by a name, the first of its overloads.
-def named(mutable db: Database, file: Int, name: String): ItemId {
+def named(mutable db: Database, file: FileId, name: String): ItemId {
     for item in db.items(file).items {
         val shape = db.shape(item) ?? continue
         if shape.name == name {
@@ -29,14 +29,14 @@ def named(mutable db: Database, file: Int, name: String): ItemId {
 }
 
 // A declared type or an interface of a file, with type arguments.
-def typeNamed(mutable db: Database, file: Int, name: String, args: [TypeId]): TypeId {
+def typeNamed(mutable db: Database, file: FileId, name: String, args: [TypeId]): TypeId {
     val item = db.named(file, name)
     val shape = db.shape(item) ?? panic("no {name}")
     db.tables.typeNumber(NamedOf(item, "", name, args, shape.kind == InterfaceItem))
 }
 
 // The type of a function's parameter.
-def parameterType(mutable db: Database, file: Int, function: String, index: Int): TypeId {
+def parameterType(mutable db: Database, file: FileId, function: String, index: Int): TypeId {
     val h = db.functionHeader(db.named(file, function)) ?? panic("no {function}")
     h.params[index].of
 }
@@ -64,13 +64,13 @@ def described(db: Database, c: Conformance): String => match c {
 }
 
 // How a file sees a type's conformance to an interface.
-def asks(mutable db: Database, file: Int, of: TypeId, iface: TypeId): String {
+def asks(mutable db: Database, file: FileId, of: TypeId, iface: TypeId): String {
     val view = db.viewOf(file)
     val c = db.conforms(view, of, iface)
     described(db, c)
 }
 
-def problems(mutable db: Database, file: Int): [String] {
+def problems(mutable db: Database, file: FileId): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
         out ~= ["{d.code.number} {d.place.line}"]
@@ -272,7 +272,7 @@ test "a type that meets a bound only where both of two packages are used has two
     _ = db.addIn("app", "app", "module app\n")
     _ = db.addIn("top", "top", "module top\n")
     val lib = db.fileOf("lib.ag") ?? panic("no lib")
-    val both = db.typeNamed(db.fileOf("geo.ag") ?? -1, "Both", [])
+    val both = db.typeNamed(db.fileOf("geo.ag") ?? panic("no geo"), "Both", [])
     val iterable = db.typeNamed(lib, "Iterable", [db.errorType()])
     expect(db.seenAs("iter", both, iterable) == "conform Both: Iterable<[Int]> <> as Iterable<[Int]>")
     expect(db.seenAs("rng", both, iterable) == "conform<R,T> R: Iterable<R> <Both, Int> as Iterable<Both>")
@@ -355,7 +355,7 @@ val edited: String = r"""
     }
     """
 
-def askAll(mutable db: Database, file: Int): [String] {
+def askAll(mutable db: Database, file: FileId): [String] {
     val json = db.typeNamed(file, "Json", [])
     val point = db.typeNamed(file, "Point", [])
     val points = db.tables.typeNumber(ArrayOf(point))

@@ -58,12 +58,15 @@ val tableCount: Int = 36
 
 // ---- What a client says of a file and of the project ----
 
+// A file's number, which the `files` pool gives its path.
+type FileId(n: Int)
+
 // The module a file is by its package and its path, the package it's in, for a companion test file
-// the file it's the companion of, else -1, and whether it's a script: a file with no `module` line,
+// the file it's the companion of, and whether it's a script: a file with no `module` line,
 // named after itself, that is nobody's module. A script in no package is given a package of its own
 // by the client, which says what it uses. A companion is kept with only `companionOf`, and
 // `fileInfo` answers its module's name and package as they are when asked.
-type FileInfo(modulePath: String, home: Int, companionOf: Int, isScript: Bool)
+type FileInfo(modulePath: String, home: Int, companionOf: FileId?, isScript: Bool)
 
 // The packages there are, and the prelude's module, or -1 for none.
 type Project(packages: [Int], prelude: Int)
@@ -131,16 +134,16 @@ type Travelled(name: String, entity: Entity, line: Int, listed: Int)
 type Declared(names: [Decl], conformances: [ItemId], tests: [ItemId], problems: [Problem])
 
 // Where a module's name leads: the package whose name is the longest start of it, or -1, and the
-// file that is the module, or -1.
-type ModuleHome(home: Int, file: Int)
+// file that is the module, if there is one.
+type ModuleHome(home: Int, file: FileId?)
 
 // The `main` that makes a package a program: the file that declares it and its item.
-type MainOf(file: Int, item: ItemId)
+type MainOf(file: FileId, item: ItemId)
 
-// A file's imports followed: for each, in the order written, the file of the module it names, or -1
+// A file's imports followed: for each, in the order written, the file of the module it names, or None
 // when it can't be imported, with why in `problems`; then the files of `lang` and the prelude where
-// the file sees them without an import, or -1.
-type Imports(targets: [Int], lang: Int, prelude: Int, problems: [Problem])
+// the file sees them without an import.
+type Imports(targets: [FileId?], lang: FileId?, prelude: FileId?, problems: [Problem])
 
 // What a name means, as `modules.md` has it: `near` is what was written by name (a file's own
 // declarations and the imports and forwards that list the name), `far` what blanket imports and
@@ -328,10 +331,10 @@ type Body(types: [TypeId?], landsAs: [TypeId?], meanings: [Meaning], choices: [C
 
 // What an item's number stands for: a name in a file, with the module the file was when the number
 // was given.
-type ItemKey(file: Int, modulePath: String, name: ItemName)
+type ItemKey(file: FileId, modulePath: String, name: ItemName)
 
 // A file with a name, which the queries that answer for one name are keyed by.
-type Pair(file: Int, name: String)
+type Pair(file: FileId, name: String)
 
 // What `moduleFile` is keyed by: a package and a module's name.
 type ModuleKey(home: Int, modulePath: String)
@@ -348,10 +351,10 @@ type Tables<X>(
     splits: Memo<FileSplit>,
     items: Memo<ItemList>,
     syntax: Memo<Tree?>,
-    moduleFiles: Memo<Int>,
+    moduleFiles: Memo<FileId?>,
     uses: Memo<[Int]>,
     project: Memo<Project>,
-    packageFiles: Memo<[Int]>,
+    packageFiles: Memo<[FileId]>,
     heads: Memo<FileHead>,
     sequences: Memo<[ItemId]>,
     shapes: Memo<Shape?>,

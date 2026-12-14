@@ -88,7 +88,7 @@ def conformDeclaration<X>(mutable db: Db<Tables<X>>, item: ItemId): ConformDecla
 }
 
 // What's wrong with the types of a file's declarations, item by item in the order of their names.
-def headerProblems<X>(mutable db: Db<Tables<X>>, file: Int): [Problem] {
+def headerProblems<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
     mutable val found: [Problem] = []
     for item in db.items(file).items {
         if val h = db.header(item) {
@@ -299,7 +299,7 @@ private def writtenMember(t: Tree, m: Int): [WrittenMember] {
 // What a written type is resolved in: the item and its file, the type parameters in scope (the
 // item's own), the interface whose `Self` is in scope if one is, the aliases being followed when an
 // alias's type is being worked out (else empty), and whether a private type is an error here.
-type Scope(item: ItemId, file: Int, params: [String], iface: ItemId?, following: [ItemId], public: Bool)
+type Scope(item: ItemId, file: FileId, params: [String], iface: ItemId?, following: [ItemId], public: Bool)
 
 // Where an interface name may stand for a type: nowhere; as the whole type of a module-level `def`'s
 // parameter; inside a `def`'s result; or as the whole result, where the success side of an error
@@ -560,7 +560,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, key: Int): Header? {
     val file = itemFile(db, item)
     mutable val found = Found([], true, false, false, [:])
     // Nothing imports a companion test file, so what it declares is never seen outside it.
-    val seen = !d.isPrivate && db.fileInfo(file).companionOf < 0
+    val seen = !d.isPrivate && db.fileInfo(file).companionOf == None
     match d {
         f: FunctionDeclaration => {
             val scope = Scope(item, file, names(f.typeParams), None, [], seen)
@@ -665,7 +665,7 @@ private def names(ps: [WrittenParam]): [String] {
     found
 }
 
-private def conformanceHeader<X>(mutable db: Db<Tables<X>>, item: ItemId, file: Int, d: ConformDeclaration, mutable found: Found): Header? {
+private def conformanceHeader<X>(mutable db: Db<Tables<X>>, item: ItemId, file: FileId, d: ConformDeclaration, mutable found: Found): Header? {
     val declared = names(d.typeParams)
     val scope = Scope(item, file, declared, None, [], false)
     val parameters = db.typeParameters(scope, d.typeParams,
@@ -787,7 +787,7 @@ private def typeParameters<X>(mutable db: Db<Tables<X>>, scope: Scope, ps: [Writ
 }
 
 // Whether a file declares a type, an alias or an interface of a name.
-private def declaresType<X>(mutable db: Db<Tables<X>>, file: Int, name: String): Bool {
+private def declaresType<X>(mutable db: Db<Tables<X>>, file: FileId, name: String): Bool {
     for d in db.declares(file, name) {
         if db.isType(d.entity) {
             return true

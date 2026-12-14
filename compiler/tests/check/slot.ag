@@ -16,9 +16,9 @@ type Counts<Y>(importCounts: Memo<Int>, more: Y)
 def importCountQ<Y>(): Query<Tables<Counts<Y>>, Int> => Query(importCountT, 0, (t, i) => t.more.importCounts.at(i),
     (mutable t, i, v) => t.more.importCounts.store(i, v), computeImportCount)
 
-def importCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: Int): Int => db.ask(importCountQ(), file)
+def importCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: FileId): Int => db.ask(importCountQ(), file.n)
 
-private def computeImportCount<Y>(mutable db: Db<Tables<Counts<Y>>>, file: Int): Int => length(db.head(file).imports)
+private def computeImportCount<Y>(mutable db: Db<Tables<Counts<Y>>>, key: Int): Int => length(db.head(FileId(key)).imports)
 
 def countingDatabase(): Db<Tables<Counts<Unit>>> => newDb(newTables(Counts(memo(), ())), queries() ~ [entry(importCountQ<Unit>())])
 
@@ -35,7 +35,7 @@ test "a package outside silver.queries adds a query whose table is in the slot" 
     expect(db.importCount(file) == 2)
     expect(executedIn(db, importCountT) == 1)
     // The queries it's built on answer in the same database.
-    expect(all(db.lookup(file, "origin")) == all(db.exports(db.fileOf("geometry.ag") ?? -1, "origin")))
+    expect(all(db.lookup(file, "origin")) == all(db.exports(db.fileOf("geometry.ag") ?? panic("no geometry"), "origin")))
     expect(length(all(db.lookup(file, "origin"))) == 1)
 }
 

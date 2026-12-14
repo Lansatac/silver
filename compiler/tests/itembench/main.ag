@@ -58,7 +58,7 @@ def main(args: [String]): Unit ! IoError {
     }
     mutable val db = newDatabase()
     val started = monotonicNanos()
-    mutable val files: [Int] = []
+    mutable val files: [FileId] = []
     mutable val modules: [String] = []
     mutable val homes: [String] = []
     mutable val packages: [String] = []
@@ -130,13 +130,13 @@ def main(args: [String]): Unit ! IoError {
 val scripts: String = "(scripts)"
 
 // A file with no `module` line is given as a script, and any other as a module of its package.
-private def give(mutable db: Database, path: String, home: String, modulePath: String, text: String): Int =>
+private def give(mutable db: Database, path: String, home: String, modulePath: String, text: String): FileId =>
     if home == scripts => db.setScript(path, home, modulePath, text) else db.setFileIn(path, home, modulePath, text)
 
 // Asks for every file's items, every item's syntax, header and body with the checks over them, the
 // names each file declares and what's wrong with its imports and its conformances, and each
 // package's, and says how many items there are.
-private def askAll(mutable db: Database, files: [Int]): Int {
+private def askAll(mutable db: Database, files: [FileId]): Int {
     mutable val count = 0
     for file in files {
         for item in db.items(file).items {
@@ -179,7 +179,7 @@ private def packageOfModule(name: String): String {
     if length(words) >= 2 && words[0] == "silver" => "{words[0]}.{words[1]}" else if endsWith(name, ".ag") => scripts else words[0]
 }
 
-private def reportImports(mutable db: Database, files: [Int]): Unit {
+private def reportImports(mutable db: Database, files: [FileId]): Unit {
     mutable val imports = 0
     mutable val followed = 0
     mutable val listed = 0
@@ -190,7 +190,7 @@ private def reportImports(mutable db: Database, files: [Int]): Unit {
         for i in 0..length(lines) {
             imports += 1
             listed += length(lines[i].names)
-            if targets[i] >= 0 {
+            if targets[i] != None {
                 followed += 1
             }
         }
@@ -218,7 +218,7 @@ private def ran(what: String, mutable db: Database, started: Int, before: Int, e
 // import, a `native library`, text that didn't parse or one of its items. No two items of a file
 // have one name, each item's syntax gives its text back, and each syntax error is in one item's
 // syntax or the file's.
-private def namesHold(mutable db: Database, files: [Int]): Bool {
+private def namesHold(mutable db: Database, files: [FileId]): Bool {
     mutable val holds = true
     mutable val numbered = 0
     mutable val errorCount = 0
@@ -279,7 +279,7 @@ private def namesHold(mutable db: Database, files: [Int]): Bool {
 
 // Where a line can be added inside the first function of a file whose body is a block: before its
 // closing brace.
-private def insideAFunction(mutable db: Database, file: Int): Int? {
+private def insideAFunction(mutable db: Database, file: FileId): Int? {
     for item in db.split(file).items {
         val t = db.itemSyntax(item) ?? continue
         val n = root(t)

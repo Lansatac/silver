@@ -12,10 +12,10 @@ import silver.queries.types
 import silver.queries.headers
 import silver.queries.bodies
 
-def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
+def add(mutable db: Database, modulePath: String, text: String): FileId => db.setFile("{modulePath}.ag", modulePath, text)
 
 // Each problem of a file as its code and where it starts, `AG0020 2:8`.
-def problems(mutable db: Database, file: Int): [String] {
+def problems(mutable db: Database, file: FileId): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
         out ~= ["{d.code.number} {d.place.line}:{d.place.column}"]
@@ -24,7 +24,7 @@ def problems(mutable db: Database, file: Int): [String] {
 }
 
 // The item a file declares by a name, the first of its overloads.
-def itemNamed(mutable db: Database, file: Int, name: String): ItemId {
+def itemNamed(mutable db: Database, file: FileId, name: String): ItemId {
     for item in db.items(file).items {
         val shape = db.shape(item) ?? continue
         if shape.name == name {
@@ -60,7 +60,7 @@ def nodeOf(t: Tree, text: String, nth: Int): Int {
 
 // What hovering over a piece of an item's text would show: its type, as the D compiler writes it,
 // and the type it lands as when a promotion makes that another.
-def hover(mutable db: Database, file: Int, item: String, text: String, nth: Int): String {
+def hover(mutable db: Database, file: FileId, item: String, text: String, nth: Int): String {
     val i = db.itemNamed(file, item)
     val t = db.itemSyntax(i) ?? return "no syntax"
     val b = db.body(i) ?? return "no body"
@@ -74,14 +74,14 @@ def hover(mutable db: Database, file: Int, item: String, text: String, nth: Int)
     if lands != of => "{shown} as {typeText(db, lands)}" else shown
 }
 
-def meaningOf(mutable db: Database, file: Int, item: String, text: String, nth: Int): Meaning {
+def meaningOf(mutable db: Database, file: FileId, item: String, text: String, nth: Int): Meaning {
     val i = db.itemNamed(file, item)
     val t = db.itemSyntax(i) ?? return NoMeaning
     val b = db.body(i) ?? return NoMeaning
     meaningAt(b, nodeOf(t, text, nth))
 }
 
-def choiceOf(mutable db: Database, file: Int, item: String, text: String, nth: Int): Choice {
+def choiceOf(mutable db: Database, file: FileId, item: String, text: String, nth: Int): Choice {
     val i = db.itemNamed(file, item)
     val t = db.itemSyntax(i) ?? return NoChoice
     val b = db.body(i) ?? return NoChoice
@@ -89,7 +89,7 @@ def choiceOf(mutable db: Database, file: Int, item: String, text: String, nth: I
 }
 
 // The kind of node a local's binding is, from where a name that means it is used.
-def bindingKind(mutable db: Database, file: Int, item: String, text: String, nth: Int): String {
+def bindingKind(mutable db: Database, file: FileId, item: String, text: String, nth: Int): String {
     val i = db.itemNamed(file, item)
     val t = db.itemSyntax(i) ?? return "no syntax"
     match db.meaningOf(file, item, text, nth) {
@@ -327,7 +327,7 @@ val edited: String = r"""
     def h(): Int => 5
     """
 
-def askAll(mutable db: Database, file: Int): Unit {
+def askAll(mutable db: Database, file: FileId): Unit {
     _ = db.diagnostics(file)
 }
 

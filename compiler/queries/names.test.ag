@@ -7,9 +7,9 @@ import silver.queries.database
 import silver.queries.layers
 
 // A file of the package "", at the path its module's name gives.
-def add(mutable db: Database, modulePath: String, text: String): Int => db.setFile("{modulePath}.ag", modulePath, text)
+def add(mutable db: Database, modulePath: String, text: String): FileId => db.setFile("{modulePath}.ag", modulePath, text)
 
-def addIn(mutable db: Database, home: String, modulePath: String, text: String): Int =>
+def addIn(mutable db: Database, home: String, modulePath: String, text: String): FileId =>
     db.setFileIn("{modulePath}.ag", home, modulePath, text)
 
 def shown(db: Database, entities: [Entity]): String {
@@ -24,28 +24,28 @@ def shown(db: Database, entities: [Entity]): String {
 }
 
 // What a name means, as the written ones, a bar, and the ones blanket imports bring.
-def means(mutable db: Database, file: Int, name: String): String {
+def means(mutable db: Database, file: FileId, name: String): String {
     val found = db.lookup(file, name)
     "{shown(db, found.near)} | {shown(db, found.far)}"
 }
 
-def ambiguous(mutable db: Database, file: Int, name: String): Bool {
+def ambiguous(mutable db: Database, file: FileId, name: String): Bool {
     val found = db.lookup(file, name)
     isAmbiguous(db, found)
 }
 
-def offers(mutable db: Database, file: Int, name: String): String {
+def offers(mutable db: Database, file: FileId, name: String): String {
     val found = db.exports(file, name)
     "{shown(db, found.near)} | {shown(db, found.far)}"
 }
 
-def qualifiedMeans(mutable db: Database, file: Int, modulePath: String, name: String): String => match db.lookupIn(file, modulePath, name) {
+def qualifiedMeans(mutable db: Database, file: FileId, modulePath: String, name: String): String => match db.lookupIn(file, modulePath, name) {
     Some(found) => "{shown(db, found.near)} | {shown(db, found.far)}"
     None => "no such module here"
 }
 
 // Each problem as its code and where it starts, `AG0019 2:8`.
-def problems(mutable db: Database, file: Int): [String] {
+def problems(mutable db: Database, file: FileId): [String] {
     mutable val out: [String] = []
     for d in db.diagnostics(file) {
         out ~= ["{d.code.number} {d.place.line}:{d.place.column}"]
@@ -721,7 +721,7 @@ test "an import from a package the importer's package doesn't list is an error a
     db.withPackages()
     val file = db.addIn("app", "app.main", "module app.main\nimport shapes.render.text\n")
     expect(db.problems(file) == ["AG0011 2:1"])
-    expect(db.imports(file).targets == [-1])
+    expect(db.imports(file).targets == [None])
 }
 
 test "a module is found by the package whose name is the longest start of its name" {
@@ -959,9 +959,11 @@ test "no import finds a companion" {
 test "a file that was never set has no names and nothing wrong" {
     mutable val db = newDatabase()
     val file = db.add("a", "import geometry\n")
-    expect(db.means(file + 5, "x") == " | ")
-    expect(length(db.check(file + 5)) == 0)
-    expect(length(db.declared(file + 5).names) == 0)
+    // A number the pool of files hasn't given.
+    val never = FileId(file.n + 5)
+    expect(db.means(never, "x") == " | ")
+    expect(length(db.check(never)) == 0)
+    expect(length(db.declared(never).names) == 0)
     val companion = db.setCompanion("b.test.ag", "b.ag", "val x: Int = 1\n")
     expect(db.means(companion, "x") == ".x | ")
     expect(db.problems(companion) == [])
@@ -1030,7 +1032,7 @@ val library: String = r"""
 
     """
 
-def askNames(mutable db: Database, files: [Int], names: [String]): Unit {
+def askNames(mutable db: Database, files: [FileId], names: [String]): Unit {
     for file in files {
         _ = db.check(file)
         for name in names {
