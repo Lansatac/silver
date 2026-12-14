@@ -58,7 +58,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: Int, x: Int, depth: Int):
         }
         NamedOf(item, member, _, args, isInterface) => {
             if member == "" && !isInterface && depth < sumDepth {
-                if val h = db.header(item) {
+                if val h = db.typeHeader(item) {
                     for m in h.members {
                         val of = db.substitute(m.of, item, args)
                         if of == s {
@@ -108,7 +108,7 @@ def isSum<X>(mutable db: Db<Tables<X>>, t: Int): Bool => match typeOf(db, t) {
         if member != "" || isInterface {
             return false
         }
-        val h = db.header(item) ?? return false
+        val h = db.typeHeader(item) ?? return false
         length(h.members) > 0
     }
     _ => false

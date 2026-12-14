@@ -37,7 +37,7 @@ def typeNamed(mutable db: Database, file: Int, name: String, args: [Int]): Int {
 
 // The type of a function's parameter.
 def parameterType(mutable db: Database, file: Int, function: String, index: Int): Int {
-    val h = db.header(db.named(file, function)) ?? panic("no {function}")
+    val h = db.functionHeader(db.named(file, function)) ?? panic("no {function}")
     h.params[index].of
 }
 

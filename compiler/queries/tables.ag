@@ -172,12 +172,26 @@ type WrittenMember(name: String, owned: Bool, written: Written, fields: [Written
 // A function an interface requires.
 type WrittenFunction(name: String, params: [WrittenValue], result: Written, start: Int, end: Int)
 
+// Who gives a function its body or a type its values: its own declaration, native code, or the
+// compiler.
+type Origin = Ordinary | Native | Intrinsic
+
 // What an item's declaration says above its body, as written: what `header` resolves. A function's
-// body, a constant's value and a test's body aren't in it, so editing them leaves it equal. `form`
-// is the item's node kind; `fields` are a product's or a native type's, and a sum's shared fields.
-type Declaration(form: NodeKind, name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, typeParams: [WrittenParam],
-    params: [WrittenValue], result: Written, fields: [WrittenValue], hasFields: Bool, members: [WrittenMember],
-    hasMembers: Bool, target: Written, requires: [Written], functions: [WrittenFunction], when: [WrittenParam])
+// body, a constant's value and a test's body aren't in it, so editing them leaves it equal. A test
+// and a conformance have no name. A type's `fields` are a product's or a native type's, and a sum's
+// shared fields; an `intrinsic alias` has no target written.
+type Declaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool) =
+    FunctionDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, origin: Origin,
+        typeParams: [WrittenParam], params: [WrittenValue], result: Written)
+    | TypeDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, origin: Origin,
+        typeParams: [WrittenParam], fields: [WrittenValue], hasFields: Bool, members: [WrittenMember], hasMembers: Bool)
+    | AliasDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, isIntrinsic: Bool, target: Written)
+    | ConstantDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, of: Written)
+    | InterfaceDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, typeParams: [WrittenParam],
+        requires: [Written], functions: [WrittenFunction])
+    | ConformDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool, typeParams: [WrittenParam],
+        conforming: Written, interfaces: [Written], when: [WrittenParam])
+    | TestDeclaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool)
 
 // A type in the type table: a built-in one by its name; a declared type, interface, or a member a
 // sum declares (`member`), with its name as written for messages and its type arguments; a type
@@ -210,18 +224,36 @@ type MemberType(name: String, of: Int, owned: Bool, fields: [FieldType])
 type RequiredType(name: String, params: [Parameter], result: Int)
 
 // A declaration's written types resolved, as numbers in the type table; -1 where nothing is written.
-// Which fields mean something is by `form`, the item's node kind:
-//   - a function (ordinary, native or intrinsic): `typeParams`, `params`, `result`, and
-//     `interfaceResult` when the result names an interface, whose type is then the body's;
-//   - a type (product, sum, native or intrinsic): `typeParams`, `fields` (a sum's shared fields), `members`;
-//   - an alias: `target`, the type it names with every alias in it followed;
-//   - an interface: `typeParams`, `requires`, `functions`, in which `Self` is `SelfOf(item)`;
-//   - a constant: `target`, its type;
-//   - a conformance: `typeParams`, `conforming`, its `interfaces` and its `when` bounds.
-// `problems` are what's wrong with the declaration that its own text and what its names mean show.
-type Header(form: NodeKind, typeParams: [TypeParameter], params: [Parameter], result: Int, interfaceResult: Bool,
-    fields: [FieldType], members: [MemberType], target: Int, requires: [Int], functions: [RequiredType], conforming: Int,
-    interfaces: [Int], when: [WhenBound], problems: [Problem])
+// A function's `interfaceResult` is whether its result names an interface, whose type is then the
+// body's; a type's `fields` are a sum's shared fields when it has `members`; an alias's `target` has
+// every alias in it followed, and is -1 for an `intrinsic alias`; in an interface's `requires` and
+// `functions`, `Self` is `SelfOf(item)`. `problems` are what's wrong with the declaration that its
+// own text and what its names mean show. A test has no header.
+type Header = FunctionHeader(typeParams: [TypeParameter], params: [Parameter], result: Int, interfaceResult: Bool, problems: [Problem])
+    | TypeHeader(typeParams: [TypeParameter], fields: [FieldType], members: [MemberType], isIntrinsic: Bool, problems: [Problem])
+    | AliasHeader(target: Int, problems: [Problem])
+    | ConstantHeader(of: Int, problems: [Problem])
+    | InterfaceHeader(typeParams: [TypeParameter], requires: [Int], functions: [RequiredType], problems: [Problem])
+    | ConformHeader(typeParams: [TypeParameter], conforming: Int, interfaces: [Int], when: [WhenBound], problems: [Problem])
+
+// Every member has `problems`, and all but an alias and a constant `typeParams`; a shared field
+// can't be an array, so these read them from whichever member a header is.
+def problems(h: Header): [Problem] => match h {
+    f: FunctionHeader => f.problems
+    t: TypeHeader => t.problems
+    a: AliasHeader => a.problems
+    c: ConstantHeader => c.problems
+    i: InterfaceHeader => i.problems
+    c: ConformHeader => c.problems
+}
+
+def typeParams(h: Header): [TypeParameter] => match h {
+    f: FunctionHeader => f.typeParams
+    t: TypeHeader => t.typeParams
+    i: InterfaceHeader => i.typeParams
+    c: ConformHeader => c.typeParams
+    AliasHeader | ConstantHeader => []
+}
 
 // What every type is known to be from the moment it's interned, so that asking costs nothing:
 // how many types make it up, itself included (capped, as a type made of shared parts can be

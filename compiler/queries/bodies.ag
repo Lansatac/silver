@@ -108,14 +108,14 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
         return None
     }
     val h = db.header(item)
-    mutable val typeParams: [String] = []
+    mutable val names: [String] = []
     if val known = h {
-        for p in known.typeParams {
-            typeParams ~= [p.name]
+        for p in typeParams(known) {
+            names ~= [p.name]
         }
     }
     val file = itemFile(db, item)
-    val cx = Context(item, file, t, typeParams, db.visibleModules(file), db.builtinType("Unit"), db.builtinType("Never"),
+    val cx = Context(item, file, t, names, db.visibleModules(file), db.builtinType("Unit"), db.builtinType("Never"),
         db.errorType(), db.builtinType("Bool"), db.builtinType("Int"), db.builtinType("Float"), db.builtinType("String"),
         db.builtinType("Char"), length(errors(t)) > 0)
     mutable val types: [Int] = []
@@ -131,12 +131,18 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, item: Int): Body? {
         c.levels ~= [Level(Dropped, Wanted(cx.unit), 0)]
         _ = db.check(cx, mutable c, testBody(t, top), Dropped)
     } else if k == Constant {
-        val target = if val known = h => known.target else -1
+        val target = match h {
+            constant: ConstantHeader => constant.of
+            _ => -1
+        }
         val want = if target >= 0 => Wanted(target) else Free
         c.levels ~= [Level(want, Free, 0)]
         _ = db.check(cx, mutable c, constantValue(t, top), want)
     } else {
-        val known = h ?? return None
+        val known = match h {
+            function: FunctionHeader => function
+            _ => return None
+        }
         val (bodyWant, returns) = wants(cx, if known.interfaceResult => -1 else known.result)
         c.levels ~= [Level(bodyWant, returns, 0)]
         db.boundFunctions(known, mutable c)
@@ -178,7 +184,7 @@ private def visibleModules<X>(mutable db: Db<Tables<X>>, file: Int): [String] {
 
 // The names of the functions a function's bounds supply, and the interfaces its parameters are
 // written as, with those of every interface they require.
-private def boundFunctions<X>(mutable db: Db<Tables<X>>, h: Header, mutable c: Checker): Unit {
+private def boundFunctions<X>(mutable db: Db<Tables<X>>, h: FunctionHeader, mutable c: Checker): Unit {
     mutable val interfaces: [Int] = []
     for p in h.typeParams {
         interfaces ~= p.bounds
@@ -203,7 +209,7 @@ private def addBoundFunctions<X>(mutable db: Db<Tables<X>>, interfaces: [Int], m
                     continue
                 }
                 seen.add(item)
-                val h = db.header(item) ?? continue
+                val h = db.interfaceHeader(item) ?? continue
                 for f in h.functions {
                     c.bound ~= [f.name]
                 }
@@ -483,11 +489,11 @@ private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, e: Entity): Int {
     }
     match shape.kind {
         ConstantItem => {
-            val h = db.header(e.item) ?? return cx.unknown
-            if h.target < 0 => cx.unknown else h.target
+            val h = db.constantHeader(e.item) ?? return cx.unknown
+            if h.of < 0 => cx.unknown else h.of
         }
         FunctionItem => {
-            val h = db.header(e.item) ?? return cx.unknown
+            val h = db.functionHeader(e.item) ?? return cx.unknown
             if isGeneric(db, h) || h.interfaceResult || h.result < 0 {
                 return cx.unknown
             }
@@ -500,15 +506,15 @@ private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, e: Entity): Int {
             db.tables.typeNumber(FunctionOf(params, mutables, h.result))
         }
         TypeItem => {
-            val d = db.declaration(e.item) ?? return cx.unknown
-            if d.hasMembers || length(shape.typeParams) > 0 || d.form == IntrinsicType {
+            val d = db.typeDeclaration(e.item) ?? return cx.unknown
+            if d.hasMembers || length(shape.typeParams) > 0 || d.origin == Intrinsic {
                 return cx.unknown
             }
             val own = db.tables.typeNumber(NamedOf(e.item, "", shape.name, [], false))
             if !d.hasFields {
-                return if d.form == TypeDecl => own else cx.unknown
+                return if d.origin == Ordinary => own else cx.unknown
             }
-            val h = db.header(e.item) ?? return cx.unknown
+            val h = db.typeHeader(e.item) ?? return cx.unknown
             mutable val params: [Int] = []
             mutable val mutables: [Bool] = []
             for f in h.fields {
@@ -522,7 +528,7 @@ private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, e: Entity): Int {
 }
 
 // Whether a function is generic: it has type parameters, or a parameter written as an interface.
-private def isGeneric<X>(db: Db<Tables<X>>, h: Header): Bool {
+private def isGeneric<X>(db: Db<Tables<X>>, h: FunctionHeader): Bool {
     if length(h.typeParams) > 0 {
         return true
     }
@@ -537,7 +543,7 @@ private def isGeneric<X>(db: Db<Tables<X>>, h: Header): Bool {
 // Whether a member a sum declares has fields of its own, so that it's built by a call: one written
 // with fields, not a marker.
 private def memberHasFields<X>(mutable db: Db<Tables<X>>, e: Entity): Bool {
-    val d = db.declaration(e.item) ?? return false
+    val d = db.typeDeclaration(e.item) ?? return false
     for m in d.members {
         if m.owned && m.name == e.member {
             return m.hasFields
@@ -559,7 +565,7 @@ private def fieldsOf<X>(mutable db: Db<Tables<X>>, t: Int): [FieldType]? {
             if shape.kind != TypeItem {
                 return None
             }
-            val h = db.header(item) ?? return None
+            val h = db.typeHeader(item) ?? return None
             if member == "" {
                 return Some(db.substituted(h.fields, item, args))
             }
@@ -1371,7 +1377,7 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             cx.problem(mutable c, NotCallable, "`{e.member}` is a value, not a function, so it can't be called", n)
             return db.unknownCall(cx, mutable c, args)
         }
-        val h = db.header(e.item) ?? return db.unknownCall(cx, mutable c, args)
+        val h = db.typeHeader(e.item) ?? return db.unknownCall(cx, mutable c, args)
         for m in h.members {
             if m.owned && m.name == e.member {
                 c.choices[n] = Constructs(e, [])
@@ -1385,7 +1391,7 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
     }
     match shape.kind {
         FunctionItem => {
-            val h = db.header(e.item) ?? return db.unknownCall(cx, mutable c, args)
+            val h = db.functionHeader(e.item) ?? return db.unknownCall(cx, mutable c, args)
             c.choices[n] = CallsFunction(e, [])
             val generic = isGeneric(db, h)
             if length(args) != length(h.params) {
@@ -1406,22 +1412,22 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             h.result
         }
         TypeItem => {
-            val d = db.declaration(e.item) ?? return db.unknownCall(cx, mutable c, args)
-            if d.hasMembers || d.form == IntrinsicType || (d.form == NativeType && !d.hasFields) {
+            val d = db.typeDeclaration(e.item) ?? return db.unknownCall(cx, mutable c, args)
+            if d.hasMembers || d.origin == Intrinsic || (d.origin == Native && !d.hasFields) {
                 return db.unknownCall(cx, mutable c, args)
             }
             if !d.hasFields {
                 cx.problem(mutable c, NotCallable, "`{shown}` is a value, not a function, so it can't be called", n)
                 return db.unknownCall(cx, mutable c, args)
             }
-            val h = db.header(e.item) ?? return db.unknownCall(cx, mutable c, args)
+            val h = db.typeHeader(e.item) ?? return db.unknownCall(cx, mutable c, args)
             c.choices[n] = Constructs(e, [])
             db.giveFields(cx, mutable c, n, shown, h.fields, args)
             if length(shape.typeParams) > 0 => cx.unknown else db.tables.typeNumber(NamedOf(e.item, "", shape.name, [], false))
         }
         ConstantItem => {
-            val h = db.header(e.item) ?? return db.unknownCall(cx, mutable c, args)
-            db.callValue(cx, mutable c, n, if h.target < 0 => cx.unknown else h.target, shown, args)
+            val h = db.constantHeader(e.item) ?? return db.unknownCall(cx, mutable c, args)
+            db.callValue(cx, mutable c, n, if h.of < 0 => cx.unknown else h.of, shown, args)
         }
         _ => db.unknownCall(cx, mutable c, args)
     }

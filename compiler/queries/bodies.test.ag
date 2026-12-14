@@ -153,7 +153,7 @@ test "each call says what it calls" {
     expect(db.choiceOf(file, "f", "origin()", 0) == CallsFunction(Entity(db.itemNamed(file, "origin"), ""), []))
     expect(db.choiceOf(file, "f", "double(p.x)", 0) == CallsFunction(Entity(db.itemNamed(file, "double"), ""), []))
     expect(db.choiceOf(file, "g", "Circle(1.0)", 0) == Constructs(Entity(db.itemNamed(file, "Shape"), "Circle"), []))
-    val h = db.header(db.itemNamed(file, "h")) ?? return
+    val h = db.functionHeader(db.itemNamed(file, "h")) ?? return
     expect(db.choiceOf(file, "h", "Int(x)", 0) == Converts(h.result))
 }
 
