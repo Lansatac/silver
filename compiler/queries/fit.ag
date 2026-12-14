@@ -1,0 +1,149 @@
+// Whether a value fits where a type is expected, as `docs/language/types.md` has it under "Steps":
+// the one relation checking, inference and overload choice ask. A value of type `S` fits `S` in no
+// steps; wrapping in an option, wrapping in an error union, widening an error union and making a
+// member its sum are a step each, and steps add up through layers, outermost last. Containers don't
+// promote their contents once they're values, so `[Int]` doesn't fit `[Int?]`.
+module silver.queries.fit
+
+import silver.db
+import silver.queries.tables
+import silver.queries.names
+import silver.queries.types
+import silver.queries.headers
+
+// In how many steps a value fits, or that it doesn't, or that what's known here doesn't decide it:
+// a type parameter, `Self`, an interface, a function type, an `intrinsic alias` or a type that isn't
+// known on either side, which is never reported.
+type Fit = Fits(steps: Int) | DoesNotFit | Undecided
+
+// Whether a value of type `s` fits where `x` is expected. `Never` fits everything.
+def fit<X>(mutable db: Db<Tables<X>>, s: Int, x: Int): Fit => db.fitWithin(s, x, 0)
+
+private val sumDepth: Int = 16
+
+private def fitWithin<X>(mutable db: Db<Tables<X>>, s: Int, x: Int, depth: Int): Fit {
+    if s == x {
+        return Fits(0)
+    }
+    if !db.decides(s) || !db.decides(x) {
+        return Undecided
+    }
+    if typeOf(db, s) == BuiltinType("Never") {
+        return Fits(0)
+    }
+    match typeOf(db, x) {
+        OptionOf(inner) => {
+            match db.fitWithin(s, inner, depth) {
+                Fits(steps) => {
+                    return Fits(steps + 1)
+                }
+                _ => ()
+            }
+        }
+        UnionOf(success, errors) => {
+            match db.fitWithin(s, success, depth) {
+                Fits(steps) => {
+                    return Fits(steps + 1)
+                }
+                _ => ()
+            }
+            match typeOf(db, s) {
+                UnionOf(own, ownErrors) => {
+                    if own == success && db.listsAll(errors, ownErrors) {
+                        return Fits(1)
+                    }
+                }
+                _ => ()
+            }
+        }
+        NamedOf(item, member, _, args, isInterface) => {
+            if member == "" && !isInterface && depth < sumDepth {
+                if val h = db.header(item) {
+                    for m in h.members {
+                        val of = db.substitute(m.of, item, args)
+                        if of == s {
+                            return Fits(1)
+                        }
+                        if db.isSum(of) {
+                            match db.fitWithin(s, of, depth + 1) {
+                                Fits(steps) => {
+                                    return Fits(steps + 1)
+                                }
+                                _ => ()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ => ()
+    }
+    DoesNotFit
+}
+
+// Whether every error `from` lists is one `to` lists, or a member of a sum `to` lists.
+private def listsAll<X>(mutable db: Db<Tables<X>>, to: [Int], from: [Int]): Bool {
+    for e in from {
+        mutable val found = contains(to, e)
+        for t in to {
+            if !found && db.isSum(t) {
+                match db.fitWithin(e, t, sumDepth - 1) {
+                    Fits(_) => {
+                        found = true
+                    }
+                    _ => ()
+                }
+            }
+        }
+        if !found {
+            return false
+        }
+    }
+    true
+}
+
+// Whether a type is a declared sum.
+def isSum<X>(mutable db: Db<Tables<X>>, t: Int): Bool => match typeOf(db, t) {
+    NamedOf(item, member, _, _, isInterface) => {
+        if member != "" || isInterface {
+            return false
+        }
+        val h = db.header(item) ?? return false
+        length(h.members) > 0
+    }
+    _ => false
+}
+
+private val decidableSize: Int = 64
+
+// Whether what this layer knows decides fits involving a type: it mentions no type parameter,
+// `Self`, interface, unknown type, function type or `intrinsic alias`.
+private def decides<X>(mutable db: Db<Tables<X>>, t: Int): Bool {
+    if hasParams(db, t) || mentionsSelf(db, t) || namesInterface(db, t) || mentionsUnknown(db, t) || typeSize(db, t) > decidableSize {
+        return false
+    }
+    db.plainParts(t)
+}
+
+private def plainParts<X>(mutable db: Db<Tables<X>>, t: Int): Bool {
+    match typeOf(db, t) {
+        FunctionOf(_, _, _) => {
+            return false
+        }
+        NamedOf(item, member, _, _, _) => {
+            if member == "" {
+                val shape = db.shape(item) ?? return false
+                if shape.kind == AliasItem {
+                    return false
+                }
+            }
+        }
+        _ => ()
+    }
+    for p in partsOf(db, t) {
+        if !db.plainParts(p) {
+            return false
+        }
+    }
+    true
+}

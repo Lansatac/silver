@@ -118,23 +118,30 @@ def program<X>(mutable db: Db<Tables<X>>, home: Int): MainOf {
 // What `modulePath.name` means in a file, or None when the file reaches no module by that name: one
 // it imports in any form, `lang` and the prelude where it sees them, or itself.
 def lookupIn<X>(mutable db: Db<Tables<X>>, file: Int, modulePath: String, name: String): Names? {
-    val lines = db.head(file).imports
-    val followed = db.imports(file)
-    for i in 0..length(lines) {
-        if lines[i].path == modulePath && followed.targets[i] >= 0 {
-            return Some(db.exports(followed.targets[i], name))
-        }
-    }
     val info = db.fileInfo(file)
     if info.modulePath == modulePath {
         return Some(Names(db.own(file, info, name), []))
     }
-    for implicit in [followed.lang, followed.prelude] {
-        if implicit >= 0 && db.fileInfo(implicit).modulePath == modulePath {
-            return Some(db.exports(implicit, name))
+    val target = db.reachedModule(file, modulePath)
+    if target < 0 => None else Some(db.exports(target, name))
+}
+
+// The file of another module a file reaches by that module's name, through an import, `lang` or
+// its prelude; -1 if none.
+def reachedModule<X>(mutable db: Db<Tables<X>>, file: Int, modulePath: String): Int {
+    val lines = db.head(file).imports
+    val followed = db.imports(file)
+    for i in 0..length(lines) {
+        if lines[i].path == modulePath && followed.targets[i] >= 0 {
+            return followed.targets[i]
         }
     }
-    None
+    for implicit in [followed.lang, followed.prelude] {
+        if implicit >= 0 && db.fileInfo(implicit).modulePath == modulePath {
+            return implicit
+        }
+    }
+    -1
 }
 
 // ---- Reading an answer ----

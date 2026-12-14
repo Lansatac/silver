@@ -2,12 +2,8 @@
 # compiler/tests/check reads: one to a line, as its directory and name. A case named here that
 # comes out as expected fails the stage, so this only shrinks.
 
-# A name that two blanket imports bring is an error where it's used, in a body or a header.
-rejected/forward-blanket-clash
-rejected/import-blanket-clash
-rejected/prelude-clash-type
-
-# A call that fits functions of two modules equally well is an error at the call.
+# A call that fits functions of two modules equally well is an error at the call (silver-ynm4.9,
+# overload choice).
 rejected/forward-ambiguous-call
 rejected/forward-blanket-clash-call
 rejected/forward-blanket-clash-qualified
@@ -16,30 +12,97 @@ rejected/import-hidden-beside-original
 rejected/prelude-clash-call
 
 # Whether two functions written by name in one module take the same parameters is decided by the
-# parameters' types.
+# parameters' types (silver-ynm4.5).
 rejected/forward-bounds-only
 rejected/forward-duplicate-overload
 rejected/forward-private-listed-function
 rejected/import-listed-functions
 rejected/import-own-listed-function
 
-# A function declared in a body.
+# A function declared in a body, and overloads of one (silver-ynm4.9).
 rejected/nested-overload-duplicate
 rejected/nested-overload-mutable-duplicate
 rejected/overload-mutable-duplicate
 
-# Errors in bodies under codes the header layer reports in declarations, which the layer that types
-# bodies (silver-ynm4.3) takes out of this list.
+# A sum's shared fields: what its markers give them and what its members' fields are
+# (silver-ynm4.5), and the types of the values given (silver-ynm4.13).
+rejected/shared-fields-none-given
+rejected/shared-fields-product-option
+rejected/shared-fields-product-other-type
+rejected/shared-fields-too-few
+rejected/shared-fields-too-many
+rejected/shared-fields-value-type
+
+# Errors in bodies that the layer typing them reports in a later slice than the first.
 #
-# An interface name, or a type an interface-named result hides, in a body: a `val`'s annotation,
-# a pattern's binding, a lambda's parameter, and what a body returns through an interface name.
-rejected/interface-floor-pattern
+# The shared type, literals, options, error unions and the arithmetic rows (silver-ynm4.7). The
+# first is an operator's error, and a later line's is a type mismatch this layer reports.
+rejected/float32-plus-float
+rejected/dictionary-empty-beside-array
+rejected/dictionary-mixed-keys
+rejected/fail-other-error
+rejected/interval-expected-type
+rejected/interval-shadowed-name
+rejected/literal-sum-integer-widths
+rejected/literal-sum-option-member
+rejected/operators-coalesce-error-unions
+rejected/operators-coalesce-fallback-type
+rejected/operators-expected-refuses
+rejected/safe-call-unit-option-unused
+rejected/safe-call-unknown
+rejected/shared-type-arm-error-not-listed
+rejected/shared-type-arms-differ
+rejected/shared-type-array-refuses-expected
+rejected/shared-type-array-tuples-crossed
+rejected/shared-type-array-values-differ
+rejected/shared-type-dictionary-keys-differ
+rejected/shared-type-match-arms-differ
+#
+# Generic calls, bounds and lambdas (silver-ynm4.8).
+rejected/argument-count-value
+rejected/lambda-checked-once-value-given
+rejected/shared-type-calls-differ
+rejected/shared-type-form-lambda-body
+rejected/shared-type-lambda-annotations
+rejected/shared-type-lambda-body-wrong
+rejected/shared-type-lambda-returns-differ
+rejected/shared-type-mutable-not-optional
+rejected/shared-type-string-and-float
+rejected/shared-type-two-parameters
+rejected/shared-type-value-before-literal
+rejected/shared-type-values-differ
+rejected/unused-value-unit-lambda
+#
+# Overload choice, method calls, indexing and operator functions (silver-ynm4.9).
+rejected/argument-count-imported
+rejected/argument-count-receiver
+rejected/interval-method-call
+rejected/interval-value-other-type
+rejected/method-range-literal-field
+rejected/nested-overload-method
+rejected/operator-bitwise-shift
+rejected/overload-expected-binds-only-chosen
+rejected/overload-expected-never-chooses
+rejected/overload-expected-never-chooses-method
+rejected/overload-inner-under-lone-outer
+rejected/range-branches-seq-hint
+rejected/range-collect-hint
+rejected/seq-shadowed-name
+rejected/slice-open-end-type
+rejected/untyped-receiver-field
+#
+# Patterns, match and is (silver-ynm4.10).
+rejected/is-not-before-value
+#
+# Interface-named results, if type and growth (silver-ynm4.12): what a body returns through an
+# interface name, a call in a body that makes a generic function need itself at a larger type,
+# and an `if type` whose bound can't hold beside the function's.
+rejected/interface-floor-branches
+rejected/interface-floor-literal-beside
+rejected/interface-floor-only-errors
 rejected/interface-floor-private
 rejected/interface-floor-private-inside
-rejected/interface-floor-val
-rejected/interface-lambda-parameter
-
-# A call in a body that makes a generic function need itself at a larger type, and an `if type`
-# whose bound can't hold beside the function's.
+rejected/interface-floor-returns-other-error
+rejected/interface-floor-shape
 rejected/generic-growing-call
 rejected/if-type-impossible

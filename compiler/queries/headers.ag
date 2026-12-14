@@ -453,6 +453,16 @@ private def noArguments<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, 
     }
 }
 
+// A type written in an item's body, node `n` of its syntax `t`, resolved as a declaration's types
+// are, with what's wrong with it placed in the item: `params` are the type parameters in scope. An
+// interface is a type there only as the result of a lambda or a nested `def` (`asResult`).
+def bodyType<X>(mutable db: Db<Tables<X>>, item: Int, params: [String], t: Tree, n: Int, asResult: Bool): (Int, [Problem]) {
+    mutable val found = Found([], true, false, false, [:])
+    val scope = Scope(item, itemFile(db, item), params, -1, [], false)
+    val resolved = db.resolve(scope, written(t, n), if asResult => WholeResult else NoInterface, mutable found)
+    (resolved, found.problems)
+}
+
 // Whether an entity is a type: a type, an alias, an interface, or a member a sum declares.
 def isType<X>(mutable db: Db<Tables<X>>, e: Entity): Bool {
     if e.member != "" {
