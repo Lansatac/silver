@@ -210,7 +210,7 @@ test "a library conforming a pair it declares neither of is seen by a user, and 
     expect(db.seenAs("json", point, json) == "none")
     expect(db.seenAs("report", point, json) == "none")
     // What overlaps is only where glue and glue2 are both used.
-    expect(db.usedOverlaps(db.packageOf("app") ?? -1) == [])
+    expect(db.usedOverlaps(db.packageOf("app") ?? panic("no app")) == [])
 }
 
 test "two used packages that conform one pair overlap where both are used, and nowhere else" {
@@ -222,12 +222,12 @@ test "two used packages that conform one pair overlap where both are used, and n
     val json = db.typeNamed(jsonFile, "Json", [])
     expect(startsWith(db.seenAs("both", point, json), "two: "))
     expect(db.seenAs("glue2", point, json) == "conform Point: Json <> as Json")
-    val found = db.packageDiagnostics(db.packageOf("both") ?? -1)
+    val found = db.packageDiagnostics(db.packageOf("both") ?? panic("no both"))
     expect(length(found) == 1)
     expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
     expect(endsWith(found[0].message, "'both' sees both, from 'glue2' and 'glue'"))
     for home in ["glue", "glue2", "app", "geometry"] {
-        expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
+        expect(db.packageDiagnostics(db.packageOf(home) ?? panic("no {home}")) == [])
     }
     for path in ["glue.ag", "glue2.ag", "both.ag"] {
         val file = db.fileOf(path) ?? panic("no {path}")
@@ -279,13 +279,13 @@ test "a type that meets a bound only where both of two packages are used has two
     expect(startsWith(db.seenAs("app", both, iterable), "two: "))
     // Worked out by app, the lowest that sees it, and reported for app and for top, which sees app.
     for home in ["app", "top"] {
-        val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
+        val found = db.packageDiagnostics(db.packageOf(home) ?? panic("no {home}"))
         expect(length(found) == 1)
         expect(found[0].code == OverlappingConformance && found[0].place.path == "lib.ag")
         expect(endsWith(found[0].message, "'app' sees both, from 'lib' and 'iter'"))
     }
     for home in ["lib", "geo", "iter", "rng"] {
-        expect(db.packageDiagnostics(db.packageOf(home) ?? -1) == [])
+        expect(db.packageDiagnostics(db.packageOf(home) ?? panic("no {home}")) == [])
     }
 }
 
@@ -481,7 +481,7 @@ test "an overlap two packages report, neither using the other, is listed once fo
     _ = db.addIn("p2", "p2", "module p2\n")
     _ = db.addIn("top", "top", "module top\n")
     for home in ["p1", "p2", "top"] {
-        val found = db.packageDiagnostics(db.packageOf(home) ?? -1)
+        val found = db.packageDiagnostics(db.packageOf(home) ?? panic("no {home}"))
         expect(length(found) == 1)
         expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
     }

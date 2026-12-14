@@ -365,8 +365,7 @@ private def reached(mutable db: Database, c: Case): [FileId] {
 private def verdict(mutable db: Database, c: Case): String {
     mutable val found = db.projectDiagnostics()
     if val start = db.fileOf(c.start) {
-        val home = db.fileInfo(start).home
-        if home >= 0 {
+        if val home = db.fileInfo(start).home {
             found ~= db.packageDiagnostics(home)
         }
     }

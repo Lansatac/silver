@@ -43,7 +43,7 @@ def declaredQ<X>(): Query<Tables<X>, Declared> => Query(declaredT, Declared([], 
     (mutable t, i, v) => t.declared.store(i, v), computeDeclared)
 def declaresQ<X>(): Query<Tables<X>, [Decl]> => Query(declaresT, [], (t, i) => t.declares.at(i),
     (mutable t, i, v) => t.declares.store(i, v), computeDeclares)
-def moduleHomeQ<X>(): Query<Tables<X>, ModuleHome> => Query(moduleHomeT, ModuleHome(-1, None), (t, i) => t.located.at(i),
+def moduleHomeQ<X>(): Query<Tables<X>, ModuleHome> => Query(moduleHomeT, ModuleHome(None, None), (t, i) => t.located.at(i),
     (mutable t, i, v) => t.located.store(i, v), computeModuleHome)
 def importsQ<X>(): Query<Tables<X>, Imports> => Query(importsT, Imports([], None, None, []), (t, i) => t.imports.at(i),
     (mutable t, i, v) => t.imports.store(i, v), computeImports)
@@ -84,7 +84,7 @@ def declares<X>(mutable db: Db<Tables<X>>, file: FileId, name: String): [Decl] {
     db.ask(declaresQ(), key)
 }
 
-def moduleHome<X>(mutable db: Db<Tables<X>>, moduleNumber: Int): ModuleHome => db.ask(moduleHomeQ(), moduleNumber)
+def moduleHome<X>(mutable db: Db<Tables<X>>, moduleNumber: ModuleId): ModuleHome => db.ask(moduleHomeQ(), moduleNumber.n)
 
 def imports<X>(mutable db: Db<Tables<X>>, file: FileId): Imports => db.ask(importsQ(), file.n)
 
@@ -110,7 +110,7 @@ def check<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] => db.ask(check
 
 // The `main` of a package that is a program: the first, by its file's path, that a module of the
 // package declares.
-def program<X>(mutable db: Db<Tables<X>>, home: Int): MainOf? => db.ask(programQ(), home)
+def program<X>(mutable db: Db<Tables<X>>, home: PackageId): MainOf? => db.ask(programQ(), home.n)
 
 // What `modulePath.name` means in a file, or None when the file reaches no module by that name: one
 // it imports in any form, `lang` and the prelude where it sees them, or itself.
@@ -285,7 +285,7 @@ private def computeDeclared<X>(mutable db: Db<Tables<X>>, key: Int): Declared {
     mutable val problems: [Problem] = []
     // 1 for a name that so far is functions, 2 for one that's something else.
     mutable val taken: [String: Int] = [:]
-    val inLang = db.fileInfo(file).home == db.langHome()
+    val inLang = db.fileInfo(file).home == Some(db.langHome())
     for item in db.sequence(file) {
         val shape = db.shape(item) ?? continue
         if shape.isIntrinsic && !inLang {
@@ -373,16 +373,16 @@ private def computeDeclares<X>(mutable db: Db<Tables<X>>, key: Int): [Decl] {
 //
 // What numbers the pools have given so far is never what an answer turns on, here or in any
 // query: that would change with no input changing, and nothing would run again.
-private def computeModuleHome<X>(mutable db: Db<Tables<X>>, moduleNumber: Int): ModuleHome {
-    val name = get(db.tables.modules, moduleNumber)
+private def computeModuleHome<X>(mutable db: Db<Tables<X>>, key: Int): ModuleHome {
+    val name = modulePathOf(db, ModuleId(key))
     val declared = db.project().packages
     val data = bytes(name)
-    mutable val home = -1
+    mutable val home: PackageId? = None
     mutable val end = length(data)
-    while end > 0 && home < 0 {
-        if val number = find(db.tables.packages, slice(name, 0, end)) {
+    while end > 0 && home == None {
+        if val number = packageOf(db, slice(name, 0, end)) {
             if has(declared, number) {
-                home = number
+                home = Some(number)
             }
         }
         end -= 1
@@ -390,19 +390,27 @@ private def computeModuleHome<X>(mutable db: Db<Tables<X>>, moduleNumber: Int): 
             end -= 1
         }
     }
-    if home < 0 {
-        val loose = db.tables.packages.intern("")
+    if home == None {
+        val loose = db.packageNumber("")
         if length(db.packageFiles(loose)) > 0 {
-            home = loose
+            home = Some(loose)
         }
     }
-    val file = if home < 0 || lastWord(name) == "package" => None else db.moduleFile(home, name)
+    val file = match home {
+        Some(found) => if lastWord(name) == "package" => None else db.moduleFile(found, name)
+        None => None
+    }
     ModuleHome(home, file)
 }
 
 // A package imports from itself, `lang`, the prelude's package and the packages it lists.
-private def mayUse<X>(mutable db: Db<Tables<X>>, home: Int, used: Int, lang: Int, preludeHome: Int): Bool =>
-    used == home || used == lang || used == preludeHome || (home >= 0 && has(db.uses(home), used))
+private def mayUse<X>(mutable db: Db<Tables<X>>, home: PackageId?, used: PackageId, lang: PackageId, preludeHome: PackageId?): Bool {
+    if Some(used) == home || used == lang || Some(used) == preludeHome {
+        return true
+    }
+    val from = home ?? return false
+    has(db.uses(from), used)
+}
 
 private def lastWord(name: String): String {
     val data = bytes(name)
@@ -413,7 +421,7 @@ private def lastWord(name: String): String {
     slice(name, start, length(data))
 }
 
-private def langHome<X>(mutable db: Db<Tables<X>>): Int => db.tables.packages.intern("lang")
+private def langHome<X>(mutable db: Db<Tables<X>>): PackageId => db.packageNumber("lang")
 
 private def computeImports<X>(mutable db: Db<Tables<X>>, key: Int): Imports {
     val file = FileId(key)
@@ -421,37 +429,52 @@ private def computeImports<X>(mutable db: Db<Tables<X>>, key: Int): Imports {
     val info = db.fileInfo(file)
     val prelude = db.project().prelude
     val lang = db.langHome()
-    val inLang = info.home == lang
-    val preludeHome = if prelude >= 0 => db.moduleHome(prelude).home else -1
-    val here = packageName(db, info.home)
+    val inLang = info.home == Some(lang)
+    val preludeHome: PackageId? = match prelude {
+        Some(named) => db.moduleHome(named).home
+        None => None
+    }
+    val here = match info.home {
+        Some(home) => packageName(db, home)
+        None => ""
+    }
     mutable val targets: [FileId?] = []
     mutable val problems: [Problem] = []
     for i in 0..length(lines) {
         val path = lines[i].path
-        val found = db.moduleHome(db.tables.modules.intern(path))
+        val number = db.moduleNumber(path)
+        val found = db.moduleHome(number)
         mutable val target: FileId? = None
-        if inLang && found.home != lang {
+        if inLang && found.home != Some(lang) {
             problems ~= [Problem(LangImportsOutside, "`lang` depends on nothing outside itself, so '{info.modulePath}' can't import '{path}'",
                 InImport(i, -1))]
-        } else if found.home < 0 {
-            problems ~= [Problem(ModuleNotFound, "Module '{path}' not found: no package's name starts it", InImport(i, -1))]
-        } else if !db.mayUse(info.home, found.home, lang, preludeHome) {
-            problems ~= [Problem(ImportOutsideUses, "'{info.modulePath}' can't import '{path}', from the package " ~
-                "'{packageName(db, found.home)}', which '{here}' doesn't list among what it uses", InImport(i, -1))]
-        } else if val named = found.file {
-            if db.head(named).moduleLine == None {
-                problems ~= [Problem(MissingModuleDeclaration, "'{path}' has no `module` line, so it can't be imported", InImport(i, -1))]
+        } else if val home = found.home {
+            if !db.mayUse(info.home, home, lang, preludeHome) {
+                problems ~= [Problem(ImportOutsideUses, "'{info.modulePath}' can't import '{path}', from the package " ~
+                    "'{packageName(db, home)}', which '{here}' doesn't list among what it uses", InImport(i, -1))]
+            } else if val named = found.file {
+                if db.head(named).moduleLine == None {
+                    problems ~= [Problem(MissingModuleDeclaration, "'{path}' has no `module` line, so it can't be imported", InImport(i, -1))]
+                } else {
+                    target = found.file
+                }
             } else {
-                target = found.file
+                problems ~= [Problem(ModuleNotFound, "Module '{path}' not found in the package '{packageName(db, home)}'",
+                    InImport(i, -1))]
             }
         } else {
-            problems ~= [Problem(ModuleNotFound, "Module '{path}' not found in the package '{packageName(db, found.home)}'",
-                InImport(i, -1))]
+            problems ~= [Problem(ModuleNotFound, "Module '{path}' not found: no package's name starts it", InImport(i, -1))]
         }
         targets ~= [target]
     }
-    mutable val langFile = db.moduleHome(db.tables.modules.intern("lang")).file
-    mutable val preludeFile = if prelude >= 0 && !inLang => db.moduleHome(prelude).file else None
+    val langModule = db.moduleNumber("lang")
+    mutable val langFile = db.moduleHome(langModule).file
+    mutable val preludeFile: FileId? = None
+    if val named = prelude {
+        if !inLang {
+            preludeFile = db.moduleHome(named).file
+        }
+    }
     // The root of `lang` and the prelude don't import themselves.
     if langFile == Some(file) || (langFile != None && info.companionOf == langFile) {
         langFile = None
@@ -750,8 +773,8 @@ private def computeForwarding<X>(mutable db: Db<Tables<X>>, key: Int): [Bool] {
 }
 
 // A file with no `module` line is a program of its own, and a companion test file has no `main`.
-private def computeProgram<X>(mutable db: Db<Tables<X>>, home: Int): MainOf? {
-    for file in db.packageFiles(home) {
+private def computeProgram<X>(mutable db: Db<Tables<X>>, key: Int): MainOf? {
+    for file in db.packageFiles(PackageId(key)) {
         if db.head(file).moduleLine == None {
             continue
         }
@@ -855,7 +878,7 @@ private def companionProblems<X>(mutable db: Db<Tables<X>>, file: FileId, tested
     problems
 }
 
-private def has(numbers: [Int], number: Int): Bool {
+private def has(numbers: [PackageId], number: PackageId): Bool {
     for n in numbers {
         if n == number {
             return true
@@ -903,8 +926,10 @@ def projectDiagnostics<X>(mutable db: Db<Tables<X>>): [Located] {
     mutable val found: [Located] = []
     val project = db.project()
     val packages = project.packages
-    if project.prelude >= 0 && db.moduleHome(project.prelude).file == None {
-        found ~= [Located(Place("", 0, 0), ModuleNotFound, "The prelude, '{get(db.tables.modules, project.prelude)}', wasn't found")]
+    if val prelude = project.prelude {
+        if db.moduleHome(prelude).file == None {
+            found ~= [Located(Place("", 0, 0), ModuleNotFound, "The prelude, '{modulePathOf(db, prelude)}', wasn't found")]
+        }
     }
     for home in packages {
         if val chain = db.usesLeadBack(home) {
@@ -926,8 +951,8 @@ def projectDiagnostics<X>(mutable db: Db<Tables<X>>): [Located] {
 }
 
 // The packages a package's list leads through back to it, as "'a' uses 'b' uses 'a'", or None.
-private def usesLeadBack<X>(mutable db: Db<Tables<X>>, home: Int): String? {
-    mutable val reached: [Int] = []
+private def usesLeadBack<X>(mutable db: Db<Tables<X>>, home: PackageId): String? {
+    mutable val reached: [PackageId] = []
     mutable val via: [Int] = []
     for used in db.uses(home) {
         reached ~= [used]

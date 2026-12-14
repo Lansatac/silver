@@ -59,13 +59,19 @@ def conformanceQueries<X>(): [Entry<Tables<X>>] => [
 
 // ---- Viewpoints ----
 
-def packageView(home: Int): Int => 2 * home
+def packageView(home: PackageId): Int => 2 * home.n
 def fileView(file: FileId): Int => 2 * file.n + 1
 
 // What a file sees conformances as: its package, or for a script or a companion, itself.
 def viewOf<X>(mutable db: Db<Tables<X>>, file: FileId): Int {
     val info = db.fileInfo(file)
-    if info.companionOf != None || info.isScript || info.home < 0 => fileView(file) else packageView(info.home)
+    if info.companionOf != None || info.isScript {
+        return fileView(file)
+    }
+    match info.home {
+        Some(home) => packageView(home)
+        None => fileView(file)
+    }
 }
 
 // ---- Asking ----
@@ -121,11 +127,11 @@ def conformanceProblems<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] {
 
 // What a package's viewpoint reports that's placed in another package's file: two conformances of
 // packages it uses that overlap where it uses both.
-def usedOverlaps<X>(mutable db: Db<Tables<X>>, home: Int): [Problem] {
+def usedOverlaps<X>(mutable db: Db<Tables<X>>, home: PackageId): [Problem] {
     mutable val found: [Problem] = []
     for p in db.overlaps(packageView(home)) {
         if val file = placedIn(db, p) {
-            if db.fileInfo(file).home != home {
+            if db.fileInfo(file).home != Some(home) {
                 found ~= [p]
             }
         }
@@ -185,14 +191,14 @@ private def computeSeen<X>(mutable db: Db<Tables<X>>, view: Int): [Int] {
                 scopes ~= [fileView(tested)]
             }
         }
-        if info.home >= 0 {
-            scopes ~= db.seen(packageView(info.home))
+        if val home = info.home {
+            scopes ~= db.seen(packageView(home))
         }
         return scopes
     }
-    val home = view / 2
-    mutable val found: [Int] = [home]
-    mutable val reached = set<Int>()
+    val home = PackageId(view / 2)
+    mutable val found: [PackageId] = [home]
+    mutable val reached = set<PackageId>()
     reached.add(home)
     mutable val next = 0
     while next < length(found) {
@@ -217,25 +223,30 @@ private def computeSeen<X>(mutable db: Db<Tables<X>>, view: Int): [Int] {
 
 // The packages a package uses directly: those it lists, `lang`, and the prelude's package, but for
 // `lang`, which uses nothing, and the prelude's package, which doesn't use itself.
-private def directUses<X>(mutable db: Db<Tables<X>>, home: Int): [Int] {
-    val lang = db.tables.packages.intern("lang")
+private def directUses<X>(mutable db: Db<Tables<X>>, home: PackageId): [PackageId] {
+    val lang = db.packageNumber("lang")
     if home == lang {
         return []
     }
     val prelude = db.project().prelude
-    val preludeHome = if prelude >= 0 => db.moduleHome(prelude).home else -1
+    val preludeHome: PackageId? = match prelude {
+        Some(named) => db.moduleHome(named).home
+        None => None
+    }
     mutable val found = db.uses(home)
     if !contains(found, lang) {
         found ~= [lang]
     }
-    if preludeHome >= 0 && preludeHome != home && !contains(found, preludeHome) {
-        found ~= [preludeHome]
+    if val used = preludeHome {
+        if used != home && !contains(found, used) {
+            found ~= [used]
+        }
     }
     found
 }
 
 private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, scope: Int): [ConformEntry] {
-    val files = if scope % 2 == 1 => [FileId(scope / 2)] else db.packageFiles(scope / 2)
+    val files = if scope % 2 == 1 => [FileId(scope / 2)] else db.packageFiles(PackageId(scope / 2))
     mutable val found: [ConformEntry] = []
     for file in files {
         for item in db.declared(file).conformances {
@@ -721,11 +732,11 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: Int): [Problem] {
         }
         if val script = tested {
             lowers ~= [fileView(script)]
-        } else if info.home >= 0 {
-            lowers ~= [packageView(info.home)]
+        } else if val home = info.home {
+            lowers ~= [packageView(home)]
         }
     } else {
-        for u in db.directUses(view / 2) {
+        for u in db.directUses(PackageId(view / 2)) {
             lowers ~= [packageView(u)]
         }
     }
@@ -958,7 +969,7 @@ private def couldMeet<X>(mutable db: Db<Tables<X>>, view: Int, iface: ItemId, t:
 private def isFaulty<X>(mutable db: Db<Tables<X>>, item: ItemId, h: ConformHeader): Bool => length(h.problems) > 0 || length(db.headerCheck(item)) > 0
 
 private def scopeName<X>(mutable db: Db<Tables<X>>, scope: Int): String =>
-    if scope % 2 == 1 => "'{pathOf(db, FileId(scope / 2))}'" else "'{packageName(db, scope / 2)}'"
+    if scope % 2 == 1 => "'{pathOf(db, FileId(scope / 2))}'" else "'{packageName(db, PackageId(scope / 2))}'"
 
 // "every `Range`" for a conformance of a type parameter alone whose `when` bound is a `Range`, and
 // "every type" for one with none.

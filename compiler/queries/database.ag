@@ -37,7 +37,7 @@ import silver.queries.codes
 
 def sourceQ<X>(): Query<Tables<X>, String?> => Query(sourceT, None, (t, i) => t.sources.at(i),
     (mutable t, i, v) => t.sources.store(i, v), absentSource)
-def infoQ<X>(): Query<Tables<X>, FileInfo> => Query(infoT, FileInfo("", -1, None, false), (t, i) => t.infos.at(i),
+def infoQ<X>(): Query<Tables<X>, FileInfo> => Query(infoT, FileInfo("", None, None, false), (t, i) => t.infos.at(i),
     (mutable t, i, v) => t.infos.store(i, v), absentInfo)
 def treeQ<X>(): Query<Tables<X>, Tree?> => Query(treeT, None, (t, i) => t.trees.at(i),
     (mutable t, i, v) => t.trees.store(i, v), computeTree)
@@ -49,9 +49,9 @@ def syntaxQ<X>(): Query<Tables<X>, Tree?> => Query(syntaxT, None, (t, i) => t.sy
     (mutable t, i, v) => t.syntax.store(i, v), computeSyntax)
 def moduleFileQ<X>(): Query<Tables<X>, FileId?> => Query(moduleFileT, None, (t, i) => t.moduleFiles.at(i),
     (mutable t, i, v) => t.moduleFiles.store(i, v), absentModule)
-def usesQ<X>(): Query<Tables<X>, [Int]> => Query(usesT, [], (t, i) => t.uses.at(i),
+def usesQ<X>(): Query<Tables<X>, [PackageId]> => Query(usesT, [], (t, i) => t.uses.at(i),
     (mutable t, i, v) => t.uses.store(i, v), absentUses)
-def projectQ<X>(): Query<Tables<X>, Project> => Query(projectT, Project([], -1), (t, i) => t.project.at(i),
+def projectQ<X>(): Query<Tables<X>, Project> => Query(projectT, Project([], None), (t, i) => t.project.at(i),
     (mutable t, i, v) => t.project.store(i, v), absentProject)
 def packageFilesQ<X>(): Query<Tables<X>, [FileId]> => Query(packageFilesT, [], (t, i) => t.packageFiles.at(i),
     (mutable t, i, v) => t.packageFiles.store(i, v), absentPackageFiles)
@@ -64,28 +64,28 @@ def itemQueries<X>(): [Entry<Tables<X>>] => [
 
 private def absentSource<X>(mutable db: Db<Tables<X>>, key: Int): String? => None
 
-private def absentInfo<X>(mutable db: Db<Tables<X>>, key: Int): FileInfo => FileInfo("", -1, None, false)
+private def absentInfo<X>(mutable db: Db<Tables<X>>, key: Int): FileInfo => FileInfo("", None, None, false)
 
 private def absentModule<X>(mutable db: Db<Tables<X>>, key: Int): FileId? => None
 
-private def absentUses<X>(mutable db: Db<Tables<X>>, home: Int): [Int] => []
+private def absentUses<X>(mutable db: Db<Tables<X>>, key: Int): [PackageId] => []
 
-private def absentProject<X>(mutable db: Db<Tables<X>>, key: Int): Project => Project([], -1)
+private def absentProject<X>(mutable db: Db<Tables<X>>, key: Int): Project => Project([], None)
 
-private def absentPackageFiles<X>(mutable db: Db<Tables<X>>, home: Int): [FileId] => []
+private def absentPackageFiles<X>(mutable db: Db<Tables<X>>, key: Int): [FileId] => []
 
 // ---- Inputs ----
 
 // Says which packages there are and which module is the prelude, if any. A package named here that
 // `setUses` was never given uses nothing.
 def setProject<X>(mutable db: Db<Tables<X>>, packages: [String], prelude: String?): Unit {
-    mutable val numbers: [Int] = []
+    mutable val numbers: [PackageId] = []
     for name in packages {
-        numbers ~= [db.tables.packages.intern(name)]
+        numbers ~= [db.packageNumber(name)]
     }
-    val preludeModule = match prelude {
-        Some(name) => db.tables.modules.intern(name)
-        None => -1
+    val preludeModule: ModuleId? = match prelude {
+        Some(name) => Some(db.moduleNumber(name))
+        None => None
     }
     db.set(projectQ(), 0, Project(numbers, preludeModule))
 }
@@ -93,12 +93,12 @@ def setProject<X>(mutable db: Db<Tables<X>>, packages: [String], prelude: String
 // Says what a package lists as used, beside itself, `lang` and the prelude's package, which every
 // package uses without listing them.
 def setUses<X>(mutable db: Db<Tables<X>>, home: String, uses: [String]): Unit {
-    mutable val numbers: [Int] = []
+    mutable val numbers: [PackageId] = []
     for name in uses {
-        numbers ~= [db.tables.packages.intern(name)]
+        numbers ~= [db.packageNumber(name)]
     }
-    val number = db.tables.packages.intern(home)
-    db.set(usesQ(), number, numbers)
+    val number = db.packageNumber(home)
+    db.set(usesQ(), number.n, numbers)
 }
 
 // Sets a module's text and name, in the package named "", giving the file a number the first time,
@@ -110,8 +110,8 @@ def setFile<X>(mutable db: Db<Tables<X>>, path: String, modulePath: String, text
 // the name an import from a package that uses that one finds it by.
 def setFileIn<X>(mutable db: Db<Tables<X>>, path: String, home: String, modulePath: String, text: String): FileId {
     val file = FileId(db.tables.files.intern(path))
-    val number = db.tables.packages.intern(home)
-    db.setInfo(file, FileInfo(modulePath, number, None, false))
+    val number = db.packageNumber(home)
+    db.setInfo(file, FileInfo(modulePath, Some(number), None, false))
     db.setModuleFile(number, modulePath, file)
     db.setListed(number, file, true)
     db.setSource(file, Some(text))
@@ -123,7 +123,7 @@ def setFileIn<X>(mutable db: Db<Tables<X>>, path: String, home: String, modulePa
 // its package's files.
 def setScript<X>(mutable db: Db<Tables<X>>, path: String, home: String, name: String, text: String): FileId {
     val file = FileId(db.tables.files.intern(path))
-    db.setInfo(file, FileInfo(name, db.tables.packages.intern(home), None, true))
+    db.setInfo(file, FileInfo(name, Some(db.packageNumber(home)), None, true))
     db.setSource(file, Some(text))
     file
 }
@@ -132,7 +132,7 @@ def setScript<X>(mutable db: Db<Tables<X>>, path: String, home: String, name: St
 // package it has, whenever that file is given and whatever it's given as later. No import finds it.
 def setCompanion<X>(mutable db: Db<Tables<X>>, path: String, of: String, text: String): FileId {
     val file = FileId(db.tables.files.intern(path))
-    db.setInfo(file, FileInfo("", -1, Some(FileId(db.tables.files.intern(of))), false))
+    db.setInfo(file, FileInfo("", None, Some(FileId(db.tables.files.intern(of))), false))
     db.setSource(file, Some(text))
     file
 }
@@ -146,21 +146,21 @@ def removeFile<X>(mutable db: Db<Tables<X>>, path: String): Unit {
 }
 
 private def currentInfo<X>(db: Db<Tables<X>>, file: FileId): FileInfo =>
-    db.given(infoQ(), file.n) ?? FileInfo("", -1, None, false)
+    db.given(infoQ(), file.n) ?? FileInfo("", None, None, false)
 
 private def currentModuleFile<X>(db: Db<Tables<X>>, key: Int): FileId? =>
     db.given(moduleFileQ(), key) ?? None
 
 // What `moduleFile` is keyed by: a package and a module's name. A module is looked for only among
 // the files of the package its name leads to, so a file of another package with that name isn't it.
-private def moduleKey<X>(mutable db: Db<Tables<X>>, home: Int, modulePath: String): Int =>
+private def moduleKey<X>(mutable db: Db<Tables<X>>, home: PackageId, modulePath: String): Int =>
     db.tables.moduleKeys.intern(ModuleKey(home, modulePath))
 
-private def currentPackageFiles<X>(db: Db<Tables<X>>, home: Int): [FileId] =>
-    db.given(packageFilesQ(), home) ?? []
+private def currentPackageFiles<X>(db: Db<Tables<X>>, home: PackageId): [FileId] =>
+    db.given(packageFilesQ(), home.n) ?? []
 
 // Puts a file among its package's, which are kept in the order of their paths, or takes it out.
-private def setListed<X>(mutable db: Db<Tables<X>>, home: Int, file: FileId, listed: Bool): Unit {
+private def setListed<X>(mutable db: Db<Tables<X>>, home: PackageId, file: FileId, listed: Bool): Unit {
     val before = db.currentPackageFiles(home)
     val path = pathOf(db, file)
     // Where the file is, or would go, by halving.
@@ -179,18 +179,19 @@ private def setListed<X>(mutable db: Db<Tables<X>>, home: Int, file: FileId, lis
         return
     }
     val files = if listed => before[0..low] ~ [file] ~ before[low..length(before)] else before[0..low] ~ before[low + 1..length(before)]
-    db.set(packageFilesQ(), home, files)
+    db.set(packageFilesQ(), home.n, files)
 }
 
 // The file stops being the module it was, unless another file has become that module since, and
 // stops being one of its package's.
 private def forget<X>(mutable db: Db<Tables<X>>, file: FileId): Unit {
     val before = db.currentInfo(file)
-    if before.companionOf != None || before.isScript || before.home < 0 {
+    if before.companionOf != None || before.isScript {
         return
     }
-    db.setListed(before.home, file, false)
-    val key = db.moduleKey(before.home, before.modulePath)
+    val home = before.home ?? return
+    db.setListed(home, file, false)
+    val key = db.moduleKey(home, before.modulePath)
     if db.currentModuleFile(key) == Some(file) {
         db.set(moduleFileQ<X>(), key, None)
     }
@@ -203,7 +204,7 @@ private def setInfo<X>(mutable db: Db<Tables<X>>, file: FileId, info: FileInfo):
     db.set(infoQ(), file.n, info)
 }
 
-private def setModuleFile<X>(mutable db: Db<Tables<X>>, home: Int, modulePath: String, file: FileId): Unit {
+private def setModuleFile<X>(mutable db: Db<Tables<X>>, home: PackageId, modulePath: String, file: FileId): Unit {
     val key = db.moduleKey(home, modulePath)
     db.set(moduleFileQ(), key, Some(file))
 }
@@ -221,9 +222,19 @@ def fileOf<X>(db: Db<Tables<X>>, path: String): FileId? => match find(db.tables.
 def pathOf<X>(db: Db<Tables<X>>, file: FileId): String => get(db.tables.files, file.n)
 
 // The number of a package that has been named.
-def packageOf<X>(db: Db<Tables<X>>, name: String): Int? => find(db.tables.packages, name)
+def packageOf<X>(db: Db<Tables<X>>, name: String): PackageId? => match find(db.tables.packages, name) {
+    Some(number) => Some(PackageId(number))
+    None => None
+}
 
-def packageName<X>(db: Db<Tables<X>>, home: Int): String => if home < 0 => "" else get(db.tables.packages, home)
+def packageName<X>(db: Db<Tables<X>>, home: PackageId): String => get(db.tables.packages, home.n)
+
+// The number of a package by its name, and of a module by its, given the first time it's named.
+def packageNumber<X>(mutable db: Db<Tables<X>>, name: String): PackageId => PackageId(db.tables.packages.intern(name))
+
+def moduleNumber<X>(mutable db: Db<Tables<X>>, name: String): ModuleId => ModuleId(db.tables.modules.intern(name))
+
+def modulePathOf<X>(db: Db<Tables<X>>, number: ModuleId): String => get(db.tables.modules, number.n)
 
 // ---- Asking ----
 
@@ -244,16 +255,16 @@ private def givenInfo<X>(mutable db: Db<Tables<X>>, file: FileId): FileInfo {
 def moduleName<X>(mutable db: Db<Tables<X>>, file: FileId): String => db.fileInfo(file).modulePath
 
 // The file that is a module of a package, if there is one.
-def moduleFile<X>(mutable db: Db<Tables<X>>, home: Int, modulePath: String): FileId? {
+def moduleFile<X>(mutable db: Db<Tables<X>>, home: PackageId, modulePath: String): FileId? {
     val key = db.moduleKey(home, modulePath)
     db.ask(moduleFileQ(), key)
 }
 
-def uses<X>(mutable db: Db<Tables<X>>, home: Int): [Int] => db.ask(usesQ(), home)
+def uses<X>(mutable db: Db<Tables<X>>, home: PackageId): [PackageId] => db.ask(usesQ(), home.n)
 
 // The files that are a package's modules, in the order of their paths; its companion test files
 // aren't among them.
-def packageFiles<X>(mutable db: Db<Tables<X>>, home: Int): [FileId] => db.ask(packageFilesQ(), home)
+def packageFiles<X>(mutable db: Db<Tables<X>>, home: PackageId): [FileId] => db.ask(packageFilesQ(), home.n)
 
 def project<X>(mutable db: Db<Tables<X>>): Project => db.ask(projectQ(), 0)
 

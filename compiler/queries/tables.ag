@@ -58,18 +58,21 @@ val tableCount: Int = 36
 
 // ---- What a client says of a file and of the project ----
 
-// A file's number, which the `files` pool gives its path.
+// A file's number, which the `files` pool gives its path; a package's, which `packages` gives its
+// name; and a module's, which `modules` gives its name.
 type FileId(n: Int)
+type PackageId(n: Int)
+type ModuleId(n: Int)
 
 // The module a file is by its package and its path, the package it's in, for a companion test file
 // the file it's the companion of, and whether it's a script: a file with no `module` line,
 // named after itself, that is nobody's module. A script in no package is given a package of its own
 // by the client, which says what it uses. A companion is kept with only `companionOf`, and
 // `fileInfo` answers its module's name and package as they are when asked.
-type FileInfo(modulePath: String, home: Int, companionOf: FileId?, isScript: Bool)
+type FileInfo(modulePath: String, home: PackageId?, companionOf: FileId?, isScript: Bool)
 
-// The packages there are, and the prelude's module, or -1 for none.
-type Project(packages: [Int], prelude: Int)
+// The packages there are, and the prelude's module, if there is one.
+type Project(packages: [PackageId], prelude: ModuleId?)
 
 // ---- The item layer ----
 
@@ -133,9 +136,9 @@ type Travelled(name: String, entity: Entity, line: Int, listed: Int)
 // declarations, in the order written.
 type Declared(names: [Decl], conformances: [ItemId], tests: [ItemId], problems: [Problem])
 
-// Where a module's name leads: the package whose name is the longest start of it, or -1, and the
-// file that is the module, if there is one.
-type ModuleHome(home: Int, file: FileId?)
+// Where a module's name leads: the package whose name is the longest start of it, and the file that
+// is the module, if there is one of each.
+type ModuleHome(home: PackageId?, file: FileId?)
 
 // The `main` that makes a package a program: the file that declares it and its item.
 type MainOf(file: FileId, item: ItemId)
@@ -337,7 +340,7 @@ type ItemKey(file: FileId, modulePath: String, name: ItemName)
 type Pair(file: FileId, name: String)
 
 // What `moduleFile` is keyed by: a package and a module's name.
-type ModuleKey(home: Int, modulePath: String)
+type ModuleKey(home: PackageId, modulePath: String)
 
 // The answers of each query, then the pools that number what they're keyed by: files, items,
 // modules, packages, pairs of a file and a name, types and conformance questions. An item's number
@@ -352,7 +355,7 @@ type Tables<X>(
     items: Memo<ItemList>,
     syntax: Memo<Tree?>,
     moduleFiles: Memo<FileId?>,
-    uses: Memo<[Int]>,
+    uses: Memo<[PackageId]>,
     project: Memo<Project>,
     packageFiles: Memo<[FileId]>,
     heads: Memo<FileHead>,
