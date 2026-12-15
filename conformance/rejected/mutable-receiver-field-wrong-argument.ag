@@ -1,0 +1,10 @@
+// A field call marked `&.` whose argument is wrong reports only the argument, whether or not a
+// function of the field's name is in scope: the mark is reported in one place, by one rule.
+type Counter(value: Int, step: (Int) -> Int)
+
+def step(s: String): Int => 1
+
+def main(): Unit {
+    mutable val counter = Counter(0, x => x)
+    printl(counter&.step(true))
+}
