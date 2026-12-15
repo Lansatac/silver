@@ -2261,9 +2261,40 @@ private final class TypeChecker
             && !(type == _types.option(_types.unit) && givesUnit(expr)))
         {
             _collector.reportError(DiagnosticCode.UnusedValue, expr.span,
-                "This value of type `%s` is unused; bind it with `val`, or drop it with `_ = ...`"
-                    .format(_types.describe(type)));
+                "This value of type `%s` is unused; bind it with `val`, or drop it with `_ = ...`%s"
+                    .format(_types.describe(type), inPlaceHint(expr, type)));
         }
+    }
+
+    /// For an unused value of `type` from the call `expr` whose first argument is a place of that
+    /// type it could change, what to write to change it.
+    private string inPlaceHint(const Expr expr, Type type)
+    {
+        return expr.kind.match!(
+            (const MethodCall call) {
+                if (call.receiverMarked || (expr.id in _typing.receiverPassed) is null) return null;
+                auto path = writtenPath(*call.receiver);
+                if (path is null || !changeableAs(*call.receiver, type)) return null;
+                return "; to change `%1$s`, write `%1$s&.%2$s(...)`".format(path, call.name);
+            },
+            (const CallExpr call) {
+                if (call.args.length == 0 || call.isMarked(0) || calleeOf(expr.id) is null) return null;
+                auto path = writtenPath(call.args[0]);
+                if (path is null || !changeableAs(call.args[0], type)) return null;
+                return "; to change `%1$s`, write `%2$s(&%1$s, ...)`".format(path, spelling(*call.callee));
+            },
+            _ => null,
+        );
+    }
+
+    /// Whether `place` is a place a call can change that holds a `type`.
+    private bool changeableAs(const Expr place, Type type)
+    {
+        auto held = place.id in _typing.exprTypes;
+        auto root = placeRoot(place);
+        // A lambda's copy of a mutable can't be changed.
+        if (root is null || (root.id in _resolutions.capturedMutableUses) !is null) return false;
+        return held !is null && *held == type && isMutablePlace(place);
     }
 
     private void checkStmt(const Stmt stmt, BodyContext ctx)
@@ -5147,6 +5178,7 @@ private final class TypeChecker
     {
         Type[] typed;
         auto reported = _collector.diagnostics.length;
+        Type nested;
         if (auto candidates = call.callee.id in _resolutions.overloads)
         {
             typed = new Type[call.args.length];
@@ -5160,29 +5192,62 @@ private final class TypeChecker
             }
             _typing.chosenSymbols[call.callee.id] = chosen.symbol;
             // A nested def is a local, called as any function value is.
-            if (chosen.local.isValid)
-            {
-                auto calleeType = namedValue(*call.callee, chosen.symbol, Type.init, ctx.site);
-                _typing.exprTypes[call.callee.id] = calleeType;
-                return applyCallee(calleeType, call, expr.span, ctx, typed);
-            }
-            _typing.chosenCallees[expr.id] = chosen.func;
+            if (chosen.local.isValid) nested = namedValue(*call.callee, chosen.symbol, Type.init, ctx.site);
+            else _typing.chosenCallees[expr.id] = chosen.func;
         }
         auto candidates = call.callee.id in _resolutions.overloads;
         scope (exit) if (candidates !is null) noteOtherCounts(reported, call, distinct(*candidates));
-        auto generic = genericUse(expr);
+        if (candidates is null && namesNestedDef(*call.callee)) nested = synthesize(*call.callee, ctx);
+        auto generic = nested == Type.init ? genericUse(expr) : Generic.init;
         auto overloaded = candidates !is null && distinct(*candidates).count > 1;
-        if (generic.found) return applyGeneric(expr, generic, call, expected, ctx, typed, false, overloaded, within);
-        // A function named directly is called, not used as a value, so an intrinsic can be.
-        if (auto function_ = calleeOf(expr.id))
+        auto function_ = nested == Type.init && !generic.found ? calleeOf(expr.id) : null;
+        auto functionType = nested != Type.init ? nested
+            : generic.found ? (generic.func.isValid && generic.owner == Type.init ? generic.type : Type.init)
+            : function_ !is null ? symbolType(SymbolId(*function_)) : Type.init;
+
+        Type apply(const CallExpr call, Type expected, Fitted* within)
         {
-            rejectTypeArguments(typeArgsOf(*call.callee), spelling(*call.callee), call.callee.span);
-            auto calleeType = symbolType(SymbolId(*function_));
-            _typing.exprTypes[call.callee.id] = calleeType;
-            return applyCallee(calleeType, call, expr.span, ctx, typed,
-                CalleeInfo(*function_, spelling(*call.callee), false, overloaded));
+            if (nested != Type.init)
+            {
+                _typing.exprTypes[call.callee.id] = nested;
+                return applyCallee(nested, call, expr.span, ctx, typed);
+            }
+            if (generic.found) return applyGeneric(expr, generic, call, expected, ctx, typed, false, overloaded, within);
+            // A function named directly is called, not used as a value, so an intrinsic can be.
+            if (function_ !is null)
+            {
+                rejectTypeArguments(typeArgsOf(*call.callee), spelling(*call.callee), call.callee.span);
+                _typing.exprTypes[call.callee.id] = functionType;
+                return applyCallee(functionType, call, expr.span, ctx, typed,
+                    CalleeInfo(*function_, spelling(*call.callee), false, overloaded));
+            }
+            return applyCallee(synthesize(*call.callee, ctx), call, expr.span, ctx);
         }
-        return applyCallee(synthesize(*call.callee, ctx), call, expr.span, ctx);
+
+        // `f(&x, args)` with an `f` that doesn't change its first argument is `x = f(x, args)`.
+        if (call.isMarked(0) && functionType != Type.init && _types.isFunction(functionType)
+            && markMeets(call, 0, signatureOf(functionType).isMutable(0)) == Misfit.markedReceiver)
+        {
+            if (typed is null) typed = new Type[call.args.length];
+            if (typed[0] == Type.init) typed[0] = synthesize(call.args[0], ctx);
+            auto place = _declarer.requireTyped(typed[0], call.args[0].span);
+            return fallBack(expr, call.firstUnmarked, spelling(*call.callee), place, false, (m, wanted) => apply(m, wanted, null));
+        }
+        return apply(call, expected, within);
+    }
+
+    /// Whether `name` names a nested `def`, which is called as a function value is.
+    private bool namesNestedDef(const Expr name)
+    {
+        auto symbol = name.id in _resolutions.resolutions;
+        if (symbol is null) return false;
+        return (*symbol).match!(
+            (const Id!VarDecl local) => _resolutions.declarations.locals[local].value.kind.match!(
+                (const Lambda l) => l.self == local,
+                _ => false,
+            ),
+            _ => false,
+        );
     }
 
     /// Whether `expr` names an overloaded function or calls one, which are chosen as they're checked.
@@ -5234,7 +5299,8 @@ private final class TypeChecker
         mark,
         /// It would fit but for the receiver of `x.f()`, which it changes, so it's written `x&.f()`.
         unmarkedReceiver,
-        /// The receiver of `x&.f()` is marked, and it doesn't change it.
+        /// It would fit but for the first argument, marked `&` as `x&.f()`'s receiver is, which it
+        /// doesn't change, so the call means `x = f(x, args)`.
         markedReceiver,
         /// An argument's type doesn't fit its parameter.
         type,
@@ -5262,8 +5328,10 @@ private final class TypeChecker
         }
     }
 
-    /// The function an overloaded call chooses, or when none, `misfit` when the call is left for
-    /// its caller to report: `unmarkedReceiver` when only functions that change the receiver fit.
+    /// The function an overloaded call chooses, and `misfit` when the call is left for its caller
+    /// to finish: `unmarkedReceiver`, with no function, when only functions that change the
+    /// receiver fit, and `markedReceiver`, with the function, when only functions that don't change
+    /// a first argument marked `&` fit, so the call means `x = f(x, args)`.
     private struct Choice
     {
         Candidate candidate;
@@ -5271,14 +5339,16 @@ private final class TypeChecker
     }
 
     /// How argument `i` of `call` meets its parameter, `mutable` or not, by its `&` mark: `none`
-    /// when a marked argument meets a `mutable` parameter or an unmarked one a plain one, and
-    /// otherwise `mark`, or with `method`, for the receiver of `x.f()` or `x&.f()`,
-    /// `unmarkedReceiver` or `markedReceiver`.
+    /// when a marked argument meets a `mutable` parameter or an unmarked one a plain one;
+    /// `markedReceiver` for a marked first argument and a plain parameter, which `x&.f()` and
+    /// `f(&x)` then pass to it as `x = f(x)`; `unmarkedReceiver` with `method` for the receiver of
+    /// `x.f()` and a `mutable` parameter; and otherwise `mark`.
     private static Misfit markMeets(const CallExpr call, size_t i, bool mutable, bool method = false)
     {
         auto marked = call.isMarked(i);
         if (marked == mutable) return Misfit.none;
-        if (method && i == 0) return marked ? Misfit.markedReceiver : Misfit.unmarkedReceiver;
+        if (i == 0 && marked) return Misfit.markedReceiver;
+        if (i == 0 && method) return Misfit.unmarkedReceiver;
         return Misfit.mark;
     }
 
@@ -5293,7 +5363,9 @@ private final class TypeChecker
 
     /// Chooses which of `candidates` a call of `name` invokes, by its arguments alone, reporting it
     /// when none or several do. With `method`, the call's first argument is the receiver of
-    /// `x.f()`, which fits only a function that doesn't change it, or of `x&.f()`, a `&` argument. Each argument with a type of its own is synthesized first, once,
+    /// `x.f()`, which fits only a function that doesn't change it, or of `x&.f()`, a `&` argument.
+    /// A first argument marked `&` that only functions not changing it fit chooses among those, for
+    /// `x = f(x, args)`. Each argument with a type of its own is synthesized first, once,
     /// and its type is left in `typed`; the rest are tried against each candidate, and checked once
     /// one is chosen. What the call is expected to be counts only for the chosen function.
     private Choice chooseFunction(const Expr name, string spelled, const(TypeExpr)[] written,
@@ -5336,17 +5408,30 @@ private final class TypeChecker
         Choice ranked(bool report)
         {
             auto tried = fitAll();
-            auto own = tried[0].filter!(t => t.fitsAll).array;
-            auto imported = mergedImports(tried[1 .. $]);
             // An argument whose type is already an error fits anything, so it would only add to it.
             auto reportable = report && !typed.any!(t => t != Type.init && _types.mentionsError(t));
 
             // The nearest group, the block's nested defs or else the module's own functions, comes
             // first, unless an imported one takes the arguments in fewer steps than each of them.
-            auto nearer = imported.any!(t => own.all!(u => fitsNearer(t, u)));
-            auto among = own.length > 0 && !nearer ? own : imported;
+            const(Trial)[] amongFitting(Misfit misfit)
+            {
+                auto own = tried[0].filter!(t => t.misfit == misfit).array;
+                auto imported = mergedImports(tried[1 .. $], misfit);
+                auto nearer = imported.any!(t => own.all!(u => fitsNearer(t, u)));
+                return own.length > 0 && !nearer ? own : imported;
+            }
+            auto among = amongFitting(Misfit.none);
             tied = among.length > 1;
             if (among.length > 0) return Choice(bestTrial(among, name.span, spelled, reportable));
+            // `x&.f()` or `f(&x)` that only functions not changing `x` fit is `x = f(x)`, chosen
+            // among them as `x.f()` would be.
+            among = amongFitting(Misfit.markedReceiver);
+            tied = among.length > 1;
+            if (among.length > 0)
+            {
+                auto best = bestTrial(among, name.span, spelled, reportable);
+                return best.isValid ? Choice(best, Misfit.markedReceiver) : Choice.init;
+            }
             // `x.f()` that only a function changing `x` would fit is left to say to write `x&.f()`.
             if (reportable && tried.joiner.any!(t => t.misfit == Misfit.unmarkedReceiver)) return Choice(Candidate.init, Misfit.unmarkedReceiver);
             if (reportable && !brokenArgument(call, typed, ctx)) reportNoOverload(name.span, spelled, tried);
@@ -5369,14 +5454,14 @@ private final class TypeChecker
         return ranked(true);
     }
 
-    /// The trials of the imported groups that fit, each function once, ranked together whichever
-    /// import brings it.
-    private const(Trial)[] mergedImports(const(Trial[])[] groups)
+    /// The trials of the imported groups that fit, or that miss by `misfit`, each function once,
+    /// ranked together whichever import brings it.
+    private const(Trial)[] mergedImports(const(Trial[])[] groups, Misfit misfit = Misfit.none)
     {
         const(Trial)[] merged;
         foreach (trial; groups.joiner)
         {
-            if (trial.fitsAll && !merged.canFind!(t => t.candidate == trial.candidate)) merged ~= trial;
+            if (trial.misfit == misfit && !merged.canFind!(t => t.candidate == trial.candidate)) merged ~= trial;
         }
         return merged;
     }
@@ -5446,10 +5531,12 @@ private final class TypeChecker
         auto params = typeParamsOf(trial.candidate);
         auto signature = signatureOf(trial.candidate);
         auto func = trial.candidate.func;
-        // An unmarked receiver is fitted as its function takes it, so a function that changes it
-        // and otherwise fits can say what the call should have been.
-        auto unmarked = call.args.length > 0 && markMeets(call, 0, signature.isMutable(0), method) == Misfit.unmarkedReceiver;
-        bool passedMutable(size_t i) => unmarked && i == 0 || call.isMarked(i);
+        // A receiver whose mark its function doesn't take is fitted as the function takes it, so
+        // one that otherwise fits can say what the call should have been, or, for a marked one,
+        // that it means `x = f(x, args)`.
+        auto first = call.args.length > 0 ? markMeets(call, 0, signature.isMutable(0), method) : Misfit.none;
+        auto unmarked = first == Misfit.unmarkedReceiver, assigned = first == Misfit.markedReceiver;
+        bool passedMutable(size_t i) => i == 0 && (unmarked || assigned) ? unmarked : call.isMarked(i);
         // An integer literal is tried even when it's been synthesized, so it still adapts.
         bool tried(size_t i) => typed[i] == Type.init || isIntLiteral(call.args[i]) && call.args[i].id.isValid;
         /// What binding found, and how each tried argument then fitted and read.
@@ -5472,7 +5559,8 @@ private final class TypeChecker
                 // A nested def isn't generic, so there's nothing to bind.
                 if (func.isValid)
                 {
-                    bindCall(found.binding, signature, signature.ret, params, func, call, Type.init, ctx, Span.init);
+                    bindCall(found.binding, signature, signature.ret, params, func, assigned ? call.firstUnmarked : call,
+                        Type.init, ctx, Span.init);
                     // Bounds don't rule a function out, but one that holds binds what its interface says.
                     conformanceOf(func, found.binding.bound, ctx.site, 0, found.binding.unfinished);
                 }
@@ -5505,9 +5593,8 @@ private final class TypeChecker
         trial.readings = new int[call.args.length];
         foreach (i; 0 .. call.args.length)
         {
-            auto meets = markMeets(call, i, signature.isMutable(i), method);
-            if (meets == Misfit.none || meets == Misfit.unmarkedReceiver) continue;
-            trial.fails(meets == Misfit.markedReceiver ? meets : Misfit.mark, call.isMarked(i)
+            if (markMeets(call, i, signature.isMutable(i), method) != Misfit.mark) continue;
+            trial.fails(Misfit.mark, call.isMarked(i)
                 ? "%s is marked `&`, and its parameter isn't `mutable`".format(argument(i))
                 : "%s has to be marked `&`".format(argument(i)));
             return;
@@ -5537,6 +5624,7 @@ private final class TypeChecker
             return;
         }
         if (unmarked) trial.fails(Misfit.unmarkedReceiver, "it changes the receiver, which is then marked: `x&.f()`");
+        if (assigned) trial.fails(Misfit.markedReceiver, "%s is marked `&`, and its parameter isn't `mutable`".format(argument(0)));
     }
 
     /// How well an argument of type `actual` fits `param`, which may still mention some of the
@@ -6243,7 +6331,7 @@ private final class TypeChecker
     }
 
     /// Whether `a` and `b` take the same parameter types, apart from what they name their type
-    /// parameters; whether they are `mutable` doesn't tell them apart.
+    /// parameters; one `mutable` where the other isn't makes them different.
     private bool sameParameters(Id!FunctionDecl a, Id!FunctionDecl b)
     {
         return sameParameters(Candidate(a), Candidate(b));
@@ -6260,7 +6348,7 @@ private final class TypeChecker
     {
         auto aParams = signatureOf(a).params;
         auto bParams = signatureOf(b).params;
-        if (aParams.length != bParams.length) return false;
+        if (aParams.length != bParams.length || signatureOf(a).mutables != signatureOf(b).mutables) return false;
         auto aTypeParams = typeParamsOf(a);
         auto bTypeParams = typeParamsOf(b);
         return aParams.length.iota.all!(i => sameUpToRenaming(aParams[i], bParams[i], aTypeParams, bTypeParams, renamed));
@@ -7645,9 +7733,11 @@ private final class TypeChecker
     private bool callHasOwnType(const Expr expr)
     {
         bool method;
-        auto call = *writtenCall(expr, method);
+        auto call = writtenCall(expr, method);
         if (expr.id in _resolutions.conversions) return true;
-        bool namesNone(const Candidate c) => !c.func.isValid
+        // A first argument marked `&` that a function doesn't change makes the call `x = f(x)`, a `()`.
+        auto markedFirst = expr.kind.match!((const MethodCall m) => m.receiverMarked, (const CallExpr c) => c.isMarked(0), _ => false);
+        bool namesNone(const Candidate c) => !c.func.isValid || markedFirst && !signatureOf(c.func).isMutable(0)
             || !mentionsAny(signatureOf(c.func).ret, _resolutions.typeParamsOf(c.func));
         if (method || call.callee.id in _resolutions.overloads)
         {
@@ -7659,6 +7749,7 @@ private final class TypeChecker
         }
         auto g = genericNamed(*call.callee);
         if (!g.found || g.writes || !_types.isFunction(g.type)) return true;
+        if (markedFirst && g.func.isValid && !signatureOf(g.type).isMutable(0)) return true;
         auto sum = g.owner != Type.init;
         return !mentionsAny(sum ? g.owner : signatureOf(g.type).ret, sum ? g.ownerParams : g.params);
     }
@@ -8970,6 +9061,26 @@ private final class TypeChecker
         {
             return applyCallee(_types.error, made, expr.span, ctx, typed);
         }
+        Type apply(const CallExpr made, Type expected, Fitted* within)
+        {
+            if (isGenericFunction(function_))
+            {
+                Generic g;
+                g.name = call.callee.id;
+                g.span = call.callee.span;
+                g.spelled = member;
+                g.written = typeArgs;
+                g.params = _resolutions.typeParamsOf(function_);
+                g.writable = decl.typeParams.length;
+                g.func = function_;
+                g.type = functionType;
+                return applyGeneric(expr, g, made, expected, ctx, typed, true, lookup.count > 1, within);
+            }
+            rejectTypeArguments(typeArgs, member, call.callee.span);
+            return applyCallee(functionType, made, expr.span, ctx, typed,
+                CalleeInfo(function_, member, true, lookup.count > 1));
+        }
+
         auto changes = signatureOf(functionType).isMutable(0);
         final switch (markMeets(made, 0, changes, true))
         {
@@ -8979,28 +9090,68 @@ private final class TypeChecker
                 reportUnmarked();
                 return applyCallee(_types.error, made, expr.span, ctx, typed);
             case Misfit.markedReceiver:
-                rejectMarkedReceiver(call, "`%s` doesn't change its first argument".format(member));
-                return applyCallee(_types.error, made, expr.span, ctx, typed);
+                return fallBack(expr, made.firstUnmarked, member, receiver, true, (m, wanted) => apply(m, wanted, null));
             case Misfit.arity, Misfit.mark, Misfit.type, Misfit.bound:
                 assert(0, "a receiver's mark meets its parameter or misses as a receiver");
         }
         if (changes && !receiverChangeable(*object, member, false)) return applyCallee(_types.error, made, expr.span, ctx, typed);
-        if (isGenericFunction(function_))
+        return apply(made, expected, within);
+    }
+
+    /// `x&.f(args)` or `f(&x, args)` calling an `f` that doesn't change its first argument, which
+    /// means `x = f(x, args)`, as `a += b` means `a = a + b`. `made` is the call with `x` passed as
+    /// a value, of type `placeType`, and `apply` checks it with what's expected of it. `x` is read
+    /// as the call's first argument and written when it returns, as a compound assignment reads and
+    /// writes its place, so no other argument can write the local `x` starts at. Its value is `()`.
+    private Type fallBack(const Expr expr, const CallExpr made, string name, Type placeType, bool method,
+        Type delegate(const CallExpr, Type) apply)
+    {
+        auto place = made.args[0];
+        auto changeable = placeType != _types.error
+            && (method ? receiverChangeable(place, name, false, true) : checkAssignable(place, "marked `&`"));
+        auto called = apply(made, placeType == _types.error ? Type.init : placeType);
+        auto writes = writesFallbackPlace(made, name, method);
+        if (!changeable || writes || called == _types.error || _types.mentionsError(called)) return _types.error;
+        if (!isAssignable(called, placeType))
         {
-            Generic g;
-            g.name = call.callee.id;
-            g.span = call.callee.span;
-            g.spelled = member;
-            g.written = typeArgs;
-            g.params = _resolutions.typeParamsOf(function_);
-            g.writable = decl.typeParams.length;
-            g.func = function_;
-            g.type = functionType;
-            return applyGeneric(expr, g, made, expected, ctx, typed, true, lookup.count > 1, within);
+            auto path = writtenPath(place);
+            _collector.reportError(DiagnosticCode.TypeMismatch, expr.span,
+                "`%s` means `%s` here, since no `%s` that changes its first argument fits, and `%s` gives `%s`, not `%s`"
+                    .format(method ? "%s&.%s(...)".format(path, name) : "%s(&%s, ...)".format(name, path),
+                        method ? "%1$s = %1$s.%2$s(...)".format(path, name) : "%1$s = %2$s(%1$s, ...)".format(path, name),
+                        name, name, _types.describe(called), _types.describe(placeType)));
+            return _types.error;
         }
-        rejectTypeArguments(typeArgs, member, call.callee.span);
-        return applyCallee(functionType, made, expr.span, ctx, typed,
-            CalleeInfo(function_, member, true, lookup.count > 1));
+        _typing.fallbacks[expr.id] = placeType;
+        return _types.unit;
+    }
+
+    /// Whether an argument of `made`, which is `x = f(x, args)` for a call of `name` with `x`
+    /// marked, writes the local `x` starts at, reporting it: `x` was read before the arguments
+    /// were evaluated, and is written after the call.
+    private bool writesFallbackPlace(const CallExpr made, string name, bool method)
+    {
+        auto path = writtenPath(made.args[0]);
+        auto local = placeRoot(made.args[0]);
+        if (path is null || local is null) return false;
+        auto symbol = local.id in _resolutions.resolutions;
+        if (symbol is null) return false;
+        auto root = local.kind.match!((const Identifier i) => i.name, _ => "");
+        foreach (i, ref arg; made.args[1 .. $])
+        {
+            Span write;
+            auto start = made.isMarked(i + 1) ? placeRoot(arg) : null;
+            if (start !is null && (start.id in _resolutions.resolutions) !is null && _resolutions.resolutions[start.id] == *symbol)
+            {
+                write = arg.span;
+            }
+            else if (!writeOf(arg, *symbol, write)) continue;
+            _collector.reportError(DiagnosticCode.CompoundValueWritesPlace, write,
+                "This writes `%s`, in a call that means `%s = %s` since `%s` doesn't change its first argument, so `%s` is read before this argument and written after the call; work the argument out in a `val` first"
+                    .format(root, path, method ? "%s.%s(...)".format(path, name) : "%s(%s, ...)".format(name, path), name, path));
+            return true;
+        }
+        return false;
     }
 
     /// `e` as written when it's a name or a field path rooted at one, or null.
@@ -9034,9 +9185,10 @@ private final class TypeChecker
         return false;
     }
 
-    /// Whether `object`, the receiver of a call of `member`, which changes it, is a place it can
-    /// change, reporting why not. What's before `?.` (`safe`) never is.
-    private bool receiverChangeable(const Expr object, string member, bool safe)
+    /// Whether `object`, the receiver of a call of `member`, which changes it or, with `assigns`,
+    /// whose result is assigned to it, is a place it can change, reporting why not. What's before
+    /// `?.` (`safe`) never is.
+    private bool receiverChangeable(const Expr object, string member, bool safe, bool assigns = false)
     {
         if (safe)
         {
@@ -9047,8 +9199,8 @@ private final class TypeChecker
         }
         if (namesPlace(object)) return checkAssignable(object, "changed by `%s`".format(member));
         _collector.reportError(DiagnosticCode.InvalidAssignmentTarget, object.span,
-            "`%s` changes its first argument, so the receiver has to be a place: a `mutable val`, a `mutable` parameter or a field of one; name this value with a `mutable val` first"
-                .format(member));
+            (assigns ? "`&.%1$s` gives the receiver `%1$s`'s result" : "`%1$s` changes its first argument").format(member)
+                ~ ", so the receiver has to be a place: a `mutable val`, a `mutable` parameter or a field of one; name this value with a `mutable val` first");
         return false;
     }
 
@@ -10117,7 +10269,7 @@ private final class TypeChecker
     {
         if (!isCall(expr)) return null;
         bool method;
-        auto call = *writtenCall(expr, method);
+        auto call = writtenCall(expr, method);
         auto chosen = expr.id in _typing.methodCallees;
         if (chosen is null) chosen = expr.id in _typing.chosenCallees;
         if (chosen is null) return null;
@@ -10134,15 +10286,14 @@ private final class TypeChecker
 
     /// The call `expr` as it's written, its callee called with its arguments, and whether it's a
     /// method call (`isMethodCall`).
-    private const(CallExpr)* writtenCall(ref const Expr expr, out bool method)
+    private const(CallExpr) writtenCall(ref const Expr expr, out bool method)
     {
         bool isMethod;
         auto written = expr.kind.match!(
-            (ref const CallExpr call) => &call,
+            (ref const CallExpr call) => call,
             (ref const MethodCall call) {
                 isMethod = isMethodCall(expr.id, call);
-                auto written = call.asWritten;
-                return new const CallExpr(written.callee, written.args, written.marked);
+                return call.asWritten;
             },
             (_) => assert(0, "only a call is written as one"),
         );

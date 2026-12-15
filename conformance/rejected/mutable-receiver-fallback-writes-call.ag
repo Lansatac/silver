@@ -1,0 +1,17 @@
+// `f(&x, args)` that means `x = f(x, args)` reads `x` before its other arguments and writes it
+// after the call, so an argument can't write the local `x` starts at.
+type Counter(value: Int)
+type Game(score: Counter, best: Counter)
+
+def added(c: Counter, by: Int): Counter => Counter(c.value + by)
+def reset(mutable c: Counter): Int {
+    val was = c.value
+    c = Counter(0)
+    was
+}
+
+def main(): Unit {
+    mutable val game = Game(Counter(1), Counter(2))
+    added(&game.best, game.score&.reset())
+    printl(game)
+}

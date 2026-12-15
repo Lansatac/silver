@@ -21,8 +21,6 @@ rejected/import-own-listed-function
 
 # A function declared in a body, and overloads of one (silver-ynm4.9).
 rejected/nested-overload-duplicate
-rejected/nested-overload-mutable-duplicate
-rejected/overload-mutable-duplicate
 
 # A sum's shared fields: what its markers give them and what its members' fields are
 # (silver-ynm4.5), and the types of the values given (silver-ynm4.13).

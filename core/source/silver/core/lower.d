@@ -2652,6 +2652,17 @@ private final class Lowering
     /// `?.` is on the value it's made on.
     private Expr lowerDirectCall(const ast.Expr e, const ast.CallExpr call, Type type)
     {
+        auto place = _analysis.fallbackOf(e.id);
+        if (place is null) return lowerCalled(e, call, type);
+        // `x&.f(args)` or `f(&x, args)` with an `f` that doesn't change `x`: `x = f(x, args)`.
+        auto called = lowerCalled(e, call, *place);
+        if (called.type == types.never) return called;
+        auto value = promote(called, called.type, *place);
+        return Expr(type, e.span, ExprKind(Block([Stmt(e.span, StmtKind(assignPlace(call.args[0], value)))], boxed(unit(e.span)))));
+    }
+
+    private Expr lowerCalled(const ast.Expr e, const ast.CallExpr call, Type type)
+    {
         auto span = e.span;
         if (_analysis.constructionOf(e.id) !is null)
         {

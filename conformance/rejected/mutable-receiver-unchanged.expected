@@ -1,1 +1,0 @@
-AG0068: `read` doesn't change its first argument, so it's called with `.` and not `&.`, which passes the receiver to a function that changes it

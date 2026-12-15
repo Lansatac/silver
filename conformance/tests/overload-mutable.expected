@@ -1,0 +1,15 @@
+Some((1, Gen(4)))
+Some((1, Gen(4)))
+Some((1, Gen(4)))
+1
+1
+4
+4
+13
+Some((13, Gen(40)))
+13
+40
+121
+pure 1
+in place 2
+2

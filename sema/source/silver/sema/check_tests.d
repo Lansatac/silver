@@ -2923,10 +2923,11 @@ unittest
 {
     analyzed(stepper ~ "def main(): Unit {\n    mutable val r = Rng(1)\n    _ = advance(r)\n}")
         .shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
-    analyzed("def f(x: Int): Int => x\ndef main(): Unit {\n    mutable val r = 1\n    _ = f(&r)\n}")
+    analyzed("def f(a: Int, x: Int): Int => x\ndef main(): Unit {\n    mutable val r = 1\n    _ = f(1, &r)\n}")
         .shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
     analyzedMain("mutable val r = 1\n    _ = Int8(&r)").shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
-    analyzedMain("mutable val r = [1]\n    _ = length(&r)").shouldReport(DiagnosticCode.NoMatchingOverload, At("length", 1));
+    // A marked first argument that the function doesn't change is `r = length(r)`.
+    analyzedMain("mutable val r = [1]\n    _ = length(&r)").shouldReport(DiagnosticCode.TypeMismatch, At("length(&r)", 1));
     analyzedWithTypes("mutable val r = 1\n    _ = Point(&r, 2)").shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
 }
 
@@ -3305,22 +3306,25 @@ unittest
     analyzed(decls ~ "    val r = fn(x => { mutable val q = P(x); q.d }, pp&.get())\n}").shouldHaveNoDiagnostics();
 }
 
-@("x&.f() reaches only a function that changes its first argument, and not a field")
+@("x&.f() on a function that doesn't change x is x = x.f(), and on a field an error")
 unittest
 {
-    enum decls = "type T(n: Int, g: () -> Int)\ndef twice(t: T): Int => t.n * 2\ndef main(): Unit {\n    mutable val qq = T(1, () => 2)\n";
-    analyzed(decls ~ "    val r = qq&.twice()\n}").shouldReport(DiagnosticCode.MutabilityMismatch, At("qq", 2));
+    enum decls = "type T(n: Int, g: () -> Int)\ndef twice(t: T): Int => t.n * 2\ndef same(t: T): T => t\ndef main(): Unit {\n    mutable val qq = T(1, () => 2)\n";
+    analyzed(decls ~ "    val r = qq&.twice()\n}").shouldReport(DiagnosticCode.TypeMismatch, At("qq&.twice()", 1));
+    auto a = analyzed(decls ~ "    val r = qq&.same()\n}");
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("qq&.same()", "Unit");
     analyzed(decls ~ "    val r = qq&.g()\n}").shouldReport(DiagnosticCode.MutabilityMismatch, At("qq", 2));
 }
 
 @("x&.f() on a receiver or function that's already an error reports only that error")
 unittest
 {
-    enum decls = "def bump(mutable n: Int): Unit => ()\ndef read(n: Int): Int => n\ndef main(): Unit {\n    mutable val qq = 1\n";
+    enum decls = "def bump(mutable n: Int): Unit => ()\ndef show(n: Int): String => \"\"\ndef main(): Unit {\n    mutable val qq = 1\n";
     analyzed(decls ~ "    nope&.bump()\n}").shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
     analyzed(decls ~ "    qq.nope()&.bump()\n}").shouldReport(DiagnosticCode.UnknownMember, At("qq", 2));
     analyzed(decls ~ "    qq&.nope()\n}").shouldReport(DiagnosticCode.UnknownMember, At("qq", 2));
-    analyzed(decls ~ "    qq&.read()&.bump()\n}").shouldReport(DiagnosticCode.MutabilityMismatch, At("qq", 2));
+    analyzed(decls ~ "    qq&.show()&.bump()\n}").shouldReport(DiagnosticCode.TypeMismatch, At("qq&.show()", 1));
 }
 
 @("a later mutable argument of x.f(...) is fine, and still has to be marked")

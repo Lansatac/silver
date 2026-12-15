@@ -1,0 +1,3 @@
+module mutable_overload_support.counter
+
+type Counter(value: Int)

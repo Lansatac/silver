@@ -165,6 +165,13 @@ final class Analysis
         return (call in _typing.receiverPassed) !is null;
     }
 
+    /// For `x&.f(args)` or `f(&x, args)` that means `x = f(x, args)`, the type of `x`; null for
+    /// any other call.
+    const(Type)* fallbackOf(Id!Expr call) const
+    {
+        return call in _typing.fallbacks;
+    }
+
     /// The parts of `e` that run every time it does, before it uses their values, in the order
     /// they run (see `silver.sema.typing.partsInRunOrder`).
     const(Expr)[] partsInRunOrder(const Expr e) const

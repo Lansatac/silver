@@ -54,6 +54,9 @@ package struct Typing
     /// not one fits; `methodCallees` has the function when one does.
     SideTable!(Id!Expr, bool) receiverPassed;
     SideTable!(Id!Expr, Id!FunctionDecl) methodCallees;
+    /// The calls `x&.f(args)` and `f(&x, args)` that mean `x = f(x, args)`, since `f` doesn't change
+    /// its first argument, by the call, with the type of `x`.
+    SideTable!(Id!Expr, Type) fallbacks;
     /// For each `a?.f(...)`, by the call, what the call gives on `a`'s value.
     SideTable!(Id!Expr, SafeCall) safeCalls;
     /// For a `for` over something other than an array or `a..b`, the functions it calls, by the `for`.

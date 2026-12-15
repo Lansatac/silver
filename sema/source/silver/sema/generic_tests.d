@@ -372,7 +372,7 @@ unittest
     analyzedGeneric("    val o: Int8? = None\n    mutable val v: Int8 = 1\n    setTo(o, &v)")
         .shouldReport(DiagnosticCode.TypeMismatch, At("o", 2));
     analyzedGeneric("    mutable val v: Int8 = 1\n    setTo(None, &v)").shouldReport(DiagnosticCode.TypeMismatch, At("None", 2));
-    analyzedGeneric("    mutable val r = [1]\n    _ = length(&r)").shouldReport(DiagnosticCode.NoMatchingOverload, At("length(&r)", 1));
+    analyzedGeneric("    mutable val r = [1]\n    _ = length(&r)").shouldReport(DiagnosticCode.TypeMismatch, At("length(&r)", 1));
 }
 
 @("an intrinsic is a value like any function")

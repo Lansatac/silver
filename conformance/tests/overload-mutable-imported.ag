@@ -1,0 +1,15 @@
+// Functions of two modules that differ only in which parameters are `mutable` can be forwarded
+// together and listed together, and the call's marks choose between them.
+import mutable_overload_support.both
+import mutable_overload_support.pure : step
+import mutable_overload_support.inplace : step
+
+def main(): Unit {
+    mutable val c = Counter(0)
+    printl(c.step())
+    printl(c&.step())
+    printl(step(&c))
+    printl(step(c))
+    printl(mutable_overload_support.both.step(c))
+    printl(c)
+}

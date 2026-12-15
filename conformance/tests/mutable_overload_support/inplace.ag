@@ -1,0 +1,8 @@
+module mutable_overload_support.inplace
+
+import mutable_overload_support.counter
+
+def step(mutable c: Counter): Int {
+    c.value += 10
+    c.value
+}

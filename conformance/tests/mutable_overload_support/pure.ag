@@ -1,0 +1,5 @@
+module mutable_overload_support.pure
+
+import mutable_overload_support.counter
+
+def step(c: Counter): Counter => Counter(c.value + 1)

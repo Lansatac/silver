@@ -1,0 +1,12 @@
+// A lambda holds a copy of a mutable it reads, so `x&.f()` there is an error whether `f` changes
+// its first argument or the call means `x = x.f()`.
+type Counter(value: Int)
+
+def added(c: Counter, by: Int): Counter => Counter(c.value + by)
+
+def main(): Unit {
+    mutable val counter = Counter(0)
+    val add = (n: Int) => counter&.added(n)
+    add(1)
+    printl(counter)
+}

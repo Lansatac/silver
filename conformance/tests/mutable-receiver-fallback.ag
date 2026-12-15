@@ -1,0 +1,79 @@
+// With no function of its name that changes its first argument fitting, `x&.f(args)` means
+// `x = x.f(args)`, as `a += b` means `a = a + b`, and so does `f(&x, args)`. Its value is `()`.
+
+type Counter(value: Int)
+type Game(score: Counter, name: String)
+
+def added(c: Counter, by: Int): Counter => Counter(c.value + by)
+def doubled(c: Counter): Counter => Counter(c.value * 2)
+
+// A function that changes its first argument comes first; the pure one is used only when it doesn't fit.
+def scaled(c: Counter, by: Int): Counter => Counter(c.value * by)
+def scaled(mutable c: Counter, hundredfold: Bool): Int {
+    if hundredfold { c.value = c.value * 100 }
+    c.value
+}
+
+// The receiver is passed as any argument is, so it's promoted to fit.
+def orZero(n: Int?): Int => n ?? 0
+
+def plus(xs: [Int], x: Int): [Int] => xs ~ [x]
+
+def addTwice(mutable c: Counter, by: Int): Unit {
+    c&.added(by)
+    added(&c, by)
+}
+
+def log(s: String): Int {
+    printl(s)
+    0
+}
+
+def main(): Unit {
+    mutable val counter = Counter(1)
+    counter&.added(2)
+    printl(counter.value)
+    added(&counter, 3)
+    printl(counter.value)
+    counter&.doubled()
+    printl(counter.value)
+
+    mutable val game = Game(Counter(10), "solo")
+    game.score&.added(5)
+    added(&game.score, 1)
+    printl(game)
+
+    addTwice(&counter, 10)
+    printl(counter.value)
+
+    counter&.scaled(2)
+    printl(counter.value)
+    printl(counter&.scaled(true))
+    printl(counter.value)
+
+    mutable val n = 5
+    n&.orZero()
+    printl(n)
+
+    mutable val xs = [1]
+    xs&.plus(2)
+    plus(&xs, 3)
+    printl(xs)
+
+    // The receiver is read before the other arguments, and written after the call.
+    xs&.plus(log("argument") + length(xs))
+    printl(xs)
+
+    val unit = counter&.doubled()
+    printl(unit)
+    printl(counter.value)
+
+    // In a loop, each call sees what the one before left.
+    for i in 1..4 { xs&.plus(i * 10) }
+    printl(xs)
+
+    // A nested `def` is a function too.
+    def halved(c: Counter): Counter => Counter(c.value / 2)
+    halved(&counter)
+    printl(counter.value)
+}

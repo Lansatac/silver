@@ -1,0 +1,1 @@
+AG0103: This writes `game`, in a call that means `game.score = game.score.added(...)` since `added` doesn't change its first argument, so `game.score` is read before this argument and written after the call; work the argument out in a `val` first

@@ -1,0 +1,10 @@
+// An unused value of the type of a place the call could change says how to change it in place.
+type Counter(value: Int)
+
+def added(c: Counter, by: Int): Counter => Counter(c.value + by)
+
+def main(): Unit {
+    mutable val counter = Counter(0)
+    for i in 1..3 { counter.added(i) }
+    printl(counter)
+}
