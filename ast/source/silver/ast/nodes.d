@@ -374,6 +374,16 @@ struct CallExpr
     bool isMarked(size_t i) const => marked.length > 0 && marked[i];
 }
 
+/// Whether `e` is a call, `f(args)` or `x.f(args)`.
+bool isCall(const Expr e) => e.kind.match!((const CallExpr _) => true, (const MethodCall _) => true, _ => false);
+
+/// The arguments the call `e` is written with, without a method call's receiver, or null when `e`
+/// isn't a call.
+const(Expr)[] callArgs(const Expr e) => e.kind.match!((const CallExpr c) => c.args, (const MethodCall c) => c.args, _ => null);
+
+/// The callee of the call `e`, a method call's `x.f`, or null when `e` isn't a call.
+const(Expr)* calleeOfCall(const Expr e) => e.kind.match!((const CallExpr c) => c.callee, (const MethodCall c) => c.callee, _ => null);
+
 /// `x.f(args)`, `x&.f(args)` or `x?.f(args)`. Which it calls, a function with the receiver `x` as
 /// its first argument, a function named through the module `x`, or the function a field `f` holds,
 /// is for sema to decide. `callee` is `x.f` as it would be without the call, a `MemberAccess` that

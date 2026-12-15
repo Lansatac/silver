@@ -1546,13 +1546,7 @@ private final class Parser
                 if (!isMemberName(kindAt(1))) break loop;
                 auto member = text(tokens[pos + 1]);
                 pos += 2;
-                lhs = Expr(ids.next!Expr, through(), ExprKind(MemberAccess(boxed(lhs), member)));
-                size_t after = pos;
-                if (at(TokenKind.less) && scanTypeArguments(after))
-                {
-                    lhs.kind.match!((ref MemberAccess access) { access.typeArgs = parseTypeArguments(); }, (ref _) {});
-                    lhs.span = through();
-                }
+                lhs = memberWithTypeArguments(lhs, member);
                 if (at(TokenKind.leftParen)) lhs = parseMethodCall(lhs, false);
                 break;
             case TokenKind.ampDot:
@@ -1568,13 +1562,7 @@ private final class Parser
                 }
                 auto changed = text(tokens[pos + 1]);
                 pos += 2;
-                lhs = Expr(ids.next!Expr, through(), ExprKind(MemberAccess(boxed(lhs), changed)));
-                size_t after = pos;
-                if (at(TokenKind.less) && scanTypeArguments(after))
-                {
-                    lhs.kind.match!((ref MemberAccess access) { access.typeArgs = parseTypeArguments(); }, (ref _) {});
-                    lhs.span = through();
-                }
+                lhs = memberWithTypeArguments(lhs, changed);
                 if (!at(TokenKind.leftParen)) throw failure("`(`, since `&.` calls a function");
                 lhs = parseMethodCall(lhs, true);
                 break;
@@ -1615,6 +1603,17 @@ private final class Parser
         lastPostfixStart = startAt;
         lastPostfixEnd = pos;
         return lhs;
+    }
+
+    /// `object.member`, with the type arguments after it if there are any, as in `x.f<Int>`.
+    private Expr memberWithTypeArguments(Expr object, string member)
+    {
+        auto start = object.span.start;
+        auto id = ids.next!Expr;
+        auto access = MemberAccess(boxed(object), member);
+        size_t after = pos;
+        if (at(TokenKind.less) && scanTypeArguments(after)) access.typeArgs = parseTypeArguments();
+        return Expr(id, Span(file, start, lastEnd()), ExprKind(access));
     }
 
     /// The arguments of a call, from its `(` to its `)`, and whether each is marked `&`, or no

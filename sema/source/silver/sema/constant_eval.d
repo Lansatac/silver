@@ -151,9 +151,10 @@ private struct ConstantEvaluator
                 else evaluateNamedConstant(expr);
             },
             // The callee names the constructor.
-            (const CallExpr call) { foreach (arg; call.args) recurse(arg); },
-            (const MethodCall call) { foreach (arg; call.args) recurse(arg); },
-            (_) => eachChild(expr, &recurse),
+            (_) {
+                if (isCall(expr)) foreach (ref arg; callArgs(expr)) recurse(arg);
+                else eachChild(expr, &recurse);
+            },
         );
     }
 
@@ -247,12 +248,13 @@ private struct ConstantEvaluator
                 : expr.id in _typing.sharedFieldReads ? sharedFieldValue(expr, access) : namedConstantValue(expr),
             (const UnaryExpr unary) => unaryConstantValue(expr, unary),
             (const BinaryExpr binary) => binaryConstantValue(expr, binary),
-            (const CallExpr call) => builtFrom(expr, call.args),
-            (const MethodCall call) => builtFrom(expr, call.args),
             (const TupleLiteral tuple) => builtFrom(expr, tuple.elements),
             (const SomeExpr some) => builtFrom(expr, some.value[0 .. 1]),
             (const NoneLiteral _) => builtFrom(expr, null),
-            (_) => assert(0, "requireConstantExpr rejected everything else"),
+            (_) {
+                assert(isCall(expr), "requireConstantExpr rejected everything else");
+                return builtFrom(expr, callArgs(expr));
+            },
         );
     }
 

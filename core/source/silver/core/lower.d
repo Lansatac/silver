@@ -2658,14 +2658,13 @@ private final class Lowering
             return construct(type, call.args.map!(a => lowerExpr(a)).array, span);
         }
         if (_analysis.isConversion(e.id)) return lowerConversion(lowerExpr(call.args[0]), type, span);
-        auto written = call.args;
 
         auto calleeId = _analysis.calleeOf(e.id);
         if (calleeId is null)
         {
             auto callee = lowerExpr(*call.callee);
             auto signature = functionData(callee.type);
-            return callWith(written, signature, type, span, &callee,
+            return callWith(call.args, signature, type, span, &callee,
                 (Expr[] args, Expr* callee) => Expr(type, span, ExprKind(CallClosure(callee, args))));
         }
 
@@ -2674,21 +2673,21 @@ private final class Lowering
         // What a bound supplies is called as its witness, which the arguments are promoted to fit.
         if (_analysis.witnessIndexOf(*calleeId) !is null || (*calleeId in _testWitnesses) !is null)
         {
-            return callWith(written, signature, type, span, null, (Expr[] args, Expr* _) => callInstance(callee, args, span));
+            return callWith(call.args, signature, type, span, null, (Expr[] args, Expr* _) => callInstance(callee, args, span));
         }
         auto decl = _analysis.declarationOf(callee.decl);
         final switch (decl.kind)
         {
             case ast.FunctionKind.ordinary:
                 auto target = slotFor(callee);
-                return callWith(written, signature, type, span, null,
+                return callWith(call.args, signature, type, span, null,
                     (Expr[] args, Expr* _) => Expr(signature.ret, span, ExprKind(Call(target, args))));
             case ast.FunctionKind.native:
                 auto native = nativeFor(callee.decl, span);
-                return callWith(written, signature, type, span, null,
+                return callWith(call.args, signature, type, span, null,
                     (Expr[] args, Expr* _) => Expr(signature.ret, span, ExprKind(ForeignCall(native, args))));
             case ast.FunctionKind.intrinsic:
-                return lowerIntrinsic(e.id, callee.decl, written, signature, span);
+                return lowerIntrinsic(e.id, callee.decl, call.args, signature, span);
             case ast.FunctionKind.required:
                 assert(0, "a function a bound supplies is replaced by its witness");
         }
