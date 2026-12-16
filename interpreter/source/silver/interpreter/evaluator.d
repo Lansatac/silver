@@ -661,16 +661,14 @@ final class Evaluator
         return value;
     }
 
-    /// What's at a place, which then no longer holds it. An element is only taken out of a buffer
-    /// that nothing else holds, and stays in it with its counts raised otherwise.
-    /// A count that nothing held was lowered, which the counts put in the Core got wrong: a bug in
-    /// the compiler, reported as one.
-    private static RuntimeError countBelowZero()
+    /// A count that nothing held was lowered, which the counts put in the Core got wrong.
+    private static CompilerFault countBelowZero()
     {
-        return new RuntimeError(Diagnostic(DiagnosticCode.CompilerFailure, Span.init,
-            "This is a bug in the compiler: an array's count was lowered below zero, so the counts in the Core are wrong"));
+        return new CompilerFault("an array's count was lowered below zero, so the counts in the Core are wrong");
     }
 
+    /// What's at a place, which then no longer holds it. An element is only taken out of a buffer
+    /// that nothing else holds, and stays in it with its counts raised otherwise.
     pragma(inline, false)
     private Value evaluate(ref const Expr e, ref const Move move, Value[] frame)
     {
