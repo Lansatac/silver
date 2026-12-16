@@ -4545,6 +4545,12 @@ private final class TypeChecker
         {
             if (field.name == access.member)
             {
+                if (access.typeArgs.length > 0)
+                {
+                    _declarer.resolveTypeArguments(access.typeArgs);
+                    _collector.reportError(DiagnosticCode.WrongTypeArgumentCount, expr.span,
+                        "`%s` is a field, which takes no type arguments".format(access.member));
+                }
                 _typing.fieldIndexes[expr.id] = i;
                 return throughSafe(objectType, field.type);
             }

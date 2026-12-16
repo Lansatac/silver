@@ -958,7 +958,6 @@ private struct Counting
         if (!holds(local.type) || assign.value.type == program.types.never) return plainly();
         // Whatever was taken out of the local is back once it's assigned: lowering takes a part out
         // only to put it back, or from a local it never assigns.
-        auto before = dropsOf(local, s.span);
         scope (exit) partly.remove(local);
 
         // `xs ~= ys`, where lowering took the left side out of the local: the result is what the
@@ -1007,7 +1006,9 @@ private struct Counting
 
         // The new value is worked out first, since it can read the local.
         auto next = new Local("next", local.type);
-        return let(next, own(plain(assign.value))) ~ before ~ Stmt(s.span, StmtKind(Assign(local, use(next, s.span))));
+        // What the value took out of the local, as a `Move`, isn't dropped with it.
+        auto value = own(plain(assign.value));
+        return let(next, value) ~ dropsOf(local, s.span) ~ Stmt(s.span, StmtKind(Assign(local, use(next, s.span))));
     }
 
 

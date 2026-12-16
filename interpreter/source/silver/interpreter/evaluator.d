@@ -626,14 +626,14 @@ final class Evaluator
                 {
                     auto buffer = value.as!BytesValue.buffer;
                     if (buffer is null) return;
-                    if (change < 0 && buffer.count <= 0) throw new Error("An array's count was lowered below zero");
+                    if (change < 0 && buffer.count <= 0) throw countBelowZero();
                     buffer.count += change;
                 }
                 else if (value.has!ArrayValue)
                 {
                     auto buffer = value.as!ArrayValue.buffer;
                     if (buffer is null) return;
-                    if (change < 0 && buffer.count <= 0) throw new Error("An array's count was lowered below zero");
+                    if (change < 0 && buffer.count <= 0) throw countBelowZero();
                     buffer.count += change;
                 }
                 return;
@@ -663,6 +663,14 @@ final class Evaluator
 
     /// What's at a place, which then no longer holds it. An element is only taken out of a buffer
     /// that nothing else holds, and stays in it with its counts raised otherwise.
+    /// A count that nothing held was lowered, which the counts put in the Core got wrong: a bug in
+    /// the compiler, reported as one.
+    private static RuntimeError countBelowZero()
+    {
+        return new RuntimeError(Diagnostic(DiagnosticCode.CompilerFailure, Span.init,
+            "This is a bug in the compiler: an array's count was lowered below zero, so the counts in the Core are wrong"));
+    }
+
     pragma(inline, false)
     private Value evaluate(ref const Expr e, ref const Move move, Value[] frame)
     {

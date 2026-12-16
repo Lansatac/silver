@@ -2264,7 +2264,13 @@ private final class Lowering
         auto span = target.span;
         auto held = temp("value", value.type);
         auto before = [let(held, value)];
-        if (!taken && replacesHeld(root.type, steps)) before ~= dropOf(read(root, steps, span));
+        // What an option's value is replaced by goes in an `Inject`, which counts can't tell from a
+        // new value for the local, so the old one is taken out and counts leaves it out of the drop.
+        if (!taken && replacesHeld(root.type, steps))
+        {
+            auto old = read(root, steps, span);
+            before ~= dropOf(steps[$ - 1].payload ? moved(old) : old);
+        }
         auto rebuilt = rebuild(use(root, span), steps, moved(use(held, span)));
         return Assign(root, Expr(root.type, span, ExprKind(Block(before, boxed(rebuilt)))));
     }
