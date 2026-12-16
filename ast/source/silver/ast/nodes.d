@@ -375,10 +375,13 @@ struct CallExpr
 
     /// This call with its first argument passed as a value rather than marked `&`, as `f(&x, args)`
     /// passes it when it means `x = f(x, args)`.
-    const(CallExpr) firstUnmarked() const
+    const(CallExpr) firstUnmarked() const => firstMarkedAs(false);
+
+    /// This call with its first argument marked `&` or not.
+    const(CallExpr) firstMarkedAs(bool mark) const
     {
-        auto marks = marked.dup;
-        if (marks.length > 0) marks[0] = false;
+        auto marks = marked.length > 0 ? marked.dup : new bool[args.length];
+        if (marks.length > 0) marks[0] = mark;
         return const CallExpr(cast(Expr*) callee, cast(Expr[]) args, marks);
     }
 }

@@ -966,3 +966,27 @@ unittest
     a.shouldReport(DiagnosticCode.UnusedValue, At("c.step()", 1));
     assert(!a.collector.diagnostics[0].message.canFind("write"), a.collector.diagnostics[0].message);
 }
+
+@("the unused-value hint is given when x&.f(args) would reach a function changing x that gives (), and not after a missing mark")
+unittest
+{
+    // `c&.step()` reaches the second `step`, which gives nothing, so the hint holds.
+    enum decls = "type C(n: Int)\ndef step(c: C): C => C(c.n + 1)\ndef step(mutable c: C): Unit { c = C(c.n + 1) }";
+    auto a = analyzedWith(decls, "mutable val c = C(1)\nc.step()\nstep(c)");
+    assert(a.collector.diagnostics.length == 2, a.collector.diagnostics[0].message);
+    // With no other arguments, the hint writes none.
+    assert(a.collector.diagnostics[0].message.canFind("write `c&.step()`"), a.collector.diagnostics[0].message);
+    assert(a.collector.diagnostics[1].message.canFind("write `step(&c)`"), a.collector.diagnostics[1].message);
+    // `mp(&xs)` would still leave its `[Int]` unused.
+    auto b = analyzedWith("def mp(mutable xs: [Int]): [Int] => xs", "mutable val xs = [1]\nmp(xs)");
+    assert(b.collector.diagnostics.length == 2 && b.collector.diagnostics[0].code == DiagnosticCode.MutabilityMismatch);
+    assert(b.collector.diagnostics.all!(d => !d.message.canFind("write `")), b.collector.diagnostics[$ - 1].message);
+}
+
+@("x&.f(args) on a val says it can't be assigned f's result, since f doesn't change it")
+unittest
+{
+    auto a = analyzedWith("def inc(x: Int): Int => x + 1", "val n = 1\nn&.inc()");
+    a.shouldReport(DiagnosticCode.AssignToImmutable, At("n&", 1));
+    assert(a.collector.diagnostics[0].message.canFind("cannot be assigned `inc`'s result"), a.collector.diagnostics[0].message);
+}
