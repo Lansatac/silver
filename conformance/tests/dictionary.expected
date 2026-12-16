@@ -14,6 +14,8 @@ false
 [bo: 28, cy: 40]
 true
 [bo: 28, cy: 40, ana: 32]
+true
+true
 [a: 3, b: 2]
 [to: 2, be: 2, or: 1, not: 1]
 [to: 2, be: 20, or: 1, not: 1, that: 6]
