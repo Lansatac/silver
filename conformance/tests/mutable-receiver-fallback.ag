@@ -1,5 +1,5 @@
 // With no function of its name that changes its first argument fitting, `x&.f(args)` means
-// `x = x.f(args)`, as `a += b` means `a = a + b`, and so does `f(&x, args)`. Its value is `()`.
+// `x = x.f(args)`, as `a += b` means `a = a + b`. Its value is `()`.
 
 type Counter(value: Int)
 type Game(score: Counter, name: String)
@@ -21,7 +21,7 @@ def plus(xs: [Int], x: Int): [Int] => xs ~ [x]
 
 def addTwice(mutable c: Counter, by: Int): Unit {
     c&.added(by)
-    added(&c, by)
+    c&.added(by)
 }
 
 def log(s: String): Int {
@@ -33,14 +33,14 @@ def main(): Unit {
     mutable val counter = Counter(1)
     counter&.added(2)
     printl(counter.value)
-    added(&counter, 3)
+    counter&.added(3)
     printl(counter.value)
     counter&.doubled()
     printl(counter.value)
 
     mutable val game = Game(Counter(10), "solo")
     game.score&.added(5)
-    added(&game.score, 1)
+    game.score&.added(1)
     printl(game)
 
     addTwice(&counter, 10)
@@ -57,7 +57,7 @@ def main(): Unit {
 
     mutable val xs = [1]
     xs&.plus(2)
-    plus(&xs, 3)
+    xs&.plus(3)
     printl(xs)
 
     // The receiver is read before the other arguments, and written after the call.
@@ -71,9 +71,4 @@ def main(): Unit {
     // In a loop, each call sees what the one before left.
     for i in 1..4 { xs&.plus(i * 10) }
     printl(xs)
-
-    // A nested `def` is a function too.
-    def halved(c: Counter): Counter => Counter(c.value / 2)
-    halved(&counter)
-    printl(counter.value)
 }

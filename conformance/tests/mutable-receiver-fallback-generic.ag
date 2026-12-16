@@ -23,7 +23,7 @@ def main(): Unit {
     printl(small)
 
     mutable val words = ["pear", "fig", "apple"]
-    sorted(&words)
+    words&.sorted()
     printl(words)
 
     mutable val ns = [1, 3, 2]

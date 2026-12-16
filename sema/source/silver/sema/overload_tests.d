@@ -893,16 +893,21 @@ unittest
 
 // A marked first argument that no function changing it fits
 
-@("x&.f(args) and f(&x, args) with no function that changes x fitting are x = x.f(args), a Unit")
+@("x&.f(args) with no function that changes x fitting is x = x.f(args), a Unit, and f(&x, args) needs one")
 unittest
 {
     enum decls = "type C(n: Int)\ndef add(c: C, k: Int): C => C(c.n + k)\ndef add(c: C, k: String): C => c\n"
         ~ "def add(mutable c: C, k: Bool): Int => 1";
-    auto a = analyzedWith(decls, "mutable val c = C(1)\nval p = c&.add(2)\nval q = add(&c, \"a\")\nval r = c&.add(true)");
+    auto a = analyzedWith(decls, "mutable val c = C(1)\nval p = c&.add(2)\nval q = add(&c, true)\nval r = c&.add(true)");
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("c&.add(2)", "Unit");
-    a.shouldHaveType("add(&c, \"a\")", "Unit");
+    a.shouldHaveType("add(&c, true)", "Int");
     a.shouldHaveType("c&.add(true)", "Int");
+    // Written out, `&` on the first argument needs a `mutable` parameter, as on any other.
+    auto b = analyzedWith(decls, "mutable val c = C(1)\nval q = add(&c, \"a\")");
+    b.shouldReport(DiagnosticCode.NoMatchingOverload, At("add(&c", 1));
+    assert(b.collector.diagnostics[0].message.canFind("argument 1 is marked `&`, and its parameter isn't `mutable`"),
+        b.collector.diagnostics[0].message);
     // The receiver is passed as any argument is, so it can be promoted.
     analyzedWith("def wrap(x: Int?): Int => 1", "mutable val n = 1\nn&.wrap()").shouldHaveNoDiagnostics();
     // What's expected is the place's type, which decides a generic result.
@@ -938,11 +943,16 @@ unittest
     auto a = analyzedWith(decls, "mutable val c = C(1)\nc.add(2)\nadd(c, 3)");
     assert(a.collector.diagnostics.length == 2 && a.collector.diagnostics.all!(d => d.code == DiagnosticCode.UnusedValue));
     assert(a.collector.diagnostics[0].message.canFind("write `c&.add(...)`"), a.collector.diagnostics[0].message);
-    assert(a.collector.diagnostics[1].message.canFind("write `add(&c, ...)`"), a.collector.diagnostics[1].message);
+    // A call written out is suggested as the method call, which is what falls back.
+    assert(a.collector.diagnostics[1].message.canFind("write `c&.add(...)`"), a.collector.diagnostics[1].message);
     // Not for a place that can't be changed, or a value of another type.
     auto b = analyzedWith(decls ~ "\ndef n(c: C): Int => c.n", "val c = C(1)\nc.add(2)\nmutable val d = C(1)\nd.n()");
     assert(b.collector.diagnostics.length == 2 && !b.collector.diagnostics[0].message.canFind("write")
         && !b.collector.diagnostics[1].message.canFind("write"));
+    // Nor for a nested `def`, which a method call doesn't find.
+    auto c = analyzedWith("type C(n: Int)", "mutable val c = C(1)\ndef add(d: C, k: Int): C => d\nadd(c, 3)");
+    c.shouldReport(DiagnosticCode.UnusedValue, At("add(c, 3)", 1));
+    assert(!c.collector.diagnostics[0].message.canFind("write"), c.collector.diagnostics[0].message);
 }
 
 @("a receiver that doesn't fit in x = x.f(args) is reported once, not again as the assignment's type")
@@ -976,7 +986,7 @@ unittest
     assert(a.collector.diagnostics.length == 2, a.collector.diagnostics[0].message);
     // With no other arguments, the hint writes none.
     assert(a.collector.diagnostics[0].message.canFind("write `c&.step()`"), a.collector.diagnostics[0].message);
-    assert(a.collector.diagnostics[1].message.canFind("write `step(&c)`"), a.collector.diagnostics[1].message);
+    assert(a.collector.diagnostics[1].message.canFind("write `c&.step()`"), a.collector.diagnostics[1].message);
     // `mp(&xs)` would still leave its `[Int]` unused.
     auto b = analyzedWith("def mp(mutable xs: [Int]): [Int] => xs", "mutable val xs = [1]\nmp(xs)");
     assert(b.collector.diagnostics.length == 2 && b.collector.diagnostics[0].code == DiagnosticCode.MutabilityMismatch);

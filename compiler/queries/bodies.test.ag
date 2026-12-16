@@ -484,46 +484,20 @@ test "a qualified name that's private to its module is reported as private" {
     expect(db&.problems(file) == ["AG0038 3:17"], "{db&.problems(file)}")
 }
 
-test "f(&x, args) with an f that doesn't change its first argument means x = f(x, args), whose value is ()" {
+test "f(&x, args) with an f that doesn't change its first argument is a call of f, whose value is f's result" {
     mutable val db = newDatabase()
     val file = db&.add("a", r"""
         module a
         type Counter(value: Int)
         def added(c: Counter, by: Int): Counter => Counter(c.value + by)
-        def total(c: Counter): Int => c.value
         def f(): Unit {
             mutable val c = Counter(0)
-            added(&c, 1)
             val u: Unit = added(&c, 2)
-            total(&c)
             def halved(k: Counter): Counter => Counter(k.value / 2)
-            halved(&c)
-            def count(k: Counter): Int => k.value
-            count(&c)
+            val v: Unit = halved(&c)
         }
         """)
-    expect(db&.problems(file) == ["AG0053 9:5", "AG0053 13:5"])
-}
-
-test "a module-qualified f(&x) falling back names the function as it's written" {
-    mutable val db = newDatabase()
-    _ = db&.add("a", r"""
-        module a
-        type Counter(value: Int)
-        def total(c: Counter): Int => c.value
-        """)
-    val file = db&.add("b", r"""
-        module b
-        import a
-        def f(): Unit {
-            mutable val c = a.Counter(0)
-            a.total(&c)
-        }
-        """)
-    val found = db&.diagnostics(file)
-    expect(length(found) == 1)
-    expect(found[0].message == "`a.total(&c, ...)` means `c = a.total(c, ...)` here, since no `a.total` that changes " ~
-        "its first argument fits, and `a.total` gives `Int`, not `Counter`", found[0].message)
+    expect(db&.problems(file) == ["AG0053 6:19", "AG0053 8:19"], "{db&.problems(file)}")
 }
 
 test "a module-qualified call given the wrong number of arguments names the function as it's written" {

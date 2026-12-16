@@ -1,0 +1,3 @@
+AG0080: No `add` takes these arguments:
+    add(Counter, String) argument 1 is marked `&`, and its parameter isn't `mutable`
+    add(mutable Counter, Int) argument 2 is `String`, not `Int`

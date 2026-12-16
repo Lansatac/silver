@@ -165,8 +165,7 @@ final class Analysis
         return (call in _typing.receiverPassed) !is null;
     }
 
-    /// For `x&.f(args)` or `f(&x, args)` that means `x = f(x, args)`, the type of `x`; null for
-    /// any other call.
+    /// For `x&.f(args)` that means `x = f(x, args)`, the type of `x`; null for any other call.
     const(Type)* fallbackOf(Id!Expr call) const
     {
         return call in _typing.fallbacks;

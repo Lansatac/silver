@@ -13,7 +13,7 @@ def log(): Unit => s.add(x)    // error, the same
 _ = s.add(x)                   // dropped on purpose
 ```
 
-A call that gives an option of `Unit` through `?.`, as `maybe?.close()`, isn't a value for this. When the unused value has the type of a place the call could change, as `s.add(x)` on a `mutable val s`, the error says to write [`s&.add(x)`](functions.md#a-mutable-receiver). An ordinary expected type isn't `Unit` landing anywhere, so `val x: Unit = { 1 }` is a type error.
+A call that gives an option of `Unit` through `?.`, as `maybe?.close()`, isn't a value for this. When the unused value has the type of a place the call could change, as `s.add(x)` or `add(s, x)` on a `mutable val s`, the error says to write [`s&.add(x)`](functions.md#a-mutable-receiver). An ordinary expected type isn't `Unit` landing anywhere, so `val x: Unit = { 1 }` is a type error.
 
 ## if
 
@@ -211,6 +211,6 @@ Otherwise `-O` is meant to change only speed: a program that stays within the st
 
 ## Current implementation
 
-- An unused value is `AG0066` wherever it is, statements and `Unit` positions alike. The hint about `&.` is given for a call whose first argument, or receiver, is a `mutable val`, a `mutable` parameter or a field path of one, holding exactly the unused value's type, and not inside a lambda that captures it, when the call with that argument marked would give `()`: it means `x = x.f(...)`, or reaches a function that changes `x` and gives nothing. For a call written out it suggests `f(&x, ...)`, leaving out `...` when there are no other arguments.
+- An unused value is `AG0066` wherever it is, statements and `Unit` positions alike. The hint about `&.` is given for a call whose first argument, or receiver, is a `mutable val`, a `mutable` parameter or a field path of one, holding exactly the unused value's type, and not inside a lambda that captures it, when `x&.f(...)` would give `()`: it means `x = x.f(...)`, or reaches a function that changes `x` and gives nothing. It always suggests `x&.f(...)`, leaving out `...` when there are no other arguments, so for a call written out it's given only where a method call finds `f`: not for a nested `def`, or a function named through its module.
 - [`is`](user-types.md#is) is built as described, in `if` and `while` conditions alike; see [User types](user-types.md#current-implementation).
 - An array and an `Interval` each have a loop of their own, which does what their `next` would. A generic function given one for a type parameter steps it through `next`.

@@ -1,5 +1,5 @@
-// `f(&x, args)` that means `x = f(x, args)` reads `x` before its other arguments and writes it
-// after the call, so an argument can't write the local `x` starts at.
+// `x&.f(args)` that means `x = x.f(args)` reads `x` before its other arguments and writes it
+// after the call, so an argument can't write the local `x` starts at, also through a method call.
 type Counter(value: Int)
 type Game(score: Counter, best: Counter)
 
@@ -12,6 +12,6 @@ def reset(mutable c: Counter): Int {
 
 def main(): Unit {
     mutable val game = Game(Counter(1), Counter(2))
-    added(&game.best, game.score&.reset())
+    game.best&.added(game.score&.reset())
     printl(game)
 }

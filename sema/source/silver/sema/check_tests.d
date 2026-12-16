@@ -2925,9 +2925,10 @@ unittest
         .shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
     analyzed("def f(a: Int, x: Int): Int => x\ndef main(): Unit {\n    mutable val r = 1\n    _ = f(1, &r)\n}")
         .shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
+    analyzed("def f(x: Int): Int => x\ndef main(): Unit {\n    mutable val r = 1\n    _ = f(&r)\n}")
+        .shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
     analyzedMain("mutable val r = 1\n    _ = Int8(&r)").shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
-    // A marked first argument that the function doesn't change is `r = length(r)`.
-    analyzedMain("mutable val r = [1]\n    _ = length(&r)").shouldReport(DiagnosticCode.TypeMismatch, At("length(&r)", 1));
+    analyzedMain("mutable val r = [1]\n    _ = length(&r)").shouldReport(DiagnosticCode.NoMatchingOverload, At("length", 1));
     analyzedWithTypes("mutable val r = 1\n    _ = Point(&r, 2)").shouldReport(DiagnosticCode.MutabilityMismatch, At("r", 2));
 }
 

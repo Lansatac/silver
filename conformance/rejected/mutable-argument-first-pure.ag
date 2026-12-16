@@ -1,0 +1,8 @@
+// `&` on a first argument written out needs a `mutable` parameter, as on any other: only
+// `n&.twice()` means `n = n.twice()`.
+def twice(n: Int): Int => n * 2
+
+def main(): Unit {
+    mutable val n = 3
+    _ = twice(&n)
+}
