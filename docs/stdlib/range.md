@@ -190,7 +190,7 @@ xs&.sort()                                          // xs is [3, 5, 9]
 - The sort is stable: items that compare equal, or whose keys do, keep the order they had. `min` and `max` give the first of several equal items.
 - `sortBy` calls `key` once for each item, not at each comparison.
 - `Descending<T>` holds a value and orders the other way round. It's an `Ord` when `T` is, so it can be a whole key or part of a tuple key.
-- Sorting needs every item first, so it gives an array, as `array()` does. `xs&.sort()` is `xs = xs.sort()`. `xs&.reverse()` is an error, since `reverse` gives a lazy `Reverse` and not an array.
+- Sorting needs every item first, so it gives an array, as `array()` does. `xs&.sort()` is `xs = xs.sort()`. `xs&.reverse()` is an error, since `reverse` gives a lazy `Reversed` and not an array.
 
 ## Stepping from the back
 
@@ -202,8 +202,8 @@ interface Backward<T> {
 }
 
 nextBack([10, 20, 30])        // Some((30, [10, 20]))
-[1, 2, 3].reverse().array()  // [3, 2, 1]
-"abc".reverse().array()      // [c, b, a]
+[1, 2, 3].reverse().array()   // [3, 2, 1]
+"abc".reverse().array()       // [c, b, a]
 ```
 
 - `nextBack` gives the last item and the range without it. Arrays, strings and intervals have one, and an adapter has one when it can give it from its source's: `map` and `filter` do, and so does `reverse`, whose `next` is its source's `nextBack` and whose `nextBack` is its source's `next`. `take`, `drop`, `enumerate` and `zip` need a length as well. `takeWhile` and `dropWhile` don't have one.
@@ -223,7 +223,7 @@ nextBack([10, 20, 30])        // Some((30, [10, 20]))
   }
   conform Deck: Range<Int> & Backward<Int>
 
-  Deck([7, 8, 9]).reverse().array()    // [9, 8, 7]
+  Deck([7, 8, 9]).reverse().array()     // [9, 8, 7]
   ```
 - A string steps back by `Char`, as it steps forward. A `Char` isn't always what a reader sees as one character, so reversing a string with combining marks moves them to the wrong letter. Grapheme clusters are left to libraries.
 

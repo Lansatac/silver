@@ -60,7 +60,7 @@ mutable val tags = set(["red", "blue"])
 tags&.add("green")
 tags&.remove("red")
 val warm = tags & set(["red", "orange", "green"])      // green
-tags&.except(warm)                                 // blue
+tags&.except(warm)                                     // blue
 ```
 
 ## Order
