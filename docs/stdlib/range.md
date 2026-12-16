@@ -31,7 +31,7 @@ chain.array()     // prints <1> to <5> again, gives [30, 40, 50]
 | `zip(left, right)` | A `Zipped<A, B>` of pairs, an item from each, until either ends | When both sides have them |
 | `enumerate(source)` | An `Enumerated<R>` of each item with its position, as `(Int, T)`, from 0 | Yes |
 | `step(source, by)` | A `Stepped<R>` of every `by`th item, starting with the first | Yes |
-| `reversed(source)` | A `Reversed<R>` of the items from the last to the first, over a source that [steps from the back](#stepping-from-the-back) | Yes |
+| `reverse(source)` | A `Reversed<R>` of the items from the last to the first, over a source that [steps from the back](#stepping-from-the-back) | Yes |
 | `filter(source, keep)` | A `Filtered<R, T>` of the items for which `keep` is true | No |
 | `takeWhile(source, keep)` | A `TakenWhile<R, T>` of the items before the first for which `keep` is false | No |
 | `dropWhile(source, skip)` | A `DroppedWhile<R, T>` from the first item for which `skip` is false | No |
@@ -171,24 +171,26 @@ Over a range of an [`Ord`](../language/interfaces.md) type:
 | --- | --- |
 | `min(range)` | Its smallest item, or `None` when it's empty |
 | `max(range)` | Its largest item, or `None` when it's empty |
-| `sorted(range)` | Its items in order, as an array |
-| `sortedBy(range, key)` | Its items in the order of what `key` gives for each, as an array; the key is the `Ord` one |
+| `sort(range)` | Its items in order, as an array |
+| `sortBy(range, key)` | Its items in the order of what `key` gives for each, as an array; the key is the `Ord` one |
 
 ```silver
 type Person(name: String, age: Int)
 val people = [Person("Ann", 30), Person("Bob", 25), Person("Cy", 30)]
 
 [5, 3, 9].min()                                     // Some(3)
-[5, 3, 9].sorted()                                  // [3, 5, 9]
-people.sortedBy(p => p.age)                         // Bob, Ann, Cy
-people.sortedBy(p => (Descending(p.age), p.name))   // Ann, Cy, Bob
-[5, 3, 9].sortedBy(x => Descending(x))              // [9, 5, 3]
+[5, 3, 9].sort()                                    // [3, 5, 9]
+people.sortBy(p => p.age)                           // Bob, Ann, Cy
+people.sortBy(p => (Descending(p.age), p.name))     // Ann, Cy, Bob
+[5, 3, 9].sortBy(x => Descending(x))                // [9, 5, 3]
+mutable val xs = [5, 3, 9]
+xs&.sort()                                          // xs is [3, 5, 9]
 ```
 
 - The sort is stable: items that compare equal, or whose keys do, keep the order they had. `min` and `max` give the first of several equal items.
-- `sortedBy` calls `key` once for each item, not at each comparison.
+- `sortBy` calls `key` once for each item, not at each comparison.
 - `Descending<T>` holds a value and orders the other way round. It's an `Ord` when `T` is, so it can be a whole key or part of a tuple key.
-- Sorting needs every item first, so it gives an array, as `array()` does.
+- Sorting needs every item first, so it gives an array, as `array()` does. `xs&.sort()` is `xs = xs.sort()`. `xs&.reverse()` is an error, since `reverse` gives a lazy `Reverse` and not an array.
 
 ## Stepping from the back
 
@@ -200,15 +202,15 @@ interface Backward<T> {
 }
 
 nextBack([10, 20, 30])        // Some((30, [10, 20]))
-[1, 2, 3].reversed().array()  // [3, 2, 1]
-"abc".reversed().array()      // [c, b, a]
+[1, 2, 3].reverse().array()  // [3, 2, 1]
+"abc".reverse().array()      // [c, b, a]
 ```
 
-- `nextBack` gives the last item and the range without it. Arrays, strings and intervals have one, and an adapter has one when it can give it from its source's: `map` and `filter` do, and so does `reversed`, whose `next` is its source's `nextBack` and whose `nextBack` is its source's `next`. `take`, `drop`, `enumerate` and `zip` need a length as well. `takeWhile` and `dropWhile` don't have one.
-- `reversed()` asks for a `Backward<T>`, so it takes a filtered array or a string. Its result keeps `length` and indexing when its source has them: `xs.reversed()[0]` is the last item of `xs`.
+- `nextBack` gives the last item and the range without it. Arrays, strings and intervals have one, and an adapter has one when it can give it from its source's: `map` and `filter` do, and so does `reverse`, whose `next` is its source's `nextBack` and whose `nextBack` is its source's `next`. `take`, `drop`, `enumerate` and `zip` need a length as well. `takeWhile` and `dropWhile` don't have one.
+- `reverse()` asks for a `Backward<T>`, so it takes a filtered array or a string. Its result keeps `length` and indexing when its source has them: `xs.reverse()[0]` is the last item of `xs`.
 - `last` asks whether its range is a `Backward<T>`, and steps from the end when it is and can't be indexed.
 - A range can be stepped from both ends in turn, each step giving the range that's left.
-- A function runs for the items that are stepped, from the back: `xs.map(f).reversed().take(2)` calls `f` for the last two items of `xs`.
+- A function runs for the items that are stepped, from the back: `xs.map(f).reverse().take(2)` calls `f` for the last two items of `xs`.
 - `take` from the back first steps over the source's items past the ones it takes, and `zip` over the longer side's items past the shorter side's end. That's one step for each of them, the first time.
 - A type of your own is a `Backward` by having a `nextBack` and saying so:
 
@@ -221,7 +223,7 @@ nextBack([10, 20, 30])        // Some((30, [10, 20]))
   }
   conform Deck: Range<Int> & Backward<Int>
 
-  Deck([7, 8, 9]).reversed().array()    // [9, 8, 7]
+  Deck([7, 8, 9]).reverse().array()    // [9, 8, 7]
   ```
 - A string steps back by `Char`, as it steps forward. A `Char` isn't always what a reader sees as one character, so reversing a string with combining marks moves them to the wrong letter. Grapheme clusters are left to libraries.
 
@@ -242,7 +244,7 @@ The prelude forwards `std.range`'s functions and the types a program writes: `Si
 - Everything above is built, in plain Silver in `stdlib/std/range.ag`, except as listed here. The `nextBack` of arrays and strings is in `lang`, beside their `next`, and an interval's is too.
 - A type that's `Indexed` isn't an `Iterable` for that: it declares one, as above, or is stepped with `byIndex`.
 - `array` steps every range. Sizing its result first needs a way to make an array with room for a known number of items, which there isn't yet.
-- Not built yet, as designed above: `sum`. `sorted` and `sortedBy` are a merge sort written in Silver.
+- Not built yet, as designed above: `sum`. `sort` and `sortBy` are a merge sort written in Silver.
 - An adapter's type can be built with its constructor by a module that imports it, which skips what `take` and `step` check: `Stepped(xs, 0, 0)` divides by zero when asked for its length.
 - A panic in an adapter, such as indexing a `Taken` past its length, is reported at the line in `std.range` that panics, not at the caller's index.
 - `byIndex()` on a type that isn't `Indexed` reports the missing `Sized` as well.

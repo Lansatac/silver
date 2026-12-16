@@ -43,11 +43,16 @@ def main(): Unit {
     printl(isEmpty(ages))
 
     // Removing, and adding again at the end.
-    ages = ages.removing("ana")
+    ages = ages.remove("ana")
     printl(ages)
-    printl(ages.removing("nobody") == ages)
+    printl(ages.remove("nobody") == ages)
     ages["ana"] = 32
     printl(ages)
+    val without = ages.remove("ana")
+    printl(length(without) == length(ages) - 1)
+    ages&.remove("ana")
+    printl(ages == without)
+    ages["ana"] = 32
     printl(dictionary([("a", 1), ("b", 2), ("a", 3)]))
 
     // Counting.
@@ -124,9 +129,9 @@ def main(): Unit {
     printl(clashes)
     printl(clashes[Clash("c")])
     printl(clashes[Clash("z")])
-    clashes = clashes.removing(Clash("a"))
+    clashes = clashes.remove(Clash("a"))
     printl(clashes)
-    clashes = clashes.removing(Clash("c")).removing(Clash("b"))
+    clashes = clashes.remove(Clash("c")).remove(Clash("b"))
     printl(clashes)
     clashes[Clash("d")] = 4
     printl(clashes)
@@ -144,7 +149,7 @@ def main(): Unit {
     mutable val kept: [Int] = []
     for key in expected {
         if key % 3 == 0 {
-            big = big.removing(key)
+            big = big.remove(key)
         } else {
             kept ~= [key]
         }
@@ -158,7 +163,7 @@ def main(): Unit {
     printl(checkAgainst(big, kept))
     printl(length(big))
     for key in kept {
-        big = big.removing(key)
+        big = big.remove(key)
     }
     printl(big)
     big[5] = 15

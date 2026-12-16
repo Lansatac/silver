@@ -12,7 +12,7 @@ test "set() is empty and set(items) drops repeats" {
     expect(!s.isEmpty())
     expect(s.contains(1) && s.contains(3) && !s.contains(2))
     expect(set(0..10).length() == 10)
-    expect(set(["a", "b", "a"]).sorted() == ["a", "b"])
+    expect(set(["a", "b", "a"]).sort() == ["a", "b"])
 }
 
 test "contains" {
@@ -22,21 +22,21 @@ test "contains" {
     expect(!set<String>().contains("red"))
 }
 
-test "adding returns a new set and leaves its argument alone" {
+test "add returns a new set and leaves its argument alone" {
     val s = set([1, 2])
-    val t = adding(s, 3)
-    expect(s.sorted() == [1, 2])
-    expect(t.sorted() == [1, 2, 3])
-    expect(s.adding(4).sorted() == [1, 2, 4])
+    val t = add(s, 3)
+    expect(s.sort() == [1, 2])
+    expect(t.sort() == [1, 2, 3])
+    expect(s.add(4).sort() == [1, 2, 4])
 }
 
-test "add on a mutable val changes it, and adding leaves it alone" {
+test "s&.add(x) changes a mutable val, and s.add(x) leaves it alone" {
     mutable val s = set([1, 2])
     s&.add(3)
-    expect(s.sorted() == [1, 2, 3])
-    val t = adding(s, 4)
-    expect(s.sorted() == [1, 2, 3])
-    expect(t.sorted() == [1, 2, 3, 4])
+    expect(s.sort() == [1, 2, 3])
+    val t = add(s, 4)
+    expect(s.sort() == [1, 2, 3])
+    expect(t.sort() == [1, 2, 3, 4])
 }
 
 def addAll(mutable s: Set<Int>, values: [Int]): Unit {
@@ -48,12 +48,12 @@ def addAll(mutable s: Set<Int>, values: [Int]): Unit {
 test "add on a mutable parameter changes the argument" {
     mutable val s = set<Int>()
     addAll(&s, [5, 6, 5])
-    expect(s.sorted() == [5, 6])
+    expect(s.sort() == [5, 6])
 }
 
-test "adding an element that's there already leaves the set as it was" {
+test "add an element that's there already leaves the set as it was" {
     val s = set([1, 2, 3])
-    val t = s.adding(2)
+    val t = s.add(2)
     expect(t == s)
     expect(t.length() == 3)
     mutable val m = s
@@ -61,68 +61,76 @@ test "adding an element that's there already leaves the set as it was" {
     expect(m == s && m.length() == 3)
 }
 
-test "removing returns a new set and remove changes one" {
+test "remove returns a new set, and s&.remove(x) changes a mutable val" {
     val s = set([1, 2, 3])
-    val t = s.removing(2)
-    expect(s.sorted() == [1, 2, 3])
-    expect(t.sorted() == [1, 3])
+    val t = s.remove(2)
+    expect(s.sort() == [1, 2, 3])
+    expect(t.sort() == [1, 3])
     mutable val m = s
     m&.remove(1)
-    expect(m.sorted() == [2, 3])
-    expect(s.sorted() == [1, 2, 3])
+    expect(m.sort() == [2, 3])
+    expect(s.sort() == [1, 2, 3])
     m&.remove(2)
     m&.remove(3)
     expect(m.isEmpty())
     expect(m == set<Int>())
 }
 
-test "removing an element that isn't there leaves the set as it was" {
+test "remove an element that isn't there leaves the set as it was" {
     val s = set([1, 2, 3])
-    expect(s.removing(9) == s)
-    expect(s.removing(9).length() == 3)
+    expect(s.remove(9) == s)
+    expect(s.remove(9).length() == 3)
     mutable val m = s
     m&.remove(9)
     expect(m == s)
-    expect(set<Int>().removing(1).isEmpty())
+    expect(set<Int>().remove(1).isEmpty())
 }
 
-test "union, intersection, except and symmetricExcept, and their operators" {
+test "union, intersect, except and symmetricExcept, and their operators" {
     val primes = set([2, 3, 5, 7])
     val odds = set([1, 3, 5, 7, 9])
-    expect(primes.union(odds).sorted() == [1, 2, 3, 5, 7, 9])
+    expect(primes.union(odds).sort() == [1, 2, 3, 5, 7, 9])
     expect(union(primes, odds) == (primes | odds))
-    expect(primes.intersection(odds).sorted() == [3, 5, 7])
-    expect(intersection(primes, odds) == (primes & odds))
-    expect(primes.except(odds).sorted() == [2])
-    expect(odds.except(primes).sorted() == [1, 9])
+    expect(primes.intersect(odds).sort() == [3, 5, 7])
+    expect(intersect(primes, odds) == (primes & odds))
+    expect(primes.except(odds).sort() == [2])
+    expect(odds.except(primes).sort() == [1, 9])
     expect(except(primes, odds) == primes - odds)
-    expect(primes.symmetricExcept(odds).sorted() == [1, 2, 9])
+    expect(primes.symmetricExcept(odds).sort() == [1, 2, 9])
     expect(symmetricExcept(primes, odds) == (primes ^ odds))
-    expect(primes.sorted() == [2, 3, 5, 7])
-    expect(odds.sorted() == [1, 3, 5, 7, 9])
+    expect(primes.sort() == [2, 3, 5, 7])
+    expect(odds.sort() == [1, 3, 5, 7, 9])
 }
 
 test "a mutable val's union is still a new set" {
     mutable val a = set([1, 2])
     val both = a.union(set([3]))
-    expect(a.sorted() == [1, 2])
-    expect(both.sorted() == [1, 2, 3])
+    expect(a.sort() == [1, 2])
+    expect(both.sort() == [1, 2, 3])
 }
 
-test "the in-place forms of the operations on two sets" {
+test "s&.union(t) and the other operations on two sets change a mutable val, and so do the compound operators" {
     mutable val tags = set(["red", "blue"])
     tags&.add("green")
     tags&.remove("red")
     val warm = tags & set(["red", "orange", "green"])
-    expect(warm.sorted() == ["green"])
-    tags&.exceptWith(warm)
-    expect(tags.sorted() == ["blue"])
-    tags&.unionWith(set(["red", "blue", "pink"]))
-    expect(tags.sorted() == ["blue", "pink", "red"])
-    tags&.intersectWith(set(["pink", "red", "grey"]))
-    expect(tags.sorted() == ["pink", "red"])
-    tags&.symmetricExceptWith(set(["red", "teal"]))
-    expect(tags.sorted() == ["pink", "teal"])
+    expect(warm.sort() == ["green"])
+    tags&.except(warm)
+    expect(tags.sort() == ["blue"])
+    tags&.union(set(["red", "blue", "pink"]))
+    expect(tags.sort() == ["blue", "pink", "red"])
+    tags&.intersect(set(["pink", "red", "grey"]))
+    expect(tags.sort() == ["pink", "red"])
+    tags&.symmetricExcept(set(["red", "teal"]))
+    expect(tags.sort() == ["pink", "teal"])
+    tags |= set(["red"])
+    expect(tags.sort() == ["pink", "red", "teal"])
+    tags &= set(["red", "teal", "grey"])
+    expect(tags.sort() == ["red", "teal"])
+    tags -= set(["teal"])
+    expect(tags.sort() == ["red"])
+    tags ^= set(["red", "blue"])
+    expect(tags.sort() == ["blue"])
 }
 
 test "operations with an empty set" {
@@ -190,7 +198,7 @@ test "a set of tuples" {
     expect(pairs.length() == 2)
     expect(pairs.contains((2, "b")))
     expect(!pairs.contains((2, "a")))
-    expect(pairs.sorted() == [(1, "a"), (2, "b")])
+    expect(pairs.sort() == [(1, "a"), (2, "b")])
 }
 
 test "0.0 and -0.0 are one element" {
@@ -199,14 +207,14 @@ test "0.0 and -0.0 are one element" {
     expect(s.contains(-0.0) && s.contains(0.0))
 }
 
-test "adding NaN, or a value with NaN inside it, panics" {
+test "add NaN, or a value with NaN inside it, panics" {
     val message = "A set's element has to be equal to itself, and this one isn't, so it could never be found"
     val nan = 0.0 / 0.0
     expect(panics(() => set([1.0, nan])) == message)
-    expect(panics(() => set<Float>().adding(nan)) == message)
+    expect(panics(() => set<Float>().add(nan)) == message)
     expect(panics(() => set([(1, nan)])) == message)
     expect(!set([1.0]).contains(nan))
-    expect(set([1.0]).removing(nan).length() == 1)
+    expect(set([1.0]).remove(nan).length() == 1)
 }
 
 test "thousands of elements" {
@@ -216,7 +224,7 @@ test "thousands of elements" {
     for i in 0..2500 { s&.remove(i * 14) }
     expect(s.length() == 2500)
     expect(s.contains(7) && !s.contains(14) && !s.contains(8))
-    expect(s.sorted() == (0..2500).map(i => i * 14 + 7).array())
+    expect(s.sort() == (0..2500).map(i => i * 14 + 7).array())
     for value in s.array() { s&.remove(value) }
     expect(s.isEmpty())
 }
@@ -228,7 +236,7 @@ test "for x in s and the functions over ranges" {
         total += x
     }
     expect(total == 10)
-    expect(s.map(x => x * 10).sorted() == [10, 20, 30, 40])
+    expect(s.map(x => x * 10).sort() == [10, 20, 30, 40])
     expect(set(s.filter(x => x % 2 == 0)) == set([2, 4]))
     expect(s.count() == 4)
     mutable val none = 0

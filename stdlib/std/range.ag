@@ -255,7 +255,7 @@ conform<R, T> Stepped<R>: Indexed<T> when R: Indexed<T>
 // Its source from the last item to the first: its `next` is its source's `nextBack`.
 type Reversed<R>(source: R)
 
-def reversed<C: Iterable<R>, R: Backward<T>, T>(source: C): Reversed<R> => Reversed(iterate(source))
+def reverse<C: Iterable<R>, R: Backward<T>, T>(source: C): Reversed<R> => Reversed(iterate(source))
 
 def next<R: Backward<T>, T>(r: Reversed<R>): (T, Reversed<R>)? {
     val (item, before) = nextBack(r.source)?
@@ -642,11 +642,11 @@ def max<C: Iterable<R>, R: Range<T>, T: Ord>(items: C): T? {
 }
 
 // Its items in order, as an array. Equal items keep the order they had.
-def sorted<C: Iterable<R>, R: Range<T>, T: Ord>(range: C): [T] => mergeSorted(array(range), (a: T, b: T) => a < b)
+def sort<C: Iterable<R>, R: Range<T>, T: Ord>(range: C): [T] => mergeSorted(array(range), (a: T, b: T) => a < b)
 
 // Its items in the order of what `key` gives for each, as an array. `key` runs once for each item,
 // and items with equal keys keep the order they had.
-def sortedBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [T] {
+def sortBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [T] {
     val range = iterate(items)
     mutable val keyed: [(K, T)] = []
     for item in range { keyed ~= [(key(item), item)] }
@@ -662,7 +662,7 @@ def sortedBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [
 }
 
 // A value ordered the other way round, for sorting from largest to smallest:
-// `xs.sortedBy(x => Descending(x))`, or `people.sortedBy(p => (Descending(p.age), p.name))`.
+// `xs.sortBy(x => Descending(x))`, or `people.sortBy(p => (Descending(p.age), p.name))`.
 type Descending<T>(value: T)
 
 def compare<T: Ord>(a: Descending<T>, b: Descending<T>): Ordering => compare(b.value, a.value)

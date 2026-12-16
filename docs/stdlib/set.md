@@ -40,27 +40,27 @@ There's no literal for a set.
 
 ## Changing
 
-Each change has two forms: one that returns a new set and leaves its arguments alone, and one that changes a set in place, called on a `mutable val` or a mutable parameter (see [a mutable receiver](../language/functions.md#a-mutable-receiver)).
+Each change has one name and two ways to call it: a plain call returns a new set and leaves its arguments alone, and a call marked with `&` changes a set in place, which needs a `mutable val` or a mutable parameter (see [a mutable receiver](../language/functions.md#a-mutable-receiver)).
 
 | | Returns a new set | Changes `s` |
 | --- | --- | --- |
-| Add an element | `adding(s, x)` | `s&.add(x)` |
-| Remove an element | `removing(s, x)` | `s&.remove(x)` |
-| Union | `union(a, b)`, `a \| b` | `s&.unionWith(b)` |
-| Intersection | `intersection(a, b)`, `a & b` | `s&.intersectWith(b)` |
-| Difference | `except(a, b)`, `a - b` | `s&.exceptWith(b)` |
-| Symmetric difference | `symmetricExcept(a, b)`, `a ^ b` | `s&.symmetricExceptWith(b)` |
+| Add an element | `s.add(x)` | `s&.add(x)` |
+| Remove an element | `s.remove(x)` | `s&.remove(x)` |
+| Union | `s.union(b)`, `s \| b` | `s&.union(b)`, `s \|= b` |
+| Intersection | `s.intersect(b)`, `s & b` | `s&.intersect(b)`, `s &= b` |
+| Difference | `s.except(b)`, `s - b` | `s&.except(b)`, `s -= b` |
+| Symmetric difference | `s.symmetricExcept(b)`, `s ^ b` | `s&.symmetricExcept(b)`, `s ^= b` |
 
-- Every operation has a name for each form, by the [standard library's rule](../language/functions.md#overloading): the verb changes the set (`add`, `remove`, `unionWith`), and the name of what comes out returns a new one (`adding`, `removing`, `union`). So `s&.add(x)` changes a `mutable val`, and on a `val` is the error changing one is, while `s.adding(x)` returns a new set whether or not `s` is mutable.
+- The two forms share a name, by the [standard library's rule](../language/functions.md#overloading): `s&.add(x)` is `s = s.add(x)`, so it changes a `mutable val` and on a `val` is the error changing one is, while `s.add(x)` returns a new set whether or not `s` is mutable.
 - Adding an element that's there already, or removing one that isn't, leaves the set as it was.
-- The second argument of the operations on two sets is a set. To add the elements of a range, make it a set first: `s&.unionWith(set(words))`.
+- The second argument of the operations on two sets is a set. To add the elements of a range, make it a set first: `s&.union(set(words))`.
 
 ```silver
 mutable val tags = set(["red", "blue"])
 tags&.add("green")
 tags&.remove("red")
 val warm = tags & set(["red", "orange", "green"])      // green
-tags&.exceptWith(warm)                                 // blue
+tags&.except(warm)                                 // blue
 ```
 
 ## Order
@@ -68,7 +68,7 @@ tags&.exceptWith(warm)                                 // blue
 A set has no order. Stepping through one with `for` or the functions over ranges, and printing one, goes through its elements in an order that is not specified: it can differ from one version of Silver to another and between the interpreter and a compiled program. A program that needs an order sorts:
 
 ```silver
-for name in names.sorted() {
+for name in names.sort() {
     printl(name)
 }
 ```

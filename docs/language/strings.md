@@ -106,7 +106,7 @@ for c in "café" {
 }
 ```
 
-`next` returns the first character and the rest of the string, which shares the original's bytes. `nextBack` returns the last character and the string before it, which is how [`reversed` and `last`](../stdlib/range.md#stepping-from-the-back) step a string from its end.
+`next` returns the first character and the rest of the string, which shares the original's bytes. `nextBack` returns the last character and the string before it, which is how [`reverse` and `last`](../stdlib/range.md#stepping-from-the-back) step a string from its end.
 
 A string has no `length` and no indexing. No single unit is privileged for measuring, and no linear-time operation hides behind constant-time syntax. `bytes(s): [UInt8]` is the other view, in constant time, and it has both.
 

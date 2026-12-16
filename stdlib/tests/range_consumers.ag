@@ -1,5 +1,5 @@
 // std.range's lazy adapters map and filter, its consumers, including the ones that take a length
-// or indexing instead of stepping, and its ordering: min, max, sorted, sortedBy and Descending.
+// or indexing instead of stepping, and its ordering: min, max, sort, sortBy and Descending.
 
 import std.range
 import std.ref
@@ -119,7 +119,7 @@ test "last steps a range from the back when it can't be indexed, and stops at th
     expect(same(xs.filter(x => x > 9).last(), None))
     expect(String("h\u{e9}llo\u{1f600}".last()) == "Some(\u{1f600})")
     expect("".last() == None)
-    expect(same(xs.reversed().filter(x => x != 1).last(), Some(2)))
+    expect(same(xs.reverse().filter(x => x != 1).last(), Some(2)))
 }
 
 test "any, all, first(test) and contains stop at the first item that decides" {
@@ -159,7 +159,7 @@ test "splitAt gives the items taken and the range after them" {
 
 def inOrder(xs: [Int]): Bool => xs.zip(xs.drop(1)).all(p => { val (a, b) = p; a <= b })
 
-test "min, max and sorted over Ord items" {
+test "min, max and sort over Ord items" {
     val xs = [5, 3, 9, 1, 3, 7]
     val none: [Int] = []
     expect(xs.min() == Some(1))
@@ -169,31 +169,31 @@ test "min, max and sorted over Ord items" {
     expect(String("hello".max()) == "Some(o)")
     expect(same(Countdown(4).filter(x => x != 1).min(), Some(2)))
     expect([(2, "b"), (1, "z"), (2, "a")].max() == Some((2, "b")))
-    expect(xs.sorted() == [1, 3, 3, 5, 7, 9])
-    expect(none.sorted() == [])
-    expect([4].sorted() == [4])
-    expect(Countdown(5).sorted() == [1, 2, 3, 4, 5])
-    expect(["pear", "apple", "fig"].sorted() == ["apple", "fig", "pear"])
-    expect([2.5, -1.0, 0.0].sorted() == [-1.0, 0.0, 2.5])
-    expect(same(xs.map(x => x % 4).sorted(), [1, 1, 1, 3, 3, 3]))
+    expect(xs.sort() == [1, 3, 3, 5, 7, 9])
+    expect(none.sort() == [])
+    expect([4].sort() == [4])
+    expect(Countdown(5).sort() == [1, 2, 3, 4, 5])
+    expect(["pear", "apple", "fig"].sort() == ["apple", "fig", "pear"])
+    expect([2.5, -1.0, 0.0].sort() == [-1.0, 0.0, 2.5])
+    expect(same(xs.map(x => x % 4).sort(), [1, 1, 1, 3, 3, 3]))
     val shuffled = (0..200).map(i => (i * 37) % 211).array()
-    expect(inOrder(shuffled.sorted()))
-    expect(shuffled.sorted().count() == 200)
+    expect(inOrder(shuffled.sort()))
+    expect(shuffled.sort().count() == 200)
 }
 
-test "sortedBy is stable, runs the key once for each item, and Descending orders the other way round" {
+test "sortBy is stable, runs the key once for each item, and Descending orders the other way round" {
     val people = [Person("Ann", 30), Person("Bob", 25), Person("Cy", 30), Person("Di", 25)]
-    expect(same(people.sortedBy(p => p.age).map(p => p.name).array(), ["Bob", "Di", "Ann", "Cy"]))
-    expect(same(people.sortedBy(p => (Descending(p.age), p.name)).map(p => p.name).array(), ["Ann", "Cy", "Bob", "Di"]))
-    expect(same(people.sortedBy(p => p.name.count()).map(p => p.name).array(), ["Cy", "Di", "Ann", "Bob"]))
+    expect(same(people.sortBy(p => p.age).map(p => p.name).array(), ["Bob", "Di", "Ann", "Cy"]))
+    expect(same(people.sortBy(p => (Descending(p.age), p.name)).map(p => p.name).array(), ["Ann", "Cy", "Bob", "Di"]))
+    expect(same(people.sortBy(p => p.name.count()).map(p => p.name).array(), ["Cy", "Di", "Ann", "Bob"]))
     val xs = [5, 3, 9, 1, 3, 7]
-    expect(same(xs.sortedBy(x => Descending(x)), [9, 7, 5, 3, 3, 1]))
+    expect(same(xs.sortBy(x => Descending(x)), [9, 7, 5, 3, 3, 1]))
     val calls = Ref("")
     val noisyKey = (x: Int) => {
         calls.set(calls.get() ~ "<{x}>")
         0 - x
     }
-    expect(xs.sortedBy(noisyKey) == [9, 7, 5, 3, 3, 1])
+    expect(xs.sortBy(noisyKey) == [9, 7, 5, 3, 3, 1])
     expect(calls.get() == "<5><3><9><1><3><7>")
     expect(compare(Descending(1), Descending(2)) == Greater)
     expect(!(Descending("a") < Descending("b")))

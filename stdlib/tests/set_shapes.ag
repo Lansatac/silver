@@ -79,8 +79,8 @@ test "an empty set, one element and a few" {
     expect(wellFormed(set<Int>()))
     expect(wellFormed(set([1])))
     expect(wellFormed(set([1, 2, 3])))
-    expect(wellFormed(set([1, 2, 3]).removing(2).removing(1)))
-    expect(wellFormed(set([1, 2, 3]).removing(2).removing(1).removing(3)))
+    expect(wellFormed(set([1, 2, 3]).remove(2).remove(1)))
+    expect(wellFormed(set([1, 2, 3]).remove(2).remove(1).remove(3)))
 }
 
 test "thousands of elements, added and removed" {
@@ -92,7 +92,7 @@ test "thousands of elements, added and removed" {
     expect(s.length() == 2500)
     expect(wellFormed(s))
     expect(s.contains(7) && !s.contains(14) && !s.contains(8))
-    expect(s.sorted() == (0..2500).map(i => i * 14 + 7).array())
+    expect(s.sort() == (0..2500).map(i => i * 14 + 7).array())
     for value in s.array() { s&.remove(value) }
     expect(s.isEmpty())
     expect(wellFormed(s))
@@ -123,7 +123,7 @@ test "elements whose hashes are all equal" {
     for i in 0..38 {
         if i != 3 { s&.remove(Clash(i)) }
     }
-    expect(s.array().map(c => c.n).sorted() == [38, 39])
+    expect(s.array().map(c => c.n).sort() == [38, 39])
     expect(wellFormed(s))
     s&.remove(Clash(38))
     expect(wellFormed(s))
@@ -264,8 +264,8 @@ test "an operation that leaves its first set as it was gives that set, and one t
     expect((small & big).root == small.root && (small & big).length() == 300)
     val apart = set(5000..6000)
     expect((big - apart).root == big.root && (big - apart).length() == 3000)
-    expect(agreesBoth(big, small.adding(9999)))
-    expect(agreesBoth(small, big.removing(2990)))
-    expect(agreesBoth(big, apart.adding(2999)))
-    expect(agreesBoth(big.removing(0), set([0])))
+    expect(agreesBoth(big, small.add(9999)))
+    expect(agreesBoth(small, big.remove(2990)))
+    expect(agreesBoth(big, apart.add(2999)))
+    expect(agreesBoth(big.remove(0), set([0])))
 }
