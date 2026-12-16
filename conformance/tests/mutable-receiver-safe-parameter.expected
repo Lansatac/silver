@@ -1,0 +1,5 @@
+Some(Counter(2))
+Some([1, 2, 3, 4])
+Some([1])
+None
+Ok([1, 2])

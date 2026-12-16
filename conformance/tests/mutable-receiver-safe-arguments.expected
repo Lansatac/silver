@@ -1,0 +1,10 @@
+None
+evaluated
+Some([1, 2])
+Some([100, 2])
+Some([1, 2])
+Some([100, 2])
+Some([1, 2])
+Bag(Some([100, 2]))
+Bag(Some([1, 2]))
+Bag(Some([100, 2]))

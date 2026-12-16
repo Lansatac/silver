@@ -1,0 +1,41 @@
+// The other arguments of `x?&.f(args)` are evaluated only when `x` holds a value, and see `x` as
+// it was before the call, as those of `x&.f(args)` do.
+
+type Bag(items: [Int]?)
+
+def noisy(v: [Int]?): [Int]? {
+    printl("evaluated")
+    v
+}
+
+def change(mutable items: [Int], seen: [Int]?): Unit {
+    items[0] = 100
+    printl(seen)
+}
+
+def changeIn(mutable items: [Int], seen: Bag): Unit {
+    items[0] = 100
+    printl(seen)
+}
+
+def main(): Unit {
+    mutable val none: [Int]? = None
+    none?&.change(noisy(none))
+    printl(none)
+
+    mutable val xs: [Int]? = [1, 2]
+    xs?&.change(noisy(xs))
+    printl(xs)
+
+    mutable val ys: [Int]? = [1, 2]
+    ys?&.change(ys)
+    printl(ys)
+
+    mutable val bag = Bag([1, 2])
+    bag.items?&.change(bag.items)
+    printl(bag)
+
+    mutable val whole = Bag([1, 2])
+    whole.items?&.changeIn(whole)
+    printl(whole)
+}
