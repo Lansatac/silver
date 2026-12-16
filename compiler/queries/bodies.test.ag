@@ -504,3 +504,24 @@ test "f(&x, args) with an f that doesn't change its first argument means x = f(x
         """)
     expect(db&.problems(file) == ["AG0053 9:5", "AG0053 13:5"])
 }
+
+test "a module-qualified f(&x) falling back names the function as it's written" {
+    mutable val db = newDatabase()
+    _ = db&.add("a", r"""
+        module a
+        type Counter(value: Int)
+        def total(c: Counter): Int => c.value
+        """)
+    val file = db&.add("b", r"""
+        module b
+        import a
+        def f(): Unit {
+            mutable val c = a.Counter(0)
+            a.total(&c)
+        }
+        """)
+    val found = db&.diagnostics(file)
+    expect(length(found) == 1)
+    expect(found[0].message == "`a.total(&c, ...)` means `c = a.total(c, ...)` here, since no `a.total` that changes " ~
+        "its first argument fits, and `a.total` gives `Int`, not `Counter`", found[0].message)
+}
