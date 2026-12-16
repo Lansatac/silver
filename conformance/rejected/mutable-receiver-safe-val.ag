@@ -1,0 +1,9 @@
+// `x?&.f()` changes what `x` holds, so `x` is a `mutable` place.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def main(): Unit {
+    val counter: Counter? = Counter(0)
+    counter?&.bump()
+}

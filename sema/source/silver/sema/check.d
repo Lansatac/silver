@@ -9174,7 +9174,7 @@ private final class TypeChecker
                 if (typed[0] == Type.init) typed[0] = synthesize(call.args[0], ctx);
                 // A method call's receiver has its type already.
                 auto place = method !is null ? typed[0] : _declarer.requireTyped(typed[0], call.args[0].span);
-                return fallBack(expr, chosen, call.firstUnmarked, place, method !is null, ctx, typed);
+                return fallBack(expr, chosen, call.firstUnmarked, place, method !is null, method !is null && method.safe, ctx, typed);
             case Misfit.arity, Misfit.type, Misfit.bound:
                 assert(0, "a chosen function's first argument meets its parameter or misses by its mark");
         }
@@ -9210,7 +9210,7 @@ private final class TypeChecker
     /// returns, as a compound assignment reads and writes its place, so no other argument can write
     /// the local `x` starts at. Its value is `()`.
     private Type fallBack(const Expr expr, const Chosen chosen, const CallExpr made, Type placeType, bool method,
-        BodyContext ctx, const(Type)[] typed)
+        bool safe, BodyContext ctx, const(Type)[] typed)
     {
         auto name = chosen.info.spelled;
         auto place = made.args[0];
@@ -9227,8 +9227,9 @@ private final class TypeChecker
             auto path = writtenPath(place);
             _collector.reportError(DiagnosticCode.TypeMismatch, expr.span,
                 "`%s` means `%s` here, since no `%s` that changes its first argument fits, and `%s` gives `%s`, not `%s`"
-                    .format(method ? "%s&.%s(...)".format(path, name) : "%s(&%s, ...)".format(name, path),
-                        method ? "%1$s = %1$s.%2$s(...)".format(path, name) : "%1$s = %2$s(%1$s, ...)".format(path, name),
+                    .format(method ? "%s%s.%s(...)".format(path, safe ? "?&" : "&", name) : "%s(&%s, ...)".format(name, path),
+                        safe ? "the value in %1$s = %2$s(the value in %1$s, ...)".format(path, name)
+                            : method ? "%1$s = %1$s.%2$s(...)".format(path, name) : "%1$s = %2$s(%1$s, ...)".format(path, name),
                         name, name, _types.describe(called), _types.describe(placeType)));
             return _types.error;
         }
@@ -9302,9 +9303,11 @@ private final class TypeChecker
     {
         if (safe)
         {
+            auto path = writtenPath(object);
             _collector.reportError(DiagnosticCode.InvalidAssignmentTarget, object.span,
-                "`%s` changes its first argument, and what's before `?.` isn't a place it can change; take the value out into a `mutable val` first"
-                    .format(member));
+                "`%s` changes its first argument, and what's before `?.` isn't a place it can change; %s"
+                    .format(member, path is null ? "take the value out into a `mutable val` first"
+                        : "to change the value in `%1$s` where it is, write `%1$s?&.%2$s(...)`".format(path, member)));
             return false;
         }
         if (namesPlace(object)) return checkAssignable(object, (assigns ? "assigned `%s`'s result" : "changed by `%s`").format(member));

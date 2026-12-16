@@ -1539,6 +1539,12 @@ private final class Parser
                 lhs = Expr(ids.next!Expr, through(), ExprKind(AssertExpr(boxed(lhs))));
                 break;
             case TokenKind.question:
+                if (kindAt(1) == TokenKind.ampDot && touches(pos))
+                {
+                    pos++;
+                    lhs = parseMarkedCall(lhs, true);
+                    break;
+                }
                 pos++;
                 lhs = Expr(ids.next!Expr, through(), ExprKind(PropagateExpr(boxed(lhs))));
                 break;
@@ -1550,21 +1556,7 @@ private final class Parser
                 if (at(TokenKind.leftParen)) lhs = parseMethodCall(lhs, false);
                 break;
             case TokenKind.ampDot:
-                if (tokens[pos - 1].kind == TokenKind.question && touches(pos - 1))
-                {
-                    throw error(Span(file, tokens[pos - 1].start, tokens[pos].end),
-                        "`?.` and `&.` don't combine, since what's before `?.` isn't a place; take the value out into a `mutable val` first");
-                }
-                if (!isMemberName(kindAt(1)))
-                {
-                    pos++;
-                    throw failure("a function's name after `&.`");
-                }
-                auto changed = text(tokens[pos + 1]);
-                pos += 2;
-                lhs = memberWithTypeArguments(lhs, changed);
-                if (!at(TokenKind.leftParen)) throw failure("`(`, since `&.` calls a function");
-                lhs = parseMethodCall(lhs, true);
+                lhs = parseMarkedCall(lhs, false);
                 break;
             case TokenKind.questionDot:
                 if (!isMemberName(kindAt(1))) break loop;
@@ -1603,6 +1595,24 @@ private final class Parser
         lastPostfixStart = startAt;
         lastPostfixEnd = pos;
         return lhs;
+    }
+
+    /// `x&.f(args)`, or `x?&.f(args)` (`safe`, with the `?` already taken), from the `&.`.
+    private Expr parseMarkedCall(Expr object, bool safe)
+    {
+        if (!isMemberName(kindAt(1)))
+        {
+            pos++;
+            throw failure("a function's name after `&.`");
+        }
+        auto changed = text(tokens[pos + 1]);
+        auto start = object.span.start;
+        pos += 2;
+        Expr callee;
+        if (safe) callee = Expr(ids.next!Expr, Span(file, start, lastEnd()), ExprKind(SafeMemberAccess(boxed(object), changed)));
+        else callee = memberWithTypeArguments(object, changed);
+        if (!at(TokenKind.leftParen)) throw failure("`(`, since `&.` calls a function");
+        return parseMethodCall(callee, true);
     }
 
     /// `object.member`, with the type arguments after it if there are any, as in `x.f<Int>`.

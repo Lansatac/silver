@@ -1,9 +1,0 @@
-// `?.` and `&.` don't combine, since what's before `?.` isn't a place.
-type Counter(value: Int)
-
-def bump(mutable c: Counter): Unit { c.value += 1 }
-
-def main(): Unit {
-    mutable val counter: Counter? = Some(Counter(0))
-    counter?&.bump()
-}

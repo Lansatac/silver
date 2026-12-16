@@ -1775,8 +1775,23 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                 lhs = p&.make(Assert, operator, p.firsts[lhs], [lhs])
             }
             Question => {
-                p.pos += 1
-                lhs = p&.make(Propagate, operator, p.firsts[lhs], [lhs])
+                if kindAt(p, 1) == AmpDot && touches(p, p.pos) {
+                    p.pos += 1
+                    val marked = token(p, p.pos)
+                    if !isMemberName(kindAt(p, 1)) {
+                        p.pos += 1
+                        fail failure(p, "a function's name after `&.`")
+                    }
+                    p.pos += 2
+                    lhs = p&.make(SafeMember, marked, p.firsts[lhs], [lhs])
+                    if !at(p, LeftParen) {
+                        fail failure(p, "`(`, since `&.` calls a function")
+                    }
+                    lhs = p&.parseCall(lhs, MethodCall)?
+                } else {
+                    p.pos += 1
+                    lhs = p&.make(Propagate, operator, p.firsts[lhs], [lhs])
+                }
             }
             Dot => {
                 if isMemberName(kindAt(p, 1)) {
@@ -1795,10 +1810,6 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                 }
             }
             AmpDot => {
-                if kindOf(p, p.pos - 1) == Question && touches(p, p.pos - 1) {
-                    fail SyntaxError(startOf(p, p.pos - 1), endOf(p, p.pos),
-                        "`?.` and `&.` don't combine, since what's before `?.` isn't a place; take the value out into a `mutable val` first")
-                }
                 if !isMemberName(kindAt(p, 1)) {
                     p.pos += 1
                     fail failure(p, "a function's name after `&.`")

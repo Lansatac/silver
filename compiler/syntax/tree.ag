@@ -146,7 +146,7 @@ type NodeKind = NoNode
     | Is
     // `(`; the callee, then the arguments, each with `&` as the token before it if it's marked.
     | Call
-    // `(` of `x.f(args)`, `x&.f(args)` or `x?.f(args)`; the callee `x.f`, a Member, an Instantiate
+    // `(` of `x.f(args)`, `x&.f(args)`, `x?&.f(args)` or `x?.f(args)`; the callee `x.f`, a Member, an Instantiate
     // of one or a SafeMember, then the arguments, marked as a Call's are. Which it calls, a
     // function with `x` as its first argument, a module's function or a field's, is for checking to
     // decide.
@@ -156,7 +156,7 @@ type NodeKind = NoNode
     // `.`, or `&.` when it's the callee of a MethodCall that passes the object marked `&`, with
     // the member's name the token after it; the object.
     | Member
-    // `?.`, likewise.
+    // `?.`, or `&.` after a `?` that touches it, in `x?&.f(args)`, likewise.
     | SafeMember
     // `!`; the operand.
     | Assert

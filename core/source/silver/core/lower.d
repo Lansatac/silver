@@ -291,6 +291,8 @@ private final class Lowering
     private Span _span;
     /// Expressions already lowered to these, as the index of `xs[i] += v` is.
     private Expr[Id!(ast.Expr)] _lowered;
+    /// The local that stands for a place while a call changes it, where the place is read from its expression.
+    private Local[Id!(ast.Expr)] _standIns;
     private ValueLayout _layout;
 
     /// What a value holds by value, which says what can be taken out of a place.
@@ -1408,7 +1410,7 @@ private final class Lowering
         auto value = shared_ !is null ? sharedField(record, *shared_, sharedFieldType(record.type, *shared_), span)
             : field(record, _analysis.fieldIndexOf(e.id), fieldTypes(record.type)[_analysis.fieldIndexOf(e.id)]);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)),
-            boxed(promote(value, value.type, type)), boxed(absentOf(option, type, span)))));
+            boxed(promote(value, value.type, type)), boxed(absentOf(use(option, span), type, span)))));
         return Expr(type, span, ExprKind(Block([let(option, object)], boxed(choice))));
     }
 
@@ -1616,6 +1618,7 @@ private final class Lowering
     /// The local a place like `a.b.c` starts at, and the steps from it.
     private Local placeOf(const ast.Expr target, out Step[] steps)
     {
+        if (auto standIn = target.id in _standIns) return *standIn;
         return target.kind.match!(
             (const ast.Identifier _) => localOf(target),
             (const ast.MemberAccess access) {
@@ -2708,6 +2711,7 @@ private final class Lowering
     /// stands in for `x` as the receiver, or whose field is called.
     private Expr lowerSafeCall(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
     {
+        if (call.receiverMarked) return lowerSafeChange(e, call, safe, type);
         auto span = e.span;
         auto receiver = call.receiver;
         auto object = lowerExpr(*receiver);
@@ -2731,16 +2735,54 @@ private final class Lowering
         }
         auto present = promote(called, called.type, type);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), 1)), boxed(present),
-            boxed(absentOf(held, type, span)))));
+            boxed(absentOf(use(held, span), type, span)))));
         return Expr(type, span, ExprKind(Block([let(held, object)], boxed(choice))));
+    }
+
+    /// `x?&.f(y)`: nothing, and `x` not written, if `x` is `None` or an error. Otherwise the value
+    /// in `x` is taken out, changed by the call as the `&` argument that stands for it, and put
+    /// back in `x`, as a call with a path as its `&` argument takes the field out and puts it back.
+    private Expr lowerSafeChange(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
+    {
+        auto span = e.span;
+        auto receiver = call.receiver;
+        Step[] steps;
+        auto root = placeOf(*receiver, steps);
+        auto held = read(root, steps, span);
+        auto inner = payload(held, 1);
+        auto changed = temp("changed", inner.type, true);
+        auto takes = !isBoxedPath(root.type, steps);
+
+        _lowered[receiver.id] = use(changed, span);
+        _standIns[receiver.id] = changed;
+        auto called = lowerDirectCall(e, call.receiverFirst, safe.called);
+        _lowered.remove(receiver.id);
+        _standIns.remove(receiver.id);
+
+        auto before = let(changed, takes ? moved(inner) : inner);
+        Expr present;
+        if (called.type == types.never)
+        {
+            present = Expr(types.never, span, ExprKind(Block([before, eval(called)], null)));
+        }
+        else
+        {
+            auto result = temp("result", called.type);
+            auto back = assign(root, rebuild(use(root, span), steps, inject(1, takes ? moved(use(changed, span)) : use(changed, span), held.type)));
+            auto whole = Expr(type, span, ExprKind(Block([before, let(result, called), back],
+                boxed(promote(use(result, span), called.type, type)))));
+            present = whole;
+        }
+        return Expr(type, span, ExprKind(If(boxed(isMember(read(root, steps, span), 1)), boxed(present),
+            boxed(absentOf(read(root, steps, span), type, span)))));
     }
 
     /// What `x?.f` or `x?.f(y)` of type `type` is when `held`, holding `x`, has no value: `None`,
     /// or `x`'s error as one of `type`'s.
-    private Expr absentOf(Local held, Type type, Span span)
+    private Expr absentOf(Expr held, Type type, Span span)
     {
         if (!types.isErrorUnion(type)) return noneOf(type, span);
-        auto error = payload(use(held, span), 0);
+        auto error = payload(held, 0);
         return inject(0, promote(error, error.type, types.errorOf(type)), type);
     }
 

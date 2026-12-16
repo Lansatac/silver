@@ -1,0 +1,9 @@
+// A space before `&.` makes it `(x?)&.f()`.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def main(): Unit ! String {
+    mutable val counter: Counter ! String = Counter(0)
+    counter? &.bump()
+}

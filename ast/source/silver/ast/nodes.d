@@ -687,7 +687,8 @@ string printExpr(const Expr e)
             c.args.length.iota.map!(i => (c.isMarked(i) ? " &" : " ") ~ printExpr(c.args[i])).join),
         (const MethodCall c) => format("(call %s%s)", c.receiverMarked
                 ? c.callee.kind.match!((const MemberAccess m) => format("(&. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
-                    _ => assert(0, "only `.` is marked"))
+                    (const SafeMemberAccess m) => format("(?&. %s %s)", printExpr(*m.object), m.member),
+                    _ => assert(0, "only `.` and `?.` are marked"))
                 : printExpr(*c.callee),
             c.args.length.iota.map!(i => (c.isMarked(i) ? " &" : " ") ~ printExpr(c.args[i])).join),
         (const MemberAccess m) => format("(. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
