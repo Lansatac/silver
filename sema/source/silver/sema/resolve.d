@@ -88,7 +88,8 @@ package struct Resolution
     /// Calls like `UInt8(x)`, by the type they convert to.
     SideTable!(Id!Expr, Builtin) conversions;
     /// For a call `x.f(...)` on a value, the functions a plain `f` finds at module level. The type
-    /// checker decides whether one is used, since a field of `x` comes first.
+    /// checker decides whether one is used, since a field of `x` comes first. For the `x.f` of
+    /// `(x.f)(...)`, which calls a value, they're what a missing field's hint names.
     SideTable!(Id!Expr, Candidates) methodLookups;
     /// Names that could be more than one function, module-level or nested, by the name's
     /// expression. The type checker chooses, so these have no entry in `resolutions`.
@@ -2508,7 +2509,15 @@ private final class NameResolver
                     _callee = call.callee.id;
                     resolveExpr(*call.callee, scopeTable);
                 }
-                calleeFound(expr, *call.callee);
+                // `(x.f)(...)` calls the value `x.f`; the functions named `f` are kept for the hint
+                // that `x.f(...)` would call one.
+                if (!calleeFound(expr, *call.callee) && call.callee.id !in _overloads)
+                {
+                    (*call.callee).kind.match!(
+                        (const MemberAccess access) => lookUpMethod(call.callee.id, access.member, scopeTable),
+                        (_) {},
+                    );
+                }
                 foreach (arg; call.args)
                 {
                     resolveExpr(arg, scopeTable);

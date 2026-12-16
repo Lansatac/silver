@@ -1,0 +1,1 @@
+AG0057: Type `Counter` has no member named `scaled`; `(c.scaled)(...)` calls a value held in `c`, and `c.scaled(...)` calls the function `scaled` with `c`
