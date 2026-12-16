@@ -102,7 +102,7 @@ none?.twice()        // None
 some?.say()          // prints 3
 ```
 
-A `?.` whose field or call gives `Unit` can stand as a statement, since all it drops is whether it ran. One whose call gives a `Unit?` of its own can't, since that `None` means something.
+On an option, a `?.` whose field or call gives `Unit` can stand as a statement, since all it drops is whether it ran. One whose call gives a `Unit?` of its own can't, since that `None` means something. On an error union it gives back the error, which can't be dropped unseen, so the statement is written `_ = x?.f()` ([A mutable receiver](functions.md#a-mutable-receiver)).
 
 Whether the result is wrapped again depends on the types as the code is written, so in a generic function, `x?.f()` with `f` giving a `T` is a `T?` even where `T` is itself an option.
 

@@ -9484,13 +9484,12 @@ private final class TypeChecker
             return shared_;
         }
         auto hint = "";
-        if ((expr.id in _resolutions.methodLookups) !is null)
+        auto object = (expr.id in _resolutions.methodLookups) is null ? null
+            : expr.kind.match!((const MemberAccess access) => writtenPath(*access.object), _ => null);
+        if (object !is null)
         {
-            auto object = expr.kind.match!((const MemberAccess access) => writtenPath(*access.object), _ => null);
-            hint = object is null
-                ? "; `(x.%1$s)(...)` calls a value held in `x`, and `x.%1$s(...)` calls the function `%1$s` with `x`".format(member)
-                : "; `(%1$s.%2$s)(...)` calls a value held in `%1$s`, and `%1$s.%2$s(...)` calls the function `%2$s` with `%1$s`"
-                    .format(object, member);
+            hint = "; `(%1$s.%2$s)(...)` calls a value held in `%1$s`, and `%1$s.%2$s(...)` calls the function `%2$s` with `%1$s`"
+                .format(object, member);
         }
         _collector.reportError(DiagnosticCode.UnknownMember, expr.span,
             "Type `%s` has no member named `%s`%s".format(_types.describe(objectType), member, hint));
