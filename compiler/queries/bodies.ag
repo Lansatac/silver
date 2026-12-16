@@ -774,7 +774,7 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             }
             if finishes => cx.string else cx.never
         }
-        Call => db&.checkCall(cx, &c, n)
+        Call | MethodCall => db&.checkCall(cx, &c, n)
         Member => db&.checkMember(cx, &c, n)
         With => db&.checkWith(cx, &c, n)
         Return => db&.checkReturn(cx, &c, n)
@@ -1282,7 +1282,8 @@ private def readField<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 // What a call's callee is: a declaration; a value of a type, by the name it's called by; a
 // conversion to a built-in type; or what a later layer works out (overloads, generic functions'
 // type arguments written, a function a bound supplies, a type function, a method call).
-type Callee = CallsEntity(entity: Entity) | CallsTyped(of: TypeId, name: String) | CallsConversion(to: TypeId) | CallsUnknown
+type Callee = CallsEntity(entity: Entity) | CallsTyped(of: TypeId, name: String) | CallsDef(of: TypeId, name: String)
+    | CallsConversion(to: TypeId) | CallsUnknown
 
 private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int): TypeId {
     val callee = callCallee(cx.t, n)
@@ -1290,7 +1291,8 @@ private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
     val target = db&.calleeOf(cx, &c, callee)
     val result = match target {
         CallsEntity(e) => db&.callEntity(cx, &c, n, callee, e, args)
-        CallsTyped(of, name) => db&.callValue(cx, &c, n, of, name, args)
+        CallsTyped(of, name) => db&.callValue(cx, &c, n, of, name, args, false)
+        CallsDef(of, name) => db&.callValue(cx, &c, n, of, name, args, true)
         CallsConversion(to) => {
             if length(args) != 1 {
                 cx.problem(&c, WrongArgumentCount, "`{typeText(db, to)}` converts one value, and this call gives " ~
@@ -1328,7 +1330,8 @@ private def calleeOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
                 ItsLocal(i) => {
                     c.meanings[callee] = MeansLocal(c.locals[i].binding)
                     c.types[callee] = c.locals[i].of
-                    if c.locals[i].overloaded => CallsUnknown else CallsTyped(c.locals[i].of, name)
+                    if c.locals[i].overloaded => CallsUnknown
+                        else if c.locals[i].isDef => CallsDef(c.locals[i].of, name) else CallsTyped(c.locals[i].of, name)
                 }
                 ItsBound => CallsUnknown
                 InModule(found) => {
@@ -1424,6 +1427,10 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
                     val p = h.params[i].of
                     _ = db&.check(cx, &c, args[i], if generic => Free else Wanted(p))
                 }
+                if length(args) > 0 && markedArgument(cx.t, args[0]) && !h.params[0].isMutable {
+                    val known = !generic && !h.interfaceResult
+                    return db&.fallBack(cx, &c, n, shown, if known => h.result ?? cx.unknown else cx.unknown, args[0])
+                }
             }
             val result = h.result ?? return cx.unknown
             if h.interfaceResult {
@@ -1450,10 +1457,28 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         }
         ConstantItem => {
             val h = db&.constantHeader(e.item) ?? return db&.unknownCall(cx, &c, args)
-            db&.callValue(cx, &c, n, h.of ?? cx.unknown, shown, args)
+            db&.callValue(cx, &c, n, h.of ?? cx.unknown, shown, args, false)
         }
         _ => db&.unknownCall(cx, &c, args)
     }
+}
+
+// `f(&x, args)` calling a function or nested `def` that doesn't change its first argument, which
+// means `x = f(x, args)`, so its value is `()` and `f`'s result has to fit `x`. A result a later
+// layer works out is unknown here.
+private def fallBack<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, shown: String,
+    result: TypeId, place: Int): TypeId {
+    val placeType = c.types[place] ?? return cx.unit
+    if result == cx.unknown || mentionsUnknown(db, result) || placeType == cx.unknown || mentionsUnknown(db, placeType) {
+        return cx.unit
+    }
+    if db&.fit(result, placeType) == DoesNotFit {
+        val path = pathOf(cx.t, place) ?? return cx.unit
+        cx.problem(&c, TypeMismatch, "`{shown}(&{path}, ...)` means `{path} = {shown}({path}, ...)` here, since no " ~
+            "`{shown}` that changes its first argument fits, and `{shown}` gives `{typeText(db, result)}`, not " ~
+            "`{typeText(db, placeType)}`", n)
+    }
+    cx.unit
 }
 
 private def unknownCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, args: [Int]): TypeId {
@@ -1481,11 +1506,11 @@ private def giveFields<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
 }
 
 // A call of a value: a function type's parameters and result, and anything else that's known is
-// not a function.
+// not a function. A nested `def`, `isDef`, falls back as a module's function does.
 private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, of: TypeId, name: String,
-    args: [Int]): TypeId {
+    args: [Int], isDef: Bool): TypeId {
     match typeOf(db, of) {
-        FunctionOf(params, _, result) => {
+        FunctionOf(params, mutables, result) => {
             c.choices[n] = CallsValue
             if length(args) != length(params) {
                 mutable val ps: [Parameter] = []
@@ -1498,6 +1523,9 @@ private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
             }
             for i in 0..length(args) {
                 _ = db&.check(cx, &c, args[i], Wanted(params[i]))
+            }
+            if isDef && length(args) > 0 && markedArgument(cx.t, args[0]) && !mutables[0] {
+                return db&.fallBack(cx, &c, n, name, result, args[0])
             }
             result
         }

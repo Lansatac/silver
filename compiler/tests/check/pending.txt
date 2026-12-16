@@ -77,6 +77,11 @@ rejected/argument-count-receiver
 rejected/interval-method-call
 rejected/interval-value-other-type
 rejected/method-range-literal-field
+rejected/mutable-receiver-fallback-type
+rejected/mutable-receiver-safe-fallback-type
+rejected/mutable-receiver-safe-type-arguments
+rejected/mutable-receiver-type
+rejected/mutable-receiver-unknown-member
 rejected/nested-overload-method
 rejected/operator-bitwise-shift
 rejected/overload-expected-binds-only-chosen
@@ -88,6 +93,7 @@ rejected/range-collect-hint
 rejected/seq-shadowed-name
 rejected/slice-open-end-type
 rejected/untyped-receiver-field
+rejected/unused-value-in-place-hint
 #
 # Patterns, match and is (silver-ynm4.10).
 rejected/is-not-before-value

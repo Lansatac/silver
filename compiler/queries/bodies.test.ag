@@ -483,3 +483,24 @@ test "a qualified name that's private to its module is reported as private" {
     val file = db&.add("b", "module b\nimport a\ndef f(): Int => a.secret\n")
     expect(db&.problems(file) == ["AG0038 3:17"], "{db&.problems(file)}")
 }
+
+test "f(&x, args) with an f that doesn't change its first argument means x = f(x, args), whose value is ()" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        type Counter(value: Int)
+        def added(c: Counter, by: Int): Counter => Counter(c.value + by)
+        def total(c: Counter): Int => c.value
+        def f(): Unit {
+            mutable val c = Counter(0)
+            added(&c, 1)
+            val u: Unit = added(&c, 2)
+            total(&c)
+            def halved(k: Counter): Counter => Counter(k.value / 2)
+            halved(&c)
+            def count(k: Counter): Int => k.value
+            count(&c)
+        }
+        """)
+    expect(db&.problems(file) == ["AG0053 9:5", "AG0053 13:5"])
+}
