@@ -4,5 +4,5 @@ def set(mutable xs: [Int], i: Int): Unit {
 
 def main(): Unit {
     mutable val xs = [1, 2]
-    set(mutable xs, -1)
+    set(&xs, -1)
 }

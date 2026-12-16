@@ -1,0 +1,9 @@
+// The type arguments of `x?&.f<T>()` are checked against the arguments, as `x.f<T>()`'s are.
+type Box(items: [Int])
+
+def pushAll<T>(mutable b: Box, xs: [T]): Int { length(xs) }
+
+def main(): Unit {
+    mutable val b: Box? = Box([])
+    _ = b?&.pushAll<String>([1])
+}

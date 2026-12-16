@@ -1,0 +1,9 @@
+// `(x.f)(args)` calls the value `x.f`, here a field holding a function, and `x.f(args)` written
+// together is a method call, which a field holding a function also answers.
+type Holder(f: (Int) -> Int)
+
+def main(): Unit {
+    val h = Holder(x => x + 1)
+    printl((h.f)(1))
+    printl(h.f(2))
+}

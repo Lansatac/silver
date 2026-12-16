@@ -296,8 +296,8 @@ unittest
 unittest
 {
     auto source = "def show(mutable n: Int): Unit => printl(n)\n"
-        ~ "def forward(mutable n: Int): Unit => show(mutable n)\n"
-        ~ "def main(): Unit {\n    mutable val count = 5\n    forward(mutable count)\n}";
+        ~ "def forward(mutable n: Int): Unit => show(&n)\n"
+        ~ "def main(): Unit {\n    mutable val count = 5\n    forward(&count)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("5\n");
@@ -600,13 +600,13 @@ unittest
     auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)\n"
         ~ "type Two(left: Wide, right: Wide, n: Int)\n"
         ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
-        ~ "def twice(mutable two: Two): Unit {\n    bump(mutable two.left)\n}\n"
+        ~ "def twice(mutable two: Two): Unit {\n    bump(&two.left)\n}\n"
         ~ "def mirrored(two: Two): Two => two with (left = two.right)\n"
         ~ "def first(maybe: Wide?): Int {\n    if val w = maybe => w.a + w.j else 0\n}\n"
         ~ "def swapped(mutable two: Two): Unit {\n    two = two with (left = two.right, right = two.left)\n}\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    mutable val two = Two(w, w with (a = 20), 3)\n"
-        ~ "    twice(mutable two)\n    printl(two.left.a)\n    printl(mirrored(two).left.a)\n"
-        ~ "    printl(first(two.right))\n    printl(first(None))\n    swapped(mutable two)\n    printl(two.left.a * 100 + two.right.a)\n}";
+        ~ "    twice(&two)\n    printl(two.left.a)\n    printl(mirrored(two).left.a)\n"
+        ~ "    printl(first(two.right))\n    printl(first(None))\n    swapped(&two)\n    printl(two.left.a * 100 + two.right.a)\n}";
     auto ir = generateSource(source);
 
     string[] body(string name)
@@ -658,10 +658,10 @@ unittest
         ~ "type Two(left: Wide, right: Wide, n: Int)\n"
         ~ "type Outer(first: Two, second: Two, n: Int)\n"
         ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
-        ~ "def deep(mutable outer: Outer): Unit {\n    bump(mutable outer.second.left)\n}\n"
+        ~ "def deep(mutable outer: Outer): Unit {\n    bump(&outer.second.left)\n}\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n"
         ~ "    mutable val outer = Outer(Two(w, w, 1), Two(w with (a = 20), w with (a = 30), 2), 3)\n"
-        ~ "    deep(mutable outer)\n    printl(outer.second.left.a)\n    printl(outer.second.right.a + outer.first.left.a)\n}";
+        ~ "    deep(&outer)\n    printl(outer.second.left.a)\n    printl(outer.second.right.a + outer.first.left.a)\n}";
     auto ir = generateSource(source);
 
     // What lowering writes for the put-back is `outer = outer with second = (outer.second with
@@ -685,12 +685,12 @@ unittest
         ~ "type Outer(first: Two, second: Two, n: Int)\n"
         ~ "type Top(outer: Outer, m: Int)\n"
         ~ "def bump(mutable w: Wide): Unit {\n    w = w with (a = w.a + 1)\n}\n"
-        ~ "def deeper(mutable top: Top): Unit {\n    bump(mutable top.outer.second.left)\n"
+        ~ "def deeper(mutable top: Top): Unit {\n    bump(&top.outer.second.left)\n"
         ~ "    top.outer.first.right = top.outer.second.left\n    top.outer.second.right = top.outer.second.right\n"
         ~ "    top.outer.second.right.j = top.outer.first.left.a\n}\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n"
         ~ "    mutable val top = Top(Outer(Two(w, w, 1), Two(w with (a = 20), w with (a = 30), 2), 3), 4)\n"
-        ~ "    deeper(mutable top)\n    printl(top.outer.first.right.a * 100 + top.outer.second.left.a)\n"
+        ~ "    deeper(&top)\n    printl(top.outer.first.right.a * 100 + top.outer.second.left.a)\n"
         ~ "    printl(top.outer.second.right.j * 100 + top.outer.second.right.a)\n    printl(top.outer.first.left)\n}";
     auto ir = generateSource(source);
 
@@ -723,7 +723,7 @@ unittest
         ~ "    printl(total(w) + total(two.right) + onward(w, 3))\n"
         ~ "    printl(total(make(2)) + total(make(3)) + total(make(4)) + total(make(5)))\n    printl(total(w with (a = 6)))\n"
         ~ "    printl(sum(Narrow(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)))\n"
-        ~ "    mutable val m = w\n    printl(change(mutable m, m) * 100 + m.a)\n}";
+        ~ "    mutable val m = w\n    printl(change(&m, m) * 100 + m.a)\n}";
     auto ir = generateSource(source);
 
     // The callee reads through the pointer, which no one writes while it runs, and keeps nothing of it.
@@ -771,7 +771,7 @@ unittest
         ~ "def bump(mutable w: Wide): Int {\n    w = wide(w.a + 100)\n    w.a\n}\n"
         ~ "def main(): Unit {\n    mutable val w = wide(1)\n    val both = [w, {\n        w = wide(2)\n        w\n    }]\n    printl(both[0].a * 10 + both[1].a)\n"
         ~ "    mutable val all = [wide(0)]\n    all ~= [w, {\n        w = wide(3)\n        w\n    }]\n    printl(all[1].a * 10 + all[2].a)\n"
-        ~ "    w = w with (a = bump(mutable w), b = w.a)\n    printl(w.a * 1000 + w.b)\n"
+        ~ "    w = w with (a = bump(&w), b = w.a)\n    printl(w.a * 1000 + w.b)\n"
         ~ "    w = w with (a = w.c, c = w.a)\n    printl(w.a * 1000 + w.c)\n"
         ~ "    all[0] = w\n    w = wide(9)\n    printl(all[0].a)\n}";
 
@@ -1055,7 +1055,7 @@ unittest
         ~ "def evens(n: Int): [Int] {\n    mutable val xs: [Int] = []\n"
         ~ "    for i in 0..n { xs ~= [if i % 2 == 1 { continue } else { i }, i] }\n    xs\n}\n"
         ~ "def main(): Unit {\n    mutable val xs: [Int] = []\n    mutable val all: [Int?] = []\n"
-        ~ "    for i in 0..5 {\n        _ = keepEven(mutable xs, i)\n        keepAll(mutable all, i)\n    }\n"
+        ~ "    for i in 0..5 {\n        _ = keepEven(&xs, i)\n        keepAll(&all, i)\n    }\n"
         ~ "    printl(xs)\n    printl(all)\n    printl(evens(5))\n}";
     auto ir = generateSource(source);
 

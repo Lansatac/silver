@@ -126,32 +126,32 @@ test "length and indexing hold through a chain, and indexing runs the function o
     expect(calls.get() == "<4>")
 }
 
-test "reversed steps arrays, strings, intervals and a range of one's own from the back" {
+test "reverse steps arrays, strings, intervals and a range of one's own from the back" {
     val xs = numbers()
     val none: [Int] = []
-    expect(xs.reversed().array() == [5, 4, 3, 2, 1])
-    expect(none.reversed().array() == [])
-    expect(String("abc".reversed().array()) == "[c, b, a]")
-    expect(String("h\u{e9}\u{20ac}\u{1f600}".reversed().array()) == "[\u{1f600}, \u{20ac}, \u{e9}, h]")
-    expect((0..4).reversed().array() == [3, 2, 1, 0])
-    expect((3..3).reversed().array() == [])
-    expect(Deck([7, 8, 9]).reversed().array() == [9, 8, 7])
+    expect(xs.reverse().array() == [5, 4, 3, 2, 1])
+    expect(none.reverse().array() == [])
+    expect(String("abc".reverse().array()) == "[c, b, a]")
+    expect(String("h\u{e9}\u{20ac}\u{1f600}".reverse().array()) == "[\u{1f600}, \u{20ac}, \u{e9}, h]")
+    expect((0..4).reverse().array() == [3, 2, 1, 0])
+    expect((3..3).reverse().array() == [])
+    expect(Deck([7, 8, 9]).reverse().array() == [9, 8, 7])
     mutable val walked = ""
-    for c in "abc".reversed() { walked = walked ~ "{c}" }
+    for c in "abc".reverse() { walked = walked ~ "{c}" }
     expect(walked == "cba")
 }
 
-test "reversed keeps length and indexing, and reversing it again gives the source's order" {
+test "reverse keeps length and indexing, and reversing it again gives the source's order" {
     val xs = numbers()
-    expect(lengthOf(xs.reversed()) == 5)
-    expect(at(xs.reversed(), 0) == 5)
-    expect(at(xs.reversed(), 4) == 1)
-    expect(at((10..20).reversed(), 2) == 17)
-    expect(xs.reversed().reversed().array() == [1, 2, 3, 4, 5])
-    expect(fromBack(xs.reversed()) == [1, 2, 3, 4, 5])
-    expect(xs.reversed().drop(1).take(2).array() == [4, 3])
-    expect(panics(() => xs.reversed()[5]) == "Index is out of range")
-    expect(panics(() => xs.reversed()[-1]) == "Index is out of range")
+    expect(lengthOf(xs.reverse()) == 5)
+    expect(at(xs.reverse(), 0) == 5)
+    expect(at(xs.reverse(), 4) == 1)
+    expect(at((10..20).reverse(), 2) == 17)
+    expect(xs.reverse().reverse().array() == [1, 2, 3, 4, 5])
+    expect(fromBack(xs.reverse()) == [1, 2, 3, 4, 5])
+    expect(xs.reverse().drop(1).take(2).array() == [4, 3])
+    expect(panics(() => xs.reverse()[5]) == "Index is out of range")
+    expect(panics(() => xs.reverse()[-1]) == "Index is out of range")
 }
 
 test "map and filter step from the back, and run their functions from the last item" {
@@ -161,12 +161,12 @@ test "map and filter step from the back, and run their functions from the last i
         calls.set(calls.get() ~ "<{x}>")
         x * 10
     }
-    expect(xs.map(noisy).reversed().take(2).array() == [50, 40])
+    expect(xs.map(noisy).reverse().take(2).array() == [50, 40])
     expect(calls.get() == "<5><4>")
-    expect(same(xs.filter(x => x % 2 == 1).reversed().array(), [5, 3, 1]))
-    expect(same(xs.filter(x => x > 9).reversed().array(), []))
-    expect(same(String("a-b-c".filter(c => c != '-').reversed().array()), "[c, b, a]"))
-    expect(same(Deck([1, 2, 3, 4]).map(x => x * 2).filter(x => x != 4).reversed().array(), [8, 6, 2]))
+    expect(same(xs.filter(x => x % 2 == 1).reverse().array(), [5, 3, 1]))
+    expect(same(xs.filter(x => x > 9).reverse().array(), []))
+    expect(same(String("a-b-c".filter(c => c != '-').reverse().array()), "[c, b, a]"))
+    expect(same(Deck([1, 2, 3, 4]).map(x => x * 2).filter(x => x != 4).reverse().array(), [8, 6, 2]))
     expect(same(fromBack(xs.map(x => x + 1).filter(x => x > 3)), [6, 5, 4]))
 }
 
@@ -183,8 +183,8 @@ test "take, drop, enumerate and zip step from the back over a source with a leng
     expect(fromBack(xs.zip(10..13)) == [(3, 12), (2, 11), (1, 10)])
     expect(fromBack((10..13).zip(xs)) == [(12, 3), (11, 2), (10, 1)])
     expect(fromBack(xs.zip(xs.drop(5))) == [])
-    expect((0..10).take(4).reversed().array() == [3, 2, 1, 0])
-    expect(same(xs.map(x => x * 2).enumerate().reversed().first(), Some((4, 10))))
+    expect((0..10).take(4).reverse().array() == [3, 2, 1, 0])
+    expect(same(xs.map(x => x * 2).enumerate().reverse().first(), Some((4, 10))))
 }
 
 test "stepping from both ends meets in the middle" {
@@ -194,7 +194,7 @@ test "stepping from both ends meets in the middle" {
     expect(same(first, 10))
     expect(same(last, 50))
     expect(same(beforeLast.array(), [20, 30, 40]))
-    val turned = xs.reversed()
+    val turned = xs.reverse()
     val (head, rest) = next(turned) ?? panic("empty")
     val (tail, middle) = nextBack(rest) ?? panic("empty")
     expect(head == 5)
@@ -262,4 +262,12 @@ test "an adapter checks an index against its own length, and a step has to be at
     expect(panics(() => evens[5]) == "Index is out of range")
     expect([1, 2].step(1).array() == [1, 2])
     expect(panics(() => [1, 2].step(0).array()) == "A step has to be at least 1")
+}
+
+test "step over an indexed source whose length is near the largest Int doesn't overflow moving past its last item" {
+    val big = 9223372036854775807
+    val by = big / 2 + 1
+    expect((0..big).step(by).count() == 2)
+    expect((0..big).step(by).array() == [0, by])
+    expect((0..big).step(by).last(x => x > 0) == Some(by))
 }

@@ -45,7 +45,7 @@ The index is evaluated first, then `v`, and then the element is replaced in what
 
 An element can be assigned through a path of elements and fields rooted at a `mutable val` or a mutable parameter, as `grid[y][x] = v`, `ps[i].name = n` and `game.board[i] = v`. Each step is written back into the one that holds it, as in [operator functions](functions.md#operator-functions).
 
-A compound assignment through such a path reads the place, works out the value, and writes the place. So its value can't write the local the path starts at, by assigning it or a place in it or by passing it as `mutable`, since what was read would no longer be what's there:
+A compound assignment through such a path reads the place, works out the value, and writes the place. So its value can't write the local the path starts at, by assigning it or a place in it or by passing it marked `&`, since what was read would no longer be what's there:
 
 ```
 grid[0][1] += { grid[0] = [10, 20]; 5 }   // error: this writes `grid`
@@ -118,8 +118,8 @@ Dictionaries share the bracket syntax, with `:` between key and value, as in `["
 ## Open questions
 
 - A form of indexing that returns `T?`, as a second prelude function beside `at`.
-- Whether `mutable` arguments work on an element.
-- `a..` and `..b` as values, an inclusive interval, and a step written in the syntax. `enumerate()` numbers items, and `step(n)` and `reversed()` are library adapters.
+- Whether an element can be an argument marked `&`.
+- `a..` and `..b` as values, an inclusive interval, and a step written in the syntax. `enumerate()` numbers items, and `step(n)` and `reverse()` are library adapters.
 - An interval over a type that isn't an integer, as a range query on a sorted map would need. It would be a value type of its own that isn't a range.
 - Pre-sizing an array before appending, and making one of `n` copies of a value. Leaning towards the range form (a repeating range collected into an array) once ranges exist, rather than an array function now.
 

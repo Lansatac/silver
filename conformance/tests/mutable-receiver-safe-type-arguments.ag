@@ -1,0 +1,14 @@
+// `x?&.f<T>()` and `x?.f<T>()` take type arguments as `x.f<T>()` and `x&.f<T>()` do.
+type Box(items: [Int])
+def pushAll<T>(mutable b: Box, xs: [T]): Int { b.items = b.items ~ [1]; length(xs) }
+def idOf<T>(x: T): T => x
+def main(): Unit {
+    mutable val b: Box? = Box([])
+    val n = b?&.pushAll<String>(["a", "b"])
+    printl(n)
+    printl(b)
+    val m: Int? = Some(3)
+    printl(m?.idOf<Int>())
+    mutable val none: Box? = None
+    printl(none?&.pushAll<Int>([1]))
+}

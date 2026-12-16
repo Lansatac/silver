@@ -48,7 +48,7 @@ def sum(n: Int, acc: Int): Int {
 - It can appear wherever `return` can.
 - The operand must be a call of a function or a function value. A constructor, a conversion or a native function can't be the operand.
 - The call's return type must be exactly the function's. Nothing can be done with the result after the call, so it can't be promoted: in a function returning `Int?`, `tail f(x)` needs `f` to return `Int?` as well.
-- A `mutable` argument must be a whole mutable parameter of the current function. A `mutable val` or a field path would have to be written back after the current call has ended.
+- An argument marked `&` must be a whole mutable parameter of the current function. A `mutable val` or a field path would have to be written back after the current call has ended.
 - A call without `tail` has no such guarantee, even when it's the last thing a function does.
 
 ## Lambdas
@@ -155,6 +155,16 @@ val bigger = point.scaled(2)
 
 `f` is looked up as a plain name would be, but only module-level functions are candidates. Constructors, conversions and constants aren't.
 
+`x.f(args)` written together is the method call. `(x.f)(args)` calls the value `x.f`, a field holding a function or a module's value, and is never a method call:
+
+```silver
+type Holder(f: (Int) -> Int)
+
+val h = Holder(x => x + 1)
+(h.f)(1)              // 2: calls the field
+(point.scaled)(2)     // error: `Point` has no member named `scaled`, and `point.scaled(2)` calls the function
+```
+
 The receiver behaves as any first argument does. It takes part in overload selection, and it adapts and promotes like any argument, so with `m8(d: [String: Int8])`, `["a": 1].m8()` is `m8(["a": 1])`, and `(if c => 1 else 2).u()` with `u(x: UInt8)` passes a `UInt8`. A literal and a variable holding its value meet the same fields: an `Interval` has a field `from`, so `(1..5).from()` is that field, as `r.from()` is, whatever functions are named `from`. A value is promoted after the field lookup, which uses its own type. So with `f(x: Int?)`, `value.f()` works on an `Int`. Promotion only wraps, so `optional.f()` with `f(x: Int)` is an error, for which `?.` is the appropriate form.
 
 ### A mutable receiver
@@ -184,7 +194,7 @@ xs&.map(double)                  // error: `map` gives a `Mapped`, not an `[Int]
 - So the two forms of an operation share its name, and the call says which it means: `xs.sort()` is a sorted copy and `xs&.sort()` sorts `xs`. A function that changes its receiver, beside one of the same name that gives back a new value of the receiver's type, is expected to leave the receiver as `x = x.f(args)` would. It's there to be faster, or to give back something more.
 - The receiver must be a place, as any `&` argument must: a `mutable val`, a mutable parameter, or a field path rooted at one. On a `val` it's the error passing it with `&` is, and on anything else, as `make()&.bump()` or `xs[0]&.bump()`, the error says the receiver has to be a place.
 - Everything else about a [mutable argument](#mutable-parameters) holds: the type is exactly the parameter's, the receiver can't overlap another `&` argument of the call, and a later argument the function changes is marked too, as in `deck&.dealTo(&hand)`. Where the call means `x = x.f(args)`, the place is read and written as [compound assignment](#operator-functions) reads and writes it, so an argument can't write the local the receiver starts at.
-- `?.` and `&.` don't combine: what's before `?.` isn't a place (see the open questions).
+- `x?&.f(args)` changes the value inside an option or error union held in a place. When `x` holds a value, the call is `&.` on that value, which is then put back in `x`; otherwise nothing is called and `x` isn't written, as with `?.`. The result is typed by the [`?.` rule](options.md#through-a-value-), so `c?&.bump()`, with `bump` giving an `Int`, is an `Int?`, and on an option one whose call gives `Unit` can stand as a statement, as `cache?&.add(k)`. On an error union, `x?.f()` or `x?&.f()` with an `f` giving `Unit` gives back `x`'s error, so as a statement it's written `_ = x?&.f()`, as any error union is dropped. What's before `?&.` has to be a place itself: `game.cache?&.add(k)` is allowed, but `a?.b&.f()` isn't, since a `?.` path isn't a place, and neither is `(x?)&.f()`, since `x?` gives a value (see the open questions).
 - Inside a lambda a captured `mutable val` is still a place, so `x&.f()` on one is [`AG0037`](#lambdas), since the change would be to the lambda's copy.
 
 `x?.f(args)` calls `f` on `x`'s value when `x` is an option or error union, and is otherwise `None` or `x`'s error, without evaluating `args`. Its type follows the [`?.` rule](options.md#through-a-value-), and on an error union, the errors of `x` and `f` are [listed together](errors.md#where-errors-meet):
@@ -491,7 +501,8 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 
 - Whether a place read before it's changed is an error outside a call's arguments too: in a tuple, an array literal, or the operands of an operator, as `p.pos + bump(&p)`, or in the callee, as a function held in a field of the place in `p.handler(p&.parse())`.
 - Whether `x.f()` can drop its parentheses.
-- Whether `?.` and `&.` combine, so that a call can change the value inside an option held in a place, as `cache?&.add(x)` might.
+- Whether a function that changes its first argument has to take exactly the parameters the function of its name that gives back a new value does. Choice prefers the one that changes its first argument and doesn't read a lambda's body, so with `app(xs: [T], f: (T) -> T): [T]` and `app(mutable xs: [T], f: (T) -> Bool): Unit`, `xs&.app(x => x + 1)` is an error ("`Int` is not assignable to `Bool`") rather than falling back to the first.
+- Whether `x?` on a place is a place, so that `(x?)&.f()` returns early when `x` is empty and otherwise changes what's inside it. It would be one wherever a place is, as `f(&x?)`, `x? += 1` and `x? = v`, so every walk over places would take an unwrapping step and an early return partway through a place.
 - The fields `lang`'s own types are built from, as an `Interval`'s `from` and a dictionary's, are fields like any other, so they win over a function of the same name called as a method. Whether a type can keep its fields to its module is with [private construction](user-types.md#checking-a-condition).
 - Whether a nested `def` can be called as `x.f()`.
 - Whether a generic or overloaded function's name can take the parameter types from a function type whose result isn't known yet, as a lambda does, so that `map(xs, dbl)` chooses `dbl(Int)` and its result decides the rest.
@@ -514,13 +525,15 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - A lambda or nested `def` reading a `mutable val` or mutable parameter captures its value as it is when the closure is made, which for a nested `def` is where it's declared (decided, 7 December 2026: a `def` reading a mutable that changes after it is declared sees the value at the declaration). Writing one there, a call whose receiver it is included, is `AG0037`.
 - A nested function can call itself and those declared before it, but not one declared after it.
 - An `opEquals`, `opHash` or `opString` for `Ref` isn't used.
-- Nested `def`s of one name in a block are overloads of each other, and are the only functions of the name a call in their scope considers (see the open question): a nested `def` hides the module's functions and imports of its name even when none of the block's fits. They are never found by a method call `x.f()` or by an operator, as a single nested `def` isn't. A nested `def` has no type parameters, so the choice is by the arguments alone, as for any call of non-generic functions. Two that take the same parameter types are `AG0082`, a `def` beside a `val` or parameter of the name is `AG0019`. As a value, an overloaded nested `def` needs the exact function type expected, as module-level overloads do.
+- Nested `def`s of one name in a block are overloads of each other, and are the only functions of the name a call in their scope considers (see the open question): a nested `def` hides the module's functions and imports of its name even when none of the block's fits. They are never found by a method call `x.f()` or by an operator, as a single nested `def` isn't. A nested `def` has no type parameters, so the choice is by the arguments alone, as for any call of non-generic functions. Two that take the same parameter types and the same `mutable` parameters are `AG0082`, a `def` beside a `val` or parameter of the name is `AG0019`. As a value, an overloaded nested `def` needs the exact function type expected, as module-level overloads do.
 - A call fits a parameter in the steps its result takes and those its worst-fitting argument took, so `wide(id(1))` with `wide(x: Int)` and `wide(x: UInt8)` calls `wide(Int)`, as `wide(1)` does.
 - Typing a call with nothing expected to choose among functions that fit alike is tried for any argument a lambda's body would decide, whether or not that is what made them fit alike.
 - An operator finds the module-level functions and a bound's, as `x[i]` does, so a nested `def opAdd` or a local `val opMul` holding a function is found by a written call `opAdd(a, b)` but not by `a + b`, and likewise for the bitwise operators. An `opAdd` of another arity is an ordinary function, and a nested `def` of an operator function's name isn't checked for taking only numbers.
 - Two native functions of one name in a module have to bind different C symbols, and two intrinsics can't share a name.
 - [Reading a place before it's changed](#reading-a-place-before-its-changed) is `AG0107`, reported at the read. Only a call changes a place for it, so an assignment in a block written as an argument doesn't count.
-- The call-site marks aren't built yet. Today an argument is marked `mutable x` rather than `&x`, a method call passes its receiver as `mutable` unmarked whenever the function chosen changes its first argument, there's no `&.`, and so no call means `x = x.f(args)`. Two functions that take the same parameter types apart from which are `mutable` are `AG0082`, nested `def`s included, and the standard library still names the two forms of an operation apart (`adding` and `add`, `union` and `unionWith`, `sorted`).
-- A receiver that a call would change and that isn't a place is `AG0028` when it's a `val` or a parameter that isn't `mutable`, and `AG0029` otherwise, through `?.` included.
+- `x.f(args)` choosing a function that changes its first argument is `AG0068`, which says to write `x&.f(args)`. Where `x&.f(args)` or `f(&x, args)` means `x = x.f(args)`, a result that isn't the place's type is `AG0053`, and an argument writing the local the place starts at is `AG0103`, as in a compound assignment. The falling back is for a call of a function, module-level or a nested `def`; a call of a function value or a constructor with its first argument marked is `AG0068`.
+- `(x.f)(args)` reading a field `x` doesn't have is `AG0057`, which says that `x.f(args)` calls the function when a module-level function `f` is in scope and `x` is a name or field path.
+- A receiver marked `&.` that isn't a place is `AG0028` when it's a `val` or a parameter that isn't `mutable`, and `AG0029` otherwise. `x?.f(args)` choosing a function that changes its first argument is `AG0029`, since what's before `?.` isn't a place.
+- `x?&.f(args)` is `?&.` written without a space, one postfix operator: `x? &.f()` is `(x?)&.f()`, and `&?.` is a syntax error. Its receiver is checked as `x&.f(args)`'s is, as the whole of `x`, so `AG0028`, `AG0029`, `AG0037`, `AG0069` and `AG0107` are reported as for `x&.f(args)`; `AG0029` for `a?.b?&.f()` and `(x?)&.f()`, whose receivers aren't places. A function that doesn't change its first argument means that the value in `x` is replaced by `f`'s result (`AG0053` when it isn't the value's type). `x?.f(args)` choosing a function that changes its first argument says to write `x?&.f(...)` when `x` is a name or field path.
 - `tail` isn't available.
 - Type functions aren't built. A function for a type only in its result takes a parameter of the marker type `Of<T>` from `std.of`, as [Interfaces](interfaces.md#current-implementation) describes, and `Point.describe()` is still a method call with `Point`'s constructor as its receiver.

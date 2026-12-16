@@ -69,51 +69,51 @@ def main(args: [String]): Unit ! IoError {
         modules ~= [named]
         homes ~= [home]
         if !known.contains(home) {
-            known.add(home)
+            known&.add(home)
             packages ~= [home]
         }
     }
-    db.setProject(packages, Some("std.prelude"))
+    db&.setProject(packages, Some("std.prelude"))
     for home in packages {
-        db.setUses(home, packages)
+        db&.setUses(home, packages)
     }
     for i in 0..length(paths) {
-        files ~= [db.give(paths[i], homes[i], modules[i], texts[i])]
+        files ~= [db&.give(paths[i], homes[i], modules[i], texts[i])]
     }
-    val count = db.askAll(files)
-    report("first build: {length(files)} files in {length(packages)} packages, {count} items", mutable db, started, 0)
-    db.reportImports(files)
+    val count = db&.askAll(files)
+    report("first build: {length(files)} files in {length(packages)} packages, {count} items", &db, started, 0)
+    db&.reportImports(files)
 
-    mutable val holds = db.namesHold(files)
+    mutable val holds = db&.namesHold(files)
 
     // The edits go to the file with the most items.
     mutable val target = 0
     for i in 0..length(files) {
-        if length(db.items(files[i]).items) > length(db.items(files[target]).items) {
+        if length(db&.items(files[i]).items) > length(db&.items(files[target]).items) {
             target = i
         }
     }
     val path = paths[target]
     val text = texts[target]
-    val expected = 5 + length(db.items(files[target]).items)
+    val expected = 5 + length(db&.items(files[target]).items)
     val before = executed(db)
     val atTop = monotonicNanos()
-    _ = db.give(path, homes[target], modules[target], "// a line added\n" ~ text)
-    _ = db.askAll(files)
-    if !ran("a line added at the top of {path}", mutable db, atTop, before, expected) {
+    _ = db&.give(path, homes[target], modules[target], "// a line added\n" ~ text)
+    _ = db&.askAll(files)
+    if !ran("a line added at the top of {path}", &db, atTop, before, expected) {
         holds = false
     }
 
-    _ = db.give(path, homes[target], modules[target], text)
-    _ = db.askAll(files)
-    match db.insideAFunction(files[target]) {
+    _ = db&.give(path, homes[target], modules[target], text)
+    _ = db&.askAll(files)
+    match db&.insideAFunction(files[target]) {
         Some(offset) => {
             val edited = slice(text, 0, offset) ~ "\n" ~ slice(text, offset, length(bytes(text)))
             val again = executed(db)
             val inBody = monotonicNanos()
-            _ = db.give(path, homes[target], modules[target], edited)
-            _ = db.askAll(files)
-            if !ran("a line added inside a function of {path}", mutable db, inBody, again, expected + 4) {
+            _ = db&.give(path, homes[target], modules[target], edited)
+            _ = db&.askAll(files)
+            if !ran("a line added inside a function of {path}", &db, inBody, again, expected + 4) {
                 holds = false
             }
         }
@@ -131,7 +131,7 @@ val scripts: String = "(scripts)"
 
 // A file with no `module` line is given as a script, and any other as a module of its package.
 private def give(mutable db: Database, path: String, home: String, modulePath: String, text: String): FileId =>
-    if home == scripts => db.setScript(path, home, modulePath, text) else db.setFileIn(path, home, modulePath, text)
+    if home == scripts => db&.setScript(path, home, modulePath, text) else db&.setFileIn(path, home, modulePath, text)
 
 // Asks for every file's items, every item's syntax, header and body with the checks over them, the
 // names each file declares and what's wrong with its imports and its conformances, and each
@@ -139,20 +139,20 @@ private def give(mutable db: Database, path: String, home: String, modulePath: S
 private def askAll(mutable db: Database, files: [FileId]): Int {
     mutable val count = 0
     for file in files {
-        for item in db.items(file).items {
-            _ = db.itemSyntax(item)
-            _ = db.header(item)
-            _ = db.headerCheck(item)
-            _ = db.body(item)
-            _ = db.bodyCheck(item)
+        for item in db&.items(file).items {
+            _ = db&.itemSyntax(item)
+            _ = db&.header(item)
+            _ = db&.headerCheck(item)
+            _ = db&.body(item)
+            _ = db&.bodyCheck(item)
             count += 1
         }
-        _ = db.declared(file)
-        _ = db.check(file)
-        _ = db.conformanceProblems(file)
+        _ = db&.declared(file)
+        _ = db&.check(file)
+        _ = db&.conformanceProblems(file)
     }
-    for home in db.project().packages {
-        _ = db.packageDiagnostics(home)
+    for home in db&.project().packages {
+        _ = db&.packageDiagnostics(home)
     }
     count
 }
@@ -185,8 +185,8 @@ private def reportImports(mutable db: Database, files: [FileId]): Unit {
     mutable val listed = 0
     mutable val wrong = 0
     for file in files {
-        val lines = db.head(file).imports
-        val targets = db.imports(file).targets
+        val lines = db&.head(file).imports
+        val targets = db&.imports(file).targets
         for i in 0..length(lines) {
             imports += 1
             listed += length(lines[i].names)
@@ -194,7 +194,7 @@ private def reportImports(mutable db: Database, files: [FileId]): Unit {
                 followed += 1
             }
         }
-        wrong += length(db.check(file))
+        wrong += length(db&.check(file))
     }
     printl("{imports} imports, {followed} of them followed, listing {listed} names; {wrong} things wrong with imports and listed names")
 }
@@ -206,7 +206,7 @@ private def report(what: String, mutable db: Database, started: Int, before: Int
 
 // Reports an edit, and says whether it ran as many queries as it should have.
 private def ran(what: String, mutable db: Database, started: Int, before: Int, expected: Int): Bool {
-    report(what, mutable db, started, before)
+    report(what, &db, started, before)
     val count = executed(db) - before
     if count != expected {
         eprintl("{what}: {count} queries run, where {expected} should have")
@@ -224,8 +224,8 @@ private def namesHold(mutable db: Database, files: [FileId]): Bool {
     mutable val errorCount = 0
     mutable val fileOwned = 0
     for file in files {
-        val t = db.tree(file) ?? continue
-        val listed = db.items(file).items
+        val t = db&.tree(file) ?? continue
+        val listed = db&.items(file).items
         val top = children(t, root(t))
         mutable val declared = 0
         for n in top {
@@ -239,9 +239,9 @@ private def namesHold(mutable db: Database, files: [FileId]): Bool {
                 holds = false
             }
         }
-        mutable val carried = length(db.fileErrors(file))
+        mutable val carried = length(db&.fileErrors(file))
         for item in listed {
-            val syntax = db.itemSyntax(item) ?? panic("an item listed has no syntax")
+            val syntax = db&.itemSyntax(item) ?? panic("an item listed has no syntax")
             carried += length(errors(syntax))
             if writeBack(syntax) != source(syntax) {
                 eprintl("{itemName(db, item)}: its syntax doesn't give its text back")
@@ -253,7 +253,7 @@ private def namesHold(mutable db: Database, files: [FileId]): Bool {
             eprintl("{pathOf(db, file)}: {length(errors(t))} syntax errors, but {carried} are in the file or its items")
             holds = false
         }
-        fileOwned += length(db.fileErrors(file))
+        fileOwned += length(db&.fileErrors(file))
         if length(listed) != declared {
             eprintl("{pathOf(db, file)}: {declared} declarations but {length(listed)} items")
             holds = false
@@ -265,7 +265,7 @@ private def namesHold(mutable db: Database, files: [FileId]): Bool {
                 eprintl("{pathOf(db, file)}: two items are named {name}")
                 holds = false
             }
-            seen.add(name)
+            seen&.add(name)
             if itemNameOf(db, item).copy > 0 {
                 printl("    {pathOf(db, file)}: {name}")
                 numbered += 1
@@ -280,11 +280,11 @@ private def namesHold(mutable db: Database, files: [FileId]): Bool {
 // Where a line can be added inside the first function of a file whose body is a block: before its
 // closing brace.
 private def insideAFunction(mutable db: Database, file: FileId): Int? {
-    for item in db.split(file).items {
-        val t = db.itemSyntax(item) ?? continue
+    for item in db&.split(file).items {
+        val t = db&.itemSyntax(item) ?? continue
         val n = root(t)
         if kind(t, n) == Function && kind(t, functionBody(t, n)) == Block {
-            return db.fileOffset(item, tokenStart(t, lastToken(t, n)))
+            return db&.fileOffset(item, tokenStart(t, lastToken(t, n)))
         }
     }
     None

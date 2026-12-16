@@ -1,0 +1,8 @@
+// An `if` in the middle of a block is held to the unused-value rule arm by arm, as at the end of a Unit block, so the arms need no common type.
+def count(x: Int): Int => x
+
+def main(): Unit {
+    val c = true
+    if c => count(1) else printl("x")
+    printl("done")
+}

@@ -269,6 +269,15 @@ private struct Step
 {
     size_t index;
     Type type;
+    /// Whether it's into the payload of member `index` of an option or error union, not a field.
+    bool payload;
+}
+
+/// A local and the steps from it to a place.
+private struct PlaceOf
+{
+    Local root;
+    Step[] steps;
 }
 
 private final class Lowering
@@ -291,6 +300,9 @@ private final class Lowering
     private Span _span;
     /// Expressions already lowered to these, as the index of `xs[i] += v` is.
     private Expr[Id!(ast.Expr)] _lowered;
+    /// Places an expression stands for other than what it says, as the receiver of `x?&.f()` is the
+    /// payload of `x`.
+    private PlaceOf[Id!(ast.Expr)] _places;
     private ValueLayout _layout;
 
     /// What a value holds by value, which says what can be taken out of a place.
@@ -816,7 +828,8 @@ private final class Lowering
             (const ast.BlockExpr block) => lowerBlock(block, type, span),
             (const ast.WhileExpr while_) => lowerWhile(while_, span),
             (const ast.ForExpr for_) => lowerFor(e, for_, span),
-            (const ast.CallExpr call) => lowerCall(e, call, type),
+            (const ast.CallExpr call) => lowerDirectCall(e, call, type),
+            (const ast.MethodCall call) => lowerMethodCall(e, call, type),
             (const ast.MemberAccess access) => lowerMember(e, access, type),
             (const ast.SomeExpr some) => make(ExprKind(Inject(1, boxed(lowerExpr(*some.value))))),
             // A `None` whose value is used is promoted to the option it lands in, which replaces
@@ -1407,7 +1420,7 @@ private final class Lowering
         auto value = shared_ !is null ? sharedField(record, *shared_, sharedFieldType(record.type, *shared_), span)
             : field(record, _analysis.fieldIndexOf(e.id), fieldTypes(record.type)[_analysis.fieldIndexOf(e.id)]);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)),
-            boxed(promote(value, value.type, type)), boxed(absentOf(option, type, span)))));
+            boxed(promote(value, value.type, type)), boxed(absentOf(use(option, span), type, span)))));
         return Expr(type, span, ExprKind(Block([let(option, object)], boxed(choice))));
     }
 
@@ -1607,6 +1620,11 @@ private final class Lowering
     private Expr rebuild(Expr object, const Step[] steps, Expr value)
     {
         if (steps.length == 0) return value;
+        if (steps[0].payload)
+        {
+            auto held = payload(object, steps[0].index);
+            return inject(steps[0].index, rebuild(held, steps[1 .. $], value), object.type);
+        }
         auto inner = field(object, steps[0].index, steps[0].type);
         auto updated = Update(boxed(object), steps[0].index, boxed(rebuild(inner, steps[1 .. $], value)));
         return Expr(object.type, value.span, ExprKind(updated));
@@ -1615,6 +1633,11 @@ private final class Lowering
     /// The local a place like `a.b.c` starts at, and the steps from it.
     private Local placeOf(const ast.Expr target, out Step[] steps)
     {
+        if (auto place = target.id in _places)
+        {
+            steps = place.steps.dup;
+            return place.root;
+        }
         return target.kind.match!(
             (const ast.Identifier _) => localOf(target),
             (const ast.MemberAccess access) {
@@ -1960,7 +1983,7 @@ private final class Lowering
     {
         foreach (step; steps)
         {
-            if (layout.isBoxedField(type, step.index)) return true;
+            if (!step.payload && layout.isBoxedField(type, step.index)) return true;
             type = step.type;
         }
         return false;
@@ -1977,7 +2000,7 @@ private final class Lowering
     private Expr read(Local root, const Step[] steps, Span span)
     {
         auto value = use(root, span);
-        foreach (step; steps) value = field(value, step.index, step.type);
+        foreach (step; steps) value = step.payload ? payload(value, step.index) : field(value, step.index, step.type);
         return value;
     }
 
@@ -2241,7 +2264,13 @@ private final class Lowering
         auto span = target.span;
         auto held = temp("value", value.type);
         auto before = [let(held, value)];
-        if (!taken && replacesHeld(root.type, steps)) before ~= dropOf(read(root, steps, span));
+        // What an option's value is replaced by goes in an `Inject`, which counts can't tell from a
+        // new value for the local, so the old one is taken out and counts leaves it out of the drop.
+        if (!taken && replacesHeld(root.type, steps))
+        {
+            auto old = read(root, steps, span);
+            before ~= dropOf(steps[$ - 1].payload ? moved(old) : old);
+        }
         auto rebuilt = rebuild(use(root, span), steps, moved(use(held, span)));
         return Assign(root, Expr(root.type, span, ExprKind(Block(before, boxed(rebuilt)))));
     }
@@ -2638,16 +2667,29 @@ private final class Lowering
         );
     }
 
-    /// A call to a function sema has picked, a constructor, a conversion, or a function value.
-    private Expr lowerCall(const ast.Expr e, const ast.CallExpr call, Type type)
+    /// `x.f(y)`: `f(x, y)`, which may be through `?.`, or a call of a module's function or of what a
+    /// field holds.
+    private Expr lowerMethodCall(const ast.Expr e, const ast.MethodCall call, Type type)
     {
-        auto span = e.span;
         if (auto safe = _analysis.safeCallOf(e.id)) return lowerSafeCall(e, call, *safe, type);
-        return lowerDirectCall(e, call, type);
+        return lowerDirectCall(e, _analysis.passesReceiver(e.id) ? call.receiverFirst : call.asWritten, type);
     }
 
-    /// A call that isn't through `?.`, or one that is, on the value it's made on.
+    /// A call to a function sema has picked, a constructor, a conversion, or a function value, with
+    /// a method call's receiver as its first argument when it's passed to the function. One through
+    /// `?.` is on the value it's made on.
     private Expr lowerDirectCall(const ast.Expr e, const ast.CallExpr call, Type type)
+    {
+        auto place = _analysis.fallbackOf(e.id);
+        if (place is null) return lowerCalled(e, call, type);
+        // `x&.f(args)` or `f(&x, args)` with an `f` that doesn't change `x`: `x = f(x, args)`.
+        auto called = lowerCalled(e, call, *place);
+        if (called.type == types.never) return called;
+        auto value = promote(called, called.type, *place);
+        return Expr(type, e.span, ExprKind(Block([Stmt(e.span, StmtKind(assignPlace(call.args[0], value)))], boxed(unit(e.span)))));
+    }
+
+    private Expr lowerCalled(const ast.Expr e, const ast.CallExpr call, Type type)
     {
         auto span = e.span;
         if (_analysis.constructionOf(e.id) !is null)
@@ -2655,16 +2697,13 @@ private final class Lowering
             return construct(type, call.args.map!(a => lowerExpr(a)).array, span);
         }
         if (_analysis.isConversion(e.id)) return lowerConversion(lowerExpr(call.args[0]), type, span);
-        // `x.f(y)` is `f(x, y)`, which sema has built.
-        auto method = _analysis.methodCallOf(e.id);
-        auto written = method is null ? call.args : method.args;
 
         auto calleeId = _analysis.calleeOf(e.id);
         if (calleeId is null)
         {
             auto callee = lowerExpr(*call.callee);
             auto signature = functionData(callee.type);
-            return callWith(written, signature, type, span, &callee,
+            return callWith(call.args, signature, type, span, &callee,
                 (Expr[] args, Expr* callee) => Expr(type, span, ExprKind(CallClosure(callee, args))));
         }
 
@@ -2673,21 +2712,21 @@ private final class Lowering
         // What a bound supplies is called as its witness, which the arguments are promoted to fit.
         if (_analysis.witnessIndexOf(*calleeId) !is null || (*calleeId in _testWitnesses) !is null)
         {
-            return callWith(written, signature, type, span, null, (Expr[] args, Expr* _) => callInstance(callee, args, span));
+            return callWith(call.args, signature, type, span, null, (Expr[] args, Expr* _) => callInstance(callee, args, span));
         }
         auto decl = _analysis.declarationOf(callee.decl);
         final switch (decl.kind)
         {
             case ast.FunctionKind.ordinary:
                 auto target = slotFor(callee);
-                return callWith(written, signature, type, span, null,
+                return callWith(call.args, signature, type, span, null,
                     (Expr[] args, Expr* _) => Expr(signature.ret, span, ExprKind(Call(target, args))));
             case ast.FunctionKind.native:
                 auto native = nativeFor(callee.decl, span);
-                return callWith(written, signature, type, span, null,
+                return callWith(call.args, signature, type, span, null,
                     (Expr[] args, Expr* _) => Expr(signature.ret, span, ExprKind(ForeignCall(native, args))));
             case ast.FunctionKind.intrinsic:
-                return lowerIntrinsic(e.id, callee.decl, written, signature, span);
+                return lowerIntrinsic(e.id, callee.decl, call.args, signature, span);
             case ast.FunctionKind.required:
                 assert(0, "a function a bound supplies is replaced by its witness");
         }
@@ -2695,44 +2734,66 @@ private final class Lowering
 
     /// `x?.f(y)`: `None` or `x`'s error if `x` is one, and otherwise the call on its value, which
     /// stands in for `x` as the receiver, or whose field is called.
-    private Expr lowerSafeCall(const ast.Expr e, const ast.CallExpr call, const SafeCall safe, Type type)
+    private Expr lowerSafeCall(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
     {
+        if (call.receiverMarked) return lowerSafeChange(e, call, safe, type);
         auto span = e.span;
-        auto access = (*call.callee).kind.match!(
-            (const ast.SafeMemberAccess a) => a,
-            (_) => assert(0, "a safe call is through `?.`"),
-        );
-        auto object = lowerExpr(*access.object);
+        auto receiver = call.receiver;
+        auto object = lowerExpr(*receiver);
         auto held = temp("receiver", object.type);
         auto value = payload(use(held, span), 1);
 
         Expr called;
-        if (_analysis.methodCallOf(e.id) !is null)
+        if (_analysis.passesReceiver(e.id))
         {
             if (safe.promotion != Type.init) value = promote(value, value.type, safe.promotion);
-            _lowered[access.object.id] = value;
-            called = lowerDirectCall(e, call, safe.called);
-            _lowered.remove(access.object.id);
+            _lowered[receiver.id] = value;
+            called = lowerDirectCall(e, call.receiverFirst, safe.called);
+            _lowered.remove(receiver.id);
         }
         else
         {
             auto index = _analysis.fieldIndexOf(call.callee.id);
             _lowered[call.callee.id] = field(value, index, fieldTypes(value.type)[index]);
-            called = lowerDirectCall(e, call, safe.called);
+            called = lowerDirectCall(e, call.asWritten, safe.called);
             _lowered.remove(call.callee.id);
         }
         auto present = promote(called, called.type, type);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), 1)), boxed(present),
-            boxed(absentOf(held, type, span)))));
+            boxed(absentOf(use(held, span), type, span)))));
         return Expr(type, span, ExprKind(Block([let(held, object)], boxed(choice))));
+    }
+
+    /// `x?&.f(y)`: nothing, and `x` not written, if `x` is `None` or an error. Otherwise the value
+    /// in `x` is taken out, changed by the call as the `&` argument that stands for it, and put
+    /// back in `x`, as a call with a path as its `&` argument takes the field out and puts it back.
+    private Expr lowerSafeChange(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
+    {
+        auto span = e.span;
+        auto receiver = call.receiver;
+        Step[] steps;
+        auto root = placeOf(*receiver, steps);
+        auto held = read(root, steps, span);
+        auto inner = payload(held, 1);
+
+        // The call takes the value out of `x` once its other arguments are evaluated, as it takes
+        // any place; what it reads of `x` before then is `x`'s value, which is the payload.
+        _places[receiver.id] = PlaceOf(root, steps ~ Step(1, inner.type, true));
+        _lowered[receiver.id] = inner;
+        auto called = lowerDirectCall(e, call.receiverFirst, safe.called);
+        _lowered.remove(receiver.id);
+        _places.remove(receiver.id);
+        auto present = promote(called, called.type, type);
+        return Expr(type, span, ExprKind(If(boxed(isMember(read(root, steps, span), 1)), boxed(present),
+            boxed(absentOf(read(root, steps, span), type, span)))));
     }
 
     /// What `x?.f` or `x?.f(y)` of type `type` is when `held`, holding `x`, has no value: `None`,
     /// or `x`'s error as one of `type`'s.
-    private Expr absentOf(Local held, Type type, Span span)
+    private Expr absentOf(Expr held, Type type, Span span)
     {
         if (!types.isErrorUnion(type)) return noneOf(type, span);
-        auto error = payload(use(held, span), 0);
+        auto error = payload(held, 0);
         return inject(0, promote(error, error.type, types.errorOf(type)), type);
     }
 
@@ -2992,7 +3053,7 @@ private final class Lowering
         auto hasPath = false;
         foreach (i, ref arg; written)
         {
-            if (signature.isMutable(i)) hasPath |= arg.kind.match!((const ast.Identifier _) => false, _ => true);
+            if (signature.isMutable(i)) hasPath |= arg.id in _places || arg.kind.match!((const ast.Identifier _) => false, _ => true);
         }
         if (!hasPath)
         {
@@ -3026,13 +3087,7 @@ private final class Lowering
                 args[i] = use(root, arg.span);
                 continue;
             }
-            auto place = temp("place", steps[$ - 1].type, true);
-            auto held = read(root, steps, arg.span);
-            // Taken out for the call and put back after it, so the callee finds it held once. A
-            // box keeps what it holds.
-            auto takes = !isBoxedPath(root.type, steps);
-            before ~= let(place, takes ? moved(held) : held);
-            after ~= assign(root, rebuild(use(root, arg.span), steps, takes ? moved(use(place, arg.span)) : use(place, arg.span)));
+            auto place = takeOut(root, steps, arg.span, before, after);
             args[i] = use(place, arg.span);
         }
 
@@ -3044,6 +3099,20 @@ private final class Lowering
         auto result = temp("result", called.type);
         auto whole = Expr(called.type, span, ExprKind(Block(before ~ let(result, called) ~ after, boxed(use(result, span)))));
         return coerce(whole, type);
+    }
+
+    /// A local holding the place at the end of `steps` from `root`, taken out for a call that changes
+    /// it, with the statements that do that added to `before` and those that put it back to `after`.
+    private Local takeOut(Local root, const Step[] steps, Span span, ref Stmt[] before, ref Stmt[] after)
+    {
+        auto place = temp("place", steps[$ - 1].type, true);
+        auto held = read(root, steps, span);
+        // Taken out for the call and put back after it, so the callee finds it held once. A
+        // box keeps what it holds.
+        auto takes = !isBoxedPath(root.type, steps);
+        before ~= let(place, takes ? moved(held) : held);
+        after ~= assign(root, rebuild(use(root, span), steps, takes ? moved(use(place, span)) : use(place, span)));
+        return place;
     }
 
     /// `T(x)` for a number type `T`, or `String(x)`.

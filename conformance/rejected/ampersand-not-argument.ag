@@ -1,0 +1,5 @@
+// `&` marks an argument, and isn't an operator.
+def main(): Unit {
+    mutable val n = 1
+    val r = &n
+}

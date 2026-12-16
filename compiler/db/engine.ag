@@ -76,7 +76,7 @@ def grow(mutable e: Engine, table: Int, index: Int): Unit {
 
 // An input was given a value: a revision of its own if the value differs from the last.
 def inputSet(mutable e: Engine, table: Int, index: Int, changed: Bool): Unit {
-    e.grow(table, index)
+    e&.grow(table, index)
     if changed {
         e.revision += 1
         e.tables[table].changedAt[index] = e.revision
@@ -134,7 +134,7 @@ def leave(mutable e: Engine, table: Int, index: Int, held: Bool): Int {
     val head = e.active[low].serial
     if low < place {
         e.forward[e.active[place].serial - e.base] = head
-        e.reach(low)
+        e&.reach(low)
     }
     head
 }
@@ -155,7 +155,7 @@ def join(mutable e: Engine, head: Int): Unit {
         place -= 1
     }
     if place >= 0 && e.active[place].serial == outermost {
-        e.reach(place)
+        e&.reach(place)
     }
 }
 
@@ -166,7 +166,7 @@ def begin(mutable e: Engine, table: Int, index: Int): Unit {
         e.frames ~= [[]]
     }
     e.depth += 1
-    e.enter(table, index, -1)
+    e&.enter(table, index, -1)
 }
 
 // Closes what `begin` opened: the keys asked for in between are the answer's dependencies. The
@@ -176,7 +176,7 @@ def finish(mutable e: Engine, table: Int, index: Int, changed: Bool): Unit {
     e.depth -= 1
     e.executed += 1
     e.tables[table].runs += 1
-    val head = e.leave(table, index, true)
+    val head = e&.leave(table, index, true)
     val was = e.tables[table].cycleHead[index] >= 0
     val now = head >= 0
     e.tables[table].cycleHead[index] = head
@@ -194,7 +194,7 @@ def refresh<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
     if db.engine.depth > 0 {
         db.engine.frames[db.engine.depth - 1] ~= [key(table, index)]
     }
-    val settled = db.settle(table, index)
+    val settled = db&.settle(table, index)
     settled && db.engine.tables[table].cycleHead[index] < 0
 }
 
@@ -248,11 +248,11 @@ def passesAlone(mutable e: Engine, table: Int, index: Int, verified: Int): Bool 
 // Brings a key's answer up to date and says whether it can be read: false when it is being worked
 // out, so whatever asked for it is in a cycle with it.
 def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
-    db.engine.grow(table, index)
+    db.engine&.grow(table, index)
     val state = db.engine.tables[table].state[index]
     if state > idle {
         val place = state - 1
-        db.engine.reach(place)
+        db.engine&.reach(place)
         val level = db.engine.active[place].level
         if level < 0 {
             return false
@@ -270,18 +270,18 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
         if level < db.engine.assumed {
             db.engine.assumed = level
         }
-        db.engine.join(db.engine.tables[table].cycleHead[index])
+        db.engine&.join(db.engine.tables[table].cycleHead[index])
         return true
     }
     val verified = db.engine.tables[table].verifiedAt[index]
     if verified == db.engine.revision {
         val head = db.engine.tables[table].cycleHead[index]
         if head >= 0 {
-            db.engine.join(head)
+            db.engine&.join(head)
         }
         return true
     }
-    if verified >= 0 && db.engine.passesAlone(table, index, verified) {
+    if verified >= 0 && db.engine&.passesAlone(table, index, verified) {
         db.engine.tables[table].verifiedAt[index] = db.engine.revision
         return true
     }
@@ -291,12 +291,12 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
         val outer = db.engine.assumed
         db.engine.checking = level + 1
         db.engine.assumed = nothingAssumed
-        db.engine.enter(table, index, level)
+        db.engine&.enter(table, index, level)
         mutable val stale = false
         for asked in db.engine.tables[table].asked[index] {
             val t = tableOf(asked)
             val i = indexOf(asked)
-            if !db.settle(t, i) || db.engine.tables[t].changedAt[i] > verified {
+            if !db&.settle(t, i) || db.engine.tables[t].changedAt[i] > verified {
                 stale = true
                 break
             }
@@ -309,7 +309,7 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
         if inCycle != wasInCycle {
             stale = true
         }
-        val head = db.engine.leave(table, index, !stale)
+        val head = db.engine&.leave(table, index, !stale)
         val inner = db.engine.assumed
         db.engine.checking = level
         db.engine.assumed = if inner < outer => inner else outer
@@ -325,29 +325,29 @@ def settle<T>(mutable db: Db<T>, table: Int, index: Int): Bool {
                         db.engine.tables[tableOf(p)].state[indexOf(p)] = -1 - inner
                     }
                 }
-                db.engine.pend(key(table, index), inner)
+                db.engine&.pend(key(table, index), inner)
             } else {
-                db.engine.settlePending(mark, true)
+                db.engine&.settlePending(mark, true)
                 db.engine.tables[table].verifiedAt[index] = db.engine.revision
             }
             return true
         }
-        db.engine.settlePending(mark, false)
+        db.engine&.settlePending(mark, false)
         db.engine.reuse = serial
     }
     val before = verified
     val outer = db.engine.assumed
     db.engine.assumed = nothingAssumed
-    db.engine.begin(table, index)
-    val changed = db.computes[table](mutable db, index)
-    db.engine.finish(table, index, changed)
+    db.engine&.begin(table, index)
+    val changed = db.computes[table](&db, index)
+    db.engine&.finish(table, index, changed)
     val inner = db.engine.assumed
     db.engine.assumed = if inner < outer => inner else outer
     if inner < db.engine.checking {
         // The answer was made while a check still open was taken as unchanged, so it holds only if
         // that check comes out unchanged.
         db.engine.tables[table].verifiedAt[index] = before
-        db.engine.pend(key(table, index), inner)
+        db.engine&.pend(key(table, index), inner)
     }
     true
 }

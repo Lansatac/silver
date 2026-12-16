@@ -1,0 +1,33 @@
+// `x?&.f(args)` on a `mutable` parameter changes the value inside the caller's option or error union.
+
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def push(mutable items: [Int], item: Int): Unit { items ~= [item] }
+
+def bumpIn(mutable c: Counter?): Unit { c?&.bump() }
+
+def pushIn(mutable xs: [Int]?, item: Int): Unit { xs?&.push(item) }
+
+def pushOk(mutable xs: [Int] ! String, item: Int): Unit { _ = xs?&.push(item) }
+
+def main(): Unit {
+    mutable val c: Counter? = Counter(1)
+    bumpIn(&c)
+    printl(c)
+
+    mutable val xs: [Int]? = [1]
+    val kept = xs
+    for i in 2..5 { pushIn(&xs, i) }
+    printl(xs)
+    printl(kept)
+
+    mutable val none: [Int]? = None
+    pushIn(&none, 1)
+    printl(none)
+
+    mutable val ok: [Int] ! String = [1]
+    pushOk(&ok, 2)
+    printl(ok)
+}

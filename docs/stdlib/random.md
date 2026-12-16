@@ -6,9 +6,9 @@ Pseudo-random numbers from a generator that a program holds and passes on, so th
 import std.random
 
 mutable val rng = seeded(42)
-val roll = nextInt(mutable rng, 6)! + 1         // 1 to 6
-val deck = shuffle(cards, mutable rng)
-val word = next(mutable rng)                    // any UInt64
+val roll = nextInt(&rng, 6)! + 1                // 1 to 6
+val deck = shuffle(cards, &rng)
+val word = next(&rng)                           // any UInt64
 
 mutable val pinned = SplitMix64.seeded(42)      // a generator chosen by name
 mutable val shuffler = fromClock()              // different every run
@@ -48,7 +48,7 @@ def next(mutable rng: Replay): UInt64 {
 conform Replay: Rng
 
 mutable val fixed = Replay([0, 5, 3], 0)
-val order = shuffle(cards, mutable fixed)
+val order = shuffle(cards, &fixed)
 ```
 
 ## Drawing
@@ -65,7 +65,7 @@ Each of these takes any `Rng`:
 
 - A generator for secrets, from the system.
 - A range of draws, such as `draws(rng)`, or a generator that is also a `Range`, which keeps `next` for the range and names the in-place draw otherwise.
-- Drawing from an interval, as `nextInt(mutable rng, 1..7)`.
+- Drawing from an interval, as `nextInt(&rng, 1..7)`.
 - Splitting by a generator's own jump function where it has one.
 
 ## Current implementation

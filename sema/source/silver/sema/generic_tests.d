@@ -366,13 +366,13 @@ unittest
 @("a mutable argument has to be exactly its parameter's type once the type arguments are known")
 unittest
 {
-    analyzedGeneric("    mutable val s: Int8 = 1\n    _ = exchange(mutable s, 2)").shouldHaveNoDiagnostics();
+    analyzedGeneric("    mutable val s: Int8 = 1\n    _ = exchange(&s, 2)").shouldHaveNoDiagnostics();
     // The slot's type is the type parameter, and a value is promoted to it, whichever is written first.
-    analyzedGeneric("    val v: Int8 = 1\n    mutable val o: Int8? = None\n    setTo(v, mutable o)").shouldHaveNoDiagnostics();
-    analyzedGeneric("    val o: Int8? = None\n    mutable val v: Int8 = 1\n    setTo(o, mutable v)")
+    analyzedGeneric("    val v: Int8 = 1\n    mutable val o: Int8? = None\n    setTo(v, &o)").shouldHaveNoDiagnostics();
+    analyzedGeneric("    val o: Int8? = None\n    mutable val v: Int8 = 1\n    setTo(o, &v)")
         .shouldReport(DiagnosticCode.TypeMismatch, At("o", 2));
-    analyzedGeneric("    mutable val v: Int8 = 1\n    setTo(None, mutable v)").shouldReport(DiagnosticCode.TypeMismatch, At("None", 2));
-    analyzedGeneric("    mutable val r = [1]\n    _ = length(mutable r)").shouldReport(DiagnosticCode.NoMatchingOverload, At("length(mutable r)", 1));
+    analyzedGeneric("    mutable val v: Int8 = 1\n    setTo(None, &v)").shouldReport(DiagnosticCode.TypeMismatch, At("None", 2));
+    analyzedGeneric("    mutable val r = [1]\n    _ = length(&r)").shouldReport(DiagnosticCode.TypeMismatch, At("length(&r)", 1));
 }
 
 @("an intrinsic is a value like any function")

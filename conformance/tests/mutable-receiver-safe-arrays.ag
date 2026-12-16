@@ -1,0 +1,82 @@
+// Values that hold arrays, changed where they are through `?&.`, a mutable parameter and a field
+// path, so the interpreter's check of the arrays' counts sees every take-out and put-back.
+
+type Counter(value: Int, xs: [Int])
+type Wrapper(inner: Counter?, names: [String], count: Int)
+type Pair(left: Counter, right: [Counter])
+
+def grow(mutable c: Counter, by: Int): Int {
+    c.value += by
+    c.xs ~= [by]
+    length(c.xs)
+}
+
+def added(c: Counter, by: Int): Counter => Counter(c.value + by, c.xs ~ [by])
+
+def push(mutable items: [String], item: String): Unit { items ~= [item] }
+
+def growBoth(mutable c: Counter, mutable names: [String], by: Int): Unit {
+    c.xs ~= [by]
+    names ~= [String(by)]
+}
+
+def growIn(mutable c: Counter?, by: Int): Unit { _ = c?&.grow(by) }
+def addedIn(mutable c: Counter?, by: Int): Unit { c?&.added(by) }
+def growOk(mutable c: Counter ! String, by: Int): Unit { _ = c?&.grow(by) }
+def growWrapped(mutable w: Wrapper, by: Int): Unit {
+    _ = w.inner?&.grow(by)
+    w.names&.push("p")
+    w.inner?&.growBoth(&w.names, by)
+}
+
+def main(): Unit {
+    mutable val alone: Counter? = Counter(1, [1])
+    val kept = alone
+    printl(alone?&.grow(2))
+    alone?&.added(3)
+    printl(alone)
+    printl(kept)
+
+    mutable val none: Counter? = None
+    printl(none?&.grow(1))
+    none?&.added(1)
+    printl(none)
+
+    growIn(&alone, 4)
+    addedIn(&alone, 5)
+    printl(alone)
+
+    mutable val ok: Counter ! String = Counter(0, [])
+    growOk(&ok, 1)
+    growOk(&ok, 2)
+    printl(ok)
+    mutable val bad: Counter ! String = Error("bad")
+    growOk(&bad, 1)
+    printl(bad)
+
+    mutable val w = Wrapper(Counter(0, [9]), [], 0)
+    val before = w
+    growWrapped(&w, 1)
+    growWrapped(&w, 2)
+    w.inner?&.added(7)
+    printl(w)
+    printl(before)
+
+    mutable val p = Pair(Counter(0, [1]), [Counter(1, [2])])
+    p.right&.push2()
+    printl(p)
+    mutable val q: Pair? = Pair(Counter(0, []), [])
+    q?&.growLeft(5)
+    q?&.growLeft(6)
+    printl(q)
+    for i in 0..3 {
+        _ = alone?&.grow(i)
+        w.inner?&.growBoth(&w.names, i)
+    }
+    printl(alone)
+    printl(w)
+}
+
+def push2(mutable cs: [Counter]): Unit { cs ~= [Counter(2, [3])] }
+
+def growLeft(mutable p: Pair, by: Int): Unit { p.left.xs ~= [by] }

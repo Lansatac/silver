@@ -207,18 +207,26 @@ def nextBack<R: Backward<T> & Sized, T>(e: Enumerated<R>): ((Int, T), Enumerated
 
 conform<R, T> Enumerated<R>: Backward<(Int, T)> when R: Backward<T> & Sized
 
-// Every `by`th item of its source, starting with the first.
-type Stepped<R>(source: R, by: Int)
+// Every `by`th item of its source, starting with the first. Over an `Indexed` source it indexes to each
+// item, keeping the source whole and moving `offset`, so the items between aren't produced; over any
+// other it steps through them, and `offset` stays 0.
+type Stepped<R>(source: R, by: Int, offset: Int)
 
 def step<C: Iterable<R>, R: Range<T>, T>(items: C, by: Int): Stepped<R> {
     val source = iterate(items)
     if by < 1 {
         panic("A step has to be at least 1")
     }
-    Stepped(source, by)
+    Stepped(source, by, 0)
 }
 
 def next<R: Range<T>, T>(s: Stepped<R>): (T, Stepped<R>)? {
+    if type R: Indexed<T> {
+        val total = length(s.source)
+        if s.offset >= total { return None }
+        val after = if s.by >= total - s.offset => total else s.offset + s.by
+        return (s.source[s.offset], Stepped(s.source, s.by, after))
+    }
     val (item, after) = next(s.source)?
     mutable val remaining = after
     mutable val skip = s.by - 1
@@ -231,14 +239,14 @@ def next<R: Range<T>, T>(s: Stepped<R>): (T, Stepped<R>)? {
             skip = 0
         }
     }
-    (item, Stepped(remaining, s.by))
+    (item, Stepped(remaining, s.by, 0))
 }
 
 def length<R: Sized>(s: Stepped<R>): Int {
-    val total = length(s.source)
-    if total == 0 => 0 else (total - 1) / s.by + 1
+    val total = length(s.source) - s.offset
+    if total <= 0 => 0 else (total - 1) / s.by + 1
 }
-def opIndex<R: Indexed<T>, T>(s: Stepped<R>, index: Int): T => s.source[checked(index, length(s)) * s.by]
+def opIndex<R: Indexed<T>, T>(s: Stepped<R>, index: Int): T => s.source[s.offset + checked(index, length(s)) * s.by]
 
 conform<R, T> Stepped<R>: Range<T> when R: Range<T>
 conform<R> Stepped<R>: Sized when R: Sized
@@ -247,7 +255,7 @@ conform<R, T> Stepped<R>: Indexed<T> when R: Indexed<T>
 // Its source from the last item to the first: its `next` is its source's `nextBack`.
 type Reversed<R>(source: R)
 
-def reversed<C: Iterable<R>, R: Backward<T>, T>(source: C): Reversed<R> => Reversed(iterate(source))
+def reverse<C: Iterable<R>, R: Backward<T>, T>(source: C): Reversed<R> => Reversed(iterate(source))
 
 def next<R: Backward<T>, T>(r: Reversed<R>): (T, Reversed<R>)? {
     val (item, before) = nextBack(r.source)?
@@ -514,10 +522,72 @@ def all<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Bool {
     true
 }
 
-def find<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
+// The first item for which `test` is true, or `None`.
+def first<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
     val range = iterate(items)
     for item in range {
         if test(item) { return item }
+    }
+    None
+}
+
+// The last item for which `test` is true, or `None`. An `Indexed` range is indexed from the end and a
+// `Backward` one stepped from the back, each stopping at the first match; any other is stepped to the end.
+def last<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
+    val range = iterate(items)
+    if type R: Indexed<T> {
+        mutable val i = length(range) - 1
+        while i >= 0 {
+            val item = range[i]
+            if test(item) { return item }
+            i = i - 1
+        }
+        return None
+    }
+    if type R: Backward<T> {
+        mutable val remaining = range
+        while val pair = nextBack(remaining) {
+            val (item, before) = pair
+            if test(item) { return item }
+            remaining = before
+        }
+        return None
+    }
+    mutable val result: T? = None
+    for item in range {
+        if test(item) { result = item }
+    }
+    result
+}
+
+// How many items `test` is true for.
+def count<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Int {
+    val range = iterate(items)
+    mutable val n = 0
+    for item in range {
+        if test(item) { n = n + 1 }
+    }
+    n
+}
+
+// The position of the first item `==` to `value`, or `None`.
+def indexOf<C: Iterable<R>, R: Range<T>, T>(items: C, value: T): Int? {
+    val range = iterate(items)
+    mutable val i = 0
+    for item in range {
+        if item == value { return i }
+        i = i + 1
+    }
+    None
+}
+
+// The position of the first item for which `test` is true, or `None`.
+def indexOf<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Int? {
+    val range = iterate(items)
+    mutable val i = 0
+    for item in range {
+        if test(item) { return i }
+        i = i + 1
     }
     None
 }
@@ -572,11 +642,11 @@ def max<C: Iterable<R>, R: Range<T>, T: Ord>(items: C): T? {
 }
 
 // Its items in order, as an array. Equal items keep the order they had.
-def sorted<C: Iterable<R>, R: Range<T>, T: Ord>(range: C): [T] => mergeSorted(array(range), (a: T, b: T) => a < b)
+def sort<C: Iterable<R>, R: Range<T>, T: Ord>(range: C): [T] => mergeSorted(array(range), (a: T, b: T) => a < b)
 
 // Its items in the order of what `key` gives for each, as an array. `key` runs once for each item,
 // and items with equal keys keep the order they had.
-def sortedBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [T] {
+def sortBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [T] {
     val range = iterate(items)
     mutable val keyed: [(K, T)] = []
     for item in range { keyed ~= [(key(item), item)] }
@@ -592,7 +662,7 @@ def sortedBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [
 }
 
 // A value ordered the other way round, for sorting from largest to smallest:
-// `xs.sortedBy(x => Descending(x))`, or `people.sortedBy(p => (Descending(p.age), p.name))`.
+// `xs.sortBy(x => Descending(x))`, or `people.sortBy(p => (Descending(p.age), p.name))`.
 type Descending<T>(value: T)
 
 def compare<T: Ord>(a: Descending<T>, b: Descending<T>): Ordering => compare(b.value, a.value)

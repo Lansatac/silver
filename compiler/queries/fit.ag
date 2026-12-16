@@ -17,7 +17,7 @@ import silver.queries.headers
 type Fit = Fits(steps: Int) | DoesNotFit | Undecided
 
 // Whether a value of type `s` fits where `x` is expected. `Never` fits everything.
-def fit<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId): Fit => db.fitWithin(s, x, 0)
+def fit<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId): Fit => db&.fitWithin(s, x, 0)
 
 private val sumDepth: Int = 16
 
@@ -25,7 +25,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
     if s == x {
         return Fits(0)
     }
-    if !db.decides(s) || !db.decides(x) {
+    if !db&.decides(s) || !db&.decides(x) {
         return Undecided
     }
     if typeOf(db, s) == BuiltinType("Never") {
@@ -33,7 +33,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
     }
     match typeOf(db, x) {
         OptionOf(inner) => {
-            match db.fitWithin(s, inner, depth) {
+            match db&.fitWithin(s, inner, depth) {
                 Fits(steps) => {
                     return Fits(steps + 1)
                 }
@@ -41,7 +41,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
             }
         }
         UnionOf(success, errors) => {
-            match db.fitWithin(s, success, depth) {
+            match db&.fitWithin(s, success, depth) {
                 Fits(steps) => {
                     return Fits(steps + 1)
                 }
@@ -49,7 +49,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
             }
             match typeOf(db, s) {
                 UnionOf(own, ownErrors) => {
-                    if own == success && db.listsAll(errors, ownErrors) {
+                    if own == success && db&.listsAll(errors, ownErrors) {
                         return Fits(1)
                     }
                 }
@@ -58,14 +58,14 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
         }
         NamedOf(item, member, _, args, isInterface) => {
             if member == "" && !isInterface && depth < sumDepth {
-                if val h = db.typeHeader(item) {
+                if val h = db&.typeHeader(item) {
                     for m in h.members {
-                        val of = db.substitute(m.of, item, args)
+                        val of = db&.substitute(m.of, item, args)
                         if of == s {
                             return Fits(1)
                         }
-                        if db.isSum(of) {
-                            match db.fitWithin(s, of, depth + 1) {
+                        if db&.isSum(of) {
+                            match db&.fitWithin(s, of, depth + 1) {
                                 Fits(steps) => {
                                     return Fits(steps + 1)
                                 }
@@ -86,8 +86,8 @@ private def listsAll<X>(mutable db: Db<Tables<X>>, to: [TypeId], from: [TypeId])
     for e in from {
         mutable val found = contains(to, e)
         for t in to {
-            if !found && db.isSum(t) {
-                match db.fitWithin(e, t, sumDepth - 1) {
+            if !found && db&.isSum(t) {
+                match db&.fitWithin(e, t, sumDepth - 1) {
                     Fits(_) => {
                         found = true
                     }
@@ -108,7 +108,7 @@ def isSum<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool => match typeOf(db, t) 
         if member != "" || isInterface {
             return false
         }
-        val h = db.typeHeader(item) ?? return false
+        val h = db&.typeHeader(item) ?? return false
         length(h.members) > 0
     }
     _ => false
@@ -122,7 +122,7 @@ private def decides<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
     if hasParams(db, t) || mentionsSelf(db, t) || namesInterface(db, t) || mentionsUnknown(db, t) || typeSize(db, t) > decidableSize {
         return false
     }
-    db.plainParts(t)
+    db&.plainParts(t)
 }
 
 private def plainParts<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
@@ -132,7 +132,7 @@ private def plainParts<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
         }
         NamedOf(item, member, _, _, _) => {
             if member == "" {
-                val shape = db.shape(item) ?? return false
+                val shape = db&.shape(item) ?? return false
                 if shape.kind == AliasItem {
                     return false
                 }
@@ -141,7 +141,7 @@ private def plainParts<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
         _ => ()
     }
     for p in partsOf(db, t) {
-        if !db.plainParts(p) {
+        if !db&.plainParts(p) {
             return false
         }
     }

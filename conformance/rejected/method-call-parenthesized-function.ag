@@ -1,0 +1,10 @@
+// `(x.f)(args)` calls the value `x.f`, so it reads a field, and a function named `f` isn't one;
+// the error says that `x.f(args)` calls the function.
+type Counter(value: Int)
+
+def scaled(c: Counter, by: Int): Counter => Counter(c.value * by)
+
+def main(): Unit {
+    val c = Counter(1)
+    printl((c.scaled)(2))
+}

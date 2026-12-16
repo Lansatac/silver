@@ -158,12 +158,18 @@ final class Analysis
         return (func in _typing.overloaded) !is null;
     }
 
-    /// The call `f(x, y)` that `x.f(y)` means, or null if `call` isn't one of those. Its callee is
-    /// still the member access, so use `calleeOf` for the function.
-    const(CallExpr)* methodCallOf(Id!Expr call) const
+    /// Whether the method call `call`, `x.f(y)`, is `f(x, y)`, passing its receiver to the function
+    /// `calleeOf` gives, rather than calling a module's function or what a field holds.
+    bool passesReceiver(Id!Expr call) const
     {
-        if (auto method = call in _typing.methodCalls) return *method;
-        return null;
+        return (call in _typing.receiverPassed) !is null;
+    }
+
+    /// For `x&.f(args)` or `f(&x, args)` that means `x = f(x, args)`, the type of `x`; null for
+    /// any other call.
+    const(Type)* fallbackOf(Id!Expr call) const
+    {
+        return call in _typing.fallbacks;
     }
 
     /// The parts of `e` that run every time it does, before it uses their values, in the order

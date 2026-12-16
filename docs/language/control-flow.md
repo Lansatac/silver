@@ -4,7 +4,7 @@
 
 A block `{ ... }` is an expression. Its value is its last expression statement, or `()` if it has none.
 
-A value that nothing uses is an error, wherever it is: a statement in the middle of a block, and also an expression whose value lands where `Unit` is expected, which is the body of a `Unit` function or lambda, a `while` or `for` body, and an `if` without `else`. That reaches through nested blocks and `if` and `match` arms, so each arm is held to it, and the arms need no common type. A value is dropped on purpose with [`_ = ...`](bindings.md#discarding).
+A value that nothing uses is an error, wherever it is: a statement in the middle of a block (an `if` or `match` there is checked arm by arm, so `if c => count(1) else printl("x")` is reported on `count(1)`), and also an expression whose value lands where `Unit` is expected, which is the body of a `Unit` function or lambda, a `while` or `for` body, and an `if` without `else`. That reaches through nested blocks and `if` and `match` arms, so each arm is held to it, and the arms need no common type. A value is dropped on purpose with [`_ = ...`](bindings.md#discarding).
 
 ```silver
 for x in xs { s.add(x) }       // error: `add` gives back a new set, which is unused
@@ -211,6 +211,6 @@ Otherwise `-O` is meant to change only speed: a program that stays within the st
 
 ## Current implementation
 
-- An unused value is `AG0066` wherever it is, statements and `Unit` positions alike. The hint about `&.` isn't built yet.
+- An unused value is `AG0066` wherever it is, statements and `Unit` positions alike. The hint about `&.` is given for a call whose first argument, or receiver, is a `mutable val`, a `mutable` parameter or a field path of one, holding exactly the unused value's type, and not inside a lambda that captures it, when the call with that argument marked would give `()`: it means `x = x.f(...)`, or reaches a function that changes `x` and gives nothing. For a call written out it suggests `f(&x, ...)`, leaving out `...` when there are no other arguments.
 - [`is`](user-types.md#is) is built as described, in `if` and `while` conditions alike; see [User types](user-types.md#current-implementation).
 - An array and an `Interval` each have a loop of their own, which does what their `next` would. A generic function given one for a type parameter steps it through `next`.

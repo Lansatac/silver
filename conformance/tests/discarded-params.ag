@@ -11,7 +11,7 @@ def main(): Unit {
     printl(constant(1, "a"))
 
     mutable val x = 1
-    ignore(mutable x)
+    ignore(&x)
     printl(x)
 
     val zero: (Int) -> Int = _ => 0

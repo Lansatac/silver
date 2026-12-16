@@ -7,5 +7,5 @@ type Box<T>(value: T)
 
 def main(): Unit {
     mutable val n = 2
-    setg(mutable n, None)
+    setg(&n, None)
 }

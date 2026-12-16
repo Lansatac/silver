@@ -5,5 +5,5 @@ def bump(mutable c: Counter): Unit { c.value += 1 }
 
 def main(): Unit {
     mutable val counters = [Counter(0)]
-    counters[0].bump()
+    counters[0]&.bump()
 }

@@ -45,8 +45,8 @@ def main(): Unit {
 
     // Mutable parameters and fields as the target.
     mutable val viaParam: [Int] = []
-    grow(mutable viaParam, 7)
-    grow(mutable viaParam, 8)
+    grow(&viaParam, 7)
+    grow(&viaParam, 8)
     printl(viaParam)
     mutable val holder = Holder([])
     holder.items ~= [length(holder.items), 5]

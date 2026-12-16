@@ -144,13 +144,19 @@ type NodeKind = NoNode
     | RangeLiteral
     // `is`; the value, the pattern.
     | Is
-    // `(`; the callee, then the arguments, each with `mutable` as the token before it if it's written.
+    // `(`; the callee, then the arguments, each with `&` as the token before it if it's marked.
     | Call
+    // `(` of `x.f(args)`, `x&.f(args)`, `x?&.f(args)` or `x?.f(args)`; the callee `x.f`, a Member, an Instantiate
+    // of one or a SafeMember, then the arguments, marked as a Call's are. Which it calls, a
+    // function with `x` as its first argument, a module's function or a field's, is for checking to
+    // decide.
+    | MethodCall
     // `[`; the object, the index.
     | Index
-    // `.`, with the member's name the token after it; the object.
+    // `.`, or `&.` when it's the callee of a MethodCall that passes the object marked `&`, with
+    // the member's name the token after it; the object.
     | Member
-    // `?.`, likewise.
+    // `?.`, or `&.` after a `?` that touches it, in `x?&.f(args)`, likewise.
     | SafeMember
     // `!`; the operand.
     | Assert
@@ -416,6 +422,7 @@ def testedValue(t: Tree, node: Int): Int => child(t, node, 0)
 
 def testedPattern(t: Tree, node: Int): Int => child(t, node, 1)
 
+// Of a Call or MethodCall.
 def callCallee(t: Tree, node: Int): Int => child(t, node, 0)
 
 def callArguments(t: Tree, node: Int): [Int] => childrenFrom(t, node, 1)
@@ -427,8 +434,8 @@ def indexIndex(t: Tree, node: Int): Int => child(t, node, 1)
 // Of a Member or SafeMember.
 def memberObject(t: Tree, node: Int): Int => child(t, node, 0)
 
-// What a Call, Index, Member, SafeMember, Assert, Propagate, With or Instantiate comes after, its
-// first child.
+// What a Call, MethodCall, Index, Member, SafeMember, Assert, Propagate, With or Instantiate comes
+// after, its first child.
 def postfixOperand(t: Tree, node: Int): Int => child(t, node, 0)
 
 def assertOperand(t: Tree, node: Int): Int => child(t, node, 0)
@@ -518,11 +525,23 @@ def isPrivate(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == 
 // Whether a Param, Val or PatternVal is written `mutable`.
 def isMutable(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == KwMutable
 
-// Whether an argument of a Call or a parameter's type in a FunctionType is written `mutable`, which
-// is the token before it.
+// Whether a parameter's type in a FunctionType is written `mutable`, which is the token before it.
 def markedMutable(t: Tree, node: Int): Bool {
     val before = previousToken(t, firstToken(t, node))
     before >= 0 && tokenKind(t, before) == KwMutable
+}
+
+// Whether an argument of a Call or MethodCall is marked `&`, which is the token before it.
+def markedArgument(t: Tree, node: Int): Bool {
+    val before = previousToken(t, firstToken(t, node))
+    before >= 0 && tokenKind(t, before) == Amp
+}
+
+// Whether a MethodCall is written `x&.f(args)`, passing its receiver marked `&`.
+def markedReceiver(t: Tree, call: Int): Bool {
+    val callee = callCallee(t, call)
+    val member = if kind(t, callee) == Instantiate => instantiateName(t, callee) else callee
+    tokenKind(t, mainToken(t, member)) == AmpDot
 }
 
 // Whether an Import is written `forward`.

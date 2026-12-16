@@ -1,0 +1,48 @@
+// Two functions can differ only in which parameters are `mutable`, and the call's marks choose
+// between them: `g.next()` reaches the one that gives the generator after it, on a `val` and a
+// `mutable val` alike, and `g&.next()` or `next(&g)` the one that changes `g`.
+
+type Gen(state: UInt64)
+
+def next(g: Gen): (UInt64, Gen)? => Some((g.state, Gen(g.state * 3 + 1)))
+
+def next(mutable g: Gen): UInt64 {
+    val drawn = g.state
+    g = Gen(g.state * 3 + 1)
+    drawn
+}
+
+// A function value of an overloaded name is the one of exactly its type.
+def apply(f: (Gen) -> (UInt64, Gen)?, g: Gen): (UInt64, Gen)? => f(g)
+def applyInPlace(f: (mutable Gen) -> UInt64, mutable g: Gen): UInt64 => f(&g)
+
+def main(): Unit {
+    val fixed = Gen(1)
+    printl(fixed.next())
+    printl(next(fixed))
+
+    mutable val g = Gen(1)
+    printl(g.next())
+    printl(g.state)
+    printl(g&.next())
+    printl(g.state)
+    printl(next(&g))
+    printl(g.state)
+
+    printl(apply(next, g))
+    printl(applyInPlace(next, &g))
+    val inPlace: (mutable Gen) -> UInt64 = next
+    printl(inPlace(&g))
+    printl(g.state)
+
+    // Nested defs of one name can differ in the same way.
+    def describe(n: Int): String => "pure {n}"
+    def describe(mutable n: Int): String {
+        n += 1
+        "in place {n}"
+    }
+    mutable val n = 1
+    printl(describe(n))
+    printl(describe(&n))
+    printl(n)
+}

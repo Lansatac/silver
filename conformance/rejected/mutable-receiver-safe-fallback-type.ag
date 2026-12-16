@@ -1,0 +1,9 @@
+// With no function changing the value fitting, `x?&.f()` replaces the value in `x` by `f`'s result.
+type Counter(value: Int)
+
+def total(c: Counter): Int => c.value
+
+def main(): Unit {
+    mutable val counter: Counter? = Counter(0)
+    counter?&.total()
+}

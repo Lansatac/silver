@@ -136,7 +136,7 @@ def main(): Unit {
     printl(Pair(Pair(1, 2), Pair(Marker, ())))
 
     mutable val changing = line
-    printl(advance(mutable changing, 2))
+    printl(advance(&changing, 2))
     printl(changing)
     printl(line)
 
@@ -160,8 +160,8 @@ def main(): Unit {
     for change in changes { printl(change(Point(5, 6))) }
     val nudged: (mutable Point, (Int, Int)) -> Point? = nudge
     mutable val place = origin
-    printl(nudged(mutable place, (1, 2)))
-    printl(nudged(mutable place, (0, 2)))
+    printl(nudged(&place, (1, 2)))
+    printl(nudged(&place, (0, 2)))
     printl(place)
 
     mutable val counter = Counter(1, n => n * 2)

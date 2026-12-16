@@ -1,0 +1,18 @@
+// `x&.f(args)` that means `x = x.f(args)` reads `x` before its other arguments and writes it after
+// the call, as a compound assignment reads and writes its place, so an argument can't write the
+// local `x` starts at.
+type Counter(value: Int)
+type Game(score: Counter, best: Counter)
+
+def added(c: Counter, by: Int): Counter => Counter(c.value + by)
+def reset(mutable c: Counter): Int {
+    val was = c.value
+    c = Counter(0)
+    was
+}
+
+def main(): Unit {
+    mutable val game = Game(Counter(1), Counter(2))
+    game.score&.added(reset(&game.best))
+    printl(game)
+}

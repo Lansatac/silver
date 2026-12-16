@@ -1,0 +1,26 @@
+// A `?.` giving `Unit` drops only whether it ran, so it can stand as a statement and as an arm of an
+// `if`, a `match` or a block in the middle of a block, as it can at the end of a Unit block.
+type S(n: Int, u: Unit)
+
+def f(s: S): Unit => printl("f {s.n}")
+
+def run(o: S?, c: Bool): Unit {
+    if c => o?.f() else printl("else")
+    if c => o?.f() else o?.f()
+    { o?.f() }
+    match c {
+        true => o?.f()
+        false => printl("false")
+    }
+    if c => o?.u else printl("else")
+    printl("end")
+}
+
+def main(): Unit {
+    val some: S? = Some(S(1, ()))
+    val none: S? = None
+    run(some, true)
+    run(some, false)
+    run(none, true)
+    run(none, false)
+}

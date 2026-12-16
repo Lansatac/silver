@@ -23,7 +23,7 @@ def main(): Unit {
     mutable val xs = [1, 2, 3]
     (xs[0], xs[2]) = (xs[2], xs[0])
     printl(xs)
-    swapped(mutable xs, 0, 1)
+    swapped(&xs, 0, 1)
     printl(xs)
 
     mutable val p = P(1, 2)

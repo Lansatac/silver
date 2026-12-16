@@ -1,0 +1,1 @@
+AG0037: `counter` is mutable, and a lambda or nested `def` holds only a copy of its value, so it can't be assigned `added`'s result there; keep state a lambda changes in a `Ref`

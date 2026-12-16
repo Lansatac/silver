@@ -76,7 +76,7 @@ A constant can't be a `Ref`, or have a type that contains one. A `Ref` at module
 
 ## Open questions
 
-- Passing a cell's contents as a `mutable` argument, as in `advance(mutable ref)`.
+- Passing a cell's contents as a `&` argument, as in `advance(&ref)`.
 - Assignment forms such as `ref += 1`.
 - A reference that doesn't keep its cell alive, for structures that point back at their owner.
 

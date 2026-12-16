@@ -1,0 +1,9 @@
+// `x.f()` never changes `x`: a function that changes its first argument is called as `x&.f()`.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def main(): Unit {
+    mutable val counter = Counter(0)
+    counter.bump()
+}

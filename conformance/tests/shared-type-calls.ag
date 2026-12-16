@@ -108,9 +108,9 @@ def main(): Unit {
 
     // A mutable argument's type is the type parameter, and a value beside it promotes.
     mutable val slot: Int? = Some(1)
-    setg(mutable slot, 7)
+    setg(&slot, 7)
     printl(slot)
-    setg(mutable slot, None)
+    setg(&slot, None)
     printl(slot)
 
     // A bound gives the element type, and the literal takes it.

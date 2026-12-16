@@ -65,36 +65,36 @@ type Tables(
 
 alias World = Db<Tables>
 
-def numQ(): Query<Tables, Int> => Query(numT, 0, (t, i) => t.nums.at(i), (mutable t, i, v) => t.nums.store(i, v), unset)
+def numQ(): Query<Tables, Int> => Query(numT, 0, (t, i) => t.nums.at(i), (mutable t, i, v) => t.nums&.store(i, v), unset)
 def doubleQ(): Query<Tables, Int> => Query(doubleT, 0, (t, i) => t.doubles.at(i),
-    (mutable t, i, v) => t.doubles.store(i, v), computeDouble)
+    (mutable t, i, v) => t.doubles&.store(i, v), computeDouble)
 def parityQ(): Query<Tables, Int> => Query(parityT, 0, (t, i) => t.parities.at(i),
-    (mutable t, i, v) => t.parities.store(i, v), computeParity)
-def countQ(): Query<Tables, Int> => Query(countT, 0, (t, i) => t.counts.at(i), (mutable t, i, v) => t.counts.store(i, v), unset)
+    (mutable t, i, v) => t.parities&.store(i, v), computeParity)
+def countQ(): Query<Tables, Int> => Query(countT, 0, (t, i) => t.counts.at(i), (mutable t, i, v) => t.counts&.store(i, v), unset)
 def totalQ(): Query<Tables, Int> => Query(totalT, 0, (t, i) => t.totals.at(i),
-    (mutable t, i, v) => t.totals.store(i, v), computeTotal)
-def pingQ(): Query<Tables, Int> => Query(pingT, 100, (t, i) => t.pings.at(i), (mutable t, i, v) => t.pings.store(i, v), computePing)
-def pongQ(): Query<Tables, Int> => Query(pongT, 200, (t, i) => t.pongs.at(i), (mutable t, i, v) => t.pongs.store(i, v), computePong)
-def loopQ(): Query<Tables, Int> => Query(loopT, 5, (t, i) => t.loops.at(i), (mutable t, i, v) => t.loops.store(i, v), computeLoop)
+    (mutable t, i, v) => t.totals&.store(i, v), computeTotal)
+def pingQ(): Query<Tables, Int> => Query(pingT, 100, (t, i) => t.pings.at(i), (mutable t, i, v) => t.pings&.store(i, v), computePing)
+def pongQ(): Query<Tables, Int> => Query(pongT, 200, (t, i) => t.pongs.at(i), (mutable t, i, v) => t.pongs&.store(i, v), computePong)
+def loopQ(): Query<Tables, Int> => Query(loopT, 5, (t, i) => t.loops.at(i), (mutable t, i, v) => t.loops&.store(i, v), computeLoop)
 def evenQ(): Query<Tables, Bool> => Query(evenT, false, (t, i) => t.evens.at(i),
-    (mutable t, i, v) => t.evens.store(i, v), computeEven)
+    (mutable t, i, v) => t.evens&.store(i, v), computeEven)
 def sumEvenQ(): Query<Tables, Int> => Query(sumEvenT, 0, (t, i) => t.sumEvens.at(i),
-    (mutable t, i, v) => t.sumEvens.store(i, v), computeSumEven)
-def headQ(): Query<Tables, Int> => Query(headT, -1, (t, i) => t.heads.at(i), (mutable t, i, v) => t.heads.store(i, v), computeHead)
-def tailQ(): Query<Tables, Int> => Query(tailT, -2, (t, i) => t.tails.at(i), (mutable t, i, v) => t.tails.store(i, v), computeTail)
-def topQ(): Query<Tables, Int> => Query(topT, -3, (t, i) => t.tops.at(i), (mutable t, i, v) => t.tops.store(i, v), computeTop)
-def sideQ(): Query<Tables, Int> => Query(sideT, -4, (t, i) => t.sides.at(i), (mutable t, i, v) => t.sides.store(i, v), computeSide)
+    (mutable t, i, v) => t.sumEvens&.store(i, v), computeSumEven)
+def headQ(): Query<Tables, Int> => Query(headT, -1, (t, i) => t.heads.at(i), (mutable t, i, v) => t.heads&.store(i, v), computeHead)
+def tailQ(): Query<Tables, Int> => Query(tailT, -2, (t, i) => t.tails.at(i), (mutable t, i, v) => t.tails&.store(i, v), computeTail)
+def topQ(): Query<Tables, Int> => Query(topT, -3, (t, i) => t.tops.at(i), (mutable t, i, v) => t.tops&.store(i, v), computeTop)
+def sideQ(): Query<Tables, Int> => Query(sideT, -4, (t, i) => t.sides.at(i), (mutable t, i, v) => t.sides&.store(i, v), computeSide)
 def underQ(): Query<Tables, Int> => Query(underT, -5, (t, i) => t.unders.at(i),
-    (mutable t, i, v) => t.unders.store(i, v), computeUnder)
+    (mutable t, i, v) => t.unders&.store(i, v), computeUnder)
 def firstQ(): Query<Tables, Int> => Query(firstT, -6, (t, i) => t.firsts.at(i),
-    (mutable t, i, v) => t.firsts.store(i, v), computeFirst)
-def midQ(): Query<Tables, Int> => Query(midT, -7, (t, i) => t.mids.at(i), (mutable t, i, v) => t.mids.store(i, v), computeMid)
-def lastQ(): Query<Tables, Int> => Query(lastT, -8, (t, i) => t.lasts.at(i), (mutable t, i, v) => t.lasts.store(i, v), computeLast)
-def hubQ(): Query<Tables, Int> => Query(hubT, -9, (t, i) => t.hubs.at(i), (mutable t, i, v) => t.hubs.store(i, v), computeHub)
+    (mutable t, i, v) => t.firsts&.store(i, v), computeFirst)
+def midQ(): Query<Tables, Int> => Query(midT, -7, (t, i) => t.mids.at(i), (mutable t, i, v) => t.mids&.store(i, v), computeMid)
+def lastQ(): Query<Tables, Int> => Query(lastT, -8, (t, i) => t.lasts.at(i), (mutable t, i, v) => t.lasts&.store(i, v), computeLast)
+def hubQ(): Query<Tables, Int> => Query(hubT, -9, (t, i) => t.hubs.at(i), (mutable t, i, v) => t.hubs&.store(i, v), computeHub)
 def spokeQ(): Query<Tables, Int> => Query(spokeT, -10, (t, i) => t.spokes.at(i),
-    (mutable t, i, v) => t.spokes.store(i, v), computeSpoke)
-def altQ(): Query<Tables, Int> => Query(altT, -11, (t, i) => t.alts.at(i), (mutable t, i, v) => t.alts.store(i, v), computeAlt)
-def rimQ(): Query<Tables, Int> => Query(rimT, -12, (t, i) => t.rims.at(i), (mutable t, i, v) => t.rims.store(i, v), computeRim)
+    (mutable t, i, v) => t.spokes&.store(i, v), computeSpoke)
+def altQ(): Query<Tables, Int> => Query(altT, -11, (t, i) => t.alts.at(i), (mutable t, i, v) => t.alts&.store(i, v), computeAlt)
+def rimQ(): Query<Tables, Int> => Query(rimT, -12, (t, i) => t.rims.at(i), (mutable t, i, v) => t.rims&.store(i, v), computeRim)
 
 def newWorld(): World => newDb(
     Tables(memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(), memo(),
@@ -109,173 +109,173 @@ def newWorld(): World => newDb(
 
 // First asks Mid only while Num(3) isn't 0, and is 7 either way; Mid is Last, and Last is First plus
 // one. So they are a cycle while Num(3) isn't 0, and no cycle once it is.
-def first(mutable db: World, i: Int): Int => db.ask(firstQ(), i)
+def first(mutable db: World, i: Int): Int => db&.ask(firstQ(), i)
 
-def mid(mutable db: World, i: Int): Int => db.ask(midQ(), i)
+def mid(mutable db: World, i: Int): Int => db&.ask(midQ(), i)
 
-def last(mutable db: World, i: Int): Int => db.ask(lastQ(), i)
+def last(mutable db: World, i: Int): Int => db&.ask(lastQ(), i)
 
 def computeFirst(mutable db: World, i: Int): Int {
-    if db.num(3) != 0 {
-        _ = db.mid(i)
+    if db&.num(3) != 0 {
+        _ = db&.mid(i)
     }
     7
 }
 
 def computeMid(mutable db: World, i: Int): Int {
-    val value = db.last(i)
+    val value = db&.last(i)
     value
 }
 
 def computeLast(mutable db: World, i: Int): Int {
-    val value = db.first(i) + 1
+    val value = db&.first(i) + 1
     value
 }
 
 // Hub asks Spoke while Num(3) isn't 0 and Alt while Num(4) isn't 0, and is 7; Spoke and Alt are
 // each Rim, and Rim is Hub plus one. So Spoke is in a cycle only while Num(3) isn't 0, and Alt only
 // while Num(4) isn't.
-def hub(mutable db: World, i: Int): Int => db.ask(hubQ(), i)
+def hub(mutable db: World, i: Int): Int => db&.ask(hubQ(), i)
 
-def spoke(mutable db: World, i: Int): Int => db.ask(spokeQ(), i)
+def spoke(mutable db: World, i: Int): Int => db&.ask(spokeQ(), i)
 
-def alt(mutable db: World, i: Int): Int => db.ask(altQ(), i)
+def alt(mutable db: World, i: Int): Int => db&.ask(altQ(), i)
 
-def rim(mutable db: World, i: Int): Int => db.ask(rimQ(), i)
+def rim(mutable db: World, i: Int): Int => db&.ask(rimQ(), i)
 
 def computeHub(mutable db: World, i: Int): Int {
-    if db.num(3) != 0 {
-        _ = db.spoke(i)
+    if db&.num(3) != 0 {
+        _ = db&.spoke(i)
     }
-    if db.num(4) != 0 {
-        _ = db.alt(i)
+    if db&.num(4) != 0 {
+        _ = db&.alt(i)
     }
     7
 }
 
 def computeSpoke(mutable db: World, i: Int): Int {
-    val value = db.rim(i)
+    val value = db&.rim(i)
     value
 }
 
 def computeAlt(mutable db: World, i: Int): Int {
-    val value = db.rim(i)
+    val value = db&.rim(i)
     value
 }
 
 def computeRim(mutable db: World, i: Int): Int {
-    val value = db.hub(i) + 1
+    val value = db&.hub(i) + 1
     value
 }
 
 // Head asks Tail, which asks Head back: a cycle whose members ask for inputs too.
-def head(mutable db: World, i: Int): Int => db.ask(headQ(), i)
+def head(mutable db: World, i: Int): Int => db&.ask(headQ(), i)
 
-def tail(mutable db: World, i: Int): Int => db.ask(tailQ(), i)
+def tail(mutable db: World, i: Int): Int => db&.ask(tailQ(), i)
 
 def computeHead(mutable db: World, i: Int): Int {
-    val value = db.tail(i) + 100 * db.num(0)
+    val value = db&.tail(i) + 100 * db&.num(0)
     value
 }
 
 def computeTail(mutable db: World, i: Int): Int {
-    val value = db.num(1) + db.head(i)
+    val value = db&.num(1) + db&.head(i)
     value
 }
 
 // Top asks Side, then Under, then Num(0); Side asks Top back; Under asks Side and Num(2). Under is in
 // the cycle through Top, though asking Top first settles Side before Under asks for it.
-def top(mutable db: World, i: Int): Int => db.ask(topQ(), i)
+def top(mutable db: World, i: Int): Int => db&.ask(topQ(), i)
 
-def side(mutable db: World, i: Int): Int => db.ask(sideQ(), i)
+def side(mutable db: World, i: Int): Int => db&.ask(sideQ(), i)
 
-def under(mutable db: World, i: Int): Int => db.ask(underQ(), i)
+def under(mutable db: World, i: Int): Int => db&.ask(underQ(), i)
 
 def computeTop(mutable db: World, i: Int): Int {
-    val value = db.side(i) + db.under(i) + 100 * db.num(0)
+    val value = db&.side(i) + db&.under(i) + 100 * db&.num(0)
     value
 }
 
 def computeSide(mutable db: World, i: Int): Int {
-    val value = db.num(1) + db.top(i)
+    val value = db&.num(1) + db&.top(i)
     value
 }
 
 def computeUnder(mutable db: World, i: Int): Int {
-    val value = db.side(i) + 1000 * db.num(2)
+    val value = db&.side(i) + 1000 * db&.num(2)
     value
 }
 
-def num(mutable db: World, i: Int): Int => db.ask(numQ(), i)
+def num(mutable db: World, i: Int): Int => db&.ask(numQ(), i)
 
-def double(mutable db: World, i: Int): Int => db.ask(doubleQ(), i)
+def double(mutable db: World, i: Int): Int => db&.ask(doubleQ(), i)
 
-def parity(mutable db: World, i: Int): Int => db.ask(parityQ(), i)
+def parity(mutable db: World, i: Int): Int => db&.ask(parityQ(), i)
 
-def count(mutable db: World): Int => db.ask(countQ(), 0)
+def count(mutable db: World): Int => db&.ask(countQ(), 0)
 
-def total(mutable db: World): Int => db.ask(totalQ(), 0)
+def total(mutable db: World): Int => db&.ask(totalQ(), 0)
 
-def ping(mutable db: World, i: Int): Int => db.ask(pingQ(), i)
+def ping(mutable db: World, i: Int): Int => db&.ask(pingQ(), i)
 
-def pong(mutable db: World, i: Int): Int => db.ask(pongQ(), i)
+def pong(mutable db: World, i: Int): Int => db&.ask(pongQ(), i)
 
-def loop(mutable db: World, i: Int): Int => db.ask(loopQ(), i)
+def loop(mutable db: World, i: Int): Int => db&.ask(loopQ(), i)
 
-def even(mutable db: World, i: Int): Bool => db.ask(evenQ(), i)
+def even(mutable db: World, i: Int): Bool => db&.ask(evenQ(), i)
 
-def sumEven(mutable db: World): Int => db.ask(sumEvenQ(), 0)
+def sumEven(mutable db: World): Int => db&.ask(sumEvenQ(), 0)
 
 def setNum(mutable db: World, i: Int, value: Int): Unit {
-    db.set(numQ(), i, value)
+    db&.set(numQ(), i, value)
 }
 
 def setCount(mutable db: World, value: Int): Unit {
-    db.set(countQ(), 0, value)
+    db&.set(countQ(), 0, value)
 }
 
 def computeDouble(mutable db: World, i: Int): Int {
-    val value = db.num(i) * 2
+    val value = db&.num(i) * 2
     value
 }
 
 def computeParity(mutable db: World, i: Int): Int {
-    val value = db.double(i) % 2
+    val value = db&.double(i) % 2
     value
 }
 
 def computeTotal(mutable db: World, _: Int): Int {
     mutable val sum = 0
-    for i in 0..(db.count()) {
-        sum += db.double(i)
+    for i in 0..(db&.count()) {
+        sum += db&.double(i)
     }
     sum
 }
 
 def computePing(mutable db: World, i: Int): Int {
-    val value = 1 + db.pong(i)
+    val value = 1 + db&.pong(i)
     value
 }
 
 def computePong(mutable db: World, i: Int): Int {
-    val value = 10 + db.ping(i)
+    val value = 10 + db&.ping(i)
     value
 }
 
 def computeLoop(mutable db: World, i: Int): Int {
-    val value = 1 + db.loop(i)
+    val value = 1 + db&.loop(i)
     value
 }
 
 def computeEven(mutable db: World, i: Int): Bool {
-    val value = db.num(i) % 2 == 0
+    val value = db&.num(i) % 2 == 0
     value
 }
 
 def computeSumEven(mutable db: World, _: Int): Int {
     mutable val n = 0
-    for i in 0..(db.count()) {
-        if db.even(i) {
+    for i in 0..(db&.count()) {
+        if db&.even(i) {
             n += 1
         }
     }
@@ -285,189 +285,189 @@ def computeSumEven(mutable db: World, _: Int): Int {
 def worldOf(n: Int): World {
     mutable val db = newWorld()
     for i in 0..n {
-        db.setNum(i, i)
+        db&.setNum(i, i)
     }
-    db.setCount(n)
+    db&.setCount(n)
     db
 }
 
 // Runs `work` and says how many queries were worked out while it ran.
 def ran(mutable db: World, work: (mutable World) -> Unit): Int {
     val before = executed(db)
-    work(mutable db)
+    work(&db)
     executed(db) - before
 }
 
 def askTotal(mutable db: World): Unit {
-    _ = db.total()
+    _ = db&.total()
 }
 
 test "the first ask works out everything it needs, and the answer is right" {
     mutable val db = worldOf(3)
-    expect(db.total() == 6)
+    expect(db&.total() == 6)
     expect(executed(db) == 4)
 }
 
 test "nothing runs when nothing changed" {
     mutable val db = worldOf(4)
-    _ = db.total()
-    expect(db.ran(askTotal) == 0)
-    expect(db.total() == 12)
+    _ = db&.total()
+    expect(db&.ran(askTotal) == 0)
+    expect(db&.total() == 12)
 }
 
 test "nothing runs when an input is set to a value equal to the old one" {
     mutable val db = worldOf(4)
-    _ = db.total()
-    db.setNum(2, 2)
-    db.setCount(4)
-    expect(db.ran(askTotal) == 0)
-    expect(db.total() == 12)
+    _ = db&.total()
+    db&.setNum(2, 2)
+    db&.setCount(4)
+    expect(db&.ran(askTotal) == 0)
+    expect(db&.total() == 12)
 }
 
 test "an input changed and changed back before asking reruns only what asked for it directly" {
     mutable val db = worldOf(4)
-    _ = db.total()
-    db.setNum(1, 50)
-    db.setNum(1, 1)
+    _ = db&.total()
+    db&.setNum(1, 50)
+    db&.setNum(1, 1)
     // Double(1) is worked out again and is the same as before, so Total isn't.
-    expect(db.ran(askTotal) == 1)
-    expect(db.total() == 12)
+    expect(db&.ran(askTotal) == 1)
+    expect(db&.total() == 12)
 }
 
 test "a changed input reruns what asked for it, directly or through others, and no more" {
     mutable val db = worldOf(4)
-    _ = db.total()
-    db.setNum(2, 10)
+    _ = db&.total()
+    db&.setNum(2, 10)
     // Double(2), then Total, which asked for it.
-    expect(db.ran(askTotal) == 2)
-    expect(db.total() == 0 + 2 + 20 + 6)
+    expect(db&.ran(askTotal) == 2)
+    expect(db&.total() == 0 + 2 + 20 + 6)
 }
 
 test "an answer that comes out equal stops the change there" {
     mutable val db = worldOf(3)
-    expect(db.sumEven() == 2)
+    expect(db&.sumEven() == 2)
     // 0 becomes 2: Even(0) is worked out again, comes out true as before, and SumEven isn't.
-    db.setNum(0, 2)
-    expect(db.ran(sumEvenAsk) == 1)
-    expect(db.sumEven() == 2)
+    db&.setNum(0, 2)
+    expect(db&.ran(sumEvenAsk) == 1)
+    expect(db&.sumEven() == 2)
     // 2 becomes 3: Even(2) changes, so SumEven is worked out again.
-    db.setNum(2, 3)
-    expect(db.ran(sumEvenAsk) == 2)
-    expect(db.sumEven() == 1)
+    db&.setNum(2, 3)
+    expect(db&.ran(sumEvenAsk) == 2)
+    expect(db&.sumEven() == 1)
 }
 
 def sumEvenAsk(mutable db: World): Unit {
-    _ = db.sumEven()
+    _ = db&.sumEven()
 }
 
 test "a change through a chain stops at the first answer that is equal" {
     mutable val db = worldOf(2)
-    expect(db.parity(1) == 0)
-    db.setNum(1, 7)
+    expect(db&.parity(1) == 0)
+    db&.setNum(1, 7)
     // Double(1) is worked out and differs, so Parity(1) is, and its answer is the same.
-    expect(db.ran(parityAsk) == 2)
-    expect(db.parity(1) == 0)
-    expect(db.ran(parityAsk) == 0)
+    expect(db&.ran(parityAsk) == 2)
+    expect(db&.parity(1) == 0)
+    expect(db&.ran(parityAsk) == 0)
 }
 
 def parityAsk(mutable db: World): Unit {
-    _ = db.parity(1)
+    _ = db&.parity(1)
 }
 
 test "an answer nothing asks for any more isn't worked out again" {
     mutable val db = worldOf(4)
-    expect(db.total() == 12)
-    db.setCount(2)
-    expect(db.total() == 2)
+    expect(db&.total() == 12)
+    db&.setCount(2)
+    expect(db&.total() == 2)
     // Num(3) feeds only Double(3), which Total no longer asks for.
-    db.setNum(3, 99)
-    expect(db.ran(askTotal) == 0)
+    db&.setNum(3, 99)
+    expect(db&.ran(askTotal) == 0)
     // Asking for it directly does work it out.
-    expect(db.double(3) == 198)
+    expect(db&.double(3) == 198)
     // And it is asked for again when the count grows.
-    db.setCount(4)
-    expect(db.total() == 0 + 2 + 4 + 198)
+    db&.setCount(4)
+    expect(db&.total() == 0 + 2 + 4 + 198)
 }
 
 test "every member of a cycle answers what its own table declares: a cycle of two" {
     mutable val db = worldOf(0)
     // Ping asks Pong, which asks Ping: both are in the cycle, so Ping is 100 and Pong 200.
-    expect(db.ping(0) == 100)
-    expect(db.pong(0) == 200)
+    expect(db&.ping(0) == 100)
+    expect(db&.pong(0) == 200)
     expect(executed(db) == 2)
     // Asking again, from the other end, works nothing out.
-    expect(db.ran(pingAsk) == 0)
+    expect(db&.ran(pingAsk) == 0)
 }
 
 def pingAsk(mutable db: World): Unit {
-    _ = db.ping(0)
-    _ = db.pong(0)
+    _ = db&.ping(0)
+    _ = db&.pong(0)
 }
 
 test "a cycle of two asked from the other end answers the same" {
     mutable val db = worldOf(0)
-    expect(db.pong(3) == 200)
-    expect(db.ping(3) == 100)
+    expect(db&.pong(3) == 200)
+    expect(db&.ping(3) == 100)
 }
 
 test "a query that asks for itself answers what its table declares: a cycle of one" {
     mutable val db = worldOf(0)
-    expect(db.loop(0) == 5)
-    expect(db.loop(1) == 5)
+    expect(db&.loop(0) == 5)
+    expect(db&.loop(1) == 5)
     expect(executed(db) == 2)
 }
 
 test "a cycle is the same answer after an unrelated input changes" {
     mutable val db = worldOf(1)
-    expect(db.ping(0) == 100)
-    db.setNum(0, 9)
-    expect(db.ping(0) == 100)
-    expect(db.pong(0) == 200)
+    expect(db&.ping(0) == 100)
+    db&.setNum(0, 9)
+    expect(db&.ping(0) == 100)
+    expect(db&.pong(0) == 200)
 }
 
 // Asks Top, Side and Under, starting with the one `start` names (0, 1 or 2), and gives their
 // answers in that order.
 def topSideUnder(mutable db: World, start: Int): [Int] {
     if start == 1 {
-        _ = db.side(0)
+        _ = db&.side(0)
     } else if start == 2 {
-        _ = db.under(0)
+        _ = db&.under(0)
     }
-    [db.top(0), db.side(0), db.under(0)]
+    [db&.top(0), db&.side(0), db&.under(0)]
 }
 
 // The same for First, Mid and Last.
 def firstMidLast(mutable db: World, start: Int): [Int] {
     if start == 1 {
-        _ = db.mid(0)
+        _ = db&.mid(0)
     } else if start == 2 {
-        _ = db.last(0)
+        _ = db&.last(0)
     }
-    [db.first(0), db.mid(0), db.last(0)]
+    [db&.first(0), db&.mid(0), db&.last(0)]
 }
 
 // The same for Hub, Spoke, Alt and Rim, with `start` up to 3.
 def hubSpokeAltRim(mutable db: World, start: Int): [Int] {
     if start == 1 {
-        _ = db.spoke(0)
+        _ = db&.spoke(0)
     } else if start == 2 {
-        _ = db.alt(0)
+        _ = db&.alt(0)
     } else if start == 3 {
-        _ = db.rim(0)
+        _ = db&.rim(0)
     }
-    [db.hub(0), db.spoke(0), db.alt(0), db.rim(0)]
+    [db&.hub(0), db&.spoke(0), db&.alt(0), db&.rim(0)]
 }
 
 def firstMidLastWorld(n: Int): World {
     mutable val db = newWorld()
-    db.setNum(3, n)
+    db&.setNum(3, n)
     db
 }
 
 def hubWorld(spokes: Int, alts: Int): World {
     mutable val db = newWorld()
-    db.setNum(3, spokes)
-    db.setNum(4, alts)
+    db&.setNum(3, spokes)
+    db&.setNum(4, alts)
     db
 }
 
@@ -476,118 +476,118 @@ test "every member of a cycle answers its own cycle value, whichever member is a
         // Asking Top first settles Side, in the cycle, before Under asks for it: Under is a member
         // because Top is still being worked out, not because it found anything running.
         mutable val db = worldOf(3)
-        expect(db.topSideUnder(start) == [-3, -4, -5])
+        expect(db&.topSideUnder(start) == [-3, -4, -5])
         mutable val other = firstMidLastWorld(1)
-        expect(other.firstMidLast(start) == [-6, -7, -8])
+        expect(other&.firstMidLast(start) == [-6, -7, -8])
     }
 }
 
 def headTailWorld(a: Int, b: Int): World {
     mutable val db = worldOf(2)
-    db.setNum(0, a)
-    db.setNum(1, b)
+    db&.setNum(0, a)
+    db&.setNum(1, b)
     db
 }
 
 test "a cycle worked out again after its inputs change answers as a fresh database asked in the other order" {
     mutable val db = headTailWorld(1, 1)
-    expect(db.head(0) == -1)
-    expect(db.tail(0) == -2)
-    db.setNum(0, 2)
-    db.setNum(1, 2)
+    expect(db&.head(0) == -1)
+    expect(db&.tail(0) == -2)
+    db&.setNum(0, 2)
+    db&.setNum(1, 2)
     mutable val fresh = headTailWorld(2, 2)
-    val freshTail = fresh.tail(0)
-    val freshHead = fresh.head(0)
+    val freshTail = fresh&.tail(0)
+    val freshHead = fresh&.head(0)
     expect(freshHead == -1 && freshTail == -2)
     // Checking Head works out Tail again inside it, and both stay in the cycle.
-    expect(db.head(0) == freshHead)
-    expect(db.tail(0) == freshTail)
+    expect(db&.head(0) == freshHead)
+    expect(db&.tail(0) == freshTail)
     // Nor stay that way after an unrelated edit.
-    db.setCount(7)
-    expect(db.head(0) == freshHead)
-    expect(db.tail(0) == freshTail)
+    db&.setCount(7)
+    expect(db&.head(0) == freshHead)
+    expect(db&.tail(0) == freshTail)
 }
 
 test "a cycle member worked out again in a check, when only it changed, stays in the cycle" {
     mutable val db = headTailWorld(1, 1)
-    expect(db.head(0) == -1)
-    db.setNum(1, 2)
+    expect(db&.head(0) == -1)
+    db&.setNum(1, 2)
     mutable val fresh = headTailWorld(1, 2)
-    val freshHead = fresh.head(0)
-    val freshTail = fresh.tail(0)
-    expect(db.head(0) == freshHead)
-    expect(db.tail(0) == freshTail)
+    val freshHead = fresh&.head(0)
+    val freshTail = fresh&.tail(0)
+    expect(db&.head(0) == freshHead)
+    expect(db&.tail(0) == freshTail)
 }
 
 test "an answer worked out in a check from one that passed only by assuming the check keeps nothing old" {
     mutable val db = worldOf(3)
-    db.setNum(1, 1)
+    db&.setNum(1, 1)
     // Side first: Top and Under are worked out inside it, and all three are in the cycle.
-    expect(db.side(0) == -4)
-    db.setNum(2, 5)
-    db.setNum(0, 7)
+    expect(db&.side(0) == -4)
+    db&.setNum(2, 5)
+    db&.setNum(0, 7)
     // Checking Top passes Side only by assuming Top, works Under out again, then finds Top stale;
     // what passed or was worked out by assuming Top is checked again, and all three stay members.
-    _ = db.top(0)
-    expect(db.topSideUnder(0) == [-3, -4, -5])
+    _ = db&.top(0)
+    expect(db&.topSideUnder(0) == [-3, -4, -5])
 }
 
 test "checking an old answer while a query is worked out doesn't count as that query asking" {
     mutable val db = worldOf(3)
-    expect(db.sumEven() == 2)
+    expect(db&.sumEven() == 2)
     // Even(0) changes, so SumEven is worked out again and checks Even(1) and Even(2) on the way,
     // which ask Num(1) and Num(2). SumEven itself asked only Count and the Evens.
-    db.setNum(0, 3)
-    expect(db.sumEven() == 1)
+    db&.setNum(0, 3)
+    expect(db&.sumEven() == 1)
     // Num(1) stays odd: Even(1) is worked out again and is equal, so SumEven isn't.
-    db.setNum(1, 5)
-    expect(db.ran(sumEvenAsk) == 1)
-    expect(db.sumEven() == 1)
+    db&.setNum(1, 5)
+    expect(db&.ran(sumEvenAsk) == 1)
+    expect(db&.sumEven() == 1)
 }
 
 test "a cycle of one isn't worked out again after an unrelated input changes" {
     mutable val db = worldOf(1)
-    expect(db.loop(0) == 5)
-    db.setNum(0, 9)
-    expect(db.ran(loopAsk) == 0)
-    expect(db.loop(0) == 5)
+    expect(db&.loop(0) == 5)
+    db&.setNum(0, 9)
+    expect(db&.ran(loopAsk) == 0)
+    expect(db&.loop(0) == 5)
 }
 
 def loopAsk(mutable db: World): Unit {
-    _ = db.loop(0)
+    _ = db&.loop(0)
 }
 
 test "a cycle of two keeps its answers after an unrelated input changes, whichever end is asked" {
     mutable val db = worldOf(1)
-    expect(db.pong(0) == 200)
-    db.setNum(0, 9)
+    expect(db&.pong(0) == 200)
+    db&.setNum(0, 9)
     // Nothing either asked for changed, so neither is worked out and both answer as before.
-    expect(db.ran(pingAsk) == 0)
-    expect(db.ping(0) == 100)
-    expect(db.pong(0) == 200)
+    expect(db&.ran(pingAsk) == 0)
+    expect(db&.ping(0) == 100)
+    expect(db&.pong(0) == 200)
 }
 
 test "a cycle's members answer as a fresh database once the cycle is gone" {
     mutable val db = firstMidLastWorld(1)
-    expect(db.first(0) == -6)
-    expect(db.last(0) == -8)
+    expect(db&.first(0) == -6)
+    expect(db&.last(0) == -8)
     // First stops asking Mid: its answer, 7, differs from its cycle value, so Last's and Mid's
     // checks find it changed.
-    db.setNum(3, 0)
+    db&.setNum(3, 0)
     mutable val fresh = firstMidLastWorld(0)
-    expect(fresh.last(0) == 8)
-    expect(db.last(0) == fresh.last(0))
-    expect(db.mid(0) == fresh.mid(0))
-    expect(db.first(0) == 7)
+    expect(fresh&.last(0) == 8)
+    expect(db&.last(0) == fresh&.last(0))
+    expect(db&.mid(0) == fresh&.mid(0))
+    expect(db&.first(0) == 7)
 }
 
 test "a cycle keeps its answers after an unrelated input changes, whichever member is asked first" {
     for start in 0..3 {
         mutable val db = firstMidLastWorld(1)
-        expect(db.firstMidLast(0) == [-6, -7, -8])
-        db.setNum(5, 42)
+        expect(db&.firstMidLast(0) == [-6, -7, -8])
+        db&.setNum(5, 42)
         val before = executed(db)
-        expect(db.firstMidLast(start) == [-6, -7, -8])
+        expect(db&.firstMidLast(start) == [-6, -7, -8])
         expect(executed(db) == before)
     }
 }
@@ -595,27 +595,27 @@ test "a cycle keeps its answers after an unrelated input changes, whichever memb
 test "a cycle that forms while an old answer is checked takes in every member, whichever is asked first" {
     for start in 0..3 {
         mutable val db = firstMidLastWorld(0)
-        expect(db.firstMidLast(1) == [7, 8, 8])
-        db.setNum(3, 1)
+        expect(db&.firstMidLast(1) == [7, 8, 8])
+        db&.setNum(3, 1)
         // Asking First first works it out again, and it asks Mid, whose old answer is checked:
         // Last's check finds First being worked out, so Last is worked out again inside Mid's
         // check, and then Mid, which finds Last already settled in a cycle that isn't closed yet.
-        expect(db.firstMidLast(start) == [-6, -7, -8])
+        expect(db&.firstMidLast(start) == [-6, -7, -8])
         mutable val fresh = firstMidLastWorld(1)
-        expect(fresh.firstMidLast(start) == [-6, -7, -8])
+        expect(fresh&.firstMidLast(start) == [-6, -7, -8])
     }
 }
 
 test "a member that leaves a cycle which goes on answers as a fresh database does" {
     for start in 0..4 {
         mutable val db = hubWorld(1, 1)
-        expect(db.hubSpokeAltRim(0) == [-9, -10, -11, -12])
+        expect(db&.hubSpokeAltRim(0) == [-9, -10, -11, -12])
         // Hub stops asking Spoke but still asks Alt: Spoke is out of the cycle, and is Rim's cycle
         // value, though nothing Spoke asked for changed.
-        db.setNum(3, 0)
-        expect(db.hubSpokeAltRim(start) == [-9, -12, -11, -12])
+        db&.setNum(3, 0)
+        expect(db&.hubSpokeAltRim(start) == [-9, -12, -11, -12])
         mutable val fresh = hubWorld(0, 1)
-        expect(fresh.hubSpokeAltRim(start) == [-9, -12, -11, -12])
+        expect(fresh&.hubSpokeAltRim(start) == [-9, -12, -11, -12])
     }
 }
 
@@ -630,18 +630,18 @@ type GraphTables(edges: Memo<Int>, nodes: Memo<Int>)
 
 alias Graph = Db<GraphTables>
 
-def edgesQ(): Query<GraphTables, Int> => Query(edgesT, 0, (t, i) => t.edges.at(i), (mutable t, i, v) => t.edges.store(i, v), unset)
+def edgesQ(): Query<GraphTables, Int> => Query(edgesT, 0, (t, i) => t.edges.at(i), (mutable t, i, v) => t.edges&.store(i, v), unset)
 def nodeQ(): Query<GraphTables, Int> => Query(nodeT, -1, (t, i) => t.nodes.at(i),
-    (mutable t, i, v) => t.nodes.store(i, v), computeNode)
+    (mutable t, i, v) => t.nodes&.store(i, v), computeNode)
 
 def newGraph(): Graph => newDb(GraphTables(memo(), memo()), [entry(edgesQ()), entry(nodeQ())])
 
-def edges(mutable db: Graph, i: Int): Int => db.ask(edgesQ(), i)
+def edges(mutable db: Graph, i: Int): Int => db&.ask(edgesQ(), i)
 
-def node(mutable db: Graph, i: Int): Int => db.ask(nodeQ(), i)
+def node(mutable db: Graph, i: Int): Int => db&.ask(nodeQ(), i)
 
 def setEdges(mutable db: Graph, i: Int, mask: Int): Unit {
-    db.set(edgesQ(), i, mask)
+    db&.set(edgesQ(), i, mask)
 }
 
 def hasEdge(mask: Int, j: Int): Bool {
@@ -655,11 +655,11 @@ def hasEdge(mask: Int, j: Int): Bool {
 def fold(value: Int, answer: Int): Int => (value * 7 + answer + 3) % 100003
 
 def computeNode(mutable db: Graph, i: Int): Int {
-    val mask = db.edges(i)
+    val mask = db&.edges(i)
     mutable val value = i + 1
     for j in 0..16 {
         if hasEdge(mask, j) {
-            value = fold(value, db.node(j))
+            value = fold(value, db&.node(j))
         }
     }
     value
@@ -731,7 +731,7 @@ def askAll(mutable db: Graph, n: Int, start: Int): [Int] {
     }
     for k in 0..n {
         val i = (start + k) % n
-        answers[i] = db.node(i)
+        answers[i] = db&.node(i)
     }
     answers
 }
@@ -739,7 +739,7 @@ def askAll(mutable db: Graph, n: Int, start: Int): [Int] {
 def graphOf(masks: [Int]): Graph {
     mutable val db = newGraph()
     for i in 0..length(masks) {
-        db.setEdges(i, masks[i])
+        db&.setEdges(i, masks[i])
     }
     db
 }
@@ -751,7 +751,7 @@ test "a node asked after its cycle's head has finished, while the cycle's outerm
     expect(expected(masks) == [-1, -1, -1, -1])
     for start in 0..4 {
         mutable val db = graphOf(masks)
-        expect(db.askAll(4, start) == [-1, -1, -1, -1], "asking node {start} first")
+        expect(db&.askAll(4, start) == [-1, -1, -1, -1], "asking node {start} first")
     }
 }
 
@@ -761,10 +761,10 @@ test "a node asking an answer whose cycle was found inside a check that then fai
     // Node 2 is worked out, and Node 3 asks Node 0, through which it reaches Node 2: all four are
     // one cycle.
     mutable val db = graphOf([2, 0, 10, 1])
-    _ = db.askAll(4, 0)
-    db.setEdges(1, 5)
+    _ = db&.askAll(4, 0)
+    db&.setEdges(1, 5)
     expect(expected([2, 5, 10, 1]) == [-1, -1, -1, -1])
-    expect(db.askAll(4, 2) == [-1, -1, -1, -1])
+    expect(db&.askAll(4, 2) == [-1, -1, -1, -1])
 }
 
 def denseAfterEdit(n: Int): Int {
@@ -777,10 +777,10 @@ def denseAfterEdit(n: Int): Int {
         masks ~= [all - 1]
     }
     mutable val db = graphOf(masks)
-    _ = db.askAll(n, 0)
-    db.setEdges(n - 1, all - 2)
+    _ = db&.askAll(n, 0)
+    db&.setEdges(n - 1, all - 2)
     val before = executed(db)
-    _ = db.askAll(n, 0)
+    _ = db&.askAll(n, 0)
     executed(db) - before
 }
 
@@ -812,27 +812,27 @@ def differential(trials: Int, n: Int, edits: Int): String {
         }
         for start in 0..n {
             mutable val fresh = graphOf(masks)
-            val got = fresh.askAll(n, start)
+            val got = fresh&.askAll(n, start)
             if got != expected(masks) {
                 return "trial {trial}, fresh from {start}: masks {masks}, got {got}, expected {expected(masks)}"
             }
         }
         mutable val db = graphOf(masks)
-        db.setEdges(n, 0)
+        db&.setEdges(n, 0)
         seed = nextRandom(seed)
-        _ = db.askAll(n, (seed / 65536) % n)
+        _ = db&.askAll(n, (seed / 65536) % n)
         for edit in 0..edits {
             val before = masks
             seed = nextRandom(seed)
             val kind = (seed / 65536) % 6
             if kind == 0 {
                 // An input nothing asks for changes.
-                db.setEdges(n, edit + 1)
+                db&.setEdges(n, edit + 1)
             } else if kind == 1 {
                 // A node's edges are set to what they were.
                 seed = nextRandom(seed)
                 val i = (seed / 65536) % n
-                db.setEdges(i, masks[i])
+                db&.setEdges(i, masks[i])
             } else {
                 seed = nextRandom(seed)
                 val flips = 1 + (seed / 65536) % 3
@@ -846,7 +846,7 @@ def differential(trials: Int, n: Int, edits: Int): String {
                         bit *= 2
                     }
                     masks[i] = if hasEdge(masks[i], flip) => masks[i] - bit else masks[i] + bit
-                    db.setEdges(i, masks[i])
+                    db&.setEdges(i, masks[i])
                 }
             }
             seed = nextRandom(seed)
@@ -856,14 +856,14 @@ def differential(trials: Int, n: Int, edits: Int): String {
             val want = expected(masks)
             for k in 0..asked {
                 val i = (start + k) % n
-                val got = db.node(i)
+                val got = db&.node(i)
                 if got != want[i] {
                     return "trial {trial}, edit {edit}: masks {before} then {masks}, asking {asked} from {start}, node {i} is {got}, expected {want}"
                 }
             }
             val runs = executed(db)
             for k in 0..asked {
-                _ = db.node((start + k) % n)
+                _ = db&.node((start + k) % n)
             }
             if executed(db) != runs {
                 return "trial {trial}, edit {edit}: asking again with nothing edited worked {executed(db) - runs} out"
@@ -897,10 +897,10 @@ def loopNanos(): Int {
 // unrelated input changes, asking again checks every answer and works none out.
 test "verifying 100,000 unchanged answers is fast" {
     mutable val db = worldOf(100000)
-    db.setNum(100000, 0)
-    db.setCount(100000)
-    _ = db.total()
-    db.setNum(100000, 1)
+    db&.setNum(100000, 0)
+    db&.setCount(100000)
+    _ = db&.total()
+    db&.setNum(100000, 1)
     val before = executed(db)
     mutable val baseline = loopNanos()
     for _ in 0..4 {
@@ -908,7 +908,7 @@ test "verifying 100,000 unchanged answers is fast" {
         if again < baseline { baseline = again }
     }
     val started = monotonicNanos()
-    _ = db.total()
+    _ = db&.total()
     val spent = monotonicNanos() - started
     expect(executed(db) == before)
     // Optimized it takes under 12 ms and fails at about 36 to 40 ms (or, where a build runs code

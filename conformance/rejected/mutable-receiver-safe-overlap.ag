@@ -1,0 +1,13 @@
+// An argument marked `&` can't be the place the receiver changes.
+type Counter(value: Int)
+
+def pour(mutable from: Counter, mutable into: Counter): Unit {
+    into.value += from.value
+}
+
+def main(): Unit {
+    mutable val counter: Counter? = Counter(0)
+    mutable val other = Counter(1)
+    counter?&.pour(&other)
+    other&.pour(&other)
+}

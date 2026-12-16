@@ -1,0 +1,42 @@
+// `x?&.f(args)` with no `f` that changes its first argument replaces the value in `x` with `f`'s
+// result, here for values that hold arrays: on a local, a field, a `mutable` parameter, and with an
+// argument that reads `x`.
+
+type Counter(value: Int, xs: [Int])
+type Game(c: Counter?)
+
+def added(c: Counter, by: Int): Counter => Counter(c.value + by, c.xs ~ [by])
+
+def addedSeen(c: Counter, seen: Counter?): Counter => Counter(c.value + (seen?.value ?? 100), c.xs ~ [0])
+
+def inParam(mutable c: Counter?): Unit { c?&.added(5) }
+
+def main(): Unit {
+    mutable val alone: Counter? = Counter(1, [5])
+    alone?&.added(3)
+    printl(alone)
+
+    mutable val c: Counter? = Counter(1, [])
+    val kept = c
+    c?&.added(3)
+    printl(c)
+    printl(kept)
+
+    inParam(&c)
+    printl(c)
+
+    mutable val g = Game(Counter(1, [1]))
+    g.c?&.added(2)
+    printl(g)
+
+    c?&.addedSeen(c)
+    printl(c)
+
+    mutable val none: Counter? = None
+    none?&.added(1)
+    inParam(&none)
+    printl(none)
+
+    for i in 0..3 { c?&.added(i) }
+    printl(c)
+}

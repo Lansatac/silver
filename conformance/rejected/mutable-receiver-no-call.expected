@@ -1,0 +1,1 @@
+AG0001: expected `(`, since `&.` calls a function, but got `}`

@@ -626,14 +626,14 @@ final class Evaluator
                 {
                     auto buffer = value.as!BytesValue.buffer;
                     if (buffer is null) return;
-                    if (change < 0 && buffer.count <= 0) throw new Error("An array's count was lowered below zero");
+                    if (change < 0 && buffer.count <= 0) throw countBelowZero();
                     buffer.count += change;
                 }
                 else if (value.has!ArrayValue)
                 {
                     auto buffer = value.as!ArrayValue.buffer;
                     if (buffer is null) return;
-                    if (change < 0 && buffer.count <= 0) throw new Error("An array's count was lowered below zero");
+                    if (change < 0 && buffer.count <= 0) throw countBelowZero();
                     buffer.count += change;
                 }
                 return;
@@ -659,6 +659,12 @@ final class Evaluator
         if (value.has!Jump) return value;
         count(value, countedIn(e.type), 1);
         return value;
+    }
+
+    /// A count that nothing held was lowered, which the counts put in the Core got wrong.
+    private static CompilerFault countBelowZero()
+    {
+        return new CompilerFault("an array's count was lowered below zero, so the counts in the Core are wrong");
     }
 
     /// What's at a place, which then no longer holds it. An element is only taken out of a buffer

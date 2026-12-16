@@ -1,5 +1,5 @@
 // What may read a place in a call that changes it: a result named first, another place, a field
-// apart from the one changed, the call's own `mutable` arguments, a later argument, and a lambda.
+// apart from the one changed, the call's own `&` arguments, a later argument, and a lambda.
 type Lexer(pos: Int)
 type Parser(lexer: Lexer, depth: Int)
 type Node(start: Int, size: Int)
@@ -30,15 +30,15 @@ def main(): Unit {
     mutable val q = Parser(Lexer(100), 0)
     val start = 0
 
-    val function = p.parseFunction()
+    val function = p&.parseFunction()
     printl(make(p, start, function))
 
-    printl(make(p, start, q.parseFunction()))
-    printl(pair(p.depth, p.lexer.advance()))
+    printl(make(p, start, q&.parseFunction()))
+    printl(pair(p.depth, p.lexer&.advance()))
     printl(p)
-    printl(step(mutable p, p.depth + 3))
-    printl(p.step(p.lexer.pos))
-    printl(pair(p.parseFunction(), p.lexer.pos))
-    printl(later(x => x * 2, p.parseFunction()))
+    printl(step(&p, p.depth + 3))
+    printl(p&.step(p.lexer.pos))
+    printl(pair(p&.parseFunction(), p.lexer.pos))
+    printl(later(x => x * 2, p&.parseFunction()))
     printl(p)
 }

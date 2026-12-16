@@ -1,0 +1,1 @@
+AG0053: `xs&.map(...)` means `xs = xs.map(...)` here, since no `map` that changes its first argument fits, and `map` gives `Mapped<[Int], Int, Int>`, not `[Int]`

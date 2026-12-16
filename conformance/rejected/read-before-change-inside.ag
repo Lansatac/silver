@@ -8,7 +8,7 @@ def parseFunction(mutable p: Parser): Int {
     p.lexer.pos
 }
 
-def parse(mutable p: Parser): Int => parseFunction(mutable p)
+def parse(mutable p: Parser): Int => parseFunction(&p)
 
 def make(p: Parser, start: Int, end: Int): Node => Node(start, end - p.lexer.pos)
 
@@ -26,5 +26,5 @@ def advance(mutable l: Lexer): Int {
 def main(): Unit {
     mutable val p = Parser(Lexer(0), 0)
     val start = 0
-    printl(span(spanFrom(p, start), parse(mutable p)))
+    printl(span(spanFrom(p, start), parse(&p)))
 }

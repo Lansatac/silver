@@ -1,0 +1,9 @@
+// `x?` gives a value, which isn't a place, so `(x?)&.f()` can't change what `x` holds.
+type Counter(value: Int)
+
+def bump(mutable c: Counter): Unit { c.value += 1 }
+
+def main(): Unit ! String {
+    mutable val counter: Counter ! String = Counter(0)
+    (counter?)&.bump()
+}

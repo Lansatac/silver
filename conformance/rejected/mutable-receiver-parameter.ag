@@ -3,7 +3,7 @@ type Counter(value: Int)
 
 def bump(mutable c: Counter): Unit { c.value += 1 }
 
-def touch(c: Counter): Unit { c.bump() }
+def touch(c: Counter): Unit { c&.bump() }
 
 def main(): Unit {
     touch(Counter(0))

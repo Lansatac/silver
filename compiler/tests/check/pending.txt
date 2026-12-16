@@ -21,8 +21,6 @@ rejected/import-own-listed-function
 
 # A function declared in a body, and overloads of one (silver-ynm4.9).
 rejected/nested-overload-duplicate
-rejected/nested-overload-mutable-duplicate
-rejected/overload-mutable-duplicate
 
 # A sum's shared fields: what its markers give them and what its members' fields are
 # (silver-ynm4.5), and the types of the values given (silver-ynm4.13).
@@ -79,6 +77,11 @@ rejected/argument-count-receiver
 rejected/interval-method-call
 rejected/interval-value-other-type
 rejected/method-range-literal-field
+rejected/mutable-receiver-fallback-type
+rejected/mutable-receiver-safe-error-union-statement
+rejected/mutable-receiver-safe-fallback-type
+rejected/mutable-receiver-safe-type-arguments
+rejected/mutable-receiver-unknown-member
 rejected/nested-overload-method
 rejected/operator-bitwise-shift
 rejected/overload-expected-binds-only-chosen
@@ -90,6 +93,11 @@ rejected/range-collect-hint
 rejected/seq-shadowed-name
 rejected/slice-open-end-type
 rejected/untyped-receiver-field
+rejected/unused-value-in-place-hint
+#
+# A `&` argument, the receiver of `&.` among them, is exactly its parameter's type (silver-ynm4.11,
+# mutable places).
+rejected/mutable-receiver-type
 #
 # Patterns, match and is (silver-ynm4.10).
 rejected/is-not-before-value
@@ -106,3 +114,6 @@ rejected/interface-floor-returns-other-error
 rejected/interface-floor-shape
 rejected/generic-growing-call
 rejected/if-type-impossible
+
+# Type arguments written on a field read through `?.`, which a field takes none of, as with `.`.
+rejected/safe-member-type-arguments-field

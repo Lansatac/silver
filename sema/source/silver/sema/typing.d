@@ -50,8 +50,13 @@ package struct Typing
     /// What each `if type` asks its type to satisfy, by the `if`: the bounds written, then what
     /// they require, in the order of its functions.
     SideTable!(Id!Expr, Bound[]) testBounds;
-    SideTable!(Id!Expr, const(CallExpr)*) methodCalls;
+    /// The calls `x.f(args)` made as `f(x, args)`, passing the receiver to a function, whether or
+    /// not one fits; `methodCallees` has the function when one does.
+    SideTable!(Id!Expr, bool) receiverPassed;
     SideTable!(Id!Expr, Id!FunctionDecl) methodCallees;
+    /// The calls `x&.f(args)` and `f(&x, args)` that mean `x = f(x, args)`, since `f` doesn't change
+    /// its first argument, by the call, with the type of `x`.
+    SideTable!(Id!Expr, Type) fallbacks;
     /// For each `a?.f(...)`, by the call, what the call gives on `a`'s value.
     SideTable!(Id!Expr, SafeCall) safeCalls;
     /// For a `for` over something other than an array or `a..b`, the functions it calls, by the `for`.
@@ -300,7 +305,7 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
     const(Expr)[] bounds(const RangeExpr range) => (range.start is null ? null : [*range.start]) ~ (range.end is null ? null : [*range.end]);
     // A range that's indexed by or looped over is typed by its bounds.
     const(Expr)[] valueOrBounds(const Expr value) => value.kind.match!((const RangeExpr range) => bounds(range), _ => [value]);
-    const(Expr)[] given(const CallExpr call) => call.args.length.iota.filter!(i => !call.isMutable(i)).map!(i => call.args[i]).array;
+    const(Expr)[] given(const CallExpr call) => call.args.length.iota.filter!(i => !call.isMarked(i)).map!(i => call.args[i]).array;
     return e.kind.match!(
         (const SomeExpr some) => [*some.value],
         (const OkExpr ok) => [*ok.value],
@@ -330,14 +335,17 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
         (const BinaryExpr binary) => binary.op == BinaryOp.And || binary.op == BinaryOp.Or || binary.op == BinaryOp.Coalesce
             ? [*binary.left] : [*binary.left, *binary.right],
         (const CallExpr call) {
-            // `x?.f(y)` makes the call only when `x` has a value.
-            auto safe = call.callee.kind.match!((const SafeMemberAccess access) => access.object, _ => null);
-            if (safe !is null) return [*safe];
-            if (auto method = e.id in typing.methodCalls) return given(**method);
-            auto named = (e.id in typing.methodCallees) !is null || (e.id in typing.chosenCallees) !is null
-                || (e.id in resolution.callees) !is null || (e.id in resolution.constructions) !is null
-                || (e.id in resolution.conversions) !is null;
+            auto named = (e.id in typing.chosenCallees) !is null || (e.id in resolution.callees) !is null
+                || (e.id in resolution.constructions) !is null || (e.id in resolution.conversions) !is null;
             return named ? given(call) : *call.callee ~ given(call);
+        },
+        (const MethodCall call) {
+            // `x?.f(y)` makes the call only when `x` has a value.
+            if (call.safe) return [*call.receiver];
+            if ((e.id in typing.receiverPassed) !is null) return given(call.receiverFirst);
+            auto named = (e.id in typing.chosenCallees) !is null || (e.id in resolution.callees) !is null
+                || (e.id in resolution.constructions) !is null || (e.id in resolution.conversions) !is null;
+            return named ? given(call.asWritten) : *call.callee ~ given(call.asWritten);
         },
         _ => null,
     );

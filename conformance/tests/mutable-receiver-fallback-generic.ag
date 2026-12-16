@@ -1,0 +1,32 @@
+// `x&.f(args)` on a generic function that doesn't change its first argument is `x = x.f(args)`,
+// with the place's type expected of the call, as an assignment expects it.
+import range_support
+
+def deduplicated<T>(items: [T]): [T] {
+    mutable val kept: [T] = []
+    for item in items {
+        if !kept.contains(item) { kept ~= [item] }
+    }
+    kept
+}
+
+def main(): Unit {
+    mutable val xs = [3, 1, 2, 3, 1]
+    xs&.deduplicated()
+    printl(xs)
+    xs&.sorted()
+    printl(xs)
+
+    // What's expected decides what the call's type parameters are.
+    mutable val small: [Int8] = [9, 4]
+    small&.sorted()
+    printl(small)
+
+    mutable val words = ["pear", "fig", "apple"]
+    sorted(&words)
+    printl(words)
+
+    mutable val ns = [1, 3, 2]
+    ns&.sortedBy(n => -n)
+    printl(ns)
+}

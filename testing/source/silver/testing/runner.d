@@ -15,6 +15,7 @@ import silver.ast : DiagnosticException, formatDiagnostic, Program, SourceContex
 import silver.codegen : executablePath, findingLibraries, findToolchain, generate, linkExecutable, Optimization,
     sharedLibrariesOf, Toolchain;
 import silver.core : lowerTests, CoreProgram = Program;
+import silver.interpreter.errors : CompilerFault;
 import silver.interpreter.evaluator : Evaluator;
 import silver.loader : companionModuleFile, companionOf, isCompanionFile, load, NativeFiles, nativesOf, Packages;
 import silver.sema : analyze, Analysis, Target;
@@ -147,6 +148,12 @@ FileRun runFile(string file, const Packages packages, string prelude, TestBacken
     if (backend != TestBackend.llvm)
     {
         try interpretedResults = interpreted(lowered, context.sources, natives);
+        catch (CompilerFault e)
+        {
+            run.diagnostics ~= formatDiagnostic(e.diagnostic, context.sources);
+            run.problem = "the interpreter found the compiler wrong";
+            return run;
+        }
         catch (DiagnosticException e)
         {
             run.diagnostics ~= formatDiagnostic(e.diagnostic, context.sources);

@@ -29,12 +29,12 @@ def nextInt(mutable rng: Rng, bound: Int): Int ! EmptyRange {
     // would make the low results slightly more likely.
     val range = UInt64(bound)
     val threshold = (0 -% range) % range
-    mutable val x = next(mutable rng)
+    mutable val x = next(&rng)
     while x < threshold {
-        x = next(mutable rng)
+        x = next(&rng)
     }
     Int(x % range)
 }
 
 // A generator of its own for a callee that only consumes randomness, advancing `rng` once.
-def split(mutable rng: Rng): Rng => seeded(next(mutable rng))
+def split(mutable rng: Rng): Rng => seeded(next(&rng))

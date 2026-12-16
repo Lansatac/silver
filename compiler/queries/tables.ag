@@ -420,7 +420,7 @@ def orderedBy<T, K: Ord>(items: [T], keys: [K]): [T] {
         return items
     }
     mutable val ordered: [T] = []
-    for i in sortedBy(0..length(keys), (i: Int) => keys[i]) {
+    for i in sortBy(0..length(keys), (i: Int) => keys[i]) {
         ordered ~= [items[i]]
     }
     ordered

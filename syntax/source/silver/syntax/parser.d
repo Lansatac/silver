@@ -1515,7 +1515,7 @@ private final class Parser
     }
 
     /// A primary expression and the calls, indexes, members and other postfix operations after it,
-    /// folded left so `m.f(1)` is `call (m.f) 1`.
+    /// folded left so `f(1)(2)` is `call (call f 1) 2`; `m.f(1)` is a method call whose callee is `m.f`.
     private Expr parsePostfix()
     {
         if (kind == TokenKind.kwReturn || kind == TokenKind.kwFail || kind == TokenKind.kwBreak || kind == TokenKind.kwContinue)
@@ -1539,6 +1539,12 @@ private final class Parser
                 lhs = Expr(ids.next!Expr, through(), ExprKind(AssertExpr(boxed(lhs))));
                 break;
             case TokenKind.question:
+                if (kindAt(1) == TokenKind.ampDot && touches(pos))
+                {
+                    pos++;
+                    lhs = parseMarkedCall(lhs, true);
+                    break;
+                }
                 pos++;
                 lhs = Expr(ids.next!Expr, through(), ExprKind(PropagateExpr(boxed(lhs))));
                 break;
@@ -1546,13 +1552,18 @@ private final class Parser
                 if (!isMemberName(kindAt(1))) break loop;
                 auto member = text(tokens[pos + 1]);
                 pos += 2;
-                lhs = Expr(ids.next!Expr, through(), ExprKind(MemberAccess(boxed(lhs), member)));
+                lhs = memberWithTypeArguments(lhs, member);
+                if (at(TokenKind.leftParen)) lhs = parseMethodCall(lhs, false);
+                break;
+            case TokenKind.ampDot:
+                lhs = parseMarkedCall(lhs, false);
                 break;
             case TokenKind.questionDot:
                 if (!isMemberName(kindAt(1))) break loop;
                 auto safeMember = text(tokens[pos + 1]);
                 pos += 2;
-                lhs = Expr(ids.next!Expr, through(), ExprKind(SafeMemberAccess(boxed(lhs), safeMember)));
+                lhs = safeMemberWithTypeArguments(lhs, safeMember);
+                if (at(TokenKind.leftParen)) lhs = parseMethodCall(lhs, false);
                 break;
             case TokenKind.kwWith:
                 lhs = parseWith(lhs);
@@ -1586,25 +1597,81 @@ private final class Parser
         return lhs;
     }
 
-    private Expr parseCall(Expr callee)
+    /// `object?.member`, with the type arguments after it if there are any.
+    private Expr safeMemberWithTypeArguments(Expr object, string member)
+    {
+        auto start = object.span.start;
+        auto id = ids.next!Expr;
+        auto access = SafeMemberAccess(boxed(object), member);
+        size_t after = pos;
+        if (at(TokenKind.less) && scanTypeArguments(after)) access.typeArgs = parseTypeArguments();
+        return Expr(id, Span(file, start, lastEnd()), ExprKind(access));
+    }
+
+    /// `x&.f(args)`, or `x?&.f(args)` (`safe`, with the `?` already taken), from the `&.`.
+    private Expr parseMarkedCall(Expr object, bool safe)
+    {
+        if (!isMemberName(kindAt(1)))
+        {
+            pos++;
+            throw failure("a function's name after `&.`");
+        }
+        auto changed = text(tokens[pos + 1]);
+        pos += 2;
+        Expr callee;
+        if (safe) callee = safeMemberWithTypeArguments(object, changed);
+        else callee = memberWithTypeArguments(object, changed);
+        if (!at(TokenKind.leftParen)) throw failure("`(`, since `&.` calls a function");
+        return parseMethodCall(callee, true);
+    }
+
+    /// `object.member`, with the type arguments after it if there are any, as in `x.f<Int>`.
+    private Expr memberWithTypeArguments(Expr object, string member)
+    {
+        auto start = object.span.start;
+        auto id = ids.next!Expr;
+        auto access = MemberAccess(boxed(object), member);
+        size_t after = pos;
+        if (at(TokenKind.less) && scanTypeArguments(after)) access.typeArgs = parseTypeArguments();
+        return Expr(id, Span(file, start, lastEnd()), ExprKind(access));
+    }
+
+    /// The arguments of a call, from its `(` to its `)`, and whether each is marked `&`, or no
+    /// marks when none is.
+    private void parseArguments(out Expr[] args, out bool[] marked)
     {
         import std.algorithm : canFind;
 
         pos++;
-        Expr[] args;
-        bool[] mutables;
         if (!at(TokenKind.rightParen))
         {
             do
             {
-                mutables ~= accept(TokenKind.kwMutable);
+                marked ~= accept(TokenKind.amp);
                 args ~= parseExpression();
             }
             while (accept(TokenKind.comma));
         }
         expect(TokenKind.rightParen, "`)` or `,`");
+        if (!marked.canFind(true)) marked = null;
+    }
+
+    /// `x.f(args)`, `x&.f(args)` (`receiverMarked`) or `x?.f(args)`, with `callee` its `x.f`.
+    private Expr parseMethodCall(Expr callee, bool receiverMarked)
+    {
+        Expr[] args;
+        bool[] marked;
+        parseArguments(args, marked);
         auto span = Span(file, callee.span.start, lastEnd());
-        if (!mutables.canFind(true)) mutables = null;
+        return Expr(ids.next!Expr, span, ExprKind(MethodCall(boxed(callee), args, marked, receiverMarked)));
+    }
+
+    private Expr parseCall(Expr callee)
+    {
+        Expr[] args;
+        bool[] mutables;
+        parseArguments(args, mutables);
+        auto span = Span(file, callee.span.start, lastEnd());
         auto reserved = callee.kind.match!((ref Identifier id) => id.typeArgs.length == 0 ? id.name : null, (ref _) => null);
         if (args.length == 1 && mutables is null)
         {
@@ -2584,4 +2651,15 @@ unittest
     assert(error("(a, b) = (1, 2)") is null);
     assert(error("(a, b) += (1, 2)").diagnostic.code == DiagnosticCode.ParseError);
     assert(error("(a, _) ~= ([1], [2])").diagnostic.code == DiagnosticCode.ParseError);
+}
+
+@("`&.` without a function's name after it says what came instead")
+unittest
+{
+    import std.algorithm : canFind;
+    import std.exception : collectException;
+    import silver.syntax.parse : parse;
+
+    auto e = collectException!ParseException(parse("def main(): Unit {\n    t&.0()\n}", "test", new NodeIds));
+    assert(e !is null && !e.diagnostic.message.canFind("got `&.`"), e is null ? "accepted" : e.diagnostic.message);
 }

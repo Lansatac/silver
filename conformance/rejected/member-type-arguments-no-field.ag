@@ -1,0 +1,7 @@
+// `x.f<T>` without a call reads a field, and with no field `f` that's the error: it doesn't say a
+// generic function `f` isn't generic.
+def ident<T>(x: T): T => x
+
+def main(): Unit {
+    val read = 3.ident<Int>
+}

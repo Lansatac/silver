@@ -33,31 +33,48 @@ unittest
         .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
 }
 
-@("functions that differ only in which parameters are mutable are duplicates")
+@("functions that differ only in which parameters are mutable are overloads, which the call's marks choose between")
 unittest
 {
-    analyzed("type G(n: Int)\ndef advance(g: G): Int => 1\ndef advance(mutable g: G): String => \"\"\ndef main(): Unit => ()")
-        .shouldReport(DiagnosticCode.DuplicateOverload, At("advance", 2));
+    enum decls = "type G(n: Int)\ndef advance(g: G): Int => 1\ndef advance(mutable g: G): String => \"\"";
+    auto a = analyzedWith(decls, "mutable val g = G(1)\nval p = g.advance()\nval q = g&.advance()\nval r = advance(g)\nval s = advance(&g)");
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("g.advance()", "Int");
+    a.shouldHaveType("g&.advance()", "String");
+    a.shouldHaveType("advance(g)", "Int");
+    a.shouldHaveType("advance(&g)", "String");
+    analyzedWith(decls, "val g = G(1)\nval p = g.advance()").shouldHaveNoDiagnostics();
 }
 
-@("a method call's choice doesn't depend on whether the receiver is a place")
+@("an overloaded name taken as a value needs its exact type, mutable parameters included")
 unittest
 {
-    // Functions that differ in the receiver's type are chosen by that type alone.
-    auto a = analyzedWith("def f(x: Int?): Int => 1\ndef f(mutable x: Int): String => \"\"",
-        "mutable val w = 1\nval b = w.f()");
+    enum decls = "type G(n: Int)\ndef advance(g: G): Int => 1\ndef advance(mutable g: G): String => \"\"";
+    auto a = analyzedWith(decls, "val p: (G) -> Int = advance\nval q: (mutable G) -> String = advance");
     a.shouldHaveNoDiagnostics();
-    a.shouldHaveType("w.f()", "String");
-    analyzedWith("def f(x: Int?): Int => 1\ndef f(mutable x: Int): String => \"\"", "val u = 1\nval c = u.f()")
-        .shouldReport(DiagnosticCode.AssignToImmutable, At("u", 2));
+    analyzedWith(decls, "val p: (mutable G) -> Int = advance").shouldReport(DiagnosticCode.NoMatchingOverload, At("advance", 3));
+}
+
+@("x.f() reaches only functions that don't change x, and x&.f() only those that do")
+unittest
+{
+    // Whether the receiver is a place doesn't decide which function a call reaches: its mark does.
+    enum decls = "def f(x: Int?): Int => 1\ndef f(mutable x: Int): String => \"\"";
+    auto a = analyzedWith(decls, "mutable val w = 1\nval b = w.f()\nval c = w&.f()");
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("w.f()", "Int");
+    a.shouldHaveType("w&.f()", "String");
+    analyzedWith(decls, "val u = 1\nval c = u.f()").shouldHaveNoDiagnostics();
+    analyzedWith(decls, "val u = 1\nval c = u&.f()").shouldReport(DiagnosticCode.AssignToImmutable, At("u", 2));
     auto b = analyzedWith("def f(x: Int): Int => 1\ndef f(mutable x: Int?): String => \"\"", "mutable val w = 1\nval b = w.f()");
     b.shouldHaveNoDiagnostics();
     b.shouldHaveType("w.f()", "Int");
     auto c = analyzedWith("type S(n: Int)\ndef up(s: S): Int => 1\ndef up<T>(mutable x: T): String => \"\"",
-        "mutable val s = S(1)\nval b = s.up()\nval c = up(mutable s)");
+        "mutable val s = S(1)\nval b = s.up()\nval c = up(&s)\nval d = s&.up()");
     c.shouldHaveNoDiagnostics();
     c.shouldHaveType("s.up()", "Int");
-    c.shouldHaveType("up(mutable s)", "String");
+    c.shouldHaveType("up(&s)", "String");
+    c.shouldHaveType("s&.up()", "String");
 }
 
 @("a call without mutable doesn't reach the only mutable function")
@@ -67,16 +84,24 @@ unittest
     auto a = analyzedWith(decls, "mutable val g = G(1)\nval a = advance(g)");
     a.shouldReport(DiagnosticCode.MutabilityMismatch, At("g", 3));
     assert(a.collector.diagnostics[0].message.canFind("`mutable`"));
-    analyzedWith(decls, "mutable val g = G(1)\nval a = g.advance()").shouldHaveNoDiagnostics();
-    analyzedWith(decls, "val g = G(1)\nval a = g.advance()").shouldReport(DiagnosticCode.AssignToImmutable, At("g", 3));
+    analyzedWith(decls, "mutable val g = G(1)\nval a = g&.advance()").shouldHaveNoDiagnostics();
+    analyzedWith(decls, "val g = G(1)\nval a = g&.advance()").shouldReport(DiagnosticCode.AssignToImmutable, At("g", 3));
+    auto b = analyzedWith(decls, "mutable val g = G(1)\nval a = g.advance()");
+    b.shouldReport(DiagnosticCode.MutabilityMismatch, At("g", 3));
+    assert(b.collector.diagnostics[0].message.canFind("write `g&.advance(...)`"), b.collector.diagnostics[0].message);
 }
 
-@("a val receiver reaches the overload that changes it when only that one fits, and says it isn't mutable")
+@("x.f() that only an overload changing x fits says to write x&.f()")
 unittest
 {
-    auto a = analyzedWith("type G(n: Int)\ndef advance(g: Int): Int => 1\ndef advance(mutable g: G): String => \"\"",
-        "val g = G(1)\nval a = g.advance()");
-    a.shouldReport(DiagnosticCode.AssignToImmutable, At("g", 4));
+    enum decls = "type G(n: Int)\ndef advance(g: Int): Int => 1\ndef advance(mutable g: G): String => \"\"";
+    auto a = analyzedWith(decls, "mutable val g = G(1)\nval a = g.advance()");
+    a.shouldReport(DiagnosticCode.MutabilityMismatch, At("g", 4));
+    assert(a.collector.diagnostics[0].message.canFind("write `g&.advance(...)`"), a.collector.diagnostics[0].message);
+    analyzedWith(decls, "val g = G(1)\nval a = g&.advance()").shouldReport(DiagnosticCode.AssignToImmutable, At("g", 4));
+    analyzedWith(decls, "val g: G? = G(1)\nval a = g?.advance()").shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("g", 4));
+    // `advance(g: Int)` fits but for the mark, so it's `g = g.advance()`.
+    analyzedWith(decls, "mutable val g = 1\ng&.advance()").shouldHaveNoDiagnostics();
 }
 
 @("a candidate that fits but for mutable says so in the listing")
@@ -85,7 +110,7 @@ unittest
     auto a = analyzedWith("def f(x: Int, y: Int): Unit => ()\ndef f(mutable x: Int, y: String): Unit => ()",
         "mutable val v = 1\nf(v, true)");
     a.shouldReport(DiagnosticCode.NoMatchingOverload, At("f", 3));
-    assert(a.collector.diagnostics[0].message.canFind("argument 1 has to be passed as `mutable`"));
+    assert(a.collector.diagnostics[0].message.canFind("argument 1 has to be marked `&`"));
 }
 
 @("two functions with the same mutable parameters are duplicates")
@@ -95,26 +120,32 @@ unittest
     a.shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
 }
 
-@("nested defs that differ only in mutable are duplicates")
+@("nested defs that differ only in mutable are overloads, and those with the same mutable parameters duplicates")
 unittest
 {
-    analyzedWith("", "def f(x: Int): Int => 1\ndef f(mutable x: Int): String => \"\"")
-        .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
+    auto a = analyzedWith("", "def f(x: Int): Int => 1\ndef f(mutable x: Int): String => \"\"\nmutable val v = 1\nval p = f(v)\nval q = f(&v)");
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("f(v)", "Int");
+    a.shouldHaveType("f(&v)", "String");
     analyzedWith("", "def f(mutable x: Int): Int => 1\ndef f(mutable y: Int): Int => 2")
         .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
 }
 
-@("a forwarded and a listed function that differ only in mutable clash")
+@("a forwarded or a listed function that differs from another only in mutable doesn't clash with it")
 unittest
 {
     auto files = [
         "a.ag": "module a\ndef same(x: Int): Int => 1",
-        "b.ag": "module b\ndef same(mutable y: Int): Int => 2",
+        "b.ag": "module b\ndef same(mutable y: Int): String => \"\"",
         "two.ag": "module two\nforward import a : same\nforward import b : same",
-        "own.ag": "module own\nforward import a : same\ndef same(mutable z: Int): Int => 3",
+        "own.ag": "module own\nforward import a : same\ndef same(mutable z: Int): String => \"\"",
     ];
-    auto a = analyzed("import two\nimport own\ndef main(): Unit => ()", files);
-    assert(a.collector.diagnostics.length == 2 && a.collector.diagnostics.all!(d => d.code == DiagnosticCode.DuplicateOverload));
+    auto a = analyzed("import two\nimport own\ndef main(): Unit {\n    mutable val v = 1\n    val p = two.same(v)\n    val q = two.same(&v)\n}", files);
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("two.same(v)", "Int");
+    a.shouldHaveType("two.same(&v)", "String");
+    analyzed("import a : same\nimport b : same\ndef main(): Unit {\n    mutable val v = 1\n    val q = same(&v)\n}", files)
+        .shouldHaveType("same(&v)", "String");
 }
 
 @("generic overloads are the same when only their type parameters' names differ")
@@ -472,7 +503,7 @@ unittest
 unittest
 {
     auto a = analyzedWith("def f(mutable x: Int): Unit => ()\ndef f(mutable x: String): Unit => ()\ndef f(x: Bool): Unit => ()",
-        "    mutable val n = 1\n    mutable val s = \"a\"\n    f(mutable n)\n    f(mutable s)\n    f(true)");
+        "    mutable val n = 1\n    mutable val s = \"a\"\n    f(&n)\n    f(&s)\n    f(true)");
     a.shouldHaveNoDiagnostics();
     a.shouldCall(At("f", 4), At("f", 1));
     a.shouldCall(At("f", 5), At("f", 2));
@@ -858,4 +889,119 @@ unittest
         .shouldReport(DiagnosticCode.AmbiguousOverload, At("f", 3));
     analyzedWith("", "    def f(x: Int): Int => x\n    def f(x: String): String => x\n    val g: (Bool) -> Bool = f")
         .shouldReport(DiagnosticCode.NoMatchingOverload, At("f", 3));
+}
+
+// A marked first argument that no function changing it fits
+
+@("x&.f(args) and f(&x, args) with no function that changes x fitting are x = x.f(args), a Unit")
+unittest
+{
+    enum decls = "type C(n: Int)\ndef add(c: C, k: Int): C => C(c.n + k)\ndef add(c: C, k: String): C => c\n"
+        ~ "def add(mutable c: C, k: Bool): Int => 1";
+    auto a = analyzedWith(decls, "mutable val c = C(1)\nval p = c&.add(2)\nval q = add(&c, \"a\")\nval r = c&.add(true)");
+    a.shouldHaveNoDiagnostics();
+    a.shouldHaveType("c&.add(2)", "Unit");
+    a.shouldHaveType("add(&c, \"a\")", "Unit");
+    a.shouldHaveType("c&.add(true)", "Int");
+    // The receiver is passed as any argument is, so it can be promoted.
+    analyzedWith("def wrap(x: Int?): Int => 1", "mutable val n = 1\nn&.wrap()").shouldHaveNoDiagnostics();
+    // What's expected is the place's type, which decides a generic result.
+    analyzedWith("def keep<T>(xs: [T]): [T] => xs", "mutable val xs: [Int8] = []\nxs&.keep()").shouldHaveNoDiagnostics();
+}
+
+@("x = x.f(args) has to type-check as the assignment would, and the error names it")
+unittest
+{
+    enum decls = "def count(xs: [Int]): Int => length(xs)";
+    auto a = analyzedWith(decls, "mutable val xs = [1]\nxs&.count()");
+    a.shouldReport(DiagnosticCode.TypeMismatch, At("xs&.count()", 1));
+    assert(a.collector.diagnostics[0].message.canFind("`xs = xs.count(...)`"), a.collector.diagnostics[0].message);
+    analyzedWith(decls, "val xs = [1]\nxs&.count()").shouldReport(DiagnosticCode.AssignToImmutable, At("xs&", 1));
+    analyzedWith(decls, "[1]&.count()").shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("[1]", 1));
+    analyzedWith(decls, "mutable val xs = [1]\nval f = () => xs&.count()").shouldReport(DiagnosticCode.CapturedMutable, At("xs&", 1));
+}
+
+@("an argument of x = x.f(args) can't write x's local, which is read before it")
+unittest
+{
+    enum decls = "type C(n: Int, m: Int)\ndef with2(c: C, k: Int): C => c\ndef take(mutable c: C): Int => 1\n"
+        ~ "def both(c: C, mutable d: Int): C => c";
+    analyzedWith(decls, "mutable val c = C(1, 2)\nc&.with2(take(&c))").shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("c))", 1));
+    analyzedWith(decls, "mutable val c = C(1, 2)\nc&.both(&c.m)").shouldReport(DiagnosticCode.CompoundValueWritesPlace, At("c.m)", 1));
+    analyzedWith(decls, "mutable val c = C(1, 2)\nmutable val d = 1\nc&.both(&d)\nc&.with2(c.n)").shouldHaveNoDiagnostics();
+}
+
+@("an unused value of the type of the first argument's place says how to change it")
+unittest
+{
+    enum decls = "type C(n: Int)\ndef add(c: C, k: Int): C => C(c.n + k)";
+    auto a = analyzedWith(decls, "mutable val c = C(1)\nc.add(2)\nadd(c, 3)");
+    assert(a.collector.diagnostics.length == 2 && a.collector.diagnostics.all!(d => d.code == DiagnosticCode.UnusedValue));
+    assert(a.collector.diagnostics[0].message.canFind("write `c&.add(...)`"), a.collector.diagnostics[0].message);
+    assert(a.collector.diagnostics[1].message.canFind("write `add(&c, ...)`"), a.collector.diagnostics[1].message);
+    // Not for a place that can't be changed, or a value of another type.
+    auto b = analyzedWith(decls ~ "\ndef n(c: C): Int => c.n", "val c = C(1)\nc.add(2)\nmutable val d = C(1)\nd.n()");
+    assert(b.collector.diagnostics.length == 2 && !b.collector.diagnostics[0].message.canFind("write")
+        && !b.collector.diagnostics[1].message.canFind("write"));
+}
+
+@("a receiver that doesn't fit in x = x.f(args) is reported once, not again as the assignment's type")
+unittest
+{
+    import std.algorithm : map;
+    import std.array : join;
+
+    // `inc` takes an `Int`, which an `Int8` isn't: that's the error, and `small = small.inc()`
+    // isn't checked as an assignment on top of it.
+    auto a = analyzedWith("def inc(x: Int): Int => x + 1", "mutable val small: Int8 = 3\nsmall&.inc()");
+    assert(a.collector.diagnostics.length == 1, a.collector.diagnostics.map!(d => d.message).join("\n"));
+}
+
+@("the unused-value hint isn't given when x&.f(args) would reach a function that changes x and gives a value")
+unittest
+{
+    // `c&.step()` is the second `step`, whose `C` would be just as unused, so suggesting it is wrong.
+    enum decls = "type C(n: Int)\ndef step(c: C): C => C(c.n + 1)\ndef step(mutable c: C): C { val old = c\n c = C(c.n + 1)\n old }";
+    auto a = analyzedWith(decls, "mutable val c = C(1)\nc.step()");
+    a.shouldReport(DiagnosticCode.UnusedValue, At("c.step()", 1));
+    assert(!a.collector.diagnostics[0].message.canFind("write"), a.collector.diagnostics[0].message);
+}
+
+@("the unused-value hint is given when x&.f(args) would reach a function changing x that gives (), and not after a missing mark")
+unittest
+{
+    // `c&.step()` reaches the second `step`, which gives nothing, so the hint holds.
+    enum decls = "type C(n: Int)\ndef step(c: C): C => C(c.n + 1)\ndef step(mutable c: C): Unit { c = C(c.n + 1) }";
+    auto a = analyzedWith(decls, "mutable val c = C(1)\nc.step()\nstep(c)");
+    assert(a.collector.diagnostics.length == 2, a.collector.diagnostics[0].message);
+    // With no other arguments, the hint writes none.
+    assert(a.collector.diagnostics[0].message.canFind("write `c&.step()`"), a.collector.diagnostics[0].message);
+    assert(a.collector.diagnostics[1].message.canFind("write `step(&c)`"), a.collector.diagnostics[1].message);
+    // `mp(&xs)` would still leave its `[Int]` unused.
+    auto b = analyzedWith("def mp(mutable xs: [Int]): [Int] => xs", "mutable val xs = [1]\nmp(xs)");
+    assert(b.collector.diagnostics.length == 2 && b.collector.diagnostics[0].code == DiagnosticCode.MutabilityMismatch);
+    assert(b.collector.diagnostics.all!(d => !d.message.canFind("write `")), b.collector.diagnostics[$ - 1].message);
+}
+
+@("x&.f(args) on a val says it can't be assigned f's result, since f doesn't change it")
+unittest
+{
+    auto a = analyzedWith("def inc(x: Int): Int => x + 1", "val n = 1\nn&.inc()");
+    a.shouldReport(DiagnosticCode.AssignToImmutable, At("n&", 1));
+    assert(a.collector.diagnostics[0].message.canFind("cannot be assigned `inc`'s result"), a.collector.diagnostics[0].message);
+}
+
+@("the unused-value hint isn't given when an argument writes the place, which the suggested call is rejected for")
+unittest
+{
+    import std.algorithm : any;
+
+    enum decls = "def add(n: Int, k: Int): Int => n + k\ndef bumpI(mutable n: Int): Int { n = n + 1\n n }";
+    auto a = analyzedWith(decls, "mutable val n = 1\nn.add(1, n&.bumpI())\nadd(n, n&.bumpI())");
+    assert(a.collector.diagnostics.any!(d => d.code == DiagnosticCode.UnusedValue));
+    assert(a.collector.diagnostics.all!(d => !d.message.canFind("write `")), a.collector.diagnostics[$ - 1].message);
+    // Without the write, the hint is given.
+    auto b = analyzedWith(decls, "mutable val n = 1\nn.add(1)");
+    assert(b.collector.diagnostics.length == 1 && b.collector.diagnostics[0].message.canFind("write `n&.add(...)`"),
+        b.collector.diagnostics[0].message);
 }

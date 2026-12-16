@@ -43,6 +43,10 @@ void eachChild(ref const Expr e, scope void delegate(ref const Expr) visit)
             maybe(c.callee);
             all(c.args);
         },
+        (ref const MethodCall c) {
+            maybe(c.callee);
+            all(c.args);
+        },
         (ref const MemberAccess m) => maybe(m.object),
         (ref const SafeMemberAccess m) => maybe(m.object),
         (ref const WhileExpr w) {

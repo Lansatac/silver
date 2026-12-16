@@ -1,0 +1,5 @@
+// A function that isn't there is reported once, whether the call is written with `.` or `&.`.
+def main(): Unit {
+    mutable val c = 1
+    c&.nope()
+}

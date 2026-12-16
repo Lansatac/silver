@@ -1,0 +1,11 @@
+// On an error union, `x?&.f()` with an `f` giving `Unit` gives back `x`'s error, so as a statement
+// it's dropped with `_ =`, as any error union is.
+type Counter(value: Int)
+
+def grow(mutable c: Counter, by: Int): Unit { c.value += by }
+
+def main(): Unit {
+    mutable val c: Counter ! String = Counter(1)
+    c?&.grow(1)
+    printl(c!.value)
+}

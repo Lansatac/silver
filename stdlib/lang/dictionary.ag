@@ -239,7 +239,7 @@ def length<K, V>(d: Dictionary<K, V>): Int => d.size
 def isEmpty<K, V>(d: Dictionary<K, V>): Bool => d.size == 0
 
 // `d` without `key`, or `d` itself when it has no such key.
-def removing<K, V>(d: Dictionary<K, V>, key: K): Dictionary<K, V> {
+def remove<K, V>(d: Dictionary<K, V>, key: K): Dictionary<K, V> {
     val code = hash(key)
     if val held = find(d.slots, code, 0, key) {
         val none: [Slot<K, V>] = []
@@ -288,9 +288,9 @@ private def sortByHash(mutable items: [SortKey], loInit: Int, hiInit: Int): Unit
     mutable val hi = hiInit
     while hi - lo >= 16 {
         val mid = lo + ((hi - lo) >> 1)
-        if items[mid].rev < items[lo].rev { swap(mutable items, lo, mid) }
-        if items[hi].rev < items[lo].rev { swap(mutable items, lo, hi) }
-        if items[hi].rev < items[mid].rev { swap(mutable items, mid, hi) }
+        if items[mid].rev < items[lo].rev { swap(&items, lo, mid) }
+        if items[hi].rev < items[lo].rev { swap(&items, lo, hi) }
+        if items[hi].rev < items[mid].rev { swap(&items, mid, hi) }
         val pivot = items[mid].rev
         mutable val lt = lo
         mutable val i = lo
@@ -298,21 +298,21 @@ private def sortByHash(mutable items: [SortKey], loInit: Int, hiInit: Int): Unit
         while i <= gt {
             val r = items[i].rev
             if r < pivot {
-                swap(mutable items, lt, i)
+                swap(&items, lt, i)
                 lt += 1
                 i += 1
             } else if r > pivot {
-                swap(mutable items, i, gt)
+                swap(&items, i, gt)
                 gt -= 1
             } else {
                 i += 1
             }
         }
         if lt - lo < hi - gt {
-            if lo < lt - 1 { sortByHash(mutable items, lo, lt - 1) }
+            if lo < lt - 1 { sortByHash(&items, lo, lt - 1) }
             lo = gt + 1
         } else {
-            if gt + 1 < hi { sortByHash(mutable items, gt + 1, hi) }
+            if gt + 1 < hi { sortByHash(&items, gt + 1, hi) }
             hi = lt - 1
         }
     }
@@ -420,7 +420,7 @@ def dictionary<C: Iterable<R>, R: Range<(K, V)>, K, V>(pairs: C): Dictionary<K, 
         val e = entries[0]
         return Dictionary(One(e.code, e.held), Fork(1, spots), 0, 1, 1)
     }
-    sortByHash(mutable sortKeys, 0, n - 1)
+    sortByHash(&sortKeys, 0, n - 1)
     if val slots = buildSlot(entries, sortKeys, 0, n, 0) {
         val (order, orderShift) = buildOrder(spots)
         return Dictionary(slots, order, orderShift, n, n)

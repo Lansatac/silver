@@ -88,7 +88,8 @@ package struct Resolution
     /// Calls like `UInt8(x)`, by the type they convert to.
     SideTable!(Id!Expr, Builtin) conversions;
     /// For a call `x.f(...)` on a value, the functions a plain `f` finds at module level. The type
-    /// checker decides whether one is used, since a field of `x` comes first.
+    /// checker decides whether one is used, since a field of `x` comes first. For the `x.f` of
+    /// `(x.f)(...)`, which calls a value, they're what a missing field's hint names.
     SideTable!(Id!Expr, Candidates) methodLookups;
     /// Names that could be more than one function, module-level or nested, by the name's
     /// expression. The type checker chooses, so these have no entry in `resolutions`.
@@ -2508,21 +2509,28 @@ private final class NameResolver
                     _callee = call.callee.id;
                     resolveExpr(*call.callee, scopeTable);
                 }
-                if (auto symbol = call.callee.id in _resolutions)
+                // `(x.f)(...)` calls the value `x.f`; the functions named `f` are kept for the hint
+                // that `x.f(...)` would call one.
+                if (!calleeFound(expr, *call.callee) && call.callee.id !in _overloads)
                 {
-                    (*symbol).match!(
-                        (const Id!FunctionDecl func) { _callees[expr.id] = func; },
-                        (const Id!TypeDecl type) { _constructions[expr.id] = type; },
+                    (*call.callee).kind.match!(
+                        (const MemberAccess access) => lookUpMethod(call.callee.id, access.member, scopeTable),
                         (_) {},
                     );
                 }
-                else if (call.callee.id !in _overloads)
+                foreach (arg; call.args)
                 {
-                    (*call.callee).kind.match!(
-                        (const MemberAccess access) => lookUpMethod(expr.id, access.member, scopeTable),
-                        (const SafeMemberAccess access) => lookUpMethod(expr.id, access.member, scopeTable),
-                        (_) {},
-                    );
+                    resolveExpr(arg, scopeTable);
+                }
+            },
+            (const MethodCall call) {
+                _call = expr.id;
+                _callee = call.callee.id;
+                resolveExpr(*call.callee, scopeTable);
+                // What isn't a module's function is looked up as one the receiver is passed to.
+                if (!calleeFound(expr, *call.callee) && call.callee.id !in _overloads)
+                {
+                    lookUpMethod(expr.id, call.name, scopeTable);
                 }
                 foreach (arg; call.args)
                 {
@@ -2624,13 +2632,29 @@ private final class NameResolver
             (const ReturnExpr _) => plain(),
             (const BreakExpr _) => plain(),
             (const ContinueExpr _) => plain(),
-            (const SafeMemberAccess _) => plain(),
+            (const SafeMemberAccess access) {
+                foreach (arg; access.typeArgs) resolveTypeExpr(arg, scopeTable);
+                plain();
+            },
             (const ArrayLiteral _) => plain(),
             (const MapLiteral _) => plain(),
             (const RangeExpr _) => plain(),
             (const TupleLiteral _) => plain(),
             (const WithExpr _) => plain(),
         );
+    }
+
+    /// Records the function or type `callee`, the callee of the call `expr`, names, if it names one.
+    private bool calleeFound(const Expr expr, const Expr callee)
+    {
+        auto symbol = callee.id in _resolutions;
+        if (symbol is null) return false;
+        (*symbol).match!(
+            (const Id!FunctionDecl func) { _callees[expr.id] = func; },
+            (const Id!TypeDecl type) { _constructions[expr.id] = type; },
+            (_) {},
+        );
+        return true;
     }
 
     /// Resolves an assignment's target, in which a `_` inside a tuple names nothing.

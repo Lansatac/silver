@@ -78,7 +78,7 @@ def isNull(value: Json?): Bool => match value {
 def parse(text: String): Json ! JsonError {
     val data = bytes(text)
     mutable val at = 0
-    match parseDocument(text, data, mutable at) {
+    match parseDocument(text, data, &at) {
         Ok(value) => value
         Error(Failure(message)) => fail errorAt(data, at, message)
     }
@@ -103,8 +103,8 @@ private def errorAt(data: [UInt8], at: Int, message: String): JsonError {
 }
 
 private def parseDocument(text: String, data: [UInt8], mutable at: Int): Json ! Failure {
-    val value = parseValue(text, data, mutable at, 0)?
-    skipSpace(data, mutable at)
+    val value = parseValue(text, data, &at, 0)?
+    skipSpace(data, &at)
     if at < length(data) {
         fail Failure("unexpected text after the value")
     }
@@ -140,30 +140,30 @@ private def charAt(text: String, at: Int): String {
 }
 
 private def parseValue(text: String, data: [UInt8], mutable at: Int, depth: Int): Json ! Failure {
-    skipSpace(data, mutable at)
+    skipSpace(data, &at)
     if at == length(data) {
         fail Failure("unexpected end of input")
     }
     val b = data[at]
     if b == 123 {
-        return parseObject(text, data, mutable at, depth + 1)?
+        return parseObject(text, data, &at, depth + 1)?
     }
     if b == 91 {
-        return parseArray(text, data, mutable at, depth + 1)?
+        return parseArray(text, data, &at, depth + 1)?
     }
     if b == 34 {
-        return parseString(text, data, mutable at)?
+        return parseString(text, data, &at)?
     }
     if isDigitByte(b) || b == 45 {
-        return parseNumber(text, data, mutable at)?
+        return parseNumber(text, data, &at)?
     }
-    if literal(data, mutable at, "true") {
+    if literal(data, &at, "true") {
         return true
     }
-    if literal(data, mutable at, "false") {
+    if literal(data, &at, "false") {
         return false
     }
-    if literal(data, mutable at, "null") {
+    if literal(data, &at, "null") {
         return Null
     }
     fail Failure("unexpected {charAt(text, at)}")
@@ -191,14 +191,14 @@ private def parseArray(text: String, data: [UInt8], mutable at: Int, depth: Int)
     }
     at += 1
     mutable val items: [Json] = []
-    skipSpace(data, mutable at)
+    skipSpace(data, &at)
     if at < length(data) && data[at] == 93 {
         at += 1
         return items
     }
     while true {
-        items ~= [parseValue(text, data, mutable at, depth)?]
-        skipSpace(data, mutable at)
+        items ~= [parseValue(text, data, &at, depth)?]
+        skipSpace(data, &at)
         if at == length(data) {
             fail Failure("missing closing ]")
         }
@@ -222,28 +222,28 @@ private def parseObject(text: String, data: [UInt8], mutable at: Int, depth: Int
     }
     at += 1
     val bodyStart = at
-    skipSpace(data, mutable at)
+    skipSpace(data, &at)
     if at < length(data) && data[at] == 125 {
         at += 1
         return [:]
     }
     mutable val pairs: [(String, Json)] = []
     while true {
-        skipSpace(data, mutable at)
+        skipSpace(data, &at)
         if at == length(data) {
             fail Failure("missing closing }")
         }
         if data[at] != 34 {
             fail Failure("expected a key in quotes")
         }
-        val key = parseString(text, data, mutable at)?
-        skipSpace(data, mutable at)
+        val key = parseString(text, data, &at)?
+        skipSpace(data, &at)
         if at == length(data) || data[at] != 58 {
             fail Failure("expected : after the key")
         }
         at += 1
-        pairs ~= [(key, parseValue(text, data, mutable at, depth)?)]
-        skipSpace(data, mutable at)
+        pairs ~= [(key, parseValue(text, data, &at, depth)?)]
+        skipSpace(data, &at)
         if at == length(data) {
             fail Failure("missing closing }")
         }
@@ -253,7 +253,7 @@ private def parseObject(text: String, data: [UInt8], mutable at: Int, depth: Int
             val members = dictionary(pairs)
             if length(members) < length(pairs) {
                 at = bodyStart
-                findDuplicateKey(text, data, mutable at, depth)?
+                findDuplicateKey(text, data, &at, depth)?
             }
             return members
         }
@@ -269,19 +269,19 @@ private def parseObject(text: String, data: [UInt8], mutable at: Int, depth: Int
 private def findDuplicateKey(text: String, data: [UInt8], mutable at: Int, depth: Int): Unit ! Failure {
     mutable val seen: [String: Bool] = [:]
     while true {
-        skipSpace(data, mutable at)
+        skipSpace(data, &at)
         val keyAt = at
-        val key = parseString(text, data, mutable at)?
+        val key = parseString(text, data, &at)?
         val count = length(seen)
         seen[key] = true
         if length(seen) == count {
             at = keyAt
             fail Failure("duplicate key {key}")
         }
-        skipSpace(data, mutable at)
+        skipSpace(data, &at)
         at += 1
-        _ = parseValue(text, data, mutable at, depth)?
-        skipSpace(data, mutable at)
+        _ = parseValue(text, data, &at, depth)?
+        skipSpace(data, &at)
         at += 1
     }
 }
@@ -301,7 +301,7 @@ private def parseString(text: String, data: [UInt8], mutable at: Int): String ! 
         }
         if b == 92 {
             value ~= slice(text, start, at)
-            value ~= String(parseEscape(data, mutable at)?)
+            value ~= String(parseEscape(data, &at)?)
             start = at
         } else if b < 32 {
             fail Failure("control character {b} in a string")
@@ -329,7 +329,7 @@ private def parseEscape(data: [UInt8], mutable at: Int): Char ! Failure {
     else if e == 110 => '\n'
     else if e == 114 => '\r'
     else if e == 116 => '\t'
-    else if e == 117 => parseUnicode(data, mutable at, escapeAt)?
+    else if e == 117 => parseUnicode(data, &at, escapeAt)?
     else {
         at = escapeAt
         fail Failure("invalid escape")
@@ -394,7 +394,7 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Json ! Fa
         at += 1
     }
     val whole = at
-    skipDigits(data, mutable at)
+    skipDigits(data, &at)
     if at == whole {
         fail Failure("expected a digit")
     }
@@ -406,7 +406,7 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Json ! Fa
     if at < length(data) && data[at] == 46 {
         at += 1
         val fraction = at
-        skipDigits(data, mutable at)
+        skipDigits(data, &at)
         if at == fraction {
             fail Failure("expected a digit after .")
         }
@@ -418,7 +418,7 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Json ! Fa
             at += 1
         }
         val exponent = at
-        skipDigits(data, mutable at)
+        skipDigits(data, &at)
         if at == exponent {
             fail Failure("expected a digit in the exponent")
         }
@@ -444,27 +444,27 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Json ! Fa
 // Compact JSON text: no spaces, and object members in their order.
 def write(value: Json): String ! NotFinite {
     mutable val out = ""
-    emit(value, mutable out, true, false, 0)?
+    emit(value, &out, true, false, 0)?
     out
 }
 
 // JSON text indented by two spaces, with an array of numbers, strings, booleans and nulls on one line.
 def pretty(value: Json): String ! NotFinite {
     mutable val out = ""
-    emit(value, mutable out, true, true, 0)?
+    emit(value, &out, true, true, 0)?
     out
 }
 
 // The compact text, for showing a value. A NaN or an infinity shows as Silver prints it, which isn't valid JSON.
 def opString(value: Json): String {
     mutable val out = ""
-    emit(value, mutable out, false, false, 0)!
+    emit(value, &out, false, false, 0)!
     out
 }
 
 private def emit(value: Json, mutable out: String, strict: Bool, indented: Bool, depth: Int): Unit ! NotFinite {
     match value {
-        s: String => quote(s, mutable out)
+        s: String => quote(s, &out)
         n: Int => {
             out ~= "{n}"
         }
@@ -480,8 +480,8 @@ private def emit(value: Json, mutable out: String, strict: Bool, indented: Bool,
         Null => {
             out ~= "null"
         }
-        items: [Json] => emitArray(items, mutable out, strict, indented, depth)?
-        members: [String: Json] => emitObject(members, mutable out, strict, indented, depth)?
+        items: [Json] => emitArray(items, &out, strict, indented, depth)?
+        members: [String: Json] => emitObject(members, &out, strict, indented, depth)?
     }
 }
 
@@ -506,14 +506,14 @@ private def emitArray(items: [Json], mutable out: String, strict: Bool, indented
             out ~= if indented && !broken => ", " else ","
         }
         if broken {
-            newline(mutable out, depth + 1)
+            newline(&out, depth + 1)
         }
-        if emit(items[i], mutable out, strict, indented, depth + 1) is Error(e) {
+        if emit(items[i], &out, strict, indented, depth + 1) is Error(e) {
             fail NotFinite(e.value, "/{i}{e.path}")
         }
     }
     if broken {
-        newline(mutable out, depth)
+        newline(&out, depth)
     }
     out ~= "]"
 }
@@ -527,16 +527,16 @@ private def emitObject(members: [String: Json], mutable out: String, strict: Boo
         }
         first = false
         if indented {
-            newline(mutable out, depth + 1)
+            newline(&out, depth + 1)
         }
-        quote(key, mutable out)
+        quote(key, &out)
         out ~= if indented => ": " else ":"
-        if emit(member, mutable out, strict, indented, depth + 1) is Error(e) {
+        if emit(member, &out, strict, indented, depth + 1) is Error(e) {
             fail NotFinite(e.value, "/{pointerSegment(key)}{e.path}")
         }
     }
     if indented && !first {
-        newline(mutable out, depth)
+        newline(&out, depth)
     }
     out ~= "}"
 }

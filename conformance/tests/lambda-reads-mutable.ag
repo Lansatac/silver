@@ -54,12 +54,12 @@ def main(): Unit {
 
     // A mutable parameter captured mid-call, then changed.
     mutable val zero = 0
-    printl(midCall(mutable zero))
+    printl(midCall(&zero))
     mutable val arg = 7
-    printl(midCall(mutable arg))
+    printl(midCall(&arg))
     printl(arg)
     mutable val counter = Counter(1)
-    printl(bumped(mutable counter))
+    printl(bumped(&counter))
     printl(counter.value)
 
     // A capture in a loop holds each iteration's value.

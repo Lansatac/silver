@@ -32,8 +32,8 @@ def main(): Unit {
     printl(nonempty([], 3))
     printl([].nonempty(3))
     mutable val m = 1
-    printl(only(None, mutable m))
-    printl(None.only(mutable m))
+    printl(only(None, &m))
+    printl(None.only(&m))
     printl(num(5))
     printl((5).num())
     printl(lit([5]))

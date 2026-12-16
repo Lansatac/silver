@@ -1,0 +1,4 @@
+Some(2)
+Some(Box([1]))
+Some(3)
+None

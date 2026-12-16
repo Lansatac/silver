@@ -1,6 +1,6 @@
 module silver.interpreter.errors;
 
-import silver.ast : Diagnostic, DiagnosticCode, DiagnosticException, SourceMap;
+import silver.ast : Diagnostic, DiagnosticCode, DiagnosticException, SourceMap, Span;
 
 /// A failure while running a program, located at the node that was being evaluated.
 class RuntimeError : DiagnosticException
@@ -8,6 +8,17 @@ class RuntimeError : DiagnosticException
     this(Diagnostic diagnostic)
     {
         super(diagnostic);
+    }
+}
+
+/// The compiler got something wrong that running the program found out, as counts in the Core
+/// that lower an array's count below zero. It isn't a panic of the program, so `panics` doesn't
+/// catch it; it ends the run, reported as `CompilerFailure`.
+class CompilerFault : DiagnosticException
+{
+    this(string message)
+    {
+        super(Diagnostic(DiagnosticCode.CompilerFailure, Span.init, "This is a bug in the compiler: " ~ message));
     }
 }
 

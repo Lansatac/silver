@@ -1,0 +1,8 @@
+Some(Counter(4, [5, 3]))
+Some(Counter(4, [3]))
+Some(Counter(1, []))
+Some(Counter(9, [3, 5]))
+Game(Some(Counter(3, [1, 2])))
+Some(Counter(18, [3, 5, 0]))
+None
+Some(Counter(21, [3, 5, 0, 0, 1, 2]))

@@ -106,13 +106,13 @@ for c in "café" {
 }
 ```
 
-`next` returns the first character and the rest of the string, which shares the original's bytes. `nextBack` returns the last character and the string before it, which is how [`reversed` and `last`](../stdlib/range.md#stepping-from-the-back) step a string from its end.
+`next` returns the first character and the rest of the string, which shares the original's bytes. `nextBack` returns the last character and the string before it, which is how [`reverse` and `last`](../stdlib/range.md#stepping-from-the-back) step a string from its end.
 
 A string has no `length` and no indexing. No single unit is privileged for measuring, and no linear-time operation hides behind constant-time syntax. `bytes(s): [UInt8]` is the other view, in constant time, and it has both.
 
 ## Cutting a string
 
-A string is taken apart by value, never by position: no function takes or returns an offset into one, so a piece always begins and ends between characters. [`std.string`](../stdlib/string.md) has the functions that ask about a string, cut it and parse it, and [`std.char`](../stdlib/char.md) the questions about a character.
+A string is taken apart by value, not by offset: no function takes a position and cuts a string there, so a piece always begins and ends between characters, and indexing can't be done naively, by bytes or by recounting from the start on every step. A String is still a range of characters, so a range function can count them: `"héllo".indexOf('l')` is `Some(2)`, and `enumerate()` numbers them. The count says where something is; cutting the string still goes by value. [`std.string`](../stdlib/string.md) has the functions that ask about a string, cut it and parse it, and [`std.char`](../stdlib/char.md) the questions about a character.
 
 ## Validity
 

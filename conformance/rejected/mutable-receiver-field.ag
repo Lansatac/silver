@@ -1,0 +1,7 @@
+// A field holding a function isn't called with `&.`, which passes the receiver to a function.
+type Counter(value: Int, step: () -> Int)
+
+def main(): Unit {
+    mutable val counter = Counter(0, () => 1)
+    printl(counter&.step())
+}

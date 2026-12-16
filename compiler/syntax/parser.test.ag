@@ -128,7 +128,7 @@ test "only `=` assigns to a tuple of targets" {
 
 test "a node's children are in the order they're written" {
     for source in ["native library \"a\"\nnative(\"b\") def f(a: Int): Int",
-        "private type Shape(id: Int) = Circle(1) | Square(2)\ndef f(mutable a: [Int], b: (Int) -> Int): Int => g(mutable a)[1]",
+        "private type Shape(id: Int) = Circle(1) | Square(2)\ndef f(mutable a: [Int], b: (Int) -> Int): Int => g(&a)[1] + a&.h<Int>(&a.b)",
         r"""
             interface Show<T>: Eq & Ord {
                 def show(a: T): String

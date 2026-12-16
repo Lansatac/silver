@@ -58,7 +58,7 @@ def regex(pattern: String): Regex ! RegexError {
         chars ~= [c]
     }
     mutable val p = Parser(chars, 0, 0, [""], 0)
-    val node = match parseAlternation(mutable p, Flags(false, false, false, false)) {
+    val node = match parseAlternation(&p, Flags(false, false, false, false)) {
         Ok(node) => node
         Error(f) => fail RegexError(f.message, f.at + 1)
     }
@@ -69,9 +69,9 @@ def regex(pattern: String): Regex ! RegexError {
         fail RegexError("the pattern is too large once compiled", 1)
     }
     mutable val b = Builder([Done])
-    val close = b.emit(Save(1, 0))
-    val body = compileNode(mutable b, node, close)
-    val start = b.emit(Save(0, body))
+    val close = b&.emit(Save(1, 0))
+    val body = compileNode(&b, node, close)
+    val start = b&.emit(Save(0, body))
     Regex(pattern, Program(b.insts, start, 2 * (p.groups + 1), p.names))
 }
 
@@ -129,7 +129,7 @@ private def parseAlternation(mutable p: Parser, outer: Flags): Node ! Failure {
     mutable val items: [Node] = []
     while true {
         if flags.extended {
-            skipExtended(mutable p)
+            skipExtended(&p)
         }
         if p.atEnd() || p.peekIs(')') {
             break
@@ -140,10 +140,10 @@ private def parseAlternation(mutable p: Parser, outer: Flags): Node ! Failure {
             items = []
             continue
         }
-        match parseAtom(mutable p, flags)? {
+        match parseAtom(&p, flags)? {
             SetFlags(changed) => { flags = changed }
             Item(atom) => {
-                val repeated = parseRepetition(mutable p, flags, atom)?
+                val repeated = parseRepetition(&p, flags, atom)?
                 items ~= [repeated]
             }
         }
@@ -181,10 +181,10 @@ private def parseAtom(mutable p: Parser, flags: Flags): Piece ! Failure {
     val c = p.chars[p.at]
     p.at += 1
     if c == '(' {
-        return parseGroup(mutable p, flags, start)
+        return parseGroup(&p, flags, start)
     }
     if c == '[' {
-        return Item(parseClass(mutable p, flags, start)?)
+        return Item(parseClass(&p, flags, start)?)
     }
     if c == '.' {
         val all = [CharRange(0, 0x10FFFF)]
@@ -197,7 +197,7 @@ private def parseAtom(mutable p: Parser, flags: Flags): Piece ! Failure {
         return Item(Assert(if flags.multiLine => EndLine else EndText))
     }
     if c == '\\' {
-        return match parseEscape(mutable p, start)? {
+        return match parseEscape(&p, start)? {
             Set(ranges) => Item(Chars(if flags.fold => fold(ranges) else ranges))
             Single(n) => Item(literal(n, flags))
             Anchor(kind) => Item(Assert(kind))
@@ -233,7 +233,7 @@ private def parseGroup(mutable p: Parser, outer: Flags, start: Int): Piece ! Fai
             if p.peekIs('=') || p.peekIs('!') {
                 fail Failure("lookbehind isn't supported", start)
             }
-            val name = parseName(mutable p, start)?
+            val name = parseName(&p, start)?
             if p.names.hasName(name) {
                 fail Failure("two groups are named `{name}`", start)
             }
@@ -245,7 +245,7 @@ private def parseGroup(mutable p: Parser, outer: Flags, start: Int): Piece ! Fai
         } else if p.peekIs('>') {
             fail Failure("atomic groups aren't supported", start)
         } else {
-            flags = parseFlags(mutable p, outer, start)?
+            flags = parseFlags(&p, outer, start)?
             if p.peekIs(')') {
                 p.at += 1
                 return SetFlags(flags)
@@ -261,7 +261,7 @@ private def parseGroup(mutable p: Parser, outer: Flags, start: Int): Piece ! Fai
         p.names ~= [""]
     }
     p.depth += 1
-    val body = parseAlternation(mutable p, flags)?
+    val body = parseAlternation(&p, flags)?
     p.depth -= 1
     if p.atEnd() {
         fail Failure("unclosed group", start)
@@ -348,7 +348,7 @@ private def parseFlags(mutable p: Parser, outer: Flags, start: Int): Flags ! Fai
 // A repetition after `atom`, if one follows.
 private def parseRepetition(mutable p: Parser, flags: Flags, atom: Node): Node ! Failure {
     if flags.extended {
-        skipExtended(mutable p)
+        skipExtended(&p)
     }
     if p.atEnd() {
         return atom
@@ -365,7 +365,7 @@ private def parseRepetition(mutable p: Parser, flags: Flags, atom: Node): Node !
         max = 1
         p.at += 1
     } else if c == '{' {
-        val (low, high) = parseCount(mutable p)?
+        val (low, high) = parseCount(&p)?
         min = low
         max = high
     } else {
@@ -389,11 +389,11 @@ private def parseRepetition(mutable p: Parser, flags: Flags, atom: Node): Node !
 private def parseCount(mutable p: Parser): (Int, Int) ! Failure {
     val start = p.at
     p.at += 1
-    val low = parseNumber(mutable p) ?? fail notCount(start)
+    val low = parseNumber(&p) ?? fail notCount(start)
     mutable val high = low
     if p.peekIs(',') {
         p.at += 1
-        high = parseNumber(mutable p) ?? -1
+        high = parseNumber(&p) ?? -1
     }
     if !p.peekIs('}') {
         fail notCount(start)
@@ -442,7 +442,7 @@ private def parseEscape(mutable p: Parser, start: Int): Escaped ! Failure {
         'r' => Single(13)
         't' => Single(9)
         '0' => Single(0)
-        'u' => Single(parseCodePoint(mutable p, start)?)
+        'u' => Single(parseCodePoint(&p, start)?)
         'A' => Anchor(StartText)
         'z' => Anchor(EndText)
         'b' => Anchor(WordBoundary)
@@ -515,12 +515,12 @@ private def parseClass(mutable p: Parser, flags: Flags, start: Int): Node ! Fail
         if p.peekIs('[') && p.at + 1 < length(p.chars) && p.chars[p.at + 1] == ':' {
             fail Failure("classes such as `[:alpha:]` aren't supported; write `\\[` for the character", p.at)
         }
-        match parseClassItem(mutable p)? {
+        match parseClassItem(&p)? {
             Single(low) => {
                 if p.peekIs('-') && p.at + 1 < length(p.chars) && p.chars[p.at + 1] != ']' {
                     val dash = p.at
                     p.at += 1
-                    match parseClassItem(mutable p)? {
+                    match parseClassItem(&p)? {
                         Single(high) => {
                             if high < low {
                                 fail Failure("a range's end comes before its start", dash)
@@ -556,7 +556,7 @@ private def parseClassItem(mutable p: Parser): Escaped ! Failure {
     if c != '\\' {
         return Single(Int(c))
     }
-    val escaped = parseEscape(mutable p, start)?
+    val escaped = parseEscape(&p, start)?
     match escaped {
         Anchor(_) => fail Failure("an assertion can't be in a class", start)
         _ => escaped
@@ -650,7 +650,7 @@ private def size(node: Node): Int {
         Empty => 0
         Chars(ranges) => {
             mutable val chunk = Builder([])
-            _ = compileChars(mutable chunk, ranges, 0)
+            _ = compileChars(&chunk, ranges, 0)
             length(chunk.insts)
         }
         Concat(items) => {
@@ -689,32 +689,32 @@ private def size(node: Node): Int {
 private def compileNode(mutable b: Builder, node: Node, next: Int): Int {
     match node {
         Empty => next
-        Chars(ranges) => compileChars(mutable b, ranges, next)
+        Chars(ranges) => compileChars(&b, ranges, next)
         Concat(items) => {
             mutable val at = next
             mutable val i = length(items)
             while i > 0 {
                 i -= 1
-                at = compileNode(mutable b, items[i], at)
+                at = compileNode(&b, items[i], at)
             }
             at
         }
         Alternate(items) => {
             mutable val i = length(items) - 1
-            mutable val at = compileNode(mutable b, items[i], next)
+            mutable val at = compileNode(&b, items[i], next)
             while i > 0 {
                 i -= 1
-                val entry = compileNode(mutable b, items[i], next)
-                at = b.emit(Split(entry, at))
+                val entry = compileNode(&b, items[i], next)
+                at = b&.emit(Split(entry, at))
             }
             at
         }
         Capture(item, index) => {
-            val close = b.emit(Save(2 * index + 1, next))
-            val body = compileNode(mutable b, item, close)
-            b.emit(Save(2 * index, body))
+            val close = b&.emit(Save(2 * index + 1, next))
+            val body = compileNode(&b, item, close)
+            b&.emit(Save(2 * index, body))
         }
-        Assert(kind) => b.emit(Look(kind, next))
+        Assert(kind) => b&.emit(Look(kind, next))
         Repeat(item, min, max, greedy) => {
             mutable val at = next
             mutable val copies = min
@@ -722,23 +722,23 @@ private def compileNode(mutable b: Builder, node: Node, next: Int): Int {
                 // `x*` is `(x+)?` and `x{n,}` is n - 1 copies and `x+`, with the loop after the
                 // body, so that a body that matches nothing goes on with its own preference
                 // rather than the loop's.
-                val loop = b.emit(Jump(0))
-                val body = compileNode(mutable b, item, loop)
+                val loop = b&.emit(Jump(0))
+                val body = compileNode(&b, item, loop)
                 b.insts[loop] = if greedy => Split(body, next) else Split(next, body)
                 at = body
                 if min == 0 {
-                    at = b.emit(if greedy => Split(body, next) else Split(next, body))
+                    at = b&.emit(if greedy => Split(body, next) else Split(next, body))
                 } else {
                     copies = min - 1
                 }
             } else {
                 for _ in 0..(max - min) {
-                    val body = compileNode(mutable b, item, at)
-                    at = b.emit(if greedy => Split(body, next) else Split(next, body))
+                    val body = compileNode(&b, item, at)
+                    at = b&.emit(if greedy => Split(body, next) else Split(next, body))
                 }
             }
             for _ in 0..copies {
-                at = compileNode(mutable b, item, at)
+                at = compileNode(&b, item, at)
             }
             at
         }
@@ -749,9 +749,9 @@ private def compileNode(mutable b: Builder, node: Node, next: Int): Int {
 private def compileChars(mutable b: Builder, ranges: [CharRange], next: Int): Int {
     val sequences = utf8Sequences(ranges)
     if length(sequences) == 0 {
-        return b.emit(Bytes([]))
+        return b&.emit(Bytes([]))
     }
-    compileTrie(mutable b, sequences, 0, next)
+    compileTrie(&b, sequences, 0, next)
 }
 
 // Each sequence is the byte ranges of one length, low and high for each byte in turn.
@@ -767,11 +767,11 @@ private def compileTrie(mutable b: Builder, sequences: [[Int]], depth: Int, next
             j += 1
         }
         val target = if length(sequences[i]) == 2 * depth + 2 => next
-            else compileTrie(mutable b, sequences[i..j], depth + 1, next)
+            else compileTrie(&b, sequences[i..j], depth + 1, next)
         ranges ~= [ByteRange(UInt8(low), UInt8(high), target)]
         i = j
     }
-    b.emit(Bytes(ranges))
+    b&.emit(Bytes(ranges))
 }
 
 // The byte ranges that encode `ranges` in UTF-8, as Rust's regex-syntax `Utf8Sequences` makes them:
@@ -781,10 +781,10 @@ private def utf8Sequences(ranges: [CharRange]): [[Int]] {
     mutable val result: [[Int]] = []
     for r in ranges {
         if r.low < 0xD800 {
-            utf8Range(mutable result, r.low, if r.high < 0xD7FF => r.high else 0xD7FF)
+            utf8Range(&result, r.low, if r.high < 0xD7FF => r.high else 0xD7FF)
         }
         if r.high > 0xDFFF {
-            utf8Range(mutable result, if r.low > 0xE000 => r.low else 0xE000, r.high)
+            utf8Range(&result, if r.low > 0xE000 => r.low else 0xE000, r.high)
         }
     }
     result
@@ -925,7 +925,7 @@ private def search(mutable s: Searcher, program: Program, data: [UInt8], from: I
             for k in 0..width {
                 s.scratch[k] = -1
             }
-            addThread(mutable s.current, insts, data, at, program.start, mutable s.scratch, mutable s.stack)
+            addThread(&s.current, insts, data, at, program.start, &s.scratch, &s.stack)
         }
         if s.current.size == 0 && (matched || mode == Whole) {
             break
@@ -941,8 +941,8 @@ private def search(mutable s: Searcher, program: Program, data: [UInt8], from: I
                             for k in 0..width {
                                 s.scratch[k] = s.current.slots[pc * width + k]
                             }
-                            addThread(mutable s.following, insts, data, at + 1, r.next, mutable s.scratch,
-                                mutable s.stack)
+                            addThread(&s.following, insts, data, at + 1, r.next, &s.scratch,
+                                &s.stack)
                         }
                     }
                 }
@@ -965,7 +965,7 @@ private def search(mutable s: Searcher, program: Program, data: [UInt8], from: I
         if at >= end {
             break
         }
-        swap(mutable s.current, mutable s.following)
+        swap(&s.current, &s.following)
         s.following.size = 0
         at += 1
     }
@@ -977,7 +977,7 @@ private def search(mutable s: Searcher, program: Program, data: [UInt8], from: I
 private def addThread(mutable list: Threads, insts: [Inst], data: [UInt8], at: Int, pc: Int,
         mutable scratch: [Int], mutable stack: Stack): Unit {
     val width = length(scratch)
-    stack.push(pc, 0)
+    stack&.push(pc, 0)
     while stack.top > 0 {
         stack.top -= 2
         val first = stack.items[stack.top]
@@ -987,7 +987,7 @@ private def addThread(mutable list: Threads, insts: [Inst], data: [UInt8], at: I
         }
         mutable val here = first
         while !list.has(here) {
-            list.put(here)
+            list&.put(here)
             match insts[here] {
                 Bytes(_) | Done => {
                     for k in 0..width {
@@ -997,12 +997,12 @@ private def addThread(mutable list: Threads, insts: [Inst], data: [UInt8], at: I
                 }
                 Jump(to) => { here = to }
                 Split(preferred, other) => {
-                    stack.push(other, 0)
+                    stack&.push(other, 0)
                     here = preferred
                 }
                 Save(slot, next) => {
                     if slot < width {
-                        stack.push(-slot - 1, scratch[slot])
+                        stack&.push(-slot - 1, scratch[slot])
                         scratch[slot] = at
                     }
                     here = next
@@ -1038,7 +1038,7 @@ private def isWordAt(data: [UInt8], at: Int): Bool {
 // The next match for `findAll`, at or after `from`, when the last one ended at `previous` (-1 for
 // none). An empty match where the last one ended isn't one, so the search starts a character later.
 private def nextMatch(mutable s: Searcher, program: Program, data: [UInt8], from: Int, previous: Int): [Int]? {
-    val slots = search(mutable s, program, data, from, First)?
+    val slots = search(&s, program, data, from, First)?
     if slots[0] != slots[1] || slots[0] != previous {
         return slots
     }
@@ -1049,7 +1049,7 @@ private def nextMatch(mutable s: Searcher, program: Program, data: [UInt8], from
     while after < length(data) && (data[after] & 0xC0) == 0x80 {
         after += 1
     }
-    search(mutable s, program, data, after, First)
+    search(&s, program, data, after, First)
 }
 
 private def toMatch(text: String, program: Program, slots: [Int]): Match {
@@ -1069,19 +1069,19 @@ private def toMatch(text: String, program: Program, slots: [Int]): Match {
 // Whether `re` matches anywhere in `text`.
 def contains(text: String, re: Regex): Bool {
     mutable val s = searcher(re.program, 0)
-    search(mutable s, re.program, bytes(text), 0, Earliest) != None
+    search(&s, re.program, bytes(text), 0, Earliest) != None
 }
 
 // Whether `re` matches the whole of `text`.
 def matches(text: String, re: Regex): Bool {
     mutable val s = searcher(re.program, 0)
-    search(mutable s, re.program, bytes(text), 0, Whole) != None
+    search(&s, re.program, bytes(text), 0, Whole) != None
 }
 
 // The first match of `re` in `text`.
 def find(text: String, re: Regex): Match? {
     mutable val s = searcher(re.program, re.program.slots)
-    val slots = search(mutable s, re.program, bytes(text), 0, First)?
+    val slots = search(&s, re.program, bytes(text), 0, First)?
     toMatch(text, re.program, slots)
 }
 
@@ -1091,7 +1091,7 @@ type Matches(text: String, re: Regex, from: Int, previous: Int)
 
 def next(ms: Matches): (Match, Matches)? {
     mutable val s = searcher(ms.re.program, ms.re.program.slots)
-    val slots = nextMatch(mutable s, ms.re.program, bytes(ms.text), ms.from, ms.previous)?
+    val slots = nextMatch(&s, ms.re.program, bytes(ms.text), ms.from, ms.previous)?
     (toMatch(ms.text, ms.re.program, slots), Matches(ms.text, ms.re, slots[1], slots[1]))
 }
 
@@ -1105,7 +1105,7 @@ def findAll(text: String, re: Regex): Matches => Matches(text, re, 0, -1)
 // The text before the first match and the text after it.
 def splitOnce(text: String, re: Regex): (String, String)? {
     mutable val s = searcher(re.program, 2)
-    val slots = search(mutable s, re.program, bytes(text), 0, First)?
+    val slots = search(&s, re.program, bytes(text), 0, First)?
     (slice(text, 0, slots[0]), slice(text, slots[1], length(bytes(text))))
 }
 
@@ -1119,7 +1119,7 @@ def split(text: String, re: Regex): [String] {
     mutable val previous = -1
     mutable val trailing = true
     mutable val s = searcher(re.program, 2)
-    while val slots = nextMatch(mutable s, re.program, data, last, previous) {
+    while val slots = nextMatch(&s, re.program, data, last, previous) {
         val start = slots[0]
         val stop = slots[1]
         if stop != 0 {
@@ -1144,7 +1144,7 @@ def replace(text: String, re: Regex, replacement: (Match) -> String): String {
     mutable val last = 0
     mutable val previous = -1
     mutable val s = searcher(re.program, re.program.slots)
-    while val slots = nextMatch(mutable s, re.program, data, last, previous) {
+    while val slots = nextMatch(&s, re.program, data, last, previous) {
         result ~= slice(text, last, slots[0])
         result ~= replacement(toMatch(text, re.program, slots))
         last = slots[1]
@@ -1160,7 +1160,7 @@ def replace(text: String, re: Regex, replacement: String): String {
     mutable val last = 0
     mutable val previous = -1
     mutable val s = searcher(re.program, 2)
-    while val slots = nextMatch(mutable s, re.program, data, last, previous) {
+    while val slots = nextMatch(&s, re.program, data, last, previous) {
         result ~= slice(text, last, slots[0])
         result ~= replacement
         last = slots[1]

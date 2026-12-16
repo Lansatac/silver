@@ -34,7 +34,7 @@ type TokenKind = End
     // Always a single `>`; the parser reads `>=`, `>>` and `>>=` from adjacent tokens.
     | GreaterThan
     | PlusSign | PlusPercent | MinusSign | MinusPercent | Star | StarPercent | Slash | Percent | Caret | Tilde
-    | Amp | AmpAmp | Pipe | PipePipe
+    | Amp | AmpDot | AmpAmp | Pipe | PipePipe
     | PlusAssign | MinusAssign | StarAssign | SlashAssign | CaretAssign | TildeAssign | PlusPercentAssign
     | MinusPercentAssign | StarPercentAssign | AmpAssign | PipeAssign | LessLessAssign
 
@@ -131,22 +131,22 @@ def lex(source: String): Lexed {
     // A shebang line, so a script can be run as `./script.ag`.
     if length(data) >= 2 && data[0] == 35 && data[1] == 33 {
         lx.i = lineEnd(data, 0)
-        lx.comment(Shebang, 0)
+        lx&.comment(Shebang, 0)
     }
     while true {
         if lx.inString {
-            lx.lexStringPart()
+            lx&.lexStringPart()
             continue
         }
-        lx.skipSpace()
+        lx&.skipSpace()
         if lx.i >= length(data) {
             if length(lx.holes) > 0 {
-                lx.report(lx.i, lx.i, "A string ends on the line it starts")
+                lx&.report(lx.i, lx.i, "A string ends on the line it starts")
             }
-            lx.emit(End, lx.i)
+            lx&.emit(End, lx.i)
             break
         }
-        lx.lexToken()
+        lx&.lexToken()
     }
     Lexed(lx.kinds, lx.starts, lx.errors)
 }
@@ -190,7 +190,7 @@ def tokenEnd(data: [UInt8], lexed: Lexed, index: Int): Int {
 // How many bytes a token of punctuation or an operator is.
 private def punctuationSize(kind: TokenKind): Int => match kind {
     DotDot | QuestionDot | QuestionQuestion | BangEqual | EqualEqual | FatArrow | ThinArrow | LessOrEqual => 2
-    LessLess | PlusPercent | MinusPercent | StarPercent | AmpAmp | PipePipe | PlusAssign | MinusAssign => 2
+    LessLess | PlusPercent | MinusPercent | StarPercent | AmpDot | AmpAmp | PipePipe | PlusAssign | MinusAssign => 2
     StarAssign | SlashAssign | CaretAssign | TildeAssign | AmpAssign | PipeAssign => 2
     PlusPercentAssign | MinusPercentAssign | StarPercentAssign | LessLessAssign => 3
     _ => 1
@@ -527,19 +527,19 @@ private def emit(mutable lx: Lexer, kind: TokenKind, start: Int): Unit {
         mutable val w = 0
         while w < length(lx.waiting) {
             if !placed && lx.waitingAt[w] > lx.newlineAt {
-                lx.append(Newline, lx.newlineAt)
+                lx&.append(Newline, lx.newlineAt)
                 placed = true
             }
-            lx.append(lx.waiting[w], lx.waitingAt[w])
+            lx&.append(lx.waiting[w], lx.waitingAt[w])
             w += 1
         }
         if !placed {
-            lx.append(Newline, lx.newlineAt)
+            lx&.append(Newline, lx.newlineAt)
         }
         lx.waiting = []
         lx.waitingAt = []
     }
-    lx.append(kind, start)
+    lx&.append(kind, start)
     lx.last = kind
 }
 
@@ -554,7 +554,7 @@ private def comment(mutable lx: Lexer, kind: TokenKind, start: Int): Unit {
 }
 
 private def report(mutable lx: Lexer, start: Int, end: Int, message: String): Unit {
-    lx.emit(Bad, start)
+    lx&.emit(Bad, start)
     lx.errors ~= [LexError(start, end, message)]
 }
 
@@ -562,7 +562,7 @@ private def report(mutable lx: Lexer, start: Int, end: Int, message: String): Un
 private def skipLine(mutable lx: Lexer): Unit {
     val end = lineEnd(lx.data, lx.i)
     if end > lx.i {
-        lx.comment(Skipped, lx.i)
+        lx&.comment(Skipped, lx.i)
     }
     lx.i = end
 }
@@ -586,17 +586,17 @@ private def skipSpace(mutable lx: Lexer): Unit {
         } else if c == 47 && byteAt(lx.data, lx.i + 1) == 47 {
             val start = lx.i
             lx.i = lineEnd(lx.data, start)
-            lx.comment(LineComment, start)
+            lx&.comment(LineComment, start)
         } else if c == 47 && byteAt(lx.data, lx.i + 1) == 42 {
             val start = lx.i
             match blockCommentEnd(lx.data, start) {
                 Some(end) => {
                     lx.i = end
-                    lx.comment(BlockComment, start)
+                    lx&.comment(BlockComment, start)
                 }
                 None => {
                     lx.i = length(lx.data)
-                    lx.report(start, lx.i, "A block comment needs a closing `*/`")
+                    lx&.report(start, lx.i, "A block comment needs a closing `*/`")
                 }
             }
         } else {
@@ -610,21 +610,21 @@ private def lexToken(mutable lx: Lexer): Unit {
     val c = lx.data[start]
 
     if c == 114 && rawAhead(lx.data, start) {
-        lx.lexRaw()
+        lx&.lexRaw()
         return
     }
     if isLower(c) || c == 95 {
         lx.i = identEnd(lx.data, start)
-        lx.emit(keywordKind(slice(lx.source, start, lx.i)), start)
+        lx&.emit(keywordKind(slice(lx.source, start, lx.i)), start)
         return
     }
     if isUpper(c) {
         lx.i = identEnd(lx.data, start)
-        lx.emit(TypeName, start)
+        lx&.emit(TypeName, start)
         return
     }
     if isDigit(c) {
-        lx.lexNumber()
+        lx&.lexNumber()
         return
     }
 
@@ -634,137 +634,139 @@ private def lexToken(mutable lx: Lexer): Unit {
         // Only reached inside a string hole.
         10 | 13 => {
             if lx.multiline {
-                lx.failMultiline(start, "A hole in a multi-line string ends on the line it starts")
+                lx&.failMultiline(start, "A hole in a multi-line string ends on the line it starts")
             } else {
                 lx.i += 1
-                lx.report(start, lx.i, "A string ends on the line it starts")
+                lx&.report(start, lx.i, "A string ends on the line it starts")
                 lx.holes = []
             }
         }
         34 => {
             if second == 34 && third == 34 && length(lx.holes) == 0 && endsLine(lx.data, start + 3) {
                 lx.i += 3
-                lx.lexMultilineOpen(start, false, 0)
+                lx&.lexMultilineOpen(start, false, 0)
             } else {
                 lx.i += 1
-                lx.emit(StringStart, start)
+                lx&.emit(StringStart, start)
                 lx.inString = true
             }
         }
-        39 => lx.lexChar()
+        39 => lx&.lexChar()
         123 => {
             val open = length(lx.holes)
             if open > 0 {
                 lx.holes[open - 1] += 1
             }
-            lx.taking(LeftBrace, 1)
+            lx&.taking(LeftBrace, 1)
         }
         125 => {
             val open = length(lx.holes)
             if open > 0 && lx.holes[open - 1] == 0 {
                 lx.holes = lx.holes[..open - 1]
                 lx.i += 1
-                lx.emit(HoleEnd, start)
+                lx&.emit(HoleEnd, start)
                 lx.inString = true
             } else {
                 if open > 0 {
                     lx.holes[open - 1] -= 1
                 }
-                lx.taking(RightBrace, 1)
+                lx&.taking(RightBrace, 1)
             }
         }
-        40 => lx.taking(LeftParen, 1)
-        41 => lx.taking(RightParen, 1)
-        91 => lx.taking(LeftBracket, 1)
-        93 => lx.taking(RightBracket, 1)
-        44 => lx.taking(Comma, 1)
-        59 => lx.taking(Semicolon, 1)
-        58 => lx.taking(Colon, 1)
-        62 => lx.taking(GreaterThan, 1)
-        46 => if second == 46 => lx.taking(DotDot, 2) else lx.taking(Dot, 1)
+        40 => lx&.taking(LeftParen, 1)
+        41 => lx&.taking(RightParen, 1)
+        91 => lx&.taking(LeftBracket, 1)
+        93 => lx&.taking(RightBracket, 1)
+        44 => lx&.taking(Comma, 1)
+        59 => lx&.taking(Semicolon, 1)
+        58 => lx&.taking(Colon, 1)
+        62 => lx&.taking(GreaterThan, 1)
+        46 => if second == 46 => lx&.taking(DotDot, 2) else lx&.taking(Dot, 1)
         63 => {
             if second == 63 {
-                lx.taking(QuestionQuestion, 2)
+                lx&.taking(QuestionQuestion, 2)
             } else if second == 46 && third != 46 {
                 // `a?..b` is `a?` and then a range.
-                lx.taking(QuestionDot, 2)
+                lx&.taking(QuestionDot, 2)
             } else {
-                lx.taking(Question, 1)
+                lx&.taking(Question, 1)
             }
         }
-        33 => if second == 61 => lx.taking(BangEqual, 2) else lx.taking(Bang, 1)
+        33 => if second == 61 => lx&.taking(BangEqual, 2) else lx&.taking(Bang, 1)
         61 => {
             if second == 61 {
-                lx.taking(EqualEqual, 2)
+                lx&.taking(EqualEqual, 2)
             } else if second == 62 {
-                lx.taking(FatArrow, 2)
+                lx&.taking(FatArrow, 2)
             } else {
-                lx.taking(Assign, 1)
+                lx&.taking(Assign, 1)
             }
         }
         60 => {
             if second == 60 {
-                if third == 61 => lx.taking(LessLessAssign, 3) else lx.taking(LessLess, 2)
+                if third == 61 => lx&.taking(LessLessAssign, 3) else lx&.taking(LessLess, 2)
             } else if second == 61 {
-                lx.taking(LessOrEqual, 2)
+                lx&.taking(LessOrEqual, 2)
             } else {
-                lx.taking(LessThan, 1)
+                lx&.taking(LessThan, 1)
             }
         }
         45 => {
             if second == 62 {
-                lx.taking(ThinArrow, 2)
+                lx&.taking(ThinArrow, 2)
             } else if second == 37 {
-                if third == 61 => lx.taking(MinusPercentAssign, 3) else lx.taking(MinusPercent, 2)
+                if third == 61 => lx&.taking(MinusPercentAssign, 3) else lx&.taking(MinusPercent, 2)
             } else if second == 61 {
-                lx.taking(MinusAssign, 2)
+                lx&.taking(MinusAssign, 2)
             } else {
-                lx.taking(MinusSign, 1)
+                lx&.taking(MinusSign, 1)
             }
         }
         43 => {
             if second == 37 {
-                if third == 61 => lx.taking(PlusPercentAssign, 3) else lx.taking(PlusPercent, 2)
+                if third == 61 => lx&.taking(PlusPercentAssign, 3) else lx&.taking(PlusPercent, 2)
             } else if second == 61 {
-                lx.taking(PlusAssign, 2)
+                lx&.taking(PlusAssign, 2)
             } else {
-                lx.taking(PlusSign, 1)
+                lx&.taking(PlusSign, 1)
             }
         }
         42 => {
             if second == 37 {
-                if third == 61 => lx.taking(StarPercentAssign, 3) else lx.taking(StarPercent, 2)
+                if third == 61 => lx&.taking(StarPercentAssign, 3) else lx&.taking(StarPercent, 2)
             } else if second == 61 {
-                lx.taking(StarAssign, 2)
+                lx&.taking(StarAssign, 2)
             } else {
-                lx.taking(Star, 1)
+                lx&.taking(Star, 1)
             }
         }
-        47 => if second == 61 => lx.taking(SlashAssign, 2) else lx.taking(Slash, 1)
-        37 => lx.taking(Percent, 1)
-        94 => if second == 61 => lx.taking(CaretAssign, 2) else lx.taking(Caret, 1)
-        126 => if second == 61 => lx.taking(TildeAssign, 2) else lx.taking(Tilde, 1)
+        47 => if second == 61 => lx&.taking(SlashAssign, 2) else lx&.taking(Slash, 1)
+        37 => lx&.taking(Percent, 1)
+        94 => if second == 61 => lx&.taking(CaretAssign, 2) else lx&.taking(Caret, 1)
+        126 => if second == 61 => lx&.taking(TildeAssign, 2) else lx&.taking(Tilde, 1)
         38 => {
             if second == 38 {
-                lx.taking(AmpAmp, 2)
+                lx&.taking(AmpAmp, 2)
+            } else if second == 46 && third != 46 {
+                lx&.taking(AmpDot, 2)
             } else if second == 61 {
-                lx.taking(AmpAssign, 2)
+                lx&.taking(AmpAssign, 2)
             } else {
-                lx.taking(Amp, 1)
+                lx&.taking(Amp, 1)
             }
         }
         124 => {
             if second == 124 {
-                lx.taking(PipePipe, 2)
+                lx&.taking(PipePipe, 2)
             } else if second == 61 {
-                lx.taking(PipeAssign, 2)
+                lx&.taking(PipeAssign, 2)
             } else {
-                lx.taking(Pipe, 1)
+                lx&.taking(Pipe, 1)
             }
         }
         _ => {
             lx.i = nextCharacter(lx.data, start)
-            lx.report(start, lx.i, "`{slice(lx.source, start, lx.i)}` can't appear here")
+            lx&.report(start, lx.i, "`{slice(lx.source, start, lx.i)}` can't appear here")
         }
     }
 }
@@ -773,77 +775,77 @@ private def lexToken(mutable lx: Lexer): Unit {
 private def taking(mutable lx: Lexer, kind: TokenKind, size: Int): Unit {
     val start = lx.i
     lx.i += size
-    lx.emit(kind, start)
+    lx&.emit(kind, start)
 }
 
 private def lexNumber(mutable lx: Lexer): Unit {
     val start = lx.i
     if lx.data[start] == 48 && byteAt(lx.data, start + 1) == 120 && isHexDigit(byteAt(lx.data, start + 2)) {
         lx.i = hexEnd(lx.data, start + 2)
-        lx.emit(HexInteger, start)
+        lx&.emit(HexInteger, start)
         return
     }
     val b = byteAt(lx.data, start + 2)
     if lx.data[start] == 48 && byteAt(lx.data, start + 1) == 98 && (b == 48 || b == 49) {
         lx.i = binaryEnd(lx.data, start + 2)
-        lx.emit(BinaryInteger, start)
+        lx&.emit(BinaryInteger, start)
         return
     }
     val (end, isFloat) = decimalEnd(lx.data, start)
     lx.i = end
-    lx.emit(if isFloat => FloatNumber else Integer, start)
+    lx&.emit(if isFloat => FloatNumber else Integer, start)
 }
 
 // From a string's opening quote, or the end of a hole, to its closing quote or the next hole.
 private def lexStringPart(mutable lx: Lexer): Unit {
     if lx.multiline && length(lx.holes) == 0 {
-        lx.lexMultilinePart()
+        lx&.lexMultilinePart()
         return
     }
     val start = lx.i
     if start >= length(lx.data) || isLineBreak(lx.data[start]) {
         if lx.multiline {
-            lx.failMultiline(start, "A string in a hole of a multi-line string ends on the line it starts")
+            lx&.failMultiline(start, "A string in a hole of a multi-line string ends on the line it starts")
             return
         }
         lx.inString = false
         lx.holes = []
-        lx.report(start, start, r#"A string ends on the line it starts; this one has no closing `"`"#)
+        lx&.report(start, start, r#"A string ends on the line it starts; this one has no closing `"`"#)
         return
     }
     match lx.data[start] {
         34 => {
             lx.i += 1
             lx.inString = false
-            lx.emit(StringEnd, start)
+            lx&.emit(StringEnd, start)
         }
         123 => {
             lx.i += 1
             lx.inString = false
             lx.holes ~= [0]
-            lx.emit(HoleStart, start)
+            lx&.emit(HoleStart, start)
         }
         92 => match escapeEnd(lx.data, start, true) {
             Some(end) => {
                 lx.i = end
-                lx.emit(StringEscape, start)
+                lx&.emit(StringEscape, start)
             }
             None => {
                 lx.i = nextCharacter(lx.data, if start + 1 < length(lx.data) => start + 1 else start)
                 val message = "`{slice(lx.source, start, lx.i)}` isn't an escape; write `\\\\` for a backslash"
                 if lx.multiline {
-                    lx.failMultiline(start, message)
+                    lx&.failMultiline(start, message)
                 } else {
                     lx.inString = false
                     lx.holes = []
-                    lx.report(start, lx.i, message)
-                    lx.skipLine()
+                    lx&.report(start, lx.i, message)
+                    lx&.skipLine()
                 }
             }
         }
         _ => {
             lx.i = textEnd(lx.data, start)
-            lx.emit(StringText, start)
+            lx&.emit(StringText, start)
         }
     }
 }
@@ -869,19 +871,19 @@ private def lexRaw(mutable lx: Lexer): Unit {
     if byteAt(lx.data, lx.i + 1) == 34 && byteAt(lx.data, lx.i + 2) == 34 && length(lx.holes) == 0
         && endsLine(lx.data, lx.i + 3) {
         lx.i += 3
-        lx.lexMultilineOpen(start, true, fence)
+        lx&.lexMultilineOpen(start, true, fence)
         return
     }
     lx.i += 1
     while true {
         if lx.i >= length(lx.data) || isLineBreak(lx.data[lx.i]) {
-            lx.report(start, lx.i,
+            lx&.report(start, lx.i,
                 "A raw string ends on the line it starts; this one has no closing `\"" ~ hashes(fence) ~ "`")
             return
         }
         if lx.data[lx.i] == 34 && fenceAt(lx.data, lx.i + 1, fence) {
             lx.i += 1 + fence
-            lx.emit(RawString, start)
+            lx&.emit(RawString, start)
             return
         }
         lx.i += 1
@@ -893,7 +895,7 @@ private def lexMultilineOpen(mutable lx: Lexer, start: Int, raw: Bool, fence: In
     val scan = scanMultiline(lx.data, lx.i, fence)
     if !scan.closed {
         lx.i = length(lx.data)
-        lx.report(start, lx.i, "A multi-line string needs a closing `\"\"\"" ~ hashes(fence) ~ "` on a line of its own")
+        lx&.report(start, lx.i, "A multi-line string needs a closing `\"\"\"" ~ hashes(fence) ~ "` on a line of its own")
         return
     }
     if raw {
@@ -902,13 +904,13 @@ private def lexMultilineOpen(mutable lx: Lexer, start: Int, raw: Bool, fence: In
             val message = lineProblem(lx.data, line, scan.closeLine, scan.closeAt, fence)
             if message != "" {
                 lx.i = scan.end
-                lx.report(start, scan.end, message)
+                lx&.report(start, scan.end, message)
                 return
             }
             line = nextLine(lx.data, lineEnd(lx.data, line))
         }
         lx.i = scan.end
-        lx.emit(RawMultiline, start)
+        lx&.emit(RawMultiline, start)
         return
     }
     lx.closeLine = scan.closeLine
@@ -918,7 +920,7 @@ private def lexMultilineOpen(mutable lx: Lexer, start: Int, raw: Bool, fence: In
     lx.atLineStart = true
     lx.inString = true
     lx.i = scan.body
-    lx.emit(MultilineStart, start)
+    lx&.emit(MultilineStart, start)
 }
 
 // An error in a multi-line string, ending it where its closing `"""` ends.
@@ -927,7 +929,7 @@ private def failMultiline(mutable lx: Lexer, start: Int, message: String): Unit 
     lx.inString = false
     lx.holes = []
     lx.i = lx.closeEnd
-    lx.report(start, lx.closeEnd, message)
+    lx&.report(start, lx.closeEnd, message)
 }
 
 // From a multi-line string's opening, or the end of a hole, to its next token: a run of text, an
@@ -940,12 +942,12 @@ private def lexMultilinePart(mutable lx: Lexer): Unit {
             lx.i = lx.closeAt + 3
             lx.multiline = false
             lx.inString = false
-            lx.emit(MultilineEnd, lx.closeAt)
+            lx&.emit(MultilineEnd, lx.closeAt)
             return
         }
         val text = afterIndent(lx.data, lx.i, lineEnd(lx.data, lx.i), lx.closeLine, lx.closeAt)
         if text < 0 {
-            lx.failMultiline(lx.i, indentMessage(lx.data, lx.i, lineEnd(lx.data, lx.i), lx.closeLine, lx.closeAt))
+            lx&.failMultiline(lx.i, indentMessage(lx.data, lx.i, lineEnd(lx.data, lx.i), lx.closeLine, lx.closeAt))
             return
         }
         lx.i = text
@@ -956,7 +958,7 @@ private def lexMultilinePart(mutable lx: Lexer): Unit {
         lx.i = nextLine(lx.data, lx.i)
         // The break before the closing line isn't part of the text.
         if lx.i != lx.closeLine {
-            lx.emit(StringBreak, start)
+            lx&.emit(StringBreak, start)
         }
         lx.atLineStart = true
         return
@@ -965,18 +967,18 @@ private def lexMultilinePart(mutable lx: Lexer): Unit {
         lx.i += 1
         lx.inString = false
         lx.holes ~= [0]
-        lx.emit(HoleStart, start)
+        lx&.emit(HoleStart, start)
         return
     }
     if c == 92 {
         match escapeEnd(lx.data, start, true) {
             Some(end) => {
                 lx.i = end
-                lx.emit(StringEscape, start)
+                lx&.emit(StringEscape, start)
             }
             None => {
                 val after = nextCharacter(lx.data, if start + 1 < length(lx.data) => start + 1 else start)
-                lx.failMultiline(start, "`{slice(lx.source, start, after)}` isn't an escape; write `\\\\` for a backslash")
+                lx&.failMultiline(start, "`{slice(lx.source, start, after)}` isn't an escape; write `\\\\` for a backslash")
             }
         }
         return
@@ -984,13 +986,13 @@ private def lexMultilinePart(mutable lx: Lexer): Unit {
     mutable val j = lx.i
     while j < length(lx.data) && lx.data[j] != 92 && lx.data[j] != 123 && !isLineBreak(lx.data[j]) {
         if lx.data[j] == 34 && byteAt(lx.data, j + 1) == 34 && byteAt(lx.data, j + 2) == 34 {
-            lx.failMultiline(start, r#"The closing `"""` of a multi-line string has to be on a line of its own"#)
+            lx&.failMultiline(start, r#"The closing `"""` of a multi-line string has to be on a line of its own"#)
             return
         }
         j += 1
     }
     lx.i = j
-    lx.emit(LineText, start)
+    lx&.emit(LineText, start)
 }
 
 private def lexChar(mutable lx: Lexer): Unit {
@@ -1008,17 +1010,17 @@ private def lexChar(mutable lx: Lexer): Unit {
             }
             None => {
                 lx.i = nextCharacter(lx.data, if escapeStart + 1 < length(lx.data) => escapeStart + 1 else escapeStart)
-                lx.report(start, lx.i,
+                lx&.report(start, lx.i,
                     "`{slice(lx.source, escapeStart, lx.i)}` isn't an escape; write `\\\\` for a backslash")
-                lx.skipLine()
+                lx&.skipLine()
                 return
             }
         }
     }
     if byteAt(lx.data, lx.i) != 39 {
-        lx.report(start, lx.i, "A character literal needs a closing `'`")
+        lx&.report(start, lx.i, "A character literal needs a closing `'`")
         return
     }
     lx.i += 1
-    lx.emit(CharToken, start)
+    lx&.emit(CharToken, start)
 }

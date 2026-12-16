@@ -61,10 +61,10 @@ def main(): Unit {
     printl(repeat(Box(0), 2))
 
     mutable val held = "first"
-    printl(exchange(mutable held, "second"))
+    printl(exchange(&held, "second"))
     printl(held)
     mutable val box = Box(1)
-    printl(exchange(mutable box, Box(2)))
+    printl(exchange(&box, Box(2)))
     printl(box)
 
     printl(apply(4, n => n * 2))
