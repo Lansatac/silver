@@ -944,3 +944,25 @@ unittest
     assert(b.collector.diagnostics.length == 2 && !b.collector.diagnostics[0].message.canFind("write")
         && !b.collector.diagnostics[1].message.canFind("write"));
 }
+
+@("a receiver that doesn't fit in x = x.f(args) is reported once, not again as the assignment's type")
+unittest
+{
+    import std.algorithm : map;
+    import std.array : join;
+
+    // `inc` takes an `Int`, which an `Int8` isn't: that's the error, and `small = small.inc()`
+    // isn't checked as an assignment on top of it.
+    auto a = analyzedWith("def inc(x: Int): Int => x + 1", "mutable val small: Int8 = 3\nsmall&.inc()");
+    assert(a.collector.diagnostics.length == 1, a.collector.diagnostics.map!(d => d.message).join("\n"));
+}
+
+@("the unused-value hint isn't given when x&.f(args) would reach a function that changes x and gives a value")
+unittest
+{
+    // `c&.step()` is the second `step`, whose `C` would be just as unused, so suggesting it is wrong.
+    enum decls = "type C(n: Int)\ndef step(c: C): C => C(c.n + 1)\ndef step(mutable c: C): C { val old = c\n c = C(c.n + 1)\n old }";
+    auto a = analyzedWith(decls, "mutable val c = C(1)\nc.step()");
+    a.shouldReport(DiagnosticCode.UnusedValue, At("c.step()", 1));
+    assert(!a.collector.diagnostics[0].message.canFind("write"), a.collector.diagnostics[0].message);
+}
