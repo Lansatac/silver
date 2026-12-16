@@ -18,7 +18,7 @@
 import std.time
 
 val d = date(2026, 11, 23)!
-printl(d.addDays(10))                // 2026-12-03
+printl(d.addDays(10))                 // 2026-12-03
 printl(weekday(d))                    // Monday
 val due = DateTime(d, time(17, 0, 0)!)
 val meeting = parseOffsetDateTime("2026-11-23T14:05:00-08:00")!
