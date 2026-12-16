@@ -104,3 +104,6 @@ rejected/interface-floor-returns-other-error
 rejected/interface-floor-shape
 rejected/generic-growing-call
 rejected/if-type-impossible
+
+# Type arguments written on a field read through `?.`, which a field takes none of, as with `.`.
+rejected/safe-member-type-arguments-field
