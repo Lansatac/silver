@@ -9225,12 +9225,14 @@ private final class TypeChecker
         if (!isAssignable(called, placeType))
         {
             auto path = writtenPath(place);
-            _collector.reportError(DiagnosticCode.TypeMismatch, expr.span,
-                "`%s` means `%s` here, since no `%s` that changes its first argument fits, and `%s` gives `%s`, not `%s`"
-                    .format(method ? "%s%s.%s(...)".format(path, safe ? "?&" : "&", name) : "%s(&%s, ...)".format(name, path),
-                        safe ? "the value in %1$s = %2$s(the value in %1$s, ...)".format(path, name)
-                            : method ? "%1$s = %1$s.%2$s(...)".format(path, name) : "%1$s = %2$s(%1$s, ...)".format(path, name),
-                        name, name, _types.describe(called), _types.describe(placeType)));
+            auto gives = "`%s` gives `%s`, not `%s`".format(name, _types.describe(called), _types.describe(placeType));
+            _collector.reportError(DiagnosticCode.TypeMismatch, expr.span, safe
+                ? "`%1$s?&.%2$s(...)` replaces the value in `%1$s` with `%2$s`'s result here, since no `%2$s` that changes its first argument fits, and %3$s"
+                    .format(path, name, gives)
+                : "`%s` means `%s` here, since no `%s` that changes its first argument fits, and %s"
+                    .format(method ? "%s&.%s(...)".format(path, name) : "%s(&%s, ...)".format(name, path),
+                        method ? "%1$s = %1$s.%2$s(...)".format(path, name) : "%1$s = %2$s(%1$s, ...)".format(path, name),
+                        name, gives));
             return _types.error;
         }
         _typing.fallbacks[expr.id] = placeType;

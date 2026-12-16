@@ -814,7 +814,8 @@ private def dumpExpr(d: Dump, node: Int): String {
             if kind(d.t, named) == Identifier {
                 return "(id{where} {quoted(text(d, mainToken(d.t, named)))} {args})"
             }
-            "(member{where} {dumpExpr(d, memberObject(d.t, named))} {quoted(text(d, memberName(d.t, named)))} {args})"
+            val shape = if kind(d.t, named) == SafeMember => "safemember" else "member"
+            "({shape}{where} {dumpExpr(d, memberObject(d.t, named))} {quoted(text(d, memberName(d.t, named)))} {args})"
         }
         Unary => {
             val operator = match tokenKind(d.t, main) {
@@ -852,7 +853,7 @@ private def dumpExpr(d: Dump, node: Int): String {
         }
         Index => "(index{where} {dumpExpr(d, indexObject(d.t, node))} {dumpExpr(d, indexIndex(d.t, node))})"
         Member => "(member{where} {dumpExpr(d, memberObject(d.t, node))} {quoted(text(d, memberName(d.t, node)))} [])"
-        SafeMember => "(safemember{where} {dumpExpr(d, memberObject(d.t, node))} {quoted(text(d, memberName(d.t, node)))})"
+        SafeMember => "(safemember{where} {dumpExpr(d, memberObject(d.t, node))} {quoted(text(d, memberName(d.t, node)))} [])"
         Assert => "(assert{where} {dumpExpr(d, assertOperand(d.t, node))})"
         Propagate => "(propagate{where} {dumpExpr(d, propagateOperand(d.t, node))})"
         With => {

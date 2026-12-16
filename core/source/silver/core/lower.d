@@ -273,6 +273,13 @@ private struct Step
     bool payload;
 }
 
+/// A local and the steps from it to a place.
+private struct PlaceOf
+{
+    Local root;
+    Step[] steps;
+}
+
 private final class Lowering
 {
     /// The Analysis as the function being lowered reads it.
@@ -293,8 +300,9 @@ private final class Lowering
     private Span _span;
     /// Expressions already lowered to these, as the index of `xs[i] += v` is.
     private Expr[Id!(ast.Expr)] _lowered;
-    /// The local that stands for a place while a call changes it, where the place is read from its expression.
-    private Local[Id!(ast.Expr)] _standIns;
+    /// Places an expression stands for other than what it says, as the receiver of `x?&.f()` is the
+    /// payload of `x`.
+    private PlaceOf[Id!(ast.Expr)] _places;
     private ValueLayout _layout;
 
     /// What a value holds by value, which says what can be taken out of a place.
@@ -1625,7 +1633,11 @@ private final class Lowering
     /// The local a place like `a.b.c` starts at, and the steps from it.
     private Local placeOf(const ast.Expr target, out Step[] steps)
     {
-        if (auto standIn = target.id in _standIns) return *standIn;
+        if (auto place = target.id in _places)
+        {
+            steps = place.steps.dup;
+            return place.root;
+        }
         return target.kind.match!(
             (const ast.Identifier _) => localOf(target),
             (const ast.MemberAccess access) {
@@ -2756,26 +2768,16 @@ private final class Lowering
         Step[] steps;
         auto root = placeOf(*receiver, steps);
         auto held = read(root, steps, span);
-        Stmt[] before, after;
-        auto changed = takeOut(root, steps ~ Step(1, payload(held, 1).type, true), span, before, after);
+        auto inner = payload(held, 1);
 
-        _lowered[receiver.id] = use(changed, span);
-        _standIns[receiver.id] = changed;
+        // The call takes the value out of `x` once its other arguments are evaluated, as it takes
+        // any place; what it reads of `x` before then is `x`'s value, which is the payload.
+        _places[receiver.id] = PlaceOf(root, steps ~ Step(1, inner.type, true));
+        _lowered[receiver.id] = inner;
         auto called = lowerDirectCall(e, call.receiverFirst, safe.called);
         _lowered.remove(receiver.id);
-        _standIns.remove(receiver.id);
-
-        Expr present;
-        if (called.type == types.never)
-        {
-            present = Expr(types.never, span, ExprKind(Block(before ~ eval(called), null)));
-        }
-        else
-        {
-            auto result = temp("result", called.type);
-            present = Expr(type, span, ExprKind(Block(before ~ let(result, called) ~ after,
-                boxed(promote(use(result, span), called.type, type)))));
-        }
+        _places.remove(receiver.id);
+        auto present = promote(called, called.type, type);
         return Expr(type, span, ExprKind(If(boxed(isMember(read(root, steps, span), 1)), boxed(present),
             boxed(absentOf(read(root, steps, span), type, span)))));
     }
@@ -3045,7 +3047,7 @@ private final class Lowering
         auto hasPath = false;
         foreach (i, ref arg; written)
         {
-            if (signature.isMutable(i)) hasPath |= arg.kind.match!((const ast.Identifier _) => false, _ => true);
+            if (signature.isMutable(i)) hasPath |= arg.id in _places || arg.kind.match!((const ast.Identifier _) => false, _ => true);
         }
         if (!hasPath)
         {

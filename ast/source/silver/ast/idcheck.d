@@ -185,6 +185,9 @@ private final class IdCheck
             (const MemberAccess m) {
                 foreach (arg; m.typeArgs) visit(arg);
             },
+            (const SafeMemberAccess m) {
+                foreach (arg; m.typeArgs) visit(arg);
+            },
             (const Identifier i) {
                 foreach (arg; i.typeArgs) visit(arg);
             },

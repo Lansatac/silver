@@ -423,7 +423,7 @@ struct Dup
 
 /// What is at `place`, taken out of it without a count raised, so the place no longer holds it and
 /// has to be written again before it's next read, or never read again. `place` is a `LocalRef`, a
-/// `Field` of a place, or an `Index` of a `LocalRef`. An element can only be taken out of a buffer
+/// `Field` or the `Payload` of a place, or an `Index` of a `LocalRef`. An element can only be taken out of a buffer
 /// nothing else holds: when the array's buffer has another holder, the element stays and its
 /// arrays' counts are raised instead, as a `Dup` of it would. Lowering makes these, where it knows
 /// the write back follows with nothing run in between.

@@ -1784,6 +1784,11 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                     }
                     p.pos += 2
                     lhs = p&.make(SafeMember, marked, p.firsts[lhs], [lhs])
+                    if at(p, LessThan) && scanTypeArguments(p, p.pos) != None {
+                        val less = token(p, p.pos)
+                        val arguments = p&.parseTypeArguments()?
+                        lhs = p&.make(Instantiate, less, p.firsts[lhs], [lhs, arguments])
+                    }
                     if !at(p, LeftParen) {
                         fail failure(p, "`(`, since `&.` calls a function")
                     }
@@ -1830,6 +1835,11 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                 if isMemberName(kindAt(p, 1)) {
                     p.pos += 2
                     lhs = p&.make(SafeMember, operator, p.firsts[lhs], [lhs])
+                    if at(p, LessThan) && scanTypeArguments(p, p.pos) != None {
+                        val less = token(p, p.pos)
+                        val arguments = p&.parseTypeArguments()?
+                        lhs = p&.make(Instantiate, less, p.firsts[lhs], [lhs, arguments])
+                    }
                     if at(p, LeftParen) {
                         lhs = p&.parseCall(lhs, MethodCall)?
                     }

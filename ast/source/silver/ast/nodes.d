@@ -424,7 +424,7 @@ struct MethodCall
         (_) => assert(0, "a method call's callee is a member access"),
     );
 
-    const(TypeExpr)[] typeArgs() const => callee.kind.match!((const MemberAccess m) => m.typeArgs, _ => null);
+    const(TypeExpr)[] typeArgs() const => callee.kind.match!((const MemberAccess m) => m.typeArgs, (const SafeMemberAccess m) => m.typeArgs, _ => null);
 
     /// Whether it's written `x?.f(args)`.
     bool safe() const => callee.kind.match!((const SafeMemberAccess _) => true, _ => false);
@@ -506,6 +506,8 @@ struct SafeMemberAccess
 {
     Expr* object;
     string member;
+    /// The type arguments written after the member's name, as in `x?.f<Int>(y)`.
+    TypeExpr[] typeArgs;
 }
 
 /// `[a, b]`.
@@ -687,7 +689,7 @@ string printExpr(const Expr e)
             c.args.length.iota.map!(i => (c.isMarked(i) ? " &" : " ") ~ printExpr(c.args[i])).join),
         (const MethodCall c) => format("(call %s%s)", c.receiverMarked
                 ? c.callee.kind.match!((const MemberAccess m) => format("(&. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
-                    (const SafeMemberAccess m) => format("(?&. %s %s)", printExpr(*m.object), m.member),
+                    (const SafeMemberAccess m) => format("(?&. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
                     _ => assert(0, "only `.` and `?.` are marked"))
                 : printExpr(*c.callee),
             c.args.length.iota.map!(i => (c.isMarked(i) ? " &" : " ") ~ printExpr(c.args[i])).join),
@@ -718,7 +720,7 @@ string printExpr(const Expr e)
         (const ReturnExpr r) => format("(return %s)", printExpr(*r.value)),
         (const BreakExpr _) => "(break)",
         (const ContinueExpr _) => "(continue)",
-        (const SafeMemberAccess m) => format("(?. %s %s)", printExpr(*m.object), m.member),
+        (const SafeMemberAccess m) => format("(?. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
         (const ArrayLiteral a) => format("(array%s)", a.elements.map!(e => " " ~ printExpr(e)).join),
         (const MapLiteral m) {
             string entries;

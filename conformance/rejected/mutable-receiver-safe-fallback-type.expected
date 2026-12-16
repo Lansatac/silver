@@ -1,1 +1,1 @@
-AG0053: `counter?&.total(...)` means `the value in counter = total(the value in counter, ...)` here, since no `total` that changes its first argument fits, and `total` gives `Int`, not `Counter`
+AG0053: `counter?&.total(...)` replaces the value in `counter` with `total`'s result here, since no `total` that changes its first argument fits, and `total` gives `Int`, not `Counter`

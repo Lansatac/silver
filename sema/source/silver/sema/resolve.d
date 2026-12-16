@@ -2623,7 +2623,10 @@ private final class NameResolver
             (const ReturnExpr _) => plain(),
             (const BreakExpr _) => plain(),
             (const ContinueExpr _) => plain(),
-            (const SafeMemberAccess _) => plain(),
+            (const SafeMemberAccess access) {
+                foreach (arg; access.typeArgs) resolveTypeExpr(arg, scopeTable);
+                plain();
+            },
             (const ArrayLiteral _) => plain(),
             (const MapLiteral _) => plain(),
             (const RangeExpr _) => plain(),

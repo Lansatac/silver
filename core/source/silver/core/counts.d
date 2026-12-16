@@ -38,6 +38,7 @@ void insertCounts(ref Program program)
     foreach (ref func; program.functions)
     {
         auto counting = Counting(&program, layout);
+        foreach (param; func.params) if (param.mutable) counting.places[param] = true;
         func.body = counting.result(func.body);
     }
 }
@@ -112,6 +113,8 @@ private struct Counting
     Expr[const(Local)] partNamed;
     /// The parts a `Move` has taken out of a local that is still dropped, which its drop leaves out.
     Step[][][const(Local)] partly;
+    /// The mutable params, which the caller owns but whose old value an assignment drops.
+    bool[const(Local)] places;
 
     /// A function's body, giving back an owned result.
     Expr result(Expr body)
@@ -844,7 +847,7 @@ private struct Counting
                     // the local is assigned, which puts it back.
                     Local whole;
                     Step[] path;
-                    if (partOf(*move.place, whole, path) && path.length > 0 && isRegistered(whole)) partly[whole] ~= path;
+                    if (partOf(*move.place, whole, path) && path.length > 0 && (isRegistered(whole) || whole in places)) partly[whole] ~= path;
                     return Value(e, Held.owned);
                 }
                 // A local that owns nothing is only read.

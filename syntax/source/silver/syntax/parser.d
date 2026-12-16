@@ -1562,7 +1562,7 @@ private final class Parser
                 if (!isMemberName(kindAt(1))) break loop;
                 auto safeMember = text(tokens[pos + 1]);
                 pos += 2;
-                lhs = Expr(ids.next!Expr, through(), ExprKind(SafeMemberAccess(boxed(lhs), safeMember)));
+                lhs = safeMemberWithTypeArguments(lhs, safeMember);
                 if (at(TokenKind.leftParen)) lhs = parseMethodCall(lhs, false);
                 break;
             case TokenKind.kwWith:
@@ -1597,6 +1597,17 @@ private final class Parser
         return lhs;
     }
 
+    /// `object?.member`, with the type arguments after it if there are any.
+    private Expr safeMemberWithTypeArguments(Expr object, string member)
+    {
+        auto start = object.span.start;
+        auto id = ids.next!Expr;
+        auto access = SafeMemberAccess(boxed(object), member);
+        size_t after = pos;
+        if (at(TokenKind.less) && scanTypeArguments(after)) access.typeArgs = parseTypeArguments();
+        return Expr(id, Span(file, start, lastEnd()), ExprKind(access));
+    }
+
     /// `x&.f(args)`, or `x?&.f(args)` (`safe`, with the `?` already taken), from the `&.`.
     private Expr parseMarkedCall(Expr object, bool safe)
     {
@@ -1606,10 +1617,9 @@ private final class Parser
             throw failure("a function's name after `&.`");
         }
         auto changed = text(tokens[pos + 1]);
-        auto start = object.span.start;
         pos += 2;
         Expr callee;
-        if (safe) callee = Expr(ids.next!Expr, Span(file, start, lastEnd()), ExprKind(SafeMemberAccess(boxed(object), changed)));
+        if (safe) callee = safeMemberWithTypeArguments(object, changed);
         else callee = memberWithTypeArguments(object, changed);
         if (!at(TokenKind.leftParen)) throw failure("`(`, since `&.` calls a function");
         return parseMethodCall(callee, true);

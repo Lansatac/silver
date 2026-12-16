@@ -349,7 +349,7 @@ string dumpExpr(Expr e)
         (SomeExpr s) => "(some%s %s)".format(where, dumpExpr(*s.value)),
         (NoneLiteral n) => "(none%s)".format(where),
         (PropagateExpr p) => "(propagate%s %s)".format(where, dumpExpr(*p.operand)),
-        (SafeMemberAccess m) => "(safemember%s %s %s)".format(where, dumpExpr(*m.object), quoted(m.member)),
+        (SafeMemberAccess m) => "(safemember%s %s %s %s)".format(where, dumpExpr(*m.object), quoted(m.member), each(m.typeArgs, &dumpType)),
         (ArrayLiteral a) => "(arraylit%s %s)".format(where, each(a.elements, &dumpExpr)),
         (MapLiteral m) => "(map%s %s %s)".format(where, each(m.keys, &dumpExpr), each(m.values, &dumpExpr)),
         (IndexExpr i) => "(index%s %s %s)".format(where, dumpExpr(*i.object), dumpExpr(*i.index)),
