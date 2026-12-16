@@ -9151,7 +9151,7 @@ private final class TypeChecker
     {
         final switch (chosen.first)
         {
-            case Misfit.none, Misfit.mark:
+            case Misfit.none:
                 if (method !is null && signatureOf(chosen.type).isMutable(0)
                     && !receiverChangeable(*method.receiver, method.name, false))
                 {
@@ -9164,8 +9164,8 @@ private final class TypeChecker
             case Misfit.markedReceiver:
                 if (typed[0] == Type.init) typed[0] = synthesize(call.args[0], ctx);
                 return fallBack(expr, chosen, call.firstUnmarked, typed[0], method.safe, ctx, typed);
-            case Misfit.arity, Misfit.type, Misfit.bound:
-                assert(0, "a chosen function's first argument meets its parameter or misses by its mark");
+            case Misfit.arity, Misfit.mark, Misfit.type, Misfit.bound:
+                assert(0, "a chosen function's first argument meets its parameter, or a method call's receiver misses by its mark");
         }
     }
 

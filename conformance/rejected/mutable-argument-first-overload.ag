@@ -1,0 +1,11 @@
+// Among overloads, `&` on a first argument written out chooses only a function that changes it:
+// with the other argument fitting only the one that doesn't, no `add` takes the call.
+type Counter(value: Int)
+
+def add(c: Counter, label: String): Counter => c
+def add(mutable c: Counter, by: Int): Unit { c = Counter(c.value + by) }
+
+def main(): Unit {
+    mutable val c = Counter(0)
+    add(&c, "a")
+}
