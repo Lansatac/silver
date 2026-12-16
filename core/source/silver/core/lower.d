@@ -269,6 +269,8 @@ private struct Step
 {
     size_t index;
     Type type;
+    /// Whether it's into the payload of member `index` of an option or error union, not a field.
+    bool payload;
 }
 
 private final class Lowering
@@ -1610,6 +1612,11 @@ private final class Lowering
     private Expr rebuild(Expr object, const Step[] steps, Expr value)
     {
         if (steps.length == 0) return value;
+        if (steps[0].payload)
+        {
+            auto held = payload(object, steps[0].index);
+            return inject(steps[0].index, rebuild(held, steps[1 .. $], value), object.type);
+        }
         auto inner = field(object, steps[0].index, steps[0].type);
         auto updated = Update(boxed(object), steps[0].index, boxed(rebuild(inner, steps[1 .. $], value)));
         return Expr(object.type, value.span, ExprKind(updated));
@@ -1964,7 +1971,7 @@ private final class Lowering
     {
         foreach (step; steps)
         {
-            if (layout.isBoxedField(type, step.index)) return true;
+            if (!step.payload && layout.isBoxedField(type, step.index)) return true;
             type = step.type;
         }
         return false;
@@ -1981,7 +1988,7 @@ private final class Lowering
     private Expr read(Local root, const Step[] steps, Span span)
     {
         auto value = use(root, span);
-        foreach (step; steps) value = field(value, step.index, step.type);
+        foreach (step; steps) value = step.payload ? payload(value, step.index) : field(value, step.index, step.type);
         return value;
     }
 
@@ -2749,9 +2756,8 @@ private final class Lowering
         Step[] steps;
         auto root = placeOf(*receiver, steps);
         auto held = read(root, steps, span);
-        auto inner = payload(held, 1);
-        auto changed = temp("changed", inner.type, true);
-        auto takes = !isBoxedPath(root.type, steps);
+        Stmt[] before, after;
+        auto changed = takeOut(root, steps ~ Step(1, payload(held, 1).type, true), span, before, after);
 
         _lowered[receiver.id] = use(changed, span);
         _standIns[receiver.id] = changed;
@@ -2759,19 +2765,16 @@ private final class Lowering
         _lowered.remove(receiver.id);
         _standIns.remove(receiver.id);
 
-        auto before = let(changed, takes ? moved(inner) : inner);
         Expr present;
         if (called.type == types.never)
         {
-            present = Expr(types.never, span, ExprKind(Block([before, eval(called)], null)));
+            present = Expr(types.never, span, ExprKind(Block(before ~ eval(called), null)));
         }
         else
         {
             auto result = temp("result", called.type);
-            auto back = assign(root, rebuild(use(root, span), steps, inject(1, takes ? moved(use(changed, span)) : use(changed, span), held.type)));
-            auto whole = Expr(type, span, ExprKind(Block([before, let(result, called), back],
+            present = Expr(type, span, ExprKind(Block(before ~ let(result, called) ~ after,
                 boxed(promote(use(result, span), called.type, type)))));
-            present = whole;
         }
         return Expr(type, span, ExprKind(If(boxed(isMember(read(root, steps, span), 1)), boxed(present),
             boxed(absentOf(read(root, steps, span), type, span)))));
@@ -3076,13 +3079,7 @@ private final class Lowering
                 args[i] = use(root, arg.span);
                 continue;
             }
-            auto place = temp("place", steps[$ - 1].type, true);
-            auto held = read(root, steps, arg.span);
-            // Taken out for the call and put back after it, so the callee finds it held once. A
-            // box keeps what it holds.
-            auto takes = !isBoxedPath(root.type, steps);
-            before ~= let(place, takes ? moved(held) : held);
-            after ~= assign(root, rebuild(use(root, arg.span), steps, takes ? moved(use(place, arg.span)) : use(place, arg.span)));
+            auto place = takeOut(root, steps, arg.span, before, after);
             args[i] = use(place, arg.span);
         }
 
@@ -3094,6 +3091,20 @@ private final class Lowering
         auto result = temp("result", called.type);
         auto whole = Expr(called.type, span, ExprKind(Block(before ~ let(result, called) ~ after, boxed(use(result, span)))));
         return coerce(whole, type);
+    }
+
+    /// A local holding the place at the end of `steps` from `root`, taken out for a call that changes
+    /// it, with the statements that do that added to `before` and those that put it back to `after`.
+    private Local takeOut(Local root, const Step[] steps, Span span, ref Stmt[] before, ref Stmt[] after)
+    {
+        auto place = temp("place", steps[$ - 1].type, true);
+        auto held = read(root, steps, span);
+        // Taken out for the call and put back after it, so the callee finds it held once. A
+        // box keeps what it holds.
+        auto takes = !isBoxedPath(root.type, steps);
+        before ~= let(place, takes ? moved(held) : held);
+        after ~= assign(root, rebuild(use(root, span), steps, takes ? moved(use(place, span)) : use(place, span)));
+        return place;
     }
 
     /// `T(x)` for a number type `T`, or `String(x)`.

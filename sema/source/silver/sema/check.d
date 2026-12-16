@@ -9311,9 +9311,13 @@ private final class TypeChecker
             return false;
         }
         if (namesPlace(object)) return checkAssignable(object, (assigns ? "assigned `%s`'s result" : "changed by `%s`").format(member));
+        auto propagated = object.kind.match!((const PropagateExpr p) => writtenPath(*p.operand), _ => null);
         _collector.reportError(DiagnosticCode.InvalidAssignmentTarget, object.span,
             (assigns ? "`&.%1$s` gives the receiver `%1$s`'s result" : "`%1$s` changes its first argument").format(member)
-                ~ ", so the receiver has to be a place: a `mutable val`, a `mutable` parameter or a field of one; name this value with a `mutable val` first");
+                ~ ", so the receiver has to be a place: a `mutable val`, a `mutable` parameter or a field of one; "
+                ~ (propagated is null ? "name this value with a `mutable val` first"
+                    : "`%1$s?` gives a value, so to change the value in `%1$s` where it is, write `%1$s?&.%2$s(...)`, with `?&.` together"
+                        .format(propagated, member)));
         return false;
     }
 
