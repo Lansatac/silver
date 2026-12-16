@@ -623,6 +623,13 @@ private def pathOf(t: Tree, n: Int): String? => match kind(t, n) {
     _ => None
 }
 
+// A callee's name as it's written: `total`, `a.total`, or the name `f<Int>` gives type arguments to.
+private def writtenName(t: Tree, n: Int): String => match kind(t, n) {
+    Instantiate => writtenName(t, instantiateName(t, n))
+    Paren => writtenName(t, parenInner(t, n))
+    _ => pathOf(t, n) ?? tokenText(t, mainToken(t, n))
+}
+
 private def rootOf(t: Tree, n: Int): Int => if kind(t, n) == Member => rootOf(t, memberObject(t, n)) else n
 
 // ---- Checking ----
@@ -1291,8 +1298,8 @@ private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
     val target = db&.calleeOf(cx, &c, callee)
     val result = match target {
         CallsEntity(e) => db&.callEntity(cx, &c, n, callee, e, args)
-        CallsTyped(of, name) => db&.callValue(cx, &c, n, of, name, args, false)
-        CallsDef(of, name) => db&.callValue(cx, &c, n, of, name, args, true)
+        CallsTyped(of, name) => db&.callValue(cx, &c, n, of, name, args)
+        CallsDef(of, name) => db&.callValue(cx, &c, n, of, name, args)
         CallsConversion(to) => {
             if length(args) != 1 {
                 cx.problem(&c, WrongArgumentCount, "`{typeText(db, to)}` converts one value, and this call gives " ~
@@ -1311,6 +1318,11 @@ private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
     for a in args {
         if c.types[a] == Some(cx.never) {
             return cx.never
+        }
+    }
+    if length(args) > 0 && markedArgument(cx.t, args[0]) {
+        if val kept = db&.keepsFirst(cx, target, length(args)) {
+            return db&.fallBack(cx, &c, n, writtenName(cx.t, callee), kept, args[0])
         }
     }
     result
@@ -1396,7 +1408,7 @@ private def calleeOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
 private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, callee: Int, e: Entity,
     args: [Int]): TypeId {
     val shape = db&.shape(e.item) ?? return db&.unknownCall(cx, &c, args)
-    val shown = tokenText(cx.t, mainToken(cx.t, callee))
+    val shown = writtenName(cx.t, callee)
     if e.member != "" {
         if !db&.memberHasFields(e) {
             cx.problem(&c, NotCallable, "`{e.member}` is a value, not a function, so it can't be called", n)
@@ -1427,10 +1439,6 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
                     val p = h.params[i].of
                     _ = db&.check(cx, &c, args[i], if generic => Free else Wanted(p))
                 }
-                if length(args) > 0 && markedArgument(cx.t, args[0]) && !h.params[0].isMutable {
-                    val known = !generic && !h.interfaceResult
-                    return db&.fallBack(cx, &c, n, shown, if known => h.result ?? cx.unknown else cx.unknown, args[0])
-                }
             }
             val result = h.result ?? return cx.unknown
             if h.interfaceResult {
@@ -1457,15 +1465,42 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         }
         ConstantItem => {
             val h = db&.constantHeader(e.item) ?? return db&.unknownCall(cx, &c, args)
-            db&.callValue(cx, &c, n, h.of ?? cx.unknown, shown, args, false)
+            db&.callValue(cx, &c, n, h.of ?? cx.unknown, shown, args)
         }
         _ => db&.unknownCall(cx, &c, args)
     }
 }
 
-// `f(&x, args)` calling a function or nested `def` that doesn't change its first argument, which
-// means `x = f(x, args)`, so its value is `()` and `f`'s result has to fit `x`. A result a later
-// layer works out is unknown here.
+// Whether a call with its first argument marked `&` means `x = f(x, args)`: when it calls a module's
+// function or a nested `def`, given as many arguments as it takes, whose first parameter isn't
+// `mutable`. The answer is `f`'s result, unknown where a later layer works it out. A function
+// value or a constructor is a later layer's to report.
+private def keepsFirst<X>(mutable db: Db<Tables<X>>, cx: Context, target: Callee, count: Int): TypeId? {
+    match target {
+        CallsEntity(e) => {
+            if e.member != "" {
+                return None
+            }
+            val shape = db&.shape(e.item) ?? return None
+            if shape.kind != FunctionItem {
+                return None
+            }
+            val h = db&.functionHeader(e.item) ?? return None
+            if length(h.params) != count || h.params[0].isMutable {
+                return None
+            }
+            val known = !isGeneric(db, h) && !h.interfaceResult
+            Some(if known => h.result ?? cx.unknown else cx.unknown)
+        }
+        CallsDef(of, _) => match typeOf(db, of) {
+            FunctionOf(params, mutables, result) => if length(params) != count || mutables[0] => None else Some(result)
+            _ => None
+        }
+        _ => None
+    }
+}
+
+// `f(&x, args)` that means `x = f(x, args)`, so its value is `()` and `f`'s result has to fit `x`.
 private def fallBack<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, shown: String,
     result: TypeId, place: Int): TypeId {
     val placeType = c.types[place] ?? return cx.unit
@@ -1506,11 +1541,11 @@ private def giveFields<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
 }
 
 // A call of a value: a function type's parameters and result, and anything else that's known is
-// not a function. A nested `def`, `isDef`, falls back as a module's function does.
+// not a function.
 private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: Int, of: TypeId, name: String,
-    args: [Int], isDef: Bool): TypeId {
+    args: [Int]): TypeId {
     match typeOf(db, of) {
-        FunctionOf(params, mutables, result) => {
+        FunctionOf(params, _, result) => {
             c.choices[n] = CallsValue
             if length(args) != length(params) {
                 mutable val ps: [Parameter] = []
@@ -1523,9 +1558,6 @@ private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
             }
             for i in 0..length(args) {
                 _ = db&.check(cx, &c, args[i], Wanted(params[i]))
-            }
-            if isDef && length(args) > 0 && markedArgument(cx.t, args[0]) && !mutables[0] {
-                return db&.fallBack(cx, &c, n, name, result, args[0])
             }
             result
         }

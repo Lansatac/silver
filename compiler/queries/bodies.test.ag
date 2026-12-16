@@ -525,3 +525,19 @@ test "a module-qualified f(&x) falling back names the function as it's written" 
     expect(found[0].message == "`a.total(&c, ...)` means `c = a.total(c, ...)` here, since no `a.total` that changes " ~
         "its first argument fits, and `a.total` gives `Int`, not `Counter`", found[0].message)
 }
+
+test "a module-qualified call given the wrong number of arguments names the function as it's written" {
+    mutable val db = newDatabase()
+    _ = db&.add("a", r"""
+        module a
+        def two(x: Int, y: Int): Int => x + y
+        """)
+    val file = db&.add("b", r"""
+        module b
+        import a
+        def f(): Int => a.two(1)
+        """)
+    val found = db&.diagnostics(file)
+    expect(length(found) == 1)
+    expect(found[0].message == "`a.two` takes 2 arguments (x: Int, y: Int), but this call gives 1 argument", found[0].message)
+}
