@@ -373,8 +373,8 @@ struct CallExpr
 
     bool isMarked(size_t i) const => marked.length > 0 && marked[i];
 
-    /// This call with its first argument passed as a value rather than marked `&`, as `f(&x, args)`
-    /// passes it when it means `x = f(x, args)`.
+    /// This call with its first argument passed as a value rather than marked `&`, as `x&.f(args)`
+    /// passes its receiver when it means `x = f(x, args)`.
     const(CallExpr) firstUnmarked() const => firstMarkedAs(false);
 
     /// This call with its first argument marked `&` or not.

@@ -1,4 +1,4 @@
-// The hint for a call written out marks its first argument.
+// The hint for a call written out suggests the method call, which means `counter = counter.added(...)`.
 type Counter(value: Int)
 
 def added(c: Counter, by: Int): Counter => Counter(c.value + by)

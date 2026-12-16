@@ -1,0 +1,8 @@
+// A function named through its module that doesn't change its first argument can't take it
+// marked `&`.
+import forward_support.one
+
+def main(): Unit {
+    mutable val n = 3
+    _ = forward_support.one.same(&n)
+}

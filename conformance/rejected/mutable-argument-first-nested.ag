@@ -1,0 +1,7 @@
+// A nested `def` that doesn't change its first argument can't take it marked `&`, and a method
+// call doesn't find it, so `counter = halved(counter)` is how it's written.
+def main(): Unit {
+    mutable val counter = 8
+    def halved(c: Int): Int => c / 2
+    _ = halved(&counter)
+}

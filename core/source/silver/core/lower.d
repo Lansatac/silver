@@ -2682,7 +2682,7 @@ private final class Lowering
     {
         auto place = _analysis.fallbackOf(e.id);
         if (place is null) return lowerCalled(e, call, type);
-        // `x&.f(args)` or `f(&x, args)` with an `f` that doesn't change `x`: `x = f(x, args)`.
+        // `x&.f(args)` with an `f` that doesn't change `x`: `x = f(x, args)`.
         auto called = lowerCalled(e, call, *place);
         if (called.type == types.never) return called;
         auto value = promote(called, called.type, *place);
