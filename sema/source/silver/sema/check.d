@@ -2307,6 +2307,8 @@ private final class TypeChecker
         }
         else chosen = chosenCall(expr, marked, typed, ctx);
         if (chosen.unchosen) return false;
+        // Not when an argument writes `x`'s local, which the marked call is rejected for.
+        if (writesFallbackPlace(marked.firstUnmarked, chosen.info.spelled, method !is null)) return false;
         return chosen.first == Misfit.markedReceiver
             || chosen.first == Misfit.none && signatureOf(chosen.type).ret == _types.unit;
     }

@@ -382,7 +382,7 @@ struct CallExpr
     {
         auto marks = marked.length > 0 ? marked.dup : new bool[args.length];
         if (marks.length > 0) marks[0] = mark;
-        return const CallExpr(cast(Expr*) callee, cast(Expr[]) args, marks);
+        return const CallExpr(callee, args, marks);
     }
 }
 
@@ -430,7 +430,7 @@ struct MethodCall
     bool safe() const => callee.kind.match!((const SafeMemberAccess _) => true, _ => false);
 
     /// The call of its callee, as a call of a module's function or of what a field holds.
-    const(CallExpr) asWritten() const => const CallExpr(cast(Expr*) callee, cast(Expr[]) args, cast(bool[]) marked);
+    const(CallExpr) asWritten() const => const CallExpr(callee, args, marked);
 
     /// `f(x, args)`, the call it makes of a function with its receiver as the first argument,
     /// marked `&` when it's written `x&.f(args)`.
@@ -438,7 +438,7 @@ struct MethodCall
     {
         auto marks = receiverMarked || marked.length > 0
             ? receiverMarked ~ (marked.length > 0 ? marked.dup : new bool[args.length]) : null;
-        return const CallExpr(cast(Expr*) callee, cast(Expr[]) (*receiver ~ args), marks);
+        return const CallExpr(callee, *receiver ~ args, marks);
     }
 }
 

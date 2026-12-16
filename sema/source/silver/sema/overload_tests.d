@@ -990,3 +990,18 @@ unittest
     a.shouldReport(DiagnosticCode.AssignToImmutable, At("n&", 1));
     assert(a.collector.diagnostics[0].message.canFind("cannot be assigned `inc`'s result"), a.collector.diagnostics[0].message);
 }
+
+@("the unused-value hint isn't given when an argument writes the place, which the suggested call is rejected for")
+unittest
+{
+    import std.algorithm : any;
+
+    enum decls = "def add(n: Int, k: Int): Int => n + k\ndef bumpI(mutable n: Int): Int { n = n + 1\n n }";
+    auto a = analyzedWith(decls, "mutable val n = 1\nn.add(1, n&.bumpI())\nadd(n, n&.bumpI())");
+    assert(a.collector.diagnostics.any!(d => d.code == DiagnosticCode.UnusedValue));
+    assert(a.collector.diagnostics.all!(d => !d.message.canFind("write `")), a.collector.diagnostics[$ - 1].message);
+    // Without the write, the hint is given.
+    auto b = analyzedWith(decls, "mutable val n = 1\nn.add(1)");
+    assert(b.collector.diagnostics.length == 1 && b.collector.diagnostics[0].message.canFind("write `n&.add(...)`"),
+        b.collector.diagnostics[0].message);
+}
