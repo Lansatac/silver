@@ -3,6 +3,7 @@
 
 import std.range
 import std.ref
+import std.time
 
 type Countdown(from: Int)
 def next(c: Countdown): (Int, Countdown)? => if c.from == 0 => None else (c.from, Countdown(c.from - 1))
@@ -244,4 +245,30 @@ test "step over an indexed source doesn't produce the items it skips" {
     expect(xs.step(2)[3] == 7)
     expect(xs.step(10).array() == [1])
     expect((0..10).step(4).array() == [0, 4, 8])
+}
+
+test "grouping takes time in proportion to the items, in one group and in many" {
+    val small = elapsedGrouping(10000)
+    val large = elapsedGrouping(40000)
+    // Four times the items takes about four times as long; a copy of the group for each item takes sixteen.
+    expect(large < 10 * (small + 1000000))
+}
+
+def elapsedGrouping(n: Int): Int {
+    val watch = stopwatch()
+    val one = (0..n).groupBy(x => 0)
+    val many = (0..n).groupBy(x => x % 1000)
+    assert(length(one[0] ?? []) == n)
+    assert(length(many) == 1000)
+    elapsed(watch).nanos
+}
+
+test "groupBy calls the key function once for each item" {
+    val calls = Ref(0)
+    val keyed = [1, 2, 3, 4, 5].groupBy(x => {
+        calls.set(calls.get() + 1)
+        x % 2
+    })
+    expect(length(keyed) == 2)
+    expect(calls.get() == 5)
 }
