@@ -42,7 +42,7 @@ def parse(source: String): Tree {
     mutable val p = Parser(source, bytes(source), lexed, significant, sigKinds, 0, [NoNode], [0], [0], [-1], [0, 0],
         [], -1, 0, false, [], false, -1, [])
     val root = p&.parseFile()
-    Tree(source, p.data, lexed, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, root, p.errors,
+    Tree(source, lexed, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, root, p.errors,
         p.declarations)
 }
 
@@ -1050,7 +1050,7 @@ private def markerMember(mutable p: Parser, member: NodeId, typeParams: NodeId):
 
 // The nodes built so far, as a tree, for the functions that read one.
 private def view(p: Parser): Tree =>
-    Tree(p.source, p.data, p.tokens, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, noNode, [], [])
+    Tree(p.source, p.tokens, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, noNode, [], [])
 
 // A type as `printTypeExpr` in the D compiler prints it, for messages.
 private def printType(t: Tree, node: NodeId): String {

@@ -461,7 +461,7 @@ test "each bad token passed over gives its lexer's error once" {
 
 test "the text written back isn't the source's when two tokens overlap" {
     val source = "abc"
-    val t = Tree(source, bytes(source), Lexed([Ident, Ident, End], [0, 1, 3], []), [NoNode], [0], [0], [-1], [0, 0], [], noNode, [], [])
+    val t = Tree(source, Lexed([Ident, Ident, End], [0, 1, 3], []), [NoNode], [0], [0], [-1], [0, 0], [], noNode, [], [])
     expect(tokenEnd(t, 0) > tokenStart(t, 1))
     expect(writeBack(t) != source)
 }

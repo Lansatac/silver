@@ -216,8 +216,8 @@ val noNode: NodeId = NodeId(0)
 // `kinds` to `children` are by node number: `childStarts` has one more, so node n's children are
 // `children[childStarts[n]..childStarts[n + 1]]`. A node's children come before it. `declarations`
 // is by error: see `errorDeclaration`.
-type Tree(source: String, data: [UInt8], tokens: Lexed, kinds: [NodeKind], mains: [Int], firsts: [Int],
-    lasts: [Int], childStarts: [Int], children: [NodeId], root: NodeId, errors: [SyntaxError], declarations: [Int])
+type Tree(source: String, tokens: Lexed, kinds: [NodeKind], mains: [Int], firsts: [Int], lasts: [Int],
+    childStarts: [Int], children: [NodeId], root: NodeId, errors: [SyntaxError], declarations: [Int])
 
 def source(t: Tree): String => t.source
 
@@ -243,14 +243,14 @@ def tokenKind(t: Tree, token: Int): TokenKind => t.tokens.kinds[token]
 
 def tokenStart(t: Tree, token: Int): Int => t.tokens.starts[token]
 
-def tokenEnd(t: Tree, token: Int): Int => tokenEnd(t.data, t.tokens, token)
+def tokenEnd(t: Tree, token: Int): Int => tokenEnd(bytes(t.source), t.tokens, token)
 
 def tokenText(t: Tree, token: Int): String => slice(t.source, tokenStart(t, token), tokenEnd(t, token))
 
 // The text of a raw string token, `r"..."` or a raw multi-line one.
 def rawText(t: Tree, token: Int): String =>
-    if t.tokens.kinds[token] == RawString => rawStringText(t.source, t.data, tokenStart(t, token))
-    else rawMultilineText(t.source, t.data, tokenStart(t, token))
+    if t.tokens.kinds[token] == RawString => rawStringText(t.source, bytes(t.source), tokenStart(t, token))
+    else rawMultilineText(t.source, bytes(t.source), tokenStart(t, token))
 
 // The token after `token` that the parser doesn't pass over.
 def nextToken(t: Tree, token: Int): Int {
@@ -701,7 +701,7 @@ def subtree(t: Tree, node: NodeId, errors: [SyntaxError]): Tree {
         own ~= [SyntaxError(from, within(e.end - start, from, size), e.message)]
         declared ~= [0]
     }
-    Tree(slice(t.source, start, end), t.data[start..end], Lexed(tokenKinds, starts, lexErrors), kinds, mains, firsts,
+    Tree(slice(t.source, start, end), Lexed(tokenKinds, starts, lexErrors), kinds, mains, firsts,
         lasts, childStarts, nodeChildren, NodeId(count - 1), own, declared)
 }
 
@@ -711,25 +711,26 @@ private def within(n: Int, low: Int, high: Int): Int => if n < low => low else i
 // that isn't whitespace is left out, and a token starting inside the one before is written again, so
 // this equals the source only if the tokens cover it and don't overlap.
 def writeBack(t: Tree): String {
+    val data = bytes(t.source)
     mutable val out: [UInt8] = []
     mutable val at = 0
     mutable val i = 0
     while i < tokenCount(t) {
         val start = tokenStart(t, i)
         while at < start {
-            val b = t.data[at]
+            val b = data[at]
             if b == 32 || b == 9 || b == 10 || b == 13 {
                 out ~= [b]
             }
             at += 1
         }
         val end = tokenEnd(t, i)
-        out ~= t.data[start..end]
+        out ~= data[start..end]
         at = end
         i += 1
     }
-    while at < length(t.data) {
-        val b = t.data[at]
+    while at < length(data) {
+        val b = data[at]
         if b == 32 || b == 9 || b == 10 || b == 13 {
             out ~= [b]
         }
