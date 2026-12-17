@@ -1715,7 +1715,7 @@ private final class TypeChecker
                 _recursiveResults[f] = true;
                 _collector.reportError(DiagnosticCode.RecursiveResultType, func.returnType.span,
                     ("The type `%s` returns is worked out from its body, which uses `%s` before that's known; "
-                        ~ "write the type it returns in place of `%s`").format(func.name, func.name, printTypeExpr(func.returnType)));
+                        ~ "write the type it returns in place of `%s`").format(func.name, func.name, printTypeExpr(*func.returnType)));
                 _typing.symbolTypes[SymbolId(f)] = _types.function_(signature.params, _types.error, signature.mutables);
                 return;
             case ResultState.waiting:

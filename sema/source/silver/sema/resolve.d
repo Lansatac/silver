@@ -1553,11 +1553,11 @@ private final class NameResolver
                             : func.body is null ? InterfaceUse.bodilessParameter : InterfaceUse.none);
                     }
                     auto floored = sugared && func.body !is null;
-                    resolveTypeExpr(func.returnType, declScope, floored ? InterfaceUse.floor
+                    resolveTypeExpr(*func.returnType, declScope, floored ? InterfaceUse.floor
                         : func.body is null ? InterfaceUse.bodilessResult : InterfaceUse.none);
                     if (floored)
                     {
-                        if (auto floors = floorsIn(func.returnType)) _resultFloors[func.id] = floors;
+                        if (auto floors = floorsIn(*func.returnType)) _resultFloors[func.id] = floors;
                     }
                     if (!func.isPrivate)
                     {
@@ -1569,7 +1569,7 @@ private final class NameResolver
                         {
                             reportPrivateType(param.type, "a public function's signature");
                         }
-                        reportPrivateType(func.returnType, "a public function's signature");
+                        reportPrivateType(*func.returnType, "a public function's signature");
                     }
                     declScope = declareBounds(func, declScope, name, sugared);
 
@@ -1624,8 +1624,8 @@ private final class NameResolver
                             resolveTypeExpr(param.type, declScope, InterfaceUse.interfaceParameter);
                             if (!interface_.isPrivate) reportPrivateType(param.type, "a public interface");
                         }
-                        resolveTypeExpr(func.returnType, declScope, InterfaceUse.interfaceResult);
-                        if (!interface_.isPrivate) reportPrivateType(func.returnType, "a public interface");
+                        resolveTypeExpr(*func.returnType, declScope, InterfaceUse.interfaceResult);
+                        if (!interface_.isPrivate) reportPrivateType(*func.returnType, "a public interface");
                     }
                 },
                 (const ImportStmt _) {},
@@ -1697,7 +1697,7 @@ private final class NameResolver
                     ~ "in its arguments").format(whole));
         }
 
-        auto holder = new FunctionDecl(_ids.next!FunctionDecl, "conform", conform.type.span, null, null, cast() conform.type,
+        auto holder = new FunctionDecl(_ids.next!FunctionDecl, "conform", conform.type.span, null, null, [cast() conform.type].ptr,
             FunctionKind.required);
         holder.typeParams = introduced;
         _declarations.functions[holder.id] = holder;
@@ -1761,7 +1761,7 @@ private final class NameResolver
                 foreach (ref declared; _declarations.interfaces[decl].functions)
                 {
                     auto supplied = new FunctionDecl(_ids.next!FunctionDecl, declared.name, spans[b], cast(Param[]) declared.params,
-                        null, cast() declared.returnType, FunctionKind.required);
+                        null, cast(TypeExpr*) declared.returnType, FunctionKind.required);
                     _declarations.functions[supplied.id] = supplied;
                     _declarations.functionModules[supplied.id] = moduleName;
                     _requirements[supplied.id] = Requirement(func.id, typeParam.id, b, declared.id, index++);
@@ -1815,7 +1815,7 @@ private final class NameResolver
             foreach (ref declared; _declarations.interfaces[decl].functions)
             {
                 auto supplied = new FunctionDecl(_ids.next!FunctionDecl, declared.name, spans[b], cast(Param[]) declared.params,
-                    null, cast() declared.returnType, FunctionKind.required);
+                    null, cast(TypeExpr*) declared.returnType, FunctionKind.required);
                 _declarations.functions[supplied.id] = supplied;
                 _declarations.functionModules[supplied.id] = _currentModule;
                 _requirements[supplied.id] = Requirement(owner, param, b, declared.id, asked.functions.length, expr);

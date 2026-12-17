@@ -66,7 +66,7 @@ private final class IdCheck
             see(p.id, p.nameSpan);
             visit(p.type);
         }
-        visit(f.returnType);
+        if (f.returnType !is null) visit(*f.returnType);
         visit(f.body);
     }
 
@@ -288,7 +288,7 @@ version (unittest)
             statements ~= Stmt(Span.init, StmtKind(ExprStmt(e)));
         }
         auto body = new Expr(ids.next!Expr, Span.init, ExprKind(BlockExpr(statements, null)));
-        auto unit = TypeExpr(ids.next!TypeExpr, Span.init, TypeExprKind(UnitType()));
+        auto unit = new TypeExpr(ids.next!TypeExpr, Span.init, TypeExprKind(UnitType()));
         auto main = FunctionDecl(ids.next!FunctionDecl, "main", Span.init, [], body, unit);
         return Module(ids.next!Module, "test", Span.init, [Decl(Span.init, DeclKind(main))]);
     }

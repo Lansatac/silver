@@ -512,7 +512,7 @@ package final class Declarer
         {
             _typing.symbolTypes[SymbolId(param.id)] = params[i];
         }
-        auto returnType = resolveType(func.returnType);
+        auto returnType = resolveType(*func.returnType);
         if (func.kind == FunctionKind.native || func.kind == FunctionKind.intrinsic)
         {
             foreach (param; func.params.filter!(p => p.mutable))
