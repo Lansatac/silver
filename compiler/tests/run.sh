@@ -29,9 +29,10 @@ rm -f "$work/d.txt" "$work/silver.txt"
 # Parsing ends for every prefix of each file and it with any one token taken out.
 "$silver" build -O -o "$work/recovery" compiler/tests/recovery || exit 1
 "$work/recovery" "$work/files.txt" || status=1
-# Every file's items named, and the time a first build and an edit take, for a regression to show.
+# Every item of a fixed corpus named, and the queries and time a first build and an edit take, for a
+# regression to show.
 "$silver" build -O -o "$work/itembench" compiler/tests/itembench || exit 1
-"$work/itembench" "$work/files.txt" || status=1
+"$work/itembench" compiler/tests/itembench/corpus.txt || status=1
 # The queries held to the conformance suite: nothing wrong with a case the D compiler accepts, and
 # its code at its line for one it rejects with an error they report. The conformance tests list the
 # cases, since they know how a case's packages are found, so they have to have been built.
