@@ -268,7 +268,7 @@ The prelude forwards `std.range`'s functions and the types a program writes: `Si
 - Everything above is built, in plain Silver in `stdlib/std/range.ag`, except as listed here. The `nextBack` of arrays and strings is in `lang`, beside their `next`, and an interval's is too.
 - A type that's `Indexed` isn't an `Iterable` for that: it declares one, as above, or is stepped with `byIndex`.
 - `array` steps every range. Sizing its result first needs a way to make an array with room for a known number of items, which there isn't yet.
-- Not built yet, as designed above: `sum`, `groupBy` and `group`. `sort` and `sortBy` are a merge sort written in Silver.
+- Not built yet, as designed above: `sum`. `sort` and `sortBy` are a merge sort written in Silver. `group` numbers each key as it first sees it and appends each value to that number's array, so no group is copied as it grows, and `groupBy` is `group` over `(key(item), item)` pairs.
 - An adapter's type can be built with its constructor by a module that imports it, which skips what `take` and `step` check: `Stepped(xs, 0, 0)` divides by zero when asked for its length.
 - A panic in an adapter, such as indexing a `Taken` past its length, is reported at the line in `std.range` that panics, not at the caller's index.
 - `byIndex()` on a type that isn't `Indexed` reports the missing `Sized` as well.
