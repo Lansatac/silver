@@ -34,13 +34,14 @@ def itemNamed(mutable db: Database, file: FileId, name: String): ItemId {
     panic("no item {name}")
 }
 
-// The innermost node of an item's syntax whose text is `text`, the `nth` from the start; 0 if none.
-// A node's children come before it, so the first found of one text is the innermost.
-def nodeOf(t: Tree, text: String, nth: Int): Int {
+// The innermost node of an item's syntax whose text is `text`, the `nth` from the start; `noNode` if
+// none. A node's children come before it, so the first found of one text is the innermost.
+def nodeOf(t: Tree, text: String, nth: Int): NodeId {
     mutable val seen = 0
     mutable val at = -1
-    mutable val found = 0
-    for n in 1..nodeCount(t) {
+    mutable val found = noNode
+    for i in 1..nodeCount(t) {
+        val n = NodeId(i)
         if lastToken(t, n) < 0 || slice(source(t), nodeStart(t, n), nodeEnd(t, n)) != text {
             continue
         }
@@ -55,7 +56,7 @@ def nodeOf(t: Tree, text: String, nth: Int): Int {
         seen += 1
         found = n
     }
-    0
+    noNode
 }
 
 // What hovering over a piece of an item's text would show: its type, as the D compiler writes it,
@@ -65,7 +66,7 @@ def hover(mutable db: Database, file: FileId, item: String, text: String, nth: I
     val t = db&.itemSyntax(i) ?? return "no syntax"
     val b = db&.body(i) ?? return "no body"
     val n = nodeOf(t, text, nth)
-    if n == 0 {
+    if n == noNode {
         return "no node"
     }
     val of = typeAt(b, n) ?? return "-"

@@ -34,8 +34,8 @@ def isItem(k: NodeKind): Bool => match k {
 private def isFunction(k: NodeKind): Bool => k == Function || k == NativeFunction || k == IntrinsicFunction
 
 // A file's items, in the order they're written.
-def declarations(t: Tree): [Int] {
-    mutable val found: [Int] = []
+def declarations(t: Tree): [NodeId] {
+    mutable val found: [NodeId] = []
     for n in children(t, root(t)) {
         if isItem(kind(t, n)) {
             found ~= [n]
@@ -44,23 +44,23 @@ def declarations(t: Tree): [Int] {
     found
 }
 
-// For each of the tree's errors, the child of the File node it belongs to, or 0 for one found while
+// For each of the tree's errors, the child of the File node it belongs to, or `noNode` for one found while
 // the parser was reading none of them: the one starting at the token `errorDeclaration` gives, the
 // declaration (or line) the parser was reading when it found the error.
-def errorOwners(t: Tree): [Int] {
-    mutable val byToken: [Int: Int] = [:]
+def errorOwners(t: Tree): [NodeId] {
+    mutable val byToken: [Int: NodeId] = [:]
     for c in children(t, root(t)) {
         byToken[firstToken(t, c)] = c
     }
-    mutable val owners: [Int] = []
+    mutable val owners: [NodeId] = []
     for i in 0..length(errors(t)) {
-        owners ~= [byToken[errorDeclaration(t, i)] ?? 0]
+        owners ~= [byToken[errorDeclaration(t, i)] ?? noNode]
     }
     owners
 }
 
 // The names of `declarations(t)`, in the same order, no two the same.
-def itemNames(t: Tree, nodes: [Int]): [ItemName] {
+def itemNames(t: Tree, nodes: [NodeId]): [ItemName] {
     mutable val names: [ItemName] = []
     mutable val seen: [String: Int] = [:]
     for n in nodes {
@@ -75,7 +75,7 @@ def itemNames(t: Tree, nodes: [Int]): [ItemName] {
 }
 
 // What an item is called, before a function's parameter types.
-def bareName(t: Tree, n: Int): String => match kind(t, n) {
+def bareName(t: Tree, n: NodeId): String => match kind(t, n) {
     Test => {
         val name = testTitle(t, n)
         "test {slice(source(t), nodeStart(t, name), nodeEnd(t, name))}"
@@ -85,7 +85,7 @@ def bareName(t: Tree, n: Int): String => match kind(t, n) {
         for i in children(t, conformInterfaces(t, n)) {
             interfaces ~= [written(t, i)]
         }
-        val declared = if conformTypeParams(t, n) == 0 => "" else written(t, conformTypeParams(t, n))
+        val declared = if conformTypeParams(t, n) == noNode => "" else written(t, conformTypeParams(t, n))
         "conform{declared} {written(t, conformType(t, n))}: {joined(interfaces, " & ")}"
     }
     _ => tokenText(t, mainToken(t, n))
@@ -93,11 +93,11 @@ def bareName(t: Tree, n: Int): String => match kind(t, n) {
 
 // A Params node's types as written, `(mutable Int, [String])`, with `_` for one that has none. A
 // parameter's `mutable` is part of it, since overloads can differ by that alone.
-def writtenParams(t: Tree, params: Int): String {
+def writtenParams(t: Tree, params: NodeId): String {
     mutable val types: [String] = []
     for p in children(t, params) {
         val typeNode = parameterAnnotation(t, p)
-        val typeText = if typeNode == 0 => "_" else written(t, typeNode)
+        val typeText = if typeNode == noNode => "_" else written(t, typeNode)
         types ~= [if isMutable(t, p) => "mutable {typeText}" else typeText]
     }
     "({joined(types, ", ")})"
@@ -105,7 +105,7 @@ def writtenParams(t: Tree, params: Int): String {
 
 // A type as written, outside any parentheses around it, its tokens with a space only between two
 // words, so spacing, line breaks and comments inside it don't change it.
-def written(t: Tree, node: Int): String {
+def written(t: Tree, node: NodeId): String {
     val n = withoutParens(t, node)
     mutable val out = ""
     mutable val i = firstToken(t, n)

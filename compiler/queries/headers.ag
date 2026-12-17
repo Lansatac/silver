@@ -126,8 +126,8 @@ def resultsOnly<X>(db: Db<Tables<X>>, iface: ItemId, h: InterfaceHeader): [Bool]
 
 private def missing(): Written => Written(WMissing, "", "", [], [], 0, 0)
 
-private def written(t: Tree, n: Int): Written {
-    if n == 0 {
+private def written(t: Tree, n: NodeId): Written {
+    if n == noNode {
         return missing()
     }
     val k = kind(t, n)
@@ -143,7 +143,7 @@ private def written(t: Tree, n: Int): Written {
         for i in 0..length(words) - 1 {
             path ~= if i == 0 => words[i] else ".{words[i]}"
         }
-        if namedTypeArgs(t, n) != 0 {
+        if namedTypeArgs(t, n) != noNode {
             for a in children(t, namedTypeArgs(t, n)) {
                 parts ~= [written(t, a)]
             }
@@ -168,9 +168,9 @@ private def written(t: Tree, n: Int): Written {
     Written(form, "", "", parts, if form == WFunction => mutables else [], start, end)
 }
 
-private def writtenParams(t: Tree, n: Int): [WrittenParam] {
+private def writtenParams(t: Tree, n: NodeId): [WrittenParam] {
     mutable val found: [WrittenParam] = []
-    if n == 0 {
+    if n == noNode {
         return found
     }
     for p in children(t, n) {
@@ -187,9 +187,9 @@ private def writtenParams(t: Tree, n: Int): [WrittenParam] {
     found
 }
 
-private def writtenValues(t: Tree, n: Int): [WrittenValue] {
+private def writtenValues(t: Tree, n: NodeId): [WrittenValue] {
     mutable val found: [WrittenValue] = []
-    if n == 0 {
+    if n == noNode {
         return found
     }
     for p in children(t, n) {
@@ -221,24 +221,24 @@ private def computeDeclaration<X>(mutable db: Db<Tables<X>>, key: Int): Declarat
             written(t, functionResult(t, n)))
         TypeDecl | IntrinsicType => {
             mutable val members: [WrittenMember] = []
-            val hasMembers = k == TypeDecl && typeDeclMembers(t, n) != 0
+            val hasMembers = k == TypeDecl && typeDeclMembers(t, n) != noNode
             if hasMembers {
                 for m in children(t, typeDeclMembers(t, n)) {
                     members ~= writtenMember(t, m)
                 }
             }
             TypeDeclaration(name, start, end, hidden, if k == TypeDecl => Ordinary else Intrinsic,
-                writtenParams(t, typeDeclTypeParams(t, n)), writtenValues(t, typeDeclFields(t, n)), typeDeclFields(t, n) != 0, members,
+                writtenParams(t, typeDeclTypeParams(t, n)), writtenValues(t, typeDeclFields(t, n)), typeDeclFields(t, n) != noNode, members,
                 hasMembers)
         }
         NativeType => TypeDeclaration(name, start, end, hidden, Native, [], writtenValues(t, nativeTypeFields(t, n)),
-            nativeTypeFields(t, n) != 0, [], false)
+            nativeTypeFields(t, n) != noNode, [], false)
         Alias => AliasDeclaration(name, start, end, hidden, false, written(t, aliasTarget(t, n)))
         IntrinsicAlias => AliasDeclaration(name, start, end, hidden, true, missing())
         Constant => ConstantDeclaration(name, start, end, hidden, written(t, constantType(t, n)))
         Interface => {
             mutable val requires: [Written] = []
-            if interfaceRequires(t, n) != 0 {
+            if interfaceRequires(t, n) != noNode {
                 for r in children(t, interfaceRequires(t, n)) {
                     requires ~= [written(t, r)]
                 }
@@ -256,7 +256,7 @@ private def computeDeclaration<X>(mutable db: Db<Tables<X>>, key: Int): Declarat
         }
         Conform => {
             mutable val interfaces: [Written] = []
-            if conformInterfaces(t, n) != 0 {
+            if conformInterfaces(t, n) != noNode {
                 for r in children(t, conformInterfaces(t, n)) {
                     interfaces ~= [written(t, r)]
                 }
@@ -270,7 +270,7 @@ private def computeDeclaration<X>(mutable db: Db<Tables<X>>, key: Int): Declarat
     Some(d)
 }
 
-private def writtenMember(t: Tree, m: Int): [WrittenMember] {
+private def writtenMember(t: Tree, m: NodeId): [WrittenMember] {
     val k = kind(t, m)
     if k == InlineMember {
         val name = mainToken(t, m)
@@ -498,7 +498,7 @@ private def noArguments<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, 
 // A type written in an item's body, node `n` of its syntax `t`, resolved as a declaration's types
 // are, with what's wrong with it placed in the item: `params` are the type parameters in scope. An
 // interface is a type there only as the result of a lambda or a nested `def` (`asResult`).
-def bodyType<X>(mutable db: Db<Tables<X>>, item: ItemId, params: [String], t: Tree, n: Int, asResult: Bool): (TypeId?, [Problem]) {
+def bodyType<X>(mutable db: Db<Tables<X>>, item: ItemId, params: [String], t: Tree, n: NodeId, asResult: Bool): (TypeId?, [Problem]) {
     mutable val found = Found([], true, false, false, [:])
     val scope = Scope(item, itemFile(db, item), params, None, [], false)
     val resolved = db&.resolveWritten(scope, written(t, n), if asResult => WholeResult else NoInterface, &found)

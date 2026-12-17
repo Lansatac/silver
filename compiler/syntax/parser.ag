@@ -20,7 +20,7 @@ import silver.syntax.tree
 // that the end of the file or a declaration's line closes (see Recovery). `reading` is the first
 // token of what's being read at the top, or -1, and `declarations` holds it for each error.
 private type Parser(source: String, data: [UInt8], tokens: Lexed, significant: [Int], sigKinds: [TokenKind],
-    pos: Int, kinds: [NodeKind], mains: [Int], firsts: [Int], lasts: [Int], childStarts: [Int], children: [Int],
+    pos: Int, kinds: [NodeKind], mains: [Int], firsts: [Int], lasts: [Int], childStarts: [Int], children: [NodeId],
     lastPostfixStart: Int, lastPostfixEnd: Int, hasLibrary: Bool, errors: [SyntaxError], closing: Bool,
     reading: Int, declarations: [Int])
 
@@ -149,8 +149,8 @@ private def lastEnd(p: Parser): Int {
 }
 
 // A node of `kind` from the token `first` to the last one taken.
-private def make(mutable p: Parser, kind: NodeKind, main: Int, first: Int, children: [Int]): Int {
-    val node = length(p.kinds)
+private def make(mutable p: Parser, kind: NodeKind, main: Int, first: Int, children: [NodeId]): NodeId {
+    val node = NodeId(length(p.kinds))
     p.kinds ~= [kind]
     p.mains ~= [main]
     p.firsts ~= [first]
@@ -160,9 +160,9 @@ private def make(mutable p: Parser, kind: NodeKind, main: Int, first: Int, child
     node
 }
 
-private def childOf(p: Parser, node: Int, index: Int): Int => p.children[p.childStarts[node] + index]
+private def childOf(p: Parser, node: NodeId, index: Int): NodeId => p.children[p.childStarts[node.n] + index]
 
-private def childrenOf(p: Parser, node: Int): [Int] => p.children[p.childStarts[node]..p.childStarts[node + 1]]
+private def childrenOf(p: Parser, node: NodeId): [NodeId] => p.children[p.childStarts[node.n]..p.childStarts[node.n + 1]]
 
 // ---- Errors ----
 
@@ -170,13 +170,13 @@ private def childrenOf(p: Parser, node: Int): [Int] => p.children[p.childStarts[
 private def errorFrom(p: Parser, start: Int, message: String): SyntaxError =>
     SyntaxError(startOf(p, start), lastEnd(p), message)
 
-private def errorAt(p: Parser, node: Int, message: String): SyntaxError {
+private def errorAt(p: Parser, node: NodeId, message: String): SyntaxError {
     val (start, end) = extent(p, node)
     SyntaxError(start, end, message)
 }
 
-private def extent(p: Parser, node: Int): (Int, Int) =>
-    (p.tokens.starts[p.firsts[node]], tokenEnd(p.data, p.tokens, p.lasts[node]))
+private def extent(p: Parser, node: NodeId): (Int, Int) =>
+    (p.tokens.starts[p.firsts[node.n]], tokenEnd(p.data, p.tokens, p.lasts[node.n]))
 
 // The error for finding the current token where `expected` should be.
 private def failure(p: Parser, expected: String): SyntaxError {
@@ -274,8 +274,8 @@ private def firstLexErrorFrom(p: Parser, start: Int): Int {
 }
 
 // Records `e`, found in what began at place `start` when there were `mark` nodes, passes over what
-// failed, and gives the Malformed node for it, or NoNode when nothing was passed over.
-private def recover(mutable p: Parser, e: SyntaxError, start: Int, mark: Int, inStatement: Bool): Int {
+// failed, and gives the Malformed node for it, or `noNode` when nothing was passed over.
+private def recover(mutable p: Parser, e: SyntaxError, start: Int, mark: Int, inStatement: Bool): NodeId {
     p&.report(e)
     val closed = p&.skipAfterError(start, p.pos, inStatement)
     p&.truncate(mark)
@@ -285,13 +285,13 @@ private def recover(mutable p: Parser, e: SyntaxError, start: Int, mark: Int, in
     if p.pos == start && !closed && !at(p, RightBrace) && !at(p, End) {
         p.pos += 1
     }
-    if p.pos == start => 0 else p&.make(Malformed, token(p, start), token(p, start), [])
+    if p.pos == start => noNode else p&.make(Malformed, token(p, start), token(p, start), [])
 }
 
 // `recover` in a loop of statements, arms or functions, giving what goes in the list.
-private def recoverStatement(mutable p: Parser, e: SyntaxError, start: Int, mark: Int): [Int] {
+private def recoverStatement(mutable p: Parser, e: SyntaxError, start: Int, mark: Int): [NodeId] {
     val node = p&.recover(e, start, mark, true)
-    if node == 0 => [] else [node]
+    if node == noNode => [] else [node]
 }
 
 // Drops the nodes built after the first `count`.
@@ -424,8 +424,8 @@ private def startsDeclaration(p: Parser, i: Int): Bool => match kindOf(p, i) {
 
 // ---- Module and declarations ----
 
-private def parseFile(mutable p: Parser): Int {
-    mutable val items: [Int] = []
+private def parseFile(mutable p: Parser): NodeId {
+    mutable val items: [NodeId] = []
     p&.skipSeparators()
     mutable val first = true
     while !at(p, End) {
@@ -440,7 +440,7 @@ private def parseFile(mutable p: Parser): Int {
             }
             Error(e) => {
                 val node = p&.recover(e, start, mark, false)
-                if node != 0 {
+                if node != noNode {
                     items ~= [node]
                 }
                 recovered = true
@@ -457,7 +457,7 @@ private def parseFile(mutable p: Parser): Int {
 }
 
 // A declaration, a `native library` line, or when it's `first`, a `module` line.
-private def parseItem(mutable p: Parser, first: Bool): Int ! SyntaxError {
+private def parseItem(mutable p: Parser, first: Bool): NodeId ! SyntaxError {
     if first && at(p, KwModule) {
         val start = p.pos
         p.pos += 1
@@ -471,7 +471,7 @@ private def parseItem(mutable p: Parser, first: Bool): Int ! SyntaxError {
 }
 
 // `a.b.c`, written with no spaces.
-private def qualifiedName(mutable p: Parser): Int ! SyntaxError {
+private def qualifiedName(mutable p: Parser): NodeId ! SyntaxError {
     if !isValueWord(current(p)) {
         fail failure(p, "a module name")
     }
@@ -484,7 +484,7 @@ private def qualifiedName(mutable p: Parser): Int ! SyntaxError {
 }
 
 // `native library "name"`, of which a module has one at most.
-private def parseNativeLibrary(mutable p: Parser): Int ! SyntaxError {
+private def parseNativeLibrary(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += 2
     p&.skipNewline()
@@ -497,7 +497,7 @@ private def parseNativeLibrary(mutable p: Parser): Int ! SyntaxError {
     p&.make(NativeLibrary, token(p, start), token(p, start), [name])
 }
 
-private def parseDeclaration(mutable p: Parser): Int ! SyntaxError {
+private def parseDeclaration(mutable p: Parser): NodeId ! SyntaxError {
     if !at(p, KwPrivate) {
         return p&.parseDeclarationBody(false)
     }
@@ -505,15 +505,15 @@ private def parseDeclaration(mutable p: Parser): Int ! SyntaxError {
     p.pos += 1
     val start = p.pos
     val declaration = p&.parseDeclarationBody(true)?
-    if p.kinds[declaration] == Conform {
+    if p.kinds[declaration.n] == Conform {
         p&.report(errorFrom(p, start,
             "A conformance is never private: every module sees it, and a private type can conform"))
     }
-    p.firsts[declaration] = privateToken
+    p.firsts[declaration.n] = privateToken
     declaration
 }
 
-private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): Int ! SyntaxError {
+private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): NodeId ! SyntaxError {
     val start = p.pos
     match current(p) {
         KwDef => return p&.parseFunction(OrdinaryDef)
@@ -533,7 +533,7 @@ private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): Int ! S
             KwType => {
                 p.pos += 2
                 val name = p&.expect(TypeName, "a type name")?
-                val typeParams = if at(p, LessThan) => p&.parseTypeParameters()? else 0
+                val typeParams = if at(p, LessThan) => p&.parseTypeParameters()? else noNode
                 p&.skipNewlineBefore(LeftParen)
                 if !at(p, LeftParen) {
                     fail failure(p, "`(`")
@@ -563,7 +563,7 @@ private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): Int ! S
         KwVal => {
             p.pos += 1
             val name = p&.expect(Ident, "a name")?
-            val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else 0
+            val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else noNode
             p&.require(Assign, "`=`")?
             val value = p&.parseExpression()?
             return p&.make(Constant, name, token(p, start), [annotation, value])
@@ -590,7 +590,7 @@ private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): Int ! S
 }
 
 // `import a.b`, `import a.b: c, D`, or either after `forward`.
-private def parseImport(mutable p: Parser): Int ! SyntaxError {
+private def parseImport(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     if atWord(p, "forward", 0) {
         p.pos += 1
@@ -614,7 +614,7 @@ private def parseImport(mutable p: Parser): Int ! SyntaxError {
 }
 
 // `native type Name`, a handle to something a library owns, or `native type Name(fields)`, a C structure.
-private def parseNativeType(mutable p: Parser): Int ! SyntaxError {
+private def parseNativeType(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += 2
     val name = p&.expect(TypeName, "a type name")?
@@ -623,11 +623,11 @@ private def parseNativeType(mutable p: Parser): Int ! SyntaxError {
         _ = p&.parseTypeParameters()?
         fail errorFrom(p, paramsStart, "A native type can't take type parameters, since a C type has one layout")
     }
-    mutable val fields = 0
+    mutable val fields = noNode
     if at(p, LeftParen) {
         val parensStart = p.pos
         fields = p&.parseFields()?
-        if p.childStarts[fields + 1] == p.childStarts[fields] {
+        if p.childStarts[fields.n + 1] == p.childStarts[fields.n] {
             p&.report(errorFrom(p, parensStart,
                 "A native type with no fields is written `native type {textOfToken(p, name)}`, with no `()`"))
         }
@@ -636,9 +636,9 @@ private def parseNativeType(mutable p: Parser): Int ! SyntaxError {
 }
 
 // `def`, `native def`, `intrinsic def`, or a function an interface requires, which has no body.
-private def parseFunction(mutable p: Parser, functionKind: FunctionKind): Int ! SyntaxError {
+private def parseFunction(mutable p: Parser, functionKind: FunctionKind): NodeId ! SyntaxError {
     val start = p.pos
-    mutable val symbol = 0
+    mutable val symbol = noNode
     if functionKind == NativeDef {
         p.pos += 1
         if p&.accept(LeftParen) {
@@ -656,7 +656,7 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): Int ! 
     p&.require(KwDef, "`def`")?
     val name = p&.expect(Ident, "a function name")?
 
-    mutable val typeParams = 0
+    mutable val typeParams = noNode
     if at(p, LessThan) {
         val paramsStart = p.pos
         typeParams = p&.parseTypeParameters()?
@@ -676,7 +676,7 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): Int ! 
     p&.require(RightParen, "`)` or `,`")?
     val paramList = p&.make(Params, token(p, open), token(p, open), params)
     val returnType = p&.parseTypeAnnotation()?
-    if firstPattern != 0 && functionKind != OrdinaryDef {
+    if firstPattern != noNode && functionKind != OrdinaryDef {
         val message = if functionKind == RequiredDef
             => "A function of an interface says what a type has to have, so its parameters are names, not patterns"
             else "A `native def` or an `intrinsic def` has no body to take a parameter apart in, so its parameters are names"
@@ -702,7 +702,7 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): Int ! 
 }
 
 // `=> expression` or a block, after a function's signature or a test's name.
-private def parseBody(mutable p: Parser): Int ! SyntaxError {
+private def parseBody(mutable p: Parser): NodeId ! SyntaxError {
     p&.skipNewlineBefore(LeftBrace)
     if p&.accept(FatArrow) {
         return p&.parseExpression()
@@ -713,10 +713,10 @@ private def parseBody(mutable p: Parser): Int ! SyntaxError {
     fail failure(p, "`=>` or a block")
 }
 
-// A function's parameters, and the first written as a tuple pattern, or NoNode.
-private def parseParams(mutable p: Parser): ([Int], Int) ! SyntaxError {
-    mutable val params: [Int] = []
-    mutable val firstPattern = 0
+// A function's parameters, and the first written as a tuple pattern, or `noNode`.
+private def parseParams(mutable p: Parser): ([NodeId], NodeId) ! SyntaxError {
+    mutable val params: [NodeId] = []
+    mutable val firstPattern = noNode
     if at(p, RightParen) {
         return (params, firstPattern)
     }
@@ -726,7 +726,7 @@ private def parseParams(mutable p: Parser): ([Int], Int) ! SyntaxError {
         if at(p, LeftParen) {
             val param = p&.parsePatternParam(start, isMutable, true)?
             params ~= [param]
-            if firstPattern == 0 {
+            if firstPattern == noNode {
                 firstPattern = param
             }
         } else {
@@ -743,14 +743,14 @@ private def parseParams(mutable p: Parser): ([Int], Int) ! SyntaxError {
 
 // A parameter written as a tuple pattern, which starts here, with `mutable` before it from place
 // `start` if that was written. A `def`'s has its type after it, and a lambda's may.
-private def parsePatternParam(mutable p: Parser, start: Int, isMutable: Bool, typed: Bool): Int ! SyntaxError {
+private def parsePatternParam(mutable p: Parser, start: Int, isMutable: Bool, typed: Bool): NodeId ! SyntaxError {
     val patternStart = p.pos
     if isMutable {
         p&.report(errorFrom(p, start, "A parameter that's taken apart can't be `mutable`: there'd be nothing to " ~
             "write back to. Take it as a name, and take it apart in the body"))
     }
     val pattern = p&.parseTuplePattern()?
-    val annotation = if typed || at(p, Colon) => p&.parseTypeAnnotation()? else 0
+    val annotation = if typed || at(p, Colon) => p&.parseTypeAnnotation()? else noNode
     p&.make(PatternParam, token(p, patternStart), token(p, patternStart), [pattern, annotation])
 }
 
@@ -762,9 +762,9 @@ private def expectBindingName(mutable p: Parser): Int ! SyntaxError {
     token(p, p.pos - 1)
 }
 
-private def parseTypeParameters(mutable p: Parser): Int ! SyntaxError {
+private def parseTypeParameters(mutable p: Parser): NodeId ! SyntaxError {
     val open = p&.expect(LessThan, "`<`")?
-    mutable val params: [Int] = []
+    mutable val params: [NodeId] = []
     while true {
         params ~= [p&.parseTypeParameter()?]
         if !p&.accept(Comma) {
@@ -776,15 +776,15 @@ private def parseTypeParameters(mutable p: Parser): Int ! SyntaxError {
 }
 
 // `T`, or `T: A & B`.
-private def parseTypeParameter(mutable p: Parser): Int ! SyntaxError {
+private def parseTypeParameter(mutable p: Parser): NodeId ! SyntaxError {
     val name = p&.expect(TypeName, "a type parameter")?
     val bounds = if p&.accept(Colon) => p&.parseInterfaces()? else []
     p&.make(TypeParam, name, name, bounds)
 }
 
 // `I & J<T>`, after an interface's name or in a conformance or bound.
-private def parseInterfaces(mutable p: Parser): [Int] ! SyntaxError {
-    mutable val interfaces: [Int] = []
+private def parseInterfaces(mutable p: Parser): [NodeId] ! SyntaxError {
+    mutable val interfaces: [NodeId] = []
     while true {
         interfaces ~= [p&.parseNamedType()?]
         if !p&.accept(Amp) {
@@ -794,19 +794,19 @@ private def parseInterfaces(mutable p: Parser): [Int] ! SyntaxError {
     interfaces
 }
 
-private def interfacesNode(mutable p: Parser): Int ! SyntaxError {
+private def interfacesNode(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val interfaces = p&.parseInterfaces()?
     p&.make(Interfaces, token(p, start), token(p, start), interfaces)
 }
 
 // `interface Name<T>: Required { def f(value: Self): T }`.
-private def parseInterface(mutable p: Parser): Int ! SyntaxError {
+private def parseInterface(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += 1
     val name = p&.expect(TypeName, "an interface name")?
-    val typeParams = if at(p, LessThan) => p&.parseTypeParameters()? else 0
-    val requires = if p&.accept(Colon) => p&.interfacesNode()? else 0
+    val typeParams = if at(p, LessThan) => p&.parseTypeParameters()? else noNode
+    val requires = if p&.accept(Colon) => p&.interfacesNode()? else noNode
     p&.skipNewlineBefore(LeftBrace)
     p&.require(LeftBrace, r"`{`")?
     p&.skipSeparators()
@@ -835,7 +835,7 @@ private def parseInterface(mutable p: Parser): Int ! SyntaxError {
     p&.make(Interface, name, token(p, start), parts)
 }
 
-private def parseRequiredFunction(mutable p: Parser): Int ! SyntaxError {
+private def parseRequiredFunction(mutable p: Parser): NodeId ! SyntaxError {
     if !at(p, KwDef) {
         fail failure(p, "`def` or `}`")
     }
@@ -845,7 +845,7 @@ private def parseRequiredFunction(mutable p: Parser): Int ! SyntaxError {
 // The separators after a declaration, statement, arm or function, or what's passed over in
 // recovering when there isn't one. After one that `recovered`, recovery may have stopped where a
 // line starts without a separator before it: in a statement any line, at the top a declaration's.
-private def separatorOrRecover(mutable p: Parser, inStatement: Bool, recovered: Bool): [Int] {
+private def separatorOrRecover(mutable p: Parser, inStatement: Bool, recovered: Bool): [NodeId] {
     if (recovered || p.closing) && !atSeparator(p) {
         val lineStart = if inStatement => startsLine(p, p.pos) else startsDeclarationLine(p, p.pos)
         if lineStart {
@@ -858,16 +858,16 @@ private def separatorOrRecover(mutable p: Parser, inStatement: Bool, recovered: 
         Error(e) => {
             val node = p&.recover(e, start, length(p.kinds), inStatement)
             p&.skipSeparators()
-            if node == 0 => [] else [node]
+            if node == noNode => [] else [node]
         }
     }
 }
 
 // `conform<T, U> Type: I & J when T: K, U: L`.
-private def parseConform(mutable p: Parser): Int ! SyntaxError {
+private def parseConform(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += 1
-    val typeParams = if at(p, LessThan) => p&.parseTypeParameters()? else 0
+    val typeParams = if at(p, LessThan) => p&.parseTypeParameters()? else noNode
     p&.skipNewline()
     val conforming = p&.parseOptionalType()?
     p&.require(Colon, "`:`")?
@@ -875,12 +875,12 @@ private def parseConform(mutable p: Parser): Int ! SyntaxError {
     if at(p, Newline) && atWord(p, "when", 1) {
         p.pos += 1
     }
-    mutable val when = 0
+    mutable val when = noNode
     if atWord(p, "when", 0) {
         val whenStart = p.pos
         p.pos += 1
         p&.skipNewline()
-        mutable val params: [Int] = []
+        mutable val params: [NodeId] = []
         while true {
             params ~= [p&.parseTypeParameter()?]
             if !p&.accept(Comma) {
@@ -893,7 +893,7 @@ private def parseConform(mutable p: Parser): Int ! SyntaxError {
 }
 
 // `test "name" body`.
-private def parseTest(mutable p: Parser): Int ! SyntaxError {
+private def parseTest(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += 1
     p&.skipNewline()
@@ -907,9 +907,9 @@ private def parseTest(mutable p: Parser): Int ! SyntaxError {
 private def startsString(k: TokenKind): Bool => k == StringStart || k == MultilineStart || k == RawString || k == RawMultiline
 
 // A string literal that has to be known as written, with no holes, and that can't be empty.
-private def plainString(mutable p: Parser, literal: Int, what: String): Unit {
+private def plainString(mutable p: Parser, literal: NodeId, what: String): Unit {
     mutable val written = false
-    val main = p.mains[literal]
+    val main = p.mains[literal.n]
     val open = p.tokens.kinds[main]
     if open == RawString || open == RawMultiline {
         val at = p.tokens.starts[main]
@@ -929,7 +929,7 @@ private def plainString(mutable p: Parser, literal: Int, what: String): Unit {
     }
 }
 
-private def parseStringLiteral(mutable p: Parser): Int ! SyntaxError {
+private def parseStringLiteral(mutable p: Parser): NodeId ! SyntaxError {
     if !startsString(current(p)) {
         fail failure(p, "a string")
     }
@@ -937,25 +937,25 @@ private def parseStringLiteral(mutable p: Parser): Int ! SyntaxError {
 }
 
 // `type Name`, `type Name()`, `type Name(fields)` or `type Name = members`.
-private def parseTypeDeclaration(mutable p: Parser): Int ! SyntaxError {
+private def parseTypeDeclaration(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += 1
     val name = p&.expect(TypeName, "a type name")?
-    val typeParams = if at(p, LessThan) => p&.parseTypeParameters()? else 0
+    val typeParams = if at(p, LessThan) => p&.parseTypeParameters()? else noNode
     if at(p, Assign) {
         val members = p&.parseSum(typeParams, false)?
-        return p&.make(TypeDecl, name, token(p, start), [typeParams, 0, members])
+        return p&.make(TypeDecl, name, token(p, start), [typeParams, noNode, members])
     }
-    val fields = if at(p, LeftParen) => p&.parseFields()? else 0
-    val members = if fields != 0 && at(p, Assign) => p&.parseSum(typeParams, true)? else 0
+    val fields = if at(p, LeftParen) => p&.parseFields()? else noNode
+    val members = if fields != noNode && at(p, Assign) => p&.parseSum(typeParams, true)? else noNode
     p&.make(TypeDecl, name, token(p, start), [typeParams, fields, members])
 }
 
 // From the `=`, the members of a sum, which has shared fields when `shares`.
-private def parseSum(mutable p: Parser, typeParams: Int, shares: Bool): Int ! SyntaxError {
+private def parseSum(mutable p: Parser, typeParams: NodeId, shares: Bool): NodeId ! SyntaxError {
     val equals = token(p, p.pos)
     p.pos += 1
-    mutable val members: [Int] = []
+    mutable val members: [NodeId] = []
     while true {
         if at(p, Colon) {
             val colon = token(p, p.pos)
@@ -991,7 +991,7 @@ private def holdsValues(p: Parser, shares: Bool): Bool {
 }
 
 // `Mercury(3.3e23, 2.44e6)`: a marker with a value for each of its sum's shared fields.
-private def parseMarkerWithValues(mutable p: Parser, typeParams: Int): Int ! SyntaxError {
+private def parseMarkerWithValues(mutable p: Parser, typeParams: NodeId): NodeId ! SyntaxError {
     val name = token(p, p.pos)
     p.pos += 1
     val text = textOfToken(p, name)
@@ -1001,7 +1001,7 @@ private def parseMarkerWithValues(mutable p: Parser, typeParams: Int): Int ! Syn
             "`{text}` {problem}; write `:{text}` to make it a member"))
     }
     p&.require(LeftParen, "`(`")?
-    mutable val values: [Int] = []
+    mutable val values: [NodeId] = []
     if !at(p, RightParen) {
         while true {
             values ~= [p&.parseExpression()?]
@@ -1015,13 +1015,13 @@ private def parseMarkerWithValues(mutable p: Parser, typeParams: Int): Int ! Syn
 }
 
 // Why a bare member named `name` can't declare a marker, or nothing when it can.
-private def markerProblem(p: Parser, name: String, typeParams: Int): String {
+private def markerProblem(p: Parser, name: String, typeParams: NodeId): String {
     if isBuiltin(name) {
         return "is a built-in type"
     }
-    if typeParams != 0 {
+    if typeParams != noNode {
         for param in childrenOf(p, typeParams) {
-            if textOfToken(p, p.mains[param]) == name {
+            if textOfToken(p, p.mains[param.n]) == name {
                 return "is a type parameter"
             }
         }
@@ -1036,10 +1036,10 @@ private def isBuiltin(name: String): Bool => match name {
 }
 
 // An unmarked sum member, which declares a marker, so it must be a plain new name.
-private def markerMember(mutable p: Parser, member: Int, typeParams: Int): Unit {
+private def markerMember(mutable p: Parser, member: NodeId, typeParams: NodeId): Unit {
     val t = view(p)
     val inner = withoutParens(t, member)
-    val plain = kind(t, inner) == NamedType && namedTypeArgs(t, inner) == 0 && firstToken(t, inner) == mainToken(t, inner)
+    val plain = kind(t, inner) == NamedType && namedTypeArgs(t, inner) == noNode && firstToken(t, inner) == mainToken(t, inner)
     val (start, end) = typeExtent(t, member)
     val written = printType(t, member)
     if !plain {
@@ -1054,10 +1054,10 @@ private def markerMember(mutable p: Parser, member: Int, typeParams: Int): Unit 
 
 // The nodes built so far, as a tree, for the functions that read one.
 private def view(p: Parser): Tree =>
-    Tree(p.source, p.data, p.tokens, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, 0, [], [])
+    Tree(p.source, p.data, p.tokens, p.kinds, p.mains, p.firsts, p.lasts, p.childStarts, p.children, noNode, [], [])
 
 // A type as `printTypeExpr` in the D compiler prints it, for messages.
-private def printType(t: Tree, node: Int): String {
+private def printType(t: Tree, node: NodeId): String {
     val parts = children(t, node)
     match kind(t, node) {
         ParenType => printType(t, parenTypeInner(t, node))
@@ -1076,7 +1076,7 @@ private def printType(t: Tree, node: Int): String {
                 text ~= if first => word else ".{word}"
                 first = false
             }
-            if namedTypeArgs(t, node) == 0 => text else "{text}<{printTypes(t, children(t, namedTypeArgs(t, node)), ", ")}>"
+            if namedTypeArgs(t, node) == noNode => text else "{text}<{printTypes(t, children(t, namedTypeArgs(t, node)), ", ")}>"
         }
         FunctionType => {
             val paramTypes = functionTypeParamTypes(t, node)
@@ -1109,7 +1109,7 @@ private def printType(t: Tree, node: Int): String {
     }
 }
 
-private def printTypes(t: Tree, types: [Int], separator: String): String {
+private def printTypes(t: Tree, types: [NodeId], separator: String): String {
     mutable val text = ""
     mutable val first = true
     for one in types {
@@ -1122,16 +1122,16 @@ private def printTypes(t: Tree, types: [Int], separator: String): String {
     text
 }
 
-private def printErrorPart(t: Tree, node: Int): String {
+private def printErrorPart(t: Tree, node: NodeId): String {
     val inner = withoutParens(t, node)
     val k = kind(t, inner)
     if k == FunctionType || k == ErrorUnionType => "({printType(t, inner)})" else printType(t, inner)
 }
 
 // `(a: Int, b: T)`, or `()`.
-private def parseFields(mutable p: Parser): Int ! SyntaxError {
+private def parseFields(mutable p: Parser): NodeId ! SyntaxError {
     val open = p&.expect(LeftParen, "`(`")?
-    mutable val fields: [Int] = []
+    mutable val fields: [NodeId] = []
     if !at(p, RightParen) {
         while true {
             val name = p&.expect(Ident, "a field name")?
@@ -1149,10 +1149,10 @@ private def parseFields(mutable p: Parser): Int ! SyntaxError {
 // ---- Statements ----
 
 // `{ statements }`.
-private def parseBlock(mutable p: Parser): Int ! SyntaxError {
+private def parseBlock(mutable p: Parser): NodeId ! SyntaxError {
     val open = p&.expect(LeftBrace, r"`{`")?
     p&.skipSeparators()
-    mutable val statements: [Int] = []
+    mutable val statements: [NodeId] = []
     // The first statement written as a declaration's line, which the block ends before if it isn't
     // closed: its place in `statements`, its token, and the nodes and errors there were before it.
     mutable val declaration = -1
@@ -1212,7 +1212,7 @@ private def closeAtDeclaration(mutable p: Parser, start: Int, mark: Int, errorCo
     p.closing = true
 }
 
-private def parseStatement(mutable p: Parser): Int ! SyntaxError {
+private def parseStatement(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     match current(p) {
         KwVal => {
@@ -1258,15 +1258,15 @@ private def parseStatement(mutable p: Parser): Int ! SyntaxError {
 }
 
 // `val name: Type = value`, or `mutable val`, whose initializer an option type can leave out.
-private def parseValueDeclaration(mutable p: Parser, isMutable: Bool): Int ! SyntaxError {
+private def parseValueDeclaration(mutable p: Parser, isMutable: Bool): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += if isMutable => 2 else 1
     val name = if isMutable => p&.expect(Ident, "a name")? else p&.expectBindingName()?
-    val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else 0
-    mutable val value = 0
+    val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else noNode
+    mutable val value = noNode
     if p&.accept(Assign) {
         value = p&.parseExpression()?
-    } else if isMutable && annotation != 0 {
+    } else if isMutable && annotation != noNode {
         if kind(view(p), withoutParens(view(p), annotation)) != OptionType {
             p&.report(SyntaxError(p.tokens.starts[name], tokenEnd(p.data, p.tokens, name),
                 "`{textOfToken(p, name)}` needs an initializer; only an option type defaults to `None`"))
@@ -1278,17 +1278,17 @@ private def parseValueDeclaration(mutable p: Parser, isMutable: Bool): Int ! Syn
 }
 
 // `val (a, b) = value`, or `mutable val`.
-private def parsePatternDeclaration(mutable p: Parser, isMutable: Bool): Int ! SyntaxError {
+private def parsePatternDeclaration(mutable p: Parser, isMutable: Bool): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += if isMutable => 2 else 1
     val pattern = p&.parseTuplePattern()?
     p&.require(Assign, "`=`")?
     val value = p&.parseExpression()?
-    p&.make(PatternVal, p.mains[pattern], token(p, start), [pattern, value])
+    p&.make(PatternVal, p.mains[pattern.n], token(p, start), [pattern, value])
 }
 
 // `(a, (b, c: Int))`, with at least two elements.
-private def parseTuplePattern(mutable p: Parser): Int ! SyntaxError {
+private def parseTuplePattern(mutable p: Parser): NodeId ! SyntaxError {
     val open = p&.expect(LeftParen, "`(`")?
     mutable val elements = [p&.parsePatternElement()?]
     if !at(p, Comma) {
@@ -1301,21 +1301,21 @@ private def parseTuplePattern(mutable p: Parser): Int ! SyntaxError {
     p&.make(TuplePattern, open, open, elements)
 }
 
-private def parsePatternElement(mutable p: Parser): Int ! SyntaxError {
+private def parsePatternElement(mutable p: Parser): NodeId ! SyntaxError {
     if at(p, LeftParen) {
         return p&.parseTuplePattern()
     }
     val name = p&.expectBindingName()?
-    val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else 0
+    val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else noNode
     p&.make(BindingPattern, name, name, [annotation])
 }
 
 // A `def` in a block. One with type parameters is an error once it's parsed.
-private def parseNestedFunction(mutable p: Parser, functionKind: FunctionKind): Int ! SyntaxError {
+private def parseNestedFunction(mutable p: Parser, functionKind: FunctionKind): NodeId ! SyntaxError {
     val declaration = p&.parseFunction(functionKind)?
-    if functionKind == OrdinaryDef && functionTypeParams(view(p), declaration) != 0 {
+    if functionKind == OrdinaryDef && functionTypeParams(view(p), declaration) != noNode {
         val first = childOf(p, functionTypeParams(view(p), declaration), 0)
-        p&.report(SyntaxError(p.tokens.starts[p.mains[first]], tokenEnd(p.data, p.tokens, p.mains[first]),
+        p&.report(SyntaxError(p.tokens.starts[p.mains[first.n]], tokenEnd(p.data, p.tokens, p.mains[first.n]),
             "A nested `def` can't take type parameters, but it can use those of the function around it"))
     }
     declaration
@@ -1323,7 +1323,7 @@ private def parseNestedFunction(mutable p: Parser, functionKind: FunctionKind): 
 
 // An expression, or an assignment to one when an assignment operator follows it, which is only
 // allowed when the expression is a postfix one: a name, a member, an element or a call.
-private def parseExpressionOrAssignment(mutable p: Parser): Int ! SyntaxError {
+private def parseExpressionOrAssignment(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val expression = p&.parseExpression()?
     val size = assignOperatorSize(p)
@@ -1387,7 +1387,7 @@ private def bracketHoldingComma(p: Parser, open: Int): Int? {
 }
 
 // `(a, _) = v`.
-private def parseTupleAssignment(mutable p: Parser): Int ! SyntaxError {
+private def parseTupleAssignment(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val target = p&.parseAssignTuple()?
     val operatorStart = p.pos
@@ -1402,9 +1402,9 @@ private def parseTupleAssignment(mutable p: Parser): Int ! SyntaxError {
     p&.make(Assignment, operator, token(p, start), [target, value])
 }
 
-private def parseAssignTuple(mutable p: Parser): Int ! SyntaxError {
+private def parseAssignTuple(mutable p: Parser): NodeId ! SyntaxError {
     val open = p&.expect(LeftParen, "`(`")?
-    mutable val elements: [Int] = []
+    mutable val elements: [NodeId] = []
     while true {
         if at(p, LeftParen) && bracketHoldingComma(p, p.pos) != None {
             elements ~= [p&.parseAssignTuple()?]
@@ -1424,13 +1424,13 @@ private def parseAssignTuple(mutable p: Parser): Int ! SyntaxError {
 
 // ---- Types ----
 
-private def parseTypeAnnotation(mutable p: Parser): Int ! SyntaxError {
+private def parseTypeAnnotation(mutable p: Parser): NodeId ! SyntaxError {
     p&.require(Colon, "`:`")?
     p&.parseType()
 }
 
 // An optional type, the interfaces joined to it, and then the errors it can be after `!`.
-private def parseType(mutable p: Parser): Int ! SyntaxError {
+private def parseType(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     mutable val success = p&.parseOptionalType()?
     if at(p, Amp) {
@@ -1456,7 +1456,7 @@ private def parseType(mutable p: Parser): Int ! SyntaxError {
 }
 
 // A sum member's type, whose error side is one type: a list would run into the sum's own `|`.
-private def parseSumMemberType(mutable p: Parser): Int ! SyntaxError {
+private def parseSumMemberType(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val success = p&.parseOptionalType()?
     if !at(p, Bang) {
@@ -1470,7 +1470,7 @@ private def parseSumMemberType(mutable p: Parser): Int ! SyntaxError {
 }
 
 // A type with an optional `?` written right after it.
-private def parseOptionalType(mutable p: Parser): Int ! SyntaxError {
+private def parseOptionalType(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val base = p&.parseBaseType()?
     if !at(p, Question) || !touches(p, p.pos - 1) {
@@ -1480,7 +1480,7 @@ private def parseOptionalType(mutable p: Parser): Int ! SyntaxError {
     p&.make(OptionType, token(p, p.pos - 1), token(p, start), [base])
 }
 
-private def parseBaseType(mutable p: Parser): Int ! SyntaxError {
+private def parseBaseType(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     if p&.accept(LeftBracket) {
         val element = p&.parseType()?
@@ -1495,7 +1495,7 @@ private def parseBaseType(mutable p: Parser): Int ! SyntaxError {
     if !p&.accept(LeftParen) {
         return p&.parseNamedType()
     }
-    mutable val elements: [Int] = []
+    mutable val elements: [NodeId] = []
     mutable val anyMutable = false
     if !at(p, RightParen) {
         while true {
@@ -1526,10 +1526,10 @@ private def parseBaseType(mutable p: Parser): Int ! SyntaxError {
     }
 }
 
-private def parseNamedType(mutable p: Parser): Int ! SyntaxError {
+private def parseNamedType(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val name = p&.parseTypePath()?
-    val arguments = if at(p, LessThan) => p&.parseTypeArguments()? else 0
+    val arguments = if at(p, LessThan) => p&.parseTypeArguments()? else noNode
     p&.make(NamedType, name, token(p, start), [arguments])
 }
 
@@ -1544,9 +1544,9 @@ private def parseTypePath(mutable p: Parser): Int ! SyntaxError {
     p&.expect(TypeName, "a type")
 }
 
-private def parseTypeArguments(mutable p: Parser): Int ! SyntaxError {
+private def parseTypeArguments(mutable p: Parser): NodeId ! SyntaxError {
     val open = p&.expect(LessThan, "`<`")?
-    mutable val arguments: [Int] = []
+    mutable val arguments: [NodeId] = []
     while true {
         arguments ~= [p&.parseType()?]
         if !p&.accept(Comma) {
@@ -1644,12 +1644,12 @@ private def scanTypeArguments(p: Parser, from: Int): Int? {
 
 // ---- Expressions ----
 
-private def parseExpression(mutable p: Parser): Int ! SyntaxError => p&.parseExpressionAt(true)
+private def parseExpression(mutable p: Parser): NodeId ! SyntaxError => p&.parseExpressionAt(true)
 
 // An expression with no lambda at its top, or `if done => 1 else 2` would read the condition as one.
-private def parseCondition(mutable p: Parser): Int ! SyntaxError => p&.parseExpressionAt(false)
+private def parseCondition(mutable p: Parser): NodeId ! SyntaxError => p&.parseExpressionAt(false)
 
-private def parseExpressionAt(mutable p: Parser, lambdas: Bool): Int ! SyntaxError {
+private def parseExpressionAt(mutable p: Parser, lambdas: Bool): NodeId ! SyntaxError {
     match current(p) {
         KwMatch => return p&.parseMatch()
         KwFor => return p&.parseFor()
@@ -1663,7 +1663,7 @@ private def parseExpressionAt(mutable p: Parser, lambdas: Bool): Int ! SyntaxErr
     p&.parseBinary(0)
 }
 
-private def parseBinary(mutable p: Parser, level: Int): Int ! SyntaxError {
+private def parseBinary(mutable p: Parser, level: Int): NodeId ! SyntaxError {
     if level == levelCount {
         return p&.parseUnary()
     }
@@ -1673,7 +1673,7 @@ private def parseBinary(mutable p: Parser, level: Int): Int ! SyntaxError {
 }
 
 // The operators at `level` that follow `lhs`, which starts at place `start`.
-private def continueBinary(mutable p: Parser, level: Int, first: Int, start: Int): Int ! SyntaxError {
+private def continueBinary(mutable p: Parser, level: Int, first: NodeId, start: Int): NodeId ! SyntaxError {
     if level == levelEquality && at(p, KwIs) {
         // Everything up to what can't continue a pattern is the pattern, so a `|` after `is` is its.
         val keyword = token(p, p.pos)
@@ -1738,7 +1738,7 @@ private def binaryOperatorSize(p: Parser, level: Int): Int {
 }
 
 // One prefix operator at most, then a postfix expression.
-private def parseUnary(mutable p: Parser): Int ! SyntaxError {
+private def parseUnary(mutable p: Parser): NodeId ! SyntaxError {
     val k = current(p)
     if k != MinusSign && k != Bang && k != Tilde {
         return p&.parsePostfix()
@@ -1752,7 +1752,7 @@ private def parseUnary(mutable p: Parser): Int ! SyntaxError {
 
 // A primary expression and the calls, indexes, members and other postfix operations after it,
 // folded left so `m.f(1)` is a call of `m.f`.
-private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
+private def parsePostfix(mutable p: Parser): NodeId ! SyntaxError {
     val k = current(p)
     if k == KwReturn || k == KwFail || k == KwBreak || k == KwContinue {
         return p&.parseJump()
@@ -1772,7 +1772,7 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
             }
             Bang => {
                 p.pos += 1
-                lhs = p&.make(Assert, operator, p.firsts[lhs], [lhs])
+                lhs = p&.make(Assert, operator, p.firsts[lhs.n], [lhs])
             }
             Question => {
                 if kindAt(p, 1) == AmpDot && touches(p, p.pos) {
@@ -1783,11 +1783,11 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                         fail failure(p, "a function's name after `&.`")
                     }
                     p.pos += 2
-                    lhs = p&.make(SafeMember, marked, p.firsts[lhs], [lhs])
+                    lhs = p&.make(SafeMember, marked, p.firsts[lhs.n], [lhs])
                     if at(p, LessThan) && scanTypeArguments(p, p.pos) != None {
                         val less = token(p, p.pos)
                         val arguments = p&.parseTypeArguments()?
-                        lhs = p&.make(Instantiate, less, p.firsts[lhs], [lhs, arguments])
+                        lhs = p&.make(Instantiate, less, p.firsts[lhs.n], [lhs, arguments])
                     }
                     if !at(p, LeftParen) {
                         fail failure(p, "`(`, since `&.` calls a function")
@@ -1795,17 +1795,17 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                     lhs = p&.parseCall(lhs, MethodCall)?
                 } else {
                     p.pos += 1
-                    lhs = p&.make(Propagate, operator, p.firsts[lhs], [lhs])
+                    lhs = p&.make(Propagate, operator, p.firsts[lhs.n], [lhs])
                 }
             }
             Dot => {
                 if isMemberName(kindAt(p, 1)) {
                     p.pos += 2
-                    lhs = p&.make(Member, operator, p.firsts[lhs], [lhs])
+                    lhs = p&.make(Member, operator, p.firsts[lhs.n], [lhs])
                     if at(p, LessThan) && scanTypeArguments(p, p.pos) != None {
                         val less = token(p, p.pos)
                         val arguments = p&.parseTypeArguments()?
-                        lhs = p&.make(Instantiate, less, p.firsts[lhs], [lhs, arguments])
+                        lhs = p&.make(Instantiate, less, p.firsts[lhs.n], [lhs, arguments])
                     }
                     if at(p, LeftParen) {
                         lhs = p&.parseCall(lhs, MethodCall)?
@@ -1820,11 +1820,11 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                     fail failure(p, "a function's name after `&.`")
                 }
                 p.pos += 2
-                lhs = p&.make(Member, operator, p.firsts[lhs], [lhs])
+                lhs = p&.make(Member, operator, p.firsts[lhs.n], [lhs])
                 if at(p, LessThan) && scanTypeArguments(p, p.pos) != None {
                     val less = token(p, p.pos)
                     val arguments = p&.parseTypeArguments()?
-                    lhs = p&.make(Instantiate, less, p.firsts[lhs], [lhs, arguments])
+                    lhs = p&.make(Instantiate, less, p.firsts[lhs.n], [lhs, arguments])
                 }
                 if !at(p, LeftParen) {
                     fail failure(p, "`(`, since `&.` calls a function")
@@ -1834,11 +1834,11 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
             QuestionDot => {
                 if isMemberName(kindAt(p, 1)) {
                     p.pos += 2
-                    lhs = p&.make(SafeMember, operator, p.firsts[lhs], [lhs])
+                    lhs = p&.make(SafeMember, operator, p.firsts[lhs.n], [lhs])
                     if at(p, LessThan) && scanTypeArguments(p, p.pos) != None {
                         val less = token(p, p.pos)
                         val arguments = p&.parseTypeArguments()?
-                        lhs = p&.make(Instantiate, less, p.firsts[lhs], [lhs, arguments])
+                        lhs = p&.make(Instantiate, less, p.firsts[lhs.n], [lhs, arguments])
                     }
                     if at(p, LeftParen) {
                         lhs = p&.parseCall(lhs, MethodCall)?
@@ -1856,13 +1856,13 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
                 } else {
                     val arguments = p&.parseTypeArguments()?
                     val named = withoutParens(view(p), lhs)
-                    val k2 = p.kinds[named]
-                    val isName = (k2 == Identifier && textOfToken(p, p.mains[named]) != "None") || k2 == Member
+                    val k2 = p.kinds[named.n]
+                    val isName = (k2 == Identifier && textOfToken(p, p.mains[named.n]) != "None") || k2 == Member
                     if !isName {
                         p&.report(errorFrom(p, operatorStart,
                             "Type arguments can only follow the name of a function or a type"))
                     }
-                    lhs = p&.make(Instantiate, operator, p.firsts[lhs], [lhs, arguments])
+                    lhs = p&.make(Instantiate, operator, p.firsts[lhs.n], [lhs, arguments])
                 }
             }
             _ => {
@@ -1876,7 +1876,7 @@ private def parsePostfix(mutable p: Parser): Int ! SyntaxError {
 }
 
 // A Call, or a MethodCall when `callee` is the `x.f` of `x.f(args)`.
-private def parseCall(mutable p: Parser, callee: Int, kind: NodeKind): Int ! SyntaxError {
+private def parseCall(mutable p: Parser, callee: NodeId, kind: NodeKind): NodeId ! SyntaxError {
     val open = token(p, p.pos)
     p.pos += 1
     mutable val parts = [callee]
@@ -1890,27 +1890,27 @@ private def parseCall(mutable p: Parser, callee: Int, kind: NodeKind): Int ! Syn
         }
     }
     p&.require(RightParen, "`)` or `,`")?
-    p&.make(kind, open, p.firsts[callee], parts)
+    p&.make(kind, open, p.firsts[callee.n], parts)
 }
 
 // `xs[i]`, or a slice: `xs[a..b]`, and `xs[a..]` and `xs[..b]`, ranges with a bound left out,
 // which only a slice allows.
-private def parseIndex(mutable p: Parser, object: Int): Int ! SyntaxError {
+private def parseIndex(mutable p: Parser, object: NodeId): NodeId ! SyntaxError {
     val open = token(p, p.pos)
     p.pos += 1
     val start = p.pos
-    mutable val index = 0
+    mutable val index = noNode
     if at(p, DotDot) {
         p.pos += 1
         val end = p&.parseBinary(levelCoalesce)?
-        index = p&.make(RangeLiteral, token(p, start), token(p, start), [0, end])
+        index = p&.make(RangeLiteral, token(p, start), token(p, start), [noNode, end])
     } else if at(p, KwMatch) || at(p, KwFor) || at(p, KwWhile) || at(p, KwIf) || lambdaAhead(p) {
         index = p&.parseExpression()?
     } else {
         val first = p&.parseBinary(levelCoalesce)?
         if at(p, DotDot) && kindAt(p, 1) == RightBracket {
             p.pos += 1
-            index = p&.make(RangeLiteral, token(p, p.pos - 1), token(p, start), [first, 0])
+            index = p&.make(RangeLiteral, token(p, p.pos - 1), token(p, start), [first, noNode])
         } else {
             index = first
             mutable val level = levelCoalesce - 1
@@ -1921,11 +1921,11 @@ private def parseIndex(mutable p: Parser, object: Int): Int ! SyntaxError {
         }
     }
     p&.require(RightBracket, "`]`")?
-    p&.make(Index, open, p.firsts[object], [object, index])
+    p&.make(Index, open, p.firsts[object.n], [object, index])
 }
 
 // `object with (a = 1, b.c = 2)`.
-private def parseWith(mutable p: Parser, object: Int): Int ! SyntaxError {
+private def parseWith(mutable p: Parser, object: NodeId): NodeId ! SyntaxError {
     val keyword = token(p, p.pos)
     p.pos += 1
     p&.require(LeftParen, "`(`")?
@@ -1949,11 +1949,11 @@ private def parseWith(mutable p: Parser, object: Int): Int ! SyntaxError {
         }
     }
     p&.require(RightParen, "`)` or `,`")?
-    p&.make(With, keyword, p.firsts[object], parts)
+    p&.make(With, keyword, p.firsts[object.n], parts)
 }
 
 // A jump's value takes the rest of the expression, so `x ?? return a ?? b` returns `a ?? b`.
-private def parseJump(mutable p: Parser): Int ! SyntaxError {
+private def parseJump(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val keyword = token(p, start)
     val k = current(p)
@@ -1969,13 +1969,13 @@ private def parseJump(mutable p: Parser): Int ! SyntaxError {
             p&.make(Fail, keyword, keyword, [error])
         }
         _ => {
-            val value = if canBeginExpression(current(p)) => p&.parseExpression()? else 0
+            val value = if canBeginExpression(current(p)) => p&.parseExpression()? else noNode
             p&.make(Return, keyword, keyword, [value])
         }
     }
 }
 
-private def parsePrimary(mutable p: Parser): Int ! SyntaxError {
+private def parsePrimary(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val first = token(p, start)
     match current(p) {
@@ -2016,7 +2016,7 @@ private def atLiteral(p: Parser): Bool => match current(p) {
     _ => false
 }
 
-private def parseLiteral(mutable p: Parser): Int ! SyntaxError {
+private def parseLiteral(mutable p: Parser): NodeId ! SyntaxError {
     val first = token(p, p.pos)
     match current(p) {
         KwTrue | KwFalse => {
@@ -2052,10 +2052,10 @@ private def parseLiteral(mutable p: Parser): Int ! SyntaxError {
 }
 
 // A string's tokens, up to its closing quote, with a Hole for each hole.
-private def parseString(mutable p: Parser): Int ! SyntaxError {
+private def parseString(mutable p: Parser): NodeId ! SyntaxError {
     val open = token(p, p.pos)
     p.pos += 1
-    mutable val holes: [Int] = []
+    mutable val holes: [NodeId] = []
     while !at(p, StringEnd) && !at(p, MultilineEnd) {
         match current(p) {
             StringText | LineText | StringBreak => {
@@ -2135,7 +2135,7 @@ private def checkEscape(mutable p: Parser, start: Int, end: Int): Bool {
 }
 
 // `[a, b]`, `[k: v]`, or the empty map `[:]`. Either can end with a comma.
-private def parseCollection(mutable p: Parser): Int ! SyntaxError {
+private def parseCollection(mutable p: Parser): NodeId ! SyntaxError {
     val open = token(p, p.pos)
     p.pos += 1
     if at(p, Colon) && kindAt(p, 1) == RightBracket {
@@ -2235,18 +2235,18 @@ private def scanPattern(p: Parser, from: Int): Int? {
     if kindOf(p, i) != RightParen || count < 2 => None else i + 1
 }
 
-private def parseLambda(mutable p: Parser): Int ! SyntaxError {
+private def parseLambda(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
-    mutable val params = 0
-    mutable val returnType = 0
+    mutable val params = noNode
+    mutable val returnType = noNode
     if !at(p, LeftParen) {
         val name = token(p, p.pos)
         p.pos += 1
-        val param = p&.make(Param, name, name, [0])
+        val param = p&.make(Param, name, name, [noNode])
         params = p&.make(Params, name, name, [param])
     } else {
         p.pos += 1
-        mutable val list: [Int] = []
+        mutable val list: [NodeId] = []
         if !at(p, RightParen) {
             while true {
                 val paramStart = p.pos
@@ -2255,7 +2255,7 @@ private def parseLambda(mutable p: Parser): Int ! SyntaxError {
                     list ~= [p&.parsePatternParam(paramStart, isMutable, false)?]
                 } else {
                     val name = p&.expectBindingName()?
-                    val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else 0
+                    val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else noNode
                     list ~= [p&.make(Param, name, token(p, paramStart), [annotation])]
                 }
                 if !p&.accept(Comma) {
@@ -2274,7 +2274,7 @@ private def parseLambda(mutable p: Parser): Int ! SyntaxError {
     p&.make(Lambda, arrow, token(p, start), [params, returnType, body])
 }
 
-private def parseMatch(mutable p: Parser): Int ! SyntaxError {
+private def parseMatch(mutable p: Parser): NodeId ! SyntaxError {
     val keyword = token(p, p.pos)
     p.pos += 1
     val subject = p&.parseCondition()?
@@ -2306,7 +2306,7 @@ private def parseMatch(mutable p: Parser): Int ! SyntaxError {
     p&.make(Match, keyword, keyword, parts)
 }
 
-private def parseArm(mutable p: Parser): Int ! SyntaxError {
+private def parseArm(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val pattern = p&.parseMatchPattern()?
     val arrow = p&.expect(FatArrow, "`=>`")?
@@ -2316,7 +2316,7 @@ private def parseArm(mutable p: Parser): Int ! SyntaxError {
 
 // One or more patterns joined by `|`, which binds loosest. A line break either side of the `|` is
 // whitespace, since a `|` can neither end nor begin a statement.
-private def parseMatchPattern(mutable p: Parser): Int ! SyntaxError {
+private def parseMatchPattern(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val first = p&.parseSingleMatchPattern()?
     if !at(p, Pipe) {
@@ -2330,7 +2330,7 @@ private def parseMatchPattern(mutable p: Parser): Int ! SyntaxError {
     p&.make(Alternatives, pipe, token(p, start), alternatives)
 }
 
-private def parseSingleMatchPattern(mutable p: Parser): Int ! SyntaxError {
+private def parseSingleMatchPattern(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     if at(p, LeftParen) {
         p.pos += 1
@@ -2349,13 +2349,13 @@ private def parseSingleMatchPattern(mutable p: Parser): Int ! SyntaxError {
     }
     if atLiteral(p) {
         val literal = p&.parseLiteral()?
-        if p.kinds[literal] == StringLiteral && p.childStarts[literal + 1] > p.childStarts[literal] {
+        if p.kinds[literal.n] == StringLiteral && p.childStarts[literal.n + 1] > p.childStarts[literal.n] {
             fail errorFrom(p, start, r"A string in a pattern can't have holes; write `\{` for a literal brace")
         }
         return literal
     }
     val name = p&.expectBindingName()?
-    val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else 0
+    val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else noNode
     p&.make(BindingPattern, name, name, [annotation])
 }
 
@@ -2364,7 +2364,7 @@ private def atTypePath(p: Parser): Bool =>
     at(p, TypeName) || (isValueWord(current(p)) && kindAt(p, 1) == Dot && touches(p, p.pos))
 
 // `Literal(text)` or `Red`, with type arguments if they're written.
-private def parseConstructorPattern(mutable p: Parser): Int ! SyntaxError {
+private def parseConstructorPattern(mutable p: Parser): NodeId ! SyntaxError {
     val start = p.pos
     val named = p&.parseNamedType()?
     mutable val parts = [named]
@@ -2377,19 +2377,19 @@ private def parseConstructorPattern(mutable p: Parser): Int ! SyntaxError {
         }
         p&.require(RightParen, "`)` or `,`")?
     }
-    p&.make(ConstructorPattern, p.mains[named], token(p, start), parts)
+    p&.make(ConstructorPattern, p.mains[named.n], token(p, start), parts)
 }
 
 // `for x in xs { ... }` or `for (a, b) in xs { ... }`.
-private def parseFor(mutable p: Parser): Int ! SyntaxError {
+private def parseFor(mutable p: Parser): NodeId ! SyntaxError {
     val keyword = token(p, p.pos)
     p.pos += 1
-    mutable val binding = 0
+    mutable val binding = noNode
     if at(p, LeftParen) {
         binding = p&.parseTuplePattern()?
     } else {
         val name = p&.expectBindingName()?
-        binding = p&.make(BindingPattern, name, name, [0])
+        binding = p&.make(BindingPattern, name, name, [noNode])
     }
     p&.require(KwIn, "`in`")?
     val iterated = p&.parseCondition()?
@@ -2398,7 +2398,7 @@ private def parseFor(mutable p: Parser): Int ! SyntaxError {
     p&.make(For, keyword, keyword, [binding, iterated, body])
 }
 
-private def parseWhile(mutable p: Parser): Int ! SyntaxError {
+private def parseWhile(mutable p: Parser): NodeId ! SyntaxError {
     val keyword = token(p, p.pos)
     p.pos += 1
     val head = if at(p, KwVal) => p&.parseOptionBinding("while")? else p&.parseCondition()?
@@ -2408,14 +2408,14 @@ private def parseWhile(mutable p: Parser): Int ! SyntaxError {
 }
 
 // `val x = option`, after `if` or `while`.
-private def parseOptionBinding(mutable p: Parser, keyword: String): Int ! SyntaxError {
+private def parseOptionBinding(mutable p: Parser, keyword: String): NodeId ! SyntaxError {
     val start = p.pos
     p.pos += 1
     val name = p&.expectBindingName()?
     p&.require(Assign, "`=`")?
     val value = p&.parseCondition()?
     val inner = withoutParens(view(p), value)
-    if p.kinds[inner] == Binary && operator(view(p), inner) == "&&" {
+    if p.kinds[inner.n] == Binary && operator(view(p), inner) == "&&" {
         p&.report(errorAt(p, inner, "`{keyword} val` can't be joined to a condition with `&&`, so its value " ~
             "here is the whole `&&`; test the option with `is` instead, as in " ~
             "`{keyword} option is Some({textOfToken(p, name)}) && condition`"))
@@ -2425,10 +2425,10 @@ private def parseOptionBinding(mutable p: Parser, keyword: String): Int ! Syntax
 
 // `if c => a else b`, `if c { ... } else { ... }`, and the same with `val x = option` or
 // `type T: I` in place of the condition. An else-if is just an else branch that's another if.
-private def parseIf(mutable p: Parser): Int ! SyntaxError {
+private def parseIf(mutable p: Parser): NodeId ! SyntaxError {
     val keyword = token(p, p.pos)
     p.pos += 1
-    mutable val head = 0
+    mutable val head = noNode
     if at(p, KwType) {
         val start = p.pos
         p.pos += 1
@@ -2442,7 +2442,7 @@ private def parseIf(mutable p: Parser): Int ! SyntaxError {
         head = p&.parseCondition()?
     }
     p&.skipNewlineBefore(LeftBrace)
-    mutable val branch = 0
+    mutable val branch = noNode
     if p&.accept(FatArrow) {
         branch = p&.parseExpression()?
     } else if at(p, LeftBrace) {
@@ -2450,7 +2450,7 @@ private def parseIf(mutable p: Parser): Int ! SyntaxError {
     } else {
         fail failure(p, "`=>` or a block")
     }
-    mutable val otherwise = 0
+    mutable val otherwise = noNode
     if p&.accept(KwElse) {
         otherwise = if at(p, LeftBrace) => p&.parseBlock()? else p&.parseExpression()?
     }

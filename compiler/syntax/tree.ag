@@ -3,7 +3,7 @@
 // Every byte of the source is in a token or in the whitespace between two, so the file's text can
 // be written back from the tree. What follows the parser reads it only through these functions.
 //
-// A node's children come in an order its kind fixes, with node 0, `NoNode`, in a slot left empty.
+// A node's children come in an order its kind fixes, with `noNode`, node 0, in a slot left empty.
 // The children of each kind, and its main token, are listed with `NodeKind`.
 module silver.syntax.tree
 
@@ -207,16 +207,22 @@ type NodeKind = NoNode
     // The first `|`; the alternatives.
     | Alternatives
 
-// `kinds` to `children` are by node: `childStarts` has one more, so node n's children are
+// A node of a tree, by its number there. Node 0 is `noNode`, of kind `NoNode`.
+type NodeId(n: Int)
+
+// The node in a slot left empty.
+val noNode: NodeId = NodeId(0)
+
+// `kinds` to `children` are by node number: `childStarts` has one more, so node n's children are
 // `children[childStarts[n]..childStarts[n + 1]]`. A node's children come before it. `declarations`
 // is by error: see `errorDeclaration`.
 type Tree(source: String, data: [UInt8], tokens: Lexed, kinds: [NodeKind], mains: [Int], firsts: [Int],
-    lasts: [Int], childStarts: [Int], children: [Int], root: Int, errors: [SyntaxError], declarations: [Int])
+    lasts: [Int], childStarts: [Int], children: [NodeId], root: NodeId, errors: [SyntaxError], declarations: [Int])
 
 def source(t: Tree): String => t.source
 
 // The File node.
-def root(t: Tree): Int => t.root
+def root(t: Tree): NodeId => t.root
 
 // Every syntax error in the file, in the order the parser found them, which is the order they're
 // written in except that a check made once a construct is parsed (a nested `def`'s type parameters)
@@ -266,293 +272,293 @@ def previousToken(t: Tree, token: Int): Int {
 
 def nodeCount(t: Tree): Int => length(t.kinds)
 
-def kind(t: Tree, node: Int): NodeKind => t.kinds[node]
+def kind(t: Tree, node: NodeId): NodeKind => t.kinds[node.n]
 
-def mainToken(t: Tree, node: Int): Int => t.mains[node]
+def mainToken(t: Tree, node: NodeId): Int => t.mains[node.n]
 
-def firstToken(t: Tree, node: Int): Int => t.firsts[node]
+def firstToken(t: Tree, node: NodeId): Int => t.firsts[node.n]
 
 // For a File that holds nothing, -1.
-def lastToken(t: Tree, node: Int): Int => t.lasts[node]
+def lastToken(t: Tree, node: NodeId): Int => t.lasts[node.n]
 
-def childCount(t: Tree, node: Int): Int => t.childStarts[node + 1] - t.childStarts[node]
+def childCount(t: Tree, node: NodeId): Int => t.childStarts[node.n + 1] - t.childStarts[node.n]
 
-def child(t: Tree, node: Int, index: Int): Int => t.children[t.childStarts[node] + index]
+def child(t: Tree, node: NodeId, index: Int): NodeId => t.children[t.childStarts[node.n] + index]
 
-def children(t: Tree, node: Int): [Int] => t.children[t.childStarts[node]..t.childStarts[node + 1]]
+def children(t: Tree, node: NodeId): [NodeId] => t.children[t.childStarts[node.n]..t.childStarts[node.n + 1]]
 
 // ---- A kind's children by name ----
 //
 // One function for each slot `NodeKind` lists, so that a child's position is written only here. A
-// slot marked `?` gives node 0 when it's empty.
+// slot marked `?` gives `noNode` when it's empty.
 
-private def childrenFrom(t: Tree, node: Int, from: Int): [Int] => t.children[t.childStarts[node] + from..t.childStarts[node + 1]]
+private def childrenFrom(t: Tree, node: NodeId, from: Int): [NodeId] => t.children[t.childStarts[node.n] + from..t.childStarts[node.n + 1]]
 
-def moduleHeaderName(t: Tree, node: Int): Int => child(t, node, 0)
+def moduleHeaderName(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def libraryName(t: Tree, node: Int): Int => child(t, node, 0)
+def libraryName(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def importPath(t: Tree, node: Int): Int => child(t, node, 0)
+def importPath(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def importNames(t: Tree, node: Int): [Int] => childrenFrom(t, node, 1)
+def importNames(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 1)
 
-def importNameCount(t: Tree, node: Int): Int => childCount(t, node) - 1
+def importNameCount(t: Tree, node: NodeId): Int => childCount(t, node) - 1
 
-def importName(t: Tree, node: Int, index: Int): Int => child(t, node, index + 1)
+def importName(t: Tree, node: NodeId, index: Int): NodeId => child(t, node, index + 1)
 
 // Of a Function, IntrinsicFunction, TypeDecl, IntrinsicType, Interface or Conform.
-def declarationTypeParams(t: Tree, node: Int): Int => child(t, node, 0)
+def declarationTypeParams(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
 // Of a Function or IntrinsicFunction.
-def functionTypeParams(t: Tree, node: Int): Int => child(t, node, 0)
+def functionTypeParams(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
 // Of a Function, NativeFunction or IntrinsicFunction.
-def functionParams(t: Tree, node: Int): Int => child(t, node, 1)
+def functionParams(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
 // Of a Function, NativeFunction or IntrinsicFunction.
-def functionResult(t: Tree, node: Int): Int => child(t, node, 2)
+def functionResult(t: Tree, node: NodeId): NodeId => child(t, node, 2)
 
-def functionBody(t: Tree, node: Int): Int => child(t, node, 3)
+def functionBody(t: Tree, node: NodeId): NodeId => child(t, node, 3)
 
 // A NativeFunction's StringLiteral?.
-def nativeSymbol(t: Tree, node: Int): Int => child(t, node, 0)
+def nativeSymbol(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
 // Of a RequiredFunction.
-def requiredParams(t: Tree, node: Int): Int => child(t, node, 0)
+def requiredParams(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def requiredResult(t: Tree, node: Int): Int => child(t, node, 1)
+def requiredResult(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
 // A Test's name, a StringLiteral.
-def testTitle(t: Tree, node: Int): Int => child(t, node, 0)
+def testTitle(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def testBody(t: Tree, node: Int): Int => child(t, node, 1)
+def testBody(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def paramType(t: Tree, node: Int): Int => child(t, node, 0)
+def paramType(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def patternParamPattern(t: Tree, node: Int): Int => child(t, node, 0)
+def patternParamPattern(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def patternParamType(t: Tree, node: Int): Int => child(t, node, 1)
+def patternParamType(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
 // The type? of a Param or a PatternParam.
-def parameterAnnotation(t: Tree, node: Int): Int => if kind(t, node) == Param => child(t, node, 0) else child(t, node, 1)
+def parameterAnnotation(t: Tree, node: NodeId): NodeId => if kind(t, node) == Param => child(t, node, 0) else child(t, node, 1)
 
 // Of a TypeDecl or IntrinsicType.
-def typeDeclTypeParams(t: Tree, node: Int): Int => child(t, node, 0)
+def typeDeclTypeParams(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
 // Of a TypeDecl or IntrinsicType.
-def typeDeclFields(t: Tree, node: Int): Int => child(t, node, 1)
+def typeDeclFields(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def typeDeclMembers(t: Tree, node: Int): Int => child(t, node, 2)
+def typeDeclMembers(t: Tree, node: NodeId): NodeId => child(t, node, 2)
 
-def nativeTypeFields(t: Tree, node: Int): Int => child(t, node, 0)
+def nativeTypeFields(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def fieldType(t: Tree, node: Int): Int => child(t, node, 0)
+def fieldType(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def existingMemberType(t: Tree, node: Int): Int => child(t, node, 0)
+def existingMemberType(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def inlineMemberFields(t: Tree, node: Int): Int => child(t, node, 0)
+def inlineMemberFields(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def aliasTarget(t: Tree, node: Int): Int => child(t, node, 0)
+def aliasTarget(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def interfaceTypeParams(t: Tree, node: Int): Int => child(t, node, 0)
+def interfaceTypeParams(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
 // An Interface's Interfaces?, those it requires.
-def interfaceRequires(t: Tree, node: Int): Int => child(t, node, 1)
+def interfaceRequires(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
 // An Interface's RequiredFunctions, with a Malformed for each that didn't parse.
-def interfaceFunctions(t: Tree, node: Int): [Int] => childrenFrom(t, node, 2)
+def interfaceFunctions(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 2)
 
-def interfaceFunctionCount(t: Tree, node: Int): Int => childCount(t, node) - 2
+def interfaceFunctionCount(t: Tree, node: NodeId): Int => childCount(t, node) - 2
 
-def interfaceFunction(t: Tree, node: Int, index: Int): Int => child(t, node, index + 2)
+def interfaceFunction(t: Tree, node: NodeId, index: Int): NodeId => child(t, node, index + 2)
 
-def conformTypeParams(t: Tree, node: Int): Int => child(t, node, 0)
+def conformTypeParams(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def conformType(t: Tree, node: Int): Int => child(t, node, 1)
+def conformType(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def conformInterfaces(t: Tree, node: Int): Int => child(t, node, 2)
+def conformInterfaces(t: Tree, node: NodeId): NodeId => child(t, node, 2)
 
-def conformWhen(t: Tree, node: Int): Int => child(t, node, 3)
+def conformWhen(t: Tree, node: NodeId): NodeId => child(t, node, 3)
 
-def constantType(t: Tree, node: Int): Int => child(t, node, 0)
+def constantType(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def constantValue(t: Tree, node: Int): Int => child(t, node, 1)
+def constantValue(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def namedTypeArgs(t: Tree, node: Int): Int => child(t, node, 0)
+def namedTypeArgs(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def optionTypeInner(t: Tree, node: Int): Int => child(t, node, 0)
+def optionTypeInner(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def arrayTypeElement(t: Tree, node: Int): Int => child(t, node, 0)
+def arrayTypeElement(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def dictionaryTypeKey(t: Tree, node: Int): Int => child(t, node, 0)
+def dictionaryTypeKey(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def dictionaryTypeValue(t: Tree, node: Int): Int => child(t, node, 1)
+def dictionaryTypeValue(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
 // A FunctionType's parameters' types, all its children but the last.
-def functionTypeParamTypes(t: Tree, node: Int): [Int] => t.children[t.childStarts[node]..t.childStarts[node + 1] - 1]
+def functionTypeParamTypes(t: Tree, node: NodeId): [NodeId] => t.children[t.childStarts[node.n]..t.childStarts[node.n + 1] - 1]
 
-def functionTypeResult(t: Tree, node: Int): Int => child(t, node, childCount(t, node) - 1)
+def functionTypeResult(t: Tree, node: NodeId): NodeId => child(t, node, childCount(t, node) - 1)
 
-def parenTypeInner(t: Tree, node: Int): Int => child(t, node, 0)
+def parenTypeInner(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def errorUnionSuccess(t: Tree, node: Int): Int => child(t, node, 0)
+def errorUnionSuccess(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def errorUnionErrors(t: Tree, node: Int): [Int] => childrenFrom(t, node, 1)
+def errorUnionErrors(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 1)
 
-def instantiateName(t: Tree, node: Int): Int => child(t, node, 0)
+def instantiateName(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def instantiateTypeArgs(t: Tree, node: Int): Int => child(t, node, 1)
+def instantiateTypeArgs(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def holeExpression(t: Tree, node: Int): Int => child(t, node, 0)
+def holeExpression(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def parenInner(t: Tree, node: Int): Int => child(t, node, 0)
+def parenInner(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def unaryOperand(t: Tree, node: Int): Int => child(t, node, 0)
+def unaryOperand(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def binaryLeft(t: Tree, node: Int): Int => child(t, node, 0)
+def binaryLeft(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def binaryRight(t: Tree, node: Int): Int => child(t, node, 1)
+def binaryRight(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def rangeStart(t: Tree, node: Int): Int => child(t, node, 0)
+def rangeStart(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def rangeEnd(t: Tree, node: Int): Int => child(t, node, 1)
+def rangeEnd(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
 // An Is's value and its pattern.
-def testedValue(t: Tree, node: Int): Int => child(t, node, 0)
+def testedValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def testedPattern(t: Tree, node: Int): Int => child(t, node, 1)
+def testedPattern(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
 // Of a Call or MethodCall.
-def callCallee(t: Tree, node: Int): Int => child(t, node, 0)
+def callCallee(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def callArguments(t: Tree, node: Int): [Int] => childrenFrom(t, node, 1)
+def callArguments(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 1)
 
-def indexObject(t: Tree, node: Int): Int => child(t, node, 0)
+def indexObject(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def indexIndex(t: Tree, node: Int): Int => child(t, node, 1)
+def indexIndex(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
 // Of a Member or SafeMember.
-def memberObject(t: Tree, node: Int): Int => child(t, node, 0)
+def memberObject(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
 // What a Call, MethodCall, Index, Member, SafeMember, Assert, Propagate, With or Instantiate comes
 // after, its first child.
-def postfixOperand(t: Tree, node: Int): Int => child(t, node, 0)
+def postfixOperand(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def assertOperand(t: Tree, node: Int): Int => child(t, node, 0)
+def assertOperand(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def propagateOperand(t: Tree, node: Int): Int => child(t, node, 0)
+def propagateOperand(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def withObject(t: Tree, node: Int): Int => child(t, node, 0)
+def withObject(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def withUpdates(t: Tree, node: Int): [Int] => childrenFrom(t, node, 1)
+def withUpdates(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 1)
 
-def fieldUpdateValue(t: Tree, node: Int): Int => child(t, node, 0)
+def fieldUpdateValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def returnValue(t: Tree, node: Int): Int => child(t, node, 0)
+def returnValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def failValue(t: Tree, node: Int): Int => child(t, node, 0)
+def failValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def lambdaParams(t: Tree, node: Int): Int => child(t, node, 0)
+def lambdaParams(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def lambdaResult(t: Tree, node: Int): Int => child(t, node, 1)
+def lambdaResult(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def lambdaBody(t: Tree, node: Int): Int => child(t, node, 2)
+def lambdaBody(t: Tree, node: NodeId): NodeId => child(t, node, 2)
 
-def matchSubject(t: Tree, node: Int): Int => child(t, node, 0)
+def matchSubject(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
 // A Match's Arms, with a Malformed for each that didn't parse.
-def matchArms(t: Tree, node: Int): [Int] => childrenFrom(t, node, 1)
+def matchArms(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 1)
 
-def armPattern(t: Tree, node: Int): Int => child(t, node, 0)
+def armPattern(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def armBody(t: Tree, node: Int): Int => child(t, node, 1)
+def armBody(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def forPattern(t: Tree, node: Int): Int => child(t, node, 0)
+def forPattern(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def forIterated(t: Tree, node: Int): Int => child(t, node, 1)
+def forIterated(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def forBody(t: Tree, node: Int): Int => child(t, node, 2)
+def forBody(t: Tree, node: NodeId): NodeId => child(t, node, 2)
 
-def whileCondition(t: Tree, node: Int): Int => child(t, node, 0)
+def whileCondition(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def whileBody(t: Tree, node: Int): Int => child(t, node, 1)
+def whileBody(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def ifCondition(t: Tree, node: Int): Int => child(t, node, 0)
+def ifCondition(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def ifThen(t: Tree, node: Int): Int => child(t, node, 1)
+def ifThen(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def ifElse(t: Tree, node: Int): Int => child(t, node, 2)
+def ifElse(t: Tree, node: NodeId): NodeId => child(t, node, 2)
 
-def optionBindingValue(t: Tree, node: Int): Int => child(t, node, 0)
+def optionBindingValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def valType(t: Tree, node: Int): Int => child(t, node, 0)
+def valType(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def valValue(t: Tree, node: Int): Int => child(t, node, 1)
+def valValue(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def patternValPattern(t: Tree, node: Int): Int => child(t, node, 0)
+def patternValPattern(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def patternValValue(t: Tree, node: Int): Int => child(t, node, 1)
+def patternValValue(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def discardValue(t: Tree, node: Int): Int => child(t, node, 0)
+def discardValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def assignmentTarget(t: Tree, node: Int): Int => child(t, node, 0)
+def assignmentTarget(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def assignmentValue(t: Tree, node: Int): Int => child(t, node, 1)
+def assignmentValue(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 
-def bindingPatternType(t: Tree, node: Int): Int => child(t, node, 0)
+def bindingPatternType(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def constructorPatternType(t: Tree, node: Int): Int => child(t, node, 0)
+def constructorPatternType(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-def constructorPatternArguments(t: Tree, node: Int): [Int] => childrenFrom(t, node, 1)
+def constructorPatternArguments(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 1)
 
 // A MapLiteral's entries, each a key and its value.
-def mapEntryCount(t: Tree, node: Int): Int => childCount(t, node) / 2
+def mapEntryCount(t: Tree, node: NodeId): Int => childCount(t, node) / 2
 
-def mapKey(t: Tree, node: Int, index: Int): Int => child(t, node, 2 * index)
+def mapKey(t: Tree, node: NodeId, index: Int): NodeId => child(t, node, 2 * index)
 
-def mapValue(t: Tree, node: Int, index: Int): Int => child(t, node, 2 * index + 1)
+def mapValue(t: Tree, node: NodeId, index: Int): NodeId => child(t, node, 2 * index + 1)
 
 // Where a node starts and ends, as byte offsets.
-def nodeStart(t: Tree, node: Int): Int => tokenStart(t, firstToken(t, node))
+def nodeStart(t: Tree, node: NodeId): Int => tokenStart(t, firstToken(t, node))
 
-def nodeEnd(t: Tree, node: Int): Int => if lastToken(t, node) < 0 => 0 else tokenEnd(t, lastToken(t, node))
+def nodeEnd(t: Tree, node: NodeId): Int => if lastToken(t, node) < 0 => 0 else tokenEnd(t, lastToken(t, node))
 
 // ---- What a node's tokens say, beyond its children ----
 
 // Whether a declaration is written `private`.
-def isPrivate(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == KwPrivate
+def isPrivate(t: Tree, node: NodeId): Bool => tokenKind(t, firstToken(t, node)) == KwPrivate
 
 // Whether a Param, Val or PatternVal is written `mutable`.
-def isMutable(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == KwMutable
+def isMutable(t: Tree, node: NodeId): Bool => tokenKind(t, firstToken(t, node)) == KwMutable
 
 // Whether a parameter's type in a FunctionType is written `mutable`, which is the token before it.
-def markedMutable(t: Tree, node: Int): Bool {
+def markedMutable(t: Tree, node: NodeId): Bool {
     val before = previousToken(t, firstToken(t, node))
     before >= 0 && tokenKind(t, before) == KwMutable
 }
 
 // Whether an argument of a Call or MethodCall is marked `&`, which is the token before it.
-def markedArgument(t: Tree, node: Int): Bool {
+def markedArgument(t: Tree, node: NodeId): Bool {
     val before = previousToken(t, firstToken(t, node))
     before >= 0 && tokenKind(t, before) == Amp
 }
 
 // Whether a MethodCall is written `x&.f(args)`, passing its receiver marked `&`.
-def markedReceiver(t: Tree, call: Int): Bool {
+def markedReceiver(t: Tree, call: NodeId): Bool {
     val callee = callCallee(t, call)
     val member = if kind(t, callee) == Instantiate => instantiateName(t, callee) else callee
     tokenKind(t, mainToken(t, member)) == AmpDot
 }
 
 // Whether an Import is written `forward`.
-def isForward(t: Tree, node: Int): Bool => tokenKind(t, firstToken(t, node)) == Ident
+def isForward(t: Tree, node: NodeId): Bool => tokenKind(t, firstToken(t, node)) == Ident
 
 // The token of a Member's or SafeMember's name, the one after its `.` or `?.`.
-def memberName(t: Tree, node: Int): Int => nextToken(t, mainToken(t, node))
+def memberName(t: Tree, node: NodeId): Int => nextToken(t, mainToken(t, node))
 
 // The words of a QualifiedName, or of a NamedType's path up to its own name, which are written with
 // no spaces and every other token.
-def nameWords(t: Tree, node: Int): [String] {
+def nameWords(t: Tree, node: NodeId): [String] {
     val last = if kind(t, node) == NamedType => mainToken(t, node) else lastToken(t, node)
     mutable val words: [String] = []
     mutable val i = firstToken(t, node)
@@ -564,7 +570,7 @@ def nameWords(t: Tree, node: Int): [String] {
 }
 
 // The tokens of a FieldUpdate's path, the names up to its `=`.
-def fieldPath(t: Tree, node: Int): [Int] {
+def fieldPath(t: Tree, node: NodeId): [Int] {
     mutable val names: [Int] = []
     mutable val i = mainToken(t, node)
     while tokenKind(t, i) != Assign {
@@ -578,7 +584,7 @@ def fieldPath(t: Tree, node: Int): [Int] {
 
 // A Binary's or Assignment's operator as it's written. `>=`, `>>` and `>>=` are a `>` and the
 // tokens touching it.
-def operator(t: Tree, node: Int): String {
+def operator(t: Tree, node: NodeId): String {
     val main = mainToken(t, node)
     if tokenKind(t, main) != GreaterThan {
         return tokenText(t, main)
@@ -592,12 +598,12 @@ def operator(t: Tree, node: Int): String {
 }
 
 // The node inside any parentheses around an expression or a type.
-def withoutParens(t: Tree, node: Int): Int =>
+def withoutParens(t: Tree, node: NodeId): NodeId =>
     if kind(t, node) == Paren || kind(t, node) == ParenType => withoutParens(t, child(t, node, 0)) else node
 
 // Where a type is as the D parser has it, leaving out parentheses around it, with a joined type from
 // its first part's start to its last part's end.
-def typeExtent(t: Tree, node: Int): (Int, Int) {
+def typeExtent(t: Tree, node: NodeId): (Int, Int) {
     match kind(t, node) {
         ParenType => typeExtent(t, child(t, node, 0))
         JoinedType => {
@@ -617,34 +623,34 @@ def typeExtent(t: Tree, node: Int): (Int, Int) {
 // errors are `errors`, the ones the caller counts as the node's, with any outside it moved to its
 // nearest end and each counted as the node's own declaration's; its lexer errors are those starting
 // in it.
-def subtree(t: Tree, node: Int, errors: [SyntaxError]): Tree {
+def subtree(t: Tree, node: NodeId, errors: [SyntaxError]): Tree {
     val first = firstToken(t, node)
     val last = lastToken(t, node)
     val start = nodeStart(t, node)
     val end = nodeEnd(t, node)
     // Children come before their parents, so the nodes under it are numbered from `low` up to it;
     // any others in that range aren't under it and are left out.
-    mutable val low = node
+    mutable val low = node.n
     mutable val under = [node]
     mutable val next = 0
     while next < length(under) {
         val n = under[next]
         next += 1
-        if n < low {
-            low = n
+        if n.n < low {
+            low = n.n
         }
         for c in children(t, n) {
-            if c != 0 {
+            if c != noNode {
                 under ~= [c]
             }
         }
     }
     mutable val numbers: [Int] = []
-    for _ in low..node + 1 {
+    for _ in low..node.n + 1 {
         numbers ~= [0]
     }
     for n in under {
-        numbers[n - low] = 1
+        numbers[n.n - low] = 1
     }
     mutable val count = 1
     for i in 0..length(numbers) {
@@ -658,18 +664,18 @@ def subtree(t: Tree, node: Int, errors: [SyntaxError]): Tree {
     mutable val firsts: [Int] = [0]
     mutable val lasts: [Int] = [-1]
     mutable val childStarts: [Int] = [0, 0]
-    mutable val nodeChildren: [Int] = []
+    mutable val nodeChildren: [NodeId] = []
     for i in 0..length(numbers) {
         if numbers[i] == 0 {
             continue
         }
-        val n = low + i
+        val n = NodeId(low + i)
         kinds ~= [kind(t, n)]
         mains ~= [mainToken(t, n) - first]
         firsts ~= [firstToken(t, n) - first]
         lasts ~= [lastToken(t, n) - first]
         for c in children(t, n) {
-            nodeChildren ~= [if c == 0 => 0 else numbers[c - low]]
+            nodeChildren ~= [if c == noNode => noNode else NodeId(numbers[c.n - low])]
         }
         childStarts ~= [length(nodeChildren)]
     }
@@ -696,7 +702,7 @@ def subtree(t: Tree, node: Int, errors: [SyntaxError]): Tree {
         declared ~= [0]
     }
     Tree(slice(t.source, start, end), t.data[start..end], Lexed(tokenKinds, starts, lexErrors), kinds, mains, firsts,
-        lasts, childStarts, nodeChildren, count - 1, own, declared)
+        lasts, childStarts, nodeChildren, NodeId(count - 1), own, declared)
 }
 
 private def within(n: Int, low: Int, high: Int): Int => if n < low => low else if n > high => high else n
