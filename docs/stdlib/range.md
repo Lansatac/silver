@@ -192,6 +192,29 @@ xs&.sort()                                          // xs is [3, 5, 9]
 - `Descending<T>` holds a value and orders the other way round. It's an `Ord` when `T` is, so it can be a whole key or part of a tuple key.
 - Sorting needs every item first, so it gives an array, as `array()` does. `xs&.sort()` is `xs = xs.sort()`. `xs&.reverse()` is an error, since `reverse` gives a lazy `Reversed` and not an array.
 
+## Grouping
+
+| Function | Gives |
+| --- | --- |
+| `groupBy(range, key)` | A dictionary from each key `key` gives to the items it gives it for, as an array |
+| `group(range)` | From a range of `(K, V)` pairs, a dictionary from each key to all of its values, as an array |
+
+```silver
+type Person(name: String, age: Int)
+val people = [Person("Ann", 30), Person("Bob", 25), Person("Cy", 30)]
+
+people.groupBy(p => p.age)                      // [30: [Ann, Cy], 25: [Bob]]
+people.map(p => (p.age, p.name)).group()        // [30: ["Ann", "Cy"], 25: ["Bob"]]
+[(1, "a"), (2, "b"), (1, "c")].group()          // [1: [a, c], 2: [b]]
+people.groupBy(p => p.age)[40] ?? []            // []
+```
+
+- Every item with the same key is in one group, wherever it comes in the range, not only neighbours with the same key.
+- The items in a group keep the order they had in the range. Which order the groups come in is the dictionary's, and isn't promised.
+- `group` is `dictionary`'s companion: `dictionary(pairs)` keeps the last value for each key, `group(pairs)` keeps all of them.
+- A key can be any type, as any type can be a dictionary's key: two keys are one key when they're `==`. To group by another equality, give the key a type whose `==` is that one.
+- `groupBy` calls `key` once for each item. Both step the whole range, and both take time in proportion to its length.
+
 ## Stepping from the back
 
 A range that can give its last item as well as its first is a `Backward`:
@@ -236,7 +259,8 @@ The prelude forwards `std.range`'s functions and the types a program writes: `Si
 - What printing a chain shows. Today it's the adapter, as in `Mapped([1, 2, 3, 4], lambda)`. Printing the items would use up a single-pass source.
 - Collecting a chain over a `String` back into a `String`.
 - An adapter that remembers the steps it has taken, so that a single-pass source can be stepped more than once.
-- Grouping, chunks, windows and `cycle`, left out of the first version.
+- Chunks (`chunkBy` for runs of neighbours with the same key), windows and `cycle`, left out of the first version.
+- Counting and folding per group (`countBy`, `foldBy`), left out of the first version of grouping.
 - A `nextBack` for `step`, `append`, `flatMap` and `byIndex`, each of which could have one.
 
 ## Current implementation
@@ -244,7 +268,7 @@ The prelude forwards `std.range`'s functions and the types a program writes: `Si
 - Everything above is built, in plain Silver in `stdlib/std/range.ag`, except as listed here. The `nextBack` of arrays and strings is in `lang`, beside their `next`, and an interval's is too.
 - A type that's `Indexed` isn't an `Iterable` for that: it declares one, as above, or is stepped with `byIndex`.
 - `array` steps every range. Sizing its result first needs a way to make an array with room for a known number of items, which there isn't yet.
-- Not built yet, as designed above: `sum`. `sort` and `sortBy` are a merge sort written in Silver.
+- Not built yet, as designed above: `sum`, `groupBy` and `group`. `sort` and `sortBy` are a merge sort written in Silver.
 - An adapter's type can be built with its constructor by a module that imports it, which skips what `take` and `step` check: `Stepped(xs, 0, 0)` divides by zero when asked for its length.
 - A panic in an adapter, such as indexing a `Taken` past its length, is reported at the line in `std.range` that panics, not at the caller's index.
 - `byIndex()` on a type that isn't `Indexed` reports the missing `Sized` as well.

@@ -57,7 +57,7 @@ The modules of `std` are described in `stdlib/`, one file to a module, in the sa
 | [std.string](stdlib/string.md) | Asking about, cutting and parsing strings | Implemented |
 | [std.regex](stdlib/regex.md) | Patterns: finding, cutting at and replacing matches, in time linear in the text | Partial: `(?i)` folds only ASCII letters |
 | [std.char](stdlib/char.md) | Questions about characters, ASCII case | Implemented |
-| [std.range](stdlib/range.md) | Adapters, sources, `Sized` and `Indexed`, `Seq`, consumers, ordering | Partial: `sum` isn't built |
+| [std.range](stdlib/range.md) | Adapters, sources, `Sized` and `Indexed`, `Seq`, consumers, ordering, grouping | Partial: `sum`, `groupBy` and `group` aren't built |
 | [std.math](stdlib/math.md) | Signs, integer division, powers, roots, logarithms, angles, rounding, on every number type | Implemented |
 | [std.bits](stdlib/bits.md) | Counting an integer's bits | Implemented |
 | [std.random](stdlib/random.md) | Generators behind an `Rng` interface, SplitMix64 and xoshiro256++ | Partial: one generator, SplitMix64, and no interface |
