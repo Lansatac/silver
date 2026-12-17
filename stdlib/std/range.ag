@@ -661,6 +661,36 @@ def sortBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [T]
     result
 }
 
+// From a range of `(K, V)` pairs, each key with all of its values in the order they came, as an array.
+// The groups' order isn't promised. Each key is numbered when first seen and each value is appended to
+// its number's array, which the function owns, so no group is copied as it grows.
+def group<C: Iterable<R>, R: Range<(K, V)>, K, V>(pairs: C): [K: [V]] {
+    mutable val numbers: [K: Int] = [:]
+    mutable val keys: [K] = []
+    mutable val groups: [[V]] = []
+    for (key, value) in iterate(pairs) {
+        val found = numbers[key]
+        if val number = found {
+            groups[number] ~= [value]
+        } else {
+            numbers[key] = length(keys)
+            keys ~= [key]
+            groups ~= [[value]]
+        }
+    }
+    mutable val entries: [(K, [V])] = []
+    mutable val i = 0
+    while i < length(keys) {
+        entries ~= [(keys[i], groups[i])]
+        i += 1
+    }
+    dictionary(entries)
+}
+
+// Each key `key` gives, with the items it gives it for, in the order they came, as an array. `key` runs
+// once for each item. The groups' order isn't promised.
+def groupBy<C: Iterable<R>, R: Range<T>, T, K>(items: C, key: (T) -> K): [K: [T]] => group(iterate(items).map(item => (key(item), item)))
+
 // A value ordered the other way round, for sorting from largest to smallest:
 // `xs.sortBy(x => Descending(x))`, or `people.sortBy(p => (Descending(p.age), p.name))`.
 type Descending<T>(value: T)

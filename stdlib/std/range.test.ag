@@ -49,3 +49,59 @@ test "sort and sortBy give a new array, and xs&.sort() replaces a mutable val's"
     m&.sortBy(x => Descending(x))
     expect(m == [3, 2, 1])
 }
+
+type Person(name: String, age: Int)
+
+// One key for all names of a length, so two names are one key when their lengths are.
+type Width(text: String)
+def opEquals(a: Width, b: Width): Bool => count(a.text) == count(b.text)
+def opHash(w: Width): UInt => UInt(count(w.text))
+
+test "groupBy gathers every item with a key, not only neighbours, in the range's order" {
+    val g = [1, 2, 3, 4, 5, 6, 7].groupBy(x => x % 3)
+    expect(length(g) == 3)
+    expect(g[0] ?? [] == [3, 6])
+    expect(g[1] ?? [] == [1, 4, 7])
+    expect(g[2] ?? [] == [2, 5])
+    val people = [Person("Ann", 30), Person("Bob", 25), Person("Cy", 30)]
+    val byAge = people.groupBy(p => p.age)
+    expect((byAge[30] ?? []).map(p => p.name).array() == ["Ann", "Cy"])
+    expect((byAge[25] ?? []).map(p => p.name).array() == ["Bob"])
+}
+
+test "groupBy gives None for a key nothing has, and an empty dictionary for an empty range" {
+    val g = [1, 2, 3].groupBy(x => x % 2)
+    expect(g[40] == None)
+    val none: [Int] = []
+    expect(length(none.groupBy(x => x)) == 0)
+    val pairs: [(Int, String)] = []
+    expect(length(pairs.group()) == 0)
+}
+
+test "groupBy and group take a range that isn't an array" {
+    val g = (1..10).filter(x => x % 2 == 1).groupBy(x => x % 3)
+    expect(g[0] ?? [] == [3, 9])
+    expect(g[1] ?? [] == [1, 7])
+    expect(g[2] ?? [] == [5])
+    val words = ["one", "two", "three", "four", "five", "six"]
+    val byLength = words.map((w: String) => (count(w), w)).group()
+    expect(byLength[3] ?? [] == ["one", "two", "six"])
+    expect(byLength[4] ?? [] == ["four", "five"])
+    expect(byLength[5] ?? [] == ["three"])
+}
+
+test "group keeps every value of a key, where dictionary keeps the last" {
+    val pairs = [(1, "a"), (2, "b"), (1, "c")]
+    val g = pairs.group()
+    expect(length(g) == 2)
+    expect(g[1] ?? [] == ["a", "c"])
+    expect(g[2] ?? [] == ["b"])
+    expect(dictionary(pairs)[1] == Some("c"))
+}
+
+test "a key type with its own equality decides what is one group" {
+    val g = ["ab", "x", "cd", "y", "ef"].groupBy(s => Width(s))
+    expect(length(g) == 2)
+    expect(g[Width("zz")] ?? [] == ["ab", "cd", "ef"])
+    expect(g[Width("q")] ?? [] == ["x", "y"])
+}
