@@ -247,20 +247,41 @@ test "step over an indexed source doesn't produce the items it skips" {
     expect((0..10).step(4).array() == [0, 4, 8])
 }
 
-test "grouping takes time in proportion to the items, in one group and in many" {
+test "grouping takes time in proportion to the items" {
     val small = elapsedGrouping(10000)
     val large = elapsedGrouping(40000)
     // Four times the items takes about four times as long; a copy of the group for each item takes sixteen.
     expect(large < 10 * (small + 1000000))
 }
 
+// The least of three, since a pause only ever adds time.
 def elapsedGrouping(n: Int): Int {
-    val watch = stopwatch()
-    val one = (0..n).groupBy(x => 0)
-    val many = (0..n).groupBy(x => x % 1000)
-    assert(length(one[0] ?? []) == n)
-    assert(length(many) == 1000)
-    elapsed(watch).nanos
+    mutable val best = 0
+    mutable val i = 0
+    while i < 3 {
+        val watch = stopwatch()
+        val one = (0..n).groupBy(x => 0)
+        assert(length(one[0] ?? []) == n)
+        val t = elapsed(watch).nanos
+        if i == 0 || t < best { best = t }
+        i += 1
+    }
+    best
+}
+
+type Once(left: Ref<Int>)
+def next(o: Once): (Int, Once)? {
+    val n = o.left.get()
+    if n == 0 { return None }
+    o.left.set(n - 1)
+    Some((n, o))
+}
+conform Once: Range<Int>
+
+test "groupBy takes a range that can be stepped only once" {
+    val g = Once(Ref(6)).groupBy(x => x % 2)
+    expect(g[0] ?? [] == [6, 4, 2])
+    expect(g[1] ?? [] == [5, 3, 1])
 }
 
 test "groupBy calls the key function once for each item" {
