@@ -365,7 +365,7 @@ def bad(xs: [Int]): Range<Int> => length(xs)    // error in bad: an Int isn't a 
 - A function that needs its own result, by calling itself or a function that calls it, writes the type out. Another function of the same name isn't the function itself.
 - Only a function with a body has a type to take: a `native def` writes its result type out.
 - A lambda's and a nested `def`'s result type can be written this way too.
-- Every other result type is still written in full.
+- Every other result type is written in full, or [left out](functions.md#declarations).
 
 ### Only in a signature
 
