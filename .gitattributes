@@ -4,3 +4,5 @@
 *.stdin -text
 # Its line breaks are CRLF on purpose: a multi-line string reads them as one line feed.
 conformance/tests/multiline-strings-crlf.ag -text
+# A corpus of files, each given byte for byte by its length, line endings and all.
+compiler/tests/itembench/corpus.txt -text

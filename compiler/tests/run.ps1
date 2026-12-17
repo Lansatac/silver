@@ -43,10 +43,11 @@ try
     if ($LASTEXITCODE -ne 0) { exit 1 }
     & "$work\recovery.exe" "$work\files.txt"
     if ($LASTEXITCODE -ne 0) { $status = 1 }
-    # Every file's items named, and the time a first build and an edit take, for a regression to show.
+    # Every item of a fixed corpus named, and the queries and time a first build and an edit take, for
+    # a regression to show.
     & $silver build -O -o "$work\itembench.exe" compiler/tests/itembench
     if ($LASTEXITCODE -ne 0) { exit 1 }
-    & "$work\itembench.exe" "$work\files.txt"
+    & "$work\itembench.exe" compiler\tests\itembench\corpus.txt
     if ($LASTEXITCODE -ne 0) { $status = 1 }
     # The queries held to the conformance suite: nothing wrong with a case the D compiler accepts, and
     # its code at its line for one it rejects with an error they report. The conformance tests list the

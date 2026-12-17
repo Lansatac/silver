@@ -53,18 +53,17 @@ def main(args: [String]): Unit ! IoError {
 // Each `for` that takes its element apart and each parameter written as a pattern gets the number
 // of those of its kind written before it.
 private def numbered(t: Tree): [Int] {
-    mutable val loops: [Int] = []
-    mutable val params: [Int] = []
+    mutable val loops: [NodeId] = []
+    mutable val params: [NodeId] = []
     mutable val numbers: [Int] = []
-    mutable val n = 0
-    while n < nodeCount(t) {
+    for i in 0..nodeCount(t) {
+        val n = NodeId(i)
         numbers ~= [-1]
         if kind(t, n) == For && kind(t, forPattern(t, n)) == TuplePattern {
             loops ~= [n]
         } else if kind(t, n) == PatternParam {
             params ~= [n]
         }
-        n += 1
     }
     for group in [loops, params] {
         for node in group {
@@ -74,7 +73,7 @@ private def numbered(t: Tree): [Int] {
                     before += 1
                 }
             }
-            numbers[node] = before
+            numbers[node.n] = before
         }
     }
     numbers
@@ -123,7 +122,7 @@ private def optional(item: String?): String => item ?? "_"
 
 // ---- Spans ----
 
-private def extent(d: Dump, node: Int): (Int, Int) => (nodeStart(d.t, node), nodeEnd(d.t, node))
+private def extent(d: Dump, node: NodeId): (Int, Int) => (nodeStart(d.t, node), nodeEnd(d.t, node))
 
 private def tokenSpan(d: Dump, token: Int): (Int, Int) => (tokenStart(d.t, token), tokenEnd(d.t, token))
 
@@ -131,7 +130,7 @@ private def text(d: Dump, token: Int): String => tokenText(d.t, token)
 
 // Where the D parser has an expression: its own span leaves out parentheses around it, and a
 // postfix operation, a prefix operator or a range runs from where its operands do.
-private def exprSpan(d: Dump, node: Int): (Int, Int) {
+private def exprSpan(d: Dump, node: NodeId): (Int, Int) {
     val (start, end) = extent(d, node)
     match kind(d.t, node) {
         Paren => exprSpan(d, parenInner(d.t, node))
@@ -141,7 +140,7 @@ private def exprSpan(d: Dump, node: Int): (Int, Int) {
         }
         RangeLiteral => {
             val (from, to) = (rangeStart(d.t, node), rangeEnd(d.t, node))
-            if from == 0 || to == 0 {
+            if from == noNode || to == noNode {
                 return (start, end)
             }
             val (fromStart, _) = exprSpan(d, from)
@@ -157,7 +156,7 @@ private def exprSpan(d: Dump, node: Int): (Int, Int) {
 }
 
 // A declaration's span, which starts after `private`.
-private def declSpan(d: Dump, node: Int): (Int, Int) {
+private def declSpan(d: Dump, node: NodeId): (Int, Int) {
     val first = firstToken(d.t, node)
     val start = if isPrivate(d.t, node) => tokenStart(d.t, nextToken(d.t, first)) else tokenStart(d.t, first)
     (start, nodeEnd(d.t, node))
@@ -176,7 +175,7 @@ private def bools(items: [Bool]): String {
 // ---- Literals ----
 
 // A string literal's text, escapes decoded, with no holes.
-private def stringValue(d: Dump, literal: Int): String {
+private def stringValue(d: Dump, literal: NodeId): String {
     val main = mainToken(d.t, literal)
     if tokenKind(d.t, main) == RawString || tokenKind(d.t, main) == RawMultiline {
         return rawText(d.t, main)
@@ -300,7 +299,7 @@ private def dumpModule(d: Dump): String {
     mutable val header = "_"
     mutable val library = "_"
     mutable val declarations: [String] = []
-    mutable val sums: [Int] = []
+    mutable val sums: [NodeId] = []
     for item in children(d.t, root) {
         match kind(d.t, item) {
             ModuleHeader => {
@@ -312,7 +311,7 @@ private def dumpModule(d: Dump): String {
             }
             _ => {
                 declarations ~= declarationLines(d, item)
-                if kind(d.t, item) == TypeDecl && typeDeclMembers(d.t, item) != 0 {
+                if kind(d.t, item) == TypeDecl && typeDeclMembers(d.t, item) != noNode {
                     sums ~= [item]
                 }
             }
@@ -338,7 +337,7 @@ private def typeDecl(name: String, nameSpan: (Int, Int), fields: String, emptyPa
     "(type {quoted(name)} {span(nameSpan)} fields={fields} emptyParens={emptyParens} members={members} implicit={implicit} private={isPrivate} typeParams={typeParams} inherits={inherits} intrinsic={isIntrinsic} native={isNative} shared={shared})"
 
 // A declaration's lines: one, except for a sum with members it declares inline, which come first.
-private def declarationLines(d: Dump, node: Int): [String] {
+private def declarationLines(d: Dump, node: NodeId): [String] {
     val where = declSpan(d, node)
     val hidden = isPrivate(d.t, node)
     val name = text(d, mainToken(d.t, node))
@@ -355,7 +354,7 @@ private def declarationLines(d: Dump, node: Int): [String] {
         }
         Function => [decl(where, dumpFunction(d, node, "ordinary", "_", hidden))]
         NativeFunction => {
-            val symbol = if nativeSymbol(d.t, node) == 0 => quoted(name) else quoted(stringValue(d, nativeSymbol(d.t, node)))
+            val symbol = if nativeSymbol(d.t, node) == noNode => quoted(name) else quoted(stringValue(d, nativeSymbol(d.t, node)))
             [decl(where, dumpFunction(d, node, "native", symbol, hidden))]
         }
         IntrinsicFunction => [decl(where, dumpFunction(d, node, "intrinsic", "_", hidden))]
@@ -367,7 +366,7 @@ private def declarationLines(d: Dump, node: Int): [String] {
         TypeDecl => {
             val typeParams = typeParamList(d, typeDeclTypeParams(d.t, node))
             val (fields, emptyParens) = fieldList(d, typeDeclFields(d.t, node))
-            if typeDeclMembers(d.t, node) == 0 {
+            if typeDeclMembers(d.t, node) == noNode {
                 return [decl(where, typeDecl(name, nameSpan, fields, emptyParens, "[]", false, hidden, typeParams, false,
                     false, false, "[]"))]
             }
@@ -407,15 +406,15 @@ private def declarationLines(d: Dump, node: Int): [String] {
             for f in interfaceFunctions(d.t, node) {
                 functions ~= [dumpFunction(d, f, "required", "_", false)]
             }
-            val requires = if interfaceRequires(d.t, node) == 0 => "[]" else typeList(d, children(d.t, interfaceRequires(d.t, node)))
+            val requires = if interfaceRequires(d.t, node) == noNode => "[]" else typeList(d, children(d.t, interfaceRequires(d.t, node)))
             [decl(where, "(interface {quoted(name)} {span(nameSpan)} typeParams={typeParamList(d, interfaceTypeParams(d.t, node))} self=(tp \"Self\" {span(nameSpan)} []) functions={list(functions)} requires={requires} private={hidden})")]
         }
         Conform => {
-            val when = if conformWhen(d.t, node) == 0 => "[]" else typeParamList(d, conformWhen(d.t, node))
+            val when = if conformWhen(d.t, node) == noNode => "[]" else typeParamList(d, conformWhen(d.t, node))
             [decl(where, "(conform typeParams={typeParamList(d, conformTypeParams(d.t, node))} {dumpType(d, conformType(d.t, node))} {typeList(d, children(d.t, conformInterfaces(d.t, node)))} when={when})")]
         }
         Constant => {
-            val annotation = if constantType(d.t, node) == 0 => "_" else dumpType(d, constantType(d.t, node))
+            val annotation = if constantType(d.t, node) == noNode => "_" else dumpType(d, constantType(d.t, node))
             [decl(where, "(const {quoted(name)} {span(nameSpan)} {annotation} {dumpExpr(d, constantValue(d.t, node))} private={hidden})")]
         }
         _ => ["unexpected declaration"]
@@ -423,7 +422,7 @@ private def declarationLines(d: Dump, node: Int): [String] {
 }
 
 // A declaration for each marker a sum names bare, once each.
-private def implicitMarkers(d: Dump, sum: Int): [String] {
+private def implicitMarkers(d: Dump, sum: NodeId): [String] {
     val hidden = isPrivate(d.t, sum)
     mutable val seen: [String] = []
     mutable val lines: [String] = []
@@ -445,7 +444,7 @@ private def implicitMarkers(d: Dump, sum: Int): [String] {
     lines
 }
 
-private def dumpMember(d: Dump, member: Int, typeParams: Int): String {
+private def dumpMember(d: Dump, member: NodeId, typeParams: NodeId): String {
     match kind(d.t, member) {
         ExistingMember => "(member {dumpType(d, existingMemberType(d.t, member))} owned=false values=false [])"
         ValuesMember => {
@@ -471,15 +470,15 @@ private def dumpMember(d: Dump, member: Int, typeParams: Int): String {
 }
 
 // The type parameters in `typeParams` that a field in `fields` names by a bare name, in their order.
-private def mentioned(d: Dump, typeParams: Int, fields: Int): [Int] {
-    if typeParams == 0 {
+private def mentioned(d: Dump, typeParams: NodeId, fields: NodeId): [NodeId] {
+    if typeParams == noNode {
         return []
     }
     mutable val named: [String] = []
     for field in children(d.t, fields) {
         namesIn(d, fieldType(d.t, field), &named)
     }
-    mutable val found: [Int] = []
+    mutable val found: [NodeId] = []
     for param in children(d.t, typeParams) {
         val name = text(d, mainToken(d.t, param))
         if named.any(n => n == name) {
@@ -489,8 +488,8 @@ private def mentioned(d: Dump, typeParams: Int, fields: Int): [Int] {
     found
 }
 
-private def namesIn(d: Dump, node: Int, mutable named: [String]): Unit {
-    if node == 0 {
+private def namesIn(d: Dump, node: NodeId, mutable named: [String]): Unit {
+    if node == noNode {
         return
     }
     if kind(d.t, node) == NamedType && firstToken(d.t, node) == mainToken(d.t, node) {
@@ -506,8 +505,8 @@ private def namesIn(d: Dump, node: Int, mutable named: [String]): Unit {
     }
 }
 
-private def fieldList(d: Dump, fields: Int): (String, Bool) {
-    if fields == 0 {
+private def fieldList(d: Dump, fields: NodeId): (String, Bool) {
+    if fields == noNode {
         return ("[]", false)
     }
     mutable val parts: [String] = []
@@ -518,8 +517,8 @@ private def fieldList(d: Dump, fields: Int): (String, Bool) {
     (list(parts), childCount(d.t, fields) == 0)
 }
 
-private def typeParamList(d: Dump, typeParams: Int): String {
-    if typeParams == 0 {
+private def typeParamList(d: Dump, typeParams: NodeId): String {
+    if typeParams == noNode {
         return "[]"
     }
     mutable val parts: [String] = []
@@ -529,12 +528,12 @@ private def typeParamList(d: Dump, typeParams: Int): String {
     list(parts)
 }
 
-private def dumpTypeParam(d: Dump, param: Int): String {
+private def dumpTypeParam(d: Dump, param: NodeId): String {
     val token = mainToken(d.t, param)
     "(tp {quoted(text(d, token))} {span(tokenSpan(d, token))} {typeList(d, children(d.t, param))})"
 }
 
-private def typeList(d: Dump, types: [Int]): String {
+private def typeList(d: Dump, types: [NodeId]): String {
     mutable val parts: [String] = []
     for t in types {
         parts ~= [dumpType(d, t)]
@@ -543,19 +542,19 @@ private def typeList(d: Dump, types: [Int]): String {
 }
 
 // A function's parts, with any parameters written as patterns taken apart at the start of its body.
-private def dumpFunction(d: Dump, node: Int, functionKind: String, symbol: String, isPrivate: Bool): String {
+private def dumpFunction(d: Dump, node: NodeId, functionKind: String, symbol: String, isPrivate: Bool): String {
     val token = mainToken(d.t, node)
     val (typeParams, params, returnType, body) = match kind(d.t, node) {
         Function => (functionTypeParams(d.t, node), functionParams(d.t, node), functionResult(d.t, node), functionBody(d.t, node))
-        IntrinsicFunction => (functionTypeParams(d.t, node), functionParams(d.t, node), functionResult(d.t, node), 0)
-        NativeFunction => (0, functionParams(d.t, node), functionResult(d.t, node), 0)
-        _ => (0, requiredParams(d.t, node), requiredResult(d.t, node), 0)
+        IntrinsicFunction => (functionTypeParams(d.t, node), functionParams(d.t, node), functionResult(d.t, node), noNode)
+        NativeFunction => (noNode, functionParams(d.t, node), functionResult(d.t, node), noNode)
+        _ => (noNode, requiredParams(d.t, node), requiredResult(d.t, node), noNode)
     }
-    val bodyText = if body == 0 => "_" else dumpBody(d, params, body)
+    val bodyText = if body == noNode => "_" else dumpBody(d, params, body)
     "(function {quoted(text(d, token))} {span(tokenSpan(d, token))} kind={functionKind} symbol={symbol} private={isPrivate} typeParams={typeParamList(d, typeParams)} params={paramList(d, params)} returns={dumpType(d, returnType)} body={bodyText} test=_)"
 }
 
-private def paramList(d: Dump, params: Int): String {
+private def paramList(d: Dump, params: NodeId): String {
     mutable val parts: [String] = []
     for param in children(d.t, params) {
         parts ~= [dumpParam(d, param)]
@@ -563,27 +562,27 @@ private def paramList(d: Dump, params: Int): String {
     list(parts)
 }
 
-private def dumpParam(d: Dump, param: Int): String {
+private def dumpParam(d: Dump, param: NodeId): String {
     if kind(d.t, param) == PatternParam {
         val pattern = patternParamPattern(d.t, param)
         val annotation = patternParamType(d.t, param)
-        val written = if annotation != 0 => dumpType(d, annotation) else typeOfParts(d, pattern) ?? "_"
+        val written = if annotation != noNode => dumpType(d, annotation) else typeOfParts(d, pattern) ?? "_"
         return "(param {quoted(patternParamName(d, param))} {span(extent(d, pattern))} {written} mutable=false apart=true)"
     }
     val token = mainToken(d.t, param)
     val annotation = paramType(d.t, param)
-    val written = if annotation == 0 => "_" else dumpType(d, annotation)
+    val written = if annotation == noNode => "_" else dumpType(d, annotation)
     val isMutable = isMutable(d.t, param)
     "(param {quoted(text(d, token))} {span(tokenSpan(d, token))} {written} mutable={isMutable} apart=false)"
 }
 
-private def patternParamName(d: Dump, param: Int): String => "parameter.{d.numbers[param]}"
+private def patternParamName(d: Dump, param: NodeId): String => "parameter.{d.numbers[param.n]}"
 
 // The tuple type a pattern's annotations spell, when every name in it has one.
-private def typeOfParts(d: Dump, pattern: Int): String? {
+private def typeOfParts(d: Dump, pattern: NodeId): String? {
     if kind(d.t, pattern) == BindingPattern {
         val annotation = bindingPatternType(d.t, pattern)
-        return if annotation == 0 => None else Some(dumpType(d, annotation))
+        return if annotation == noNode => None else Some(dumpType(d, annotation))
     }
     mutable val elements: [String] = []
     for element in children(d.t, pattern) {
@@ -594,7 +593,7 @@ private def typeOfParts(d: Dump, pattern: Int): String? {
 
 // A function's or lambda's body, after the statements that take apart each parameter written as a
 // pattern.
-private def dumpBody(d: Dump, params: Int, body: Int): String {
+private def dumpBody(d: Dump, params: NodeId, body: NodeId): String {
     mutable val unpacks: [String] = []
     for param in children(d.t, params) {
         if kind(d.t, param) == PatternParam {
@@ -615,16 +614,15 @@ private def dumpBody(d: Dump, params: Int, body: Int): String {
 
 // ---- Types ----
 
-private def dumpType(d: Dump, node: Int): String {
+private def dumpType(d: Dump, node: NodeId): String {
     val where = span(typeExtent(d.t, node))
-    val parts = children(d.t, node)
     match kind(d.t, node) {
         ParenType => dumpType(d, parenTypeInner(d.t, node))
         OptionType => "(option{where} {dumpType(d, optionTypeInner(d.t, node))})"
         ArrayType => "(array{where} {dumpType(d, arrayTypeElement(d.t, node))})"
         DictionaryType => "(dict{where} {dumpType(d, dictionaryTypeKey(d.t, node))} {dumpType(d, dictionaryTypeValue(d.t, node))})"
         NamedType => {
-            val args = if namedTypeArgs(d.t, node) == 0 => "[]" else typeList(d, children(d.t, namedTypeArgs(d.t, node)))
+            val args = if namedTypeArgs(d.t, node) == noNode => "[]" else typeList(d, children(d.t, namedTypeArgs(d.t, node)))
             "(named{where} {strings(nameWords(d.t, node))} {args})"
         }
         FunctionType => {
@@ -639,22 +637,22 @@ private def dumpType(d: Dump, node: Int): String {
             "(fn{where} {typeList(d, params)} {if anyMutable => bools(mutables) else "[]"} {dumpType(d, functionTypeResult(d.t, node))})"
         }
         UnitType => "(unit{where})"
-        TupleType => "(tuple{where} {typeList(d, parts)})"
+        TupleType => "(tuple{where} {typeList(d, children(d.t, node))})"
         ErrorUnionType => "(errors{where} {dumpType(d, errorUnionSuccess(d.t, node))} {typeList(d, errorUnionErrors(d.t, node))})"
-        JoinedType => "(joined{where} {typeList(d, parts)})"
+        JoinedType => "(joined{where} {typeList(d, children(d.t, node))})"
         _ => "unexpected type"
     }
 }
 
 // ---- Statements ----
 
-private def isExpressionStatement(d: Dump, node: Int): Bool => match kind(d.t, node) {
+private def isExpressionStatement(d: Dump, node: NodeId): Bool => match kind(d.t, node) {
     Val | PatternVal | Discard | Assignment | Function | NativeFunction | IntrinsicFunction => false
     _ => true
 }
 
 // `prefix` are statements the D parser puts first, which take something apart.
-private def dumpBlock(d: Dump, block: Int, prefix: [String]): String {
+private def dumpBlock(d: Dump, block: NodeId, prefix: [String]): String {
     val statements = children(d.t, block)
     val count = length(statements)
     val hasValue = count > 0 && isExpressionStatement(d, statements[count - 1])
@@ -666,13 +664,13 @@ private def dumpBlock(d: Dump, block: Int, prefix: [String]): String {
     "(block{span(extent(d, block))} {list(parts)} {value})"
 }
 
-private def dumpStatement(d: Dump, node: Int): String {
+private def dumpStatement(d: Dump, node: NodeId): String {
     val where = extent(d, node)
     val what = match kind(d.t, node) {
         Val => {
             val token = mainToken(d.t, node)
-            val value = if valValue(d.t, node) == 0 => "(none{span(where)})" else dumpExpr(d, valValue(d.t, node))
-            val annotation = if valType(d.t, node) == 0 => "_" else dumpType(d, valType(d.t, node))
+            val value = if valValue(d.t, node) == noNode => "(none{span(where)})" else dumpExpr(d, valValue(d.t, node))
+            val annotation = if valType(d.t, node) == noNode => "_" else dumpType(d, valType(d.t, node))
             val isMutable = isMutable(d.t, node)
             "(var {quoted(text(d, token))} {span(tokenSpan(d, token))} {value} {annotation} mutable={isMutable})"
         }
@@ -703,7 +701,7 @@ private def dumpStatement(d: Dump, node: Int): String {
             "(var {quoted(text(d, token))} {span(tokenSpan(d, token))} {lambda} _ mutable=false)"
         }
         NativeFunction => {
-            val symbol = if nativeSymbol(d.t, node) == 0 => quoted(text(d, mainToken(d.t, node))) else quoted(stringValue(d, nativeSymbol(d.t, node)))
+            val symbol = if nativeSymbol(d.t, node) == noNode => quoted(text(d, mainToken(d.t, node))) else quoted(stringValue(d, nativeSymbol(d.t, node)))
             dumpFunction(d, node, "native", symbol, false)
         }
         IntrinsicFunction => dumpFunction(d, node, "intrinsic", "_", false)
@@ -748,7 +746,7 @@ private def compoundOperator(written: String): String =>
     if written == "~=" => "Append" else binaryOperator(slice(written, 0, length(bytes(written)) - 1))
 
 // Whether each of a call's arguments is marked `&`, or `[]` when none is.
-private def argumentMarks(d: Dump, args: [Int]): String {
+private def argumentMarks(d: Dump, args: [NodeId]): String {
     mutable val marks: [Bool] = []
     mutable val any = false
     for arg in args {
@@ -759,7 +757,7 @@ private def argumentMarks(d: Dump, args: [Int]): String {
     if any => bools(marks) else "[]"
 }
 
-private def exprList(d: Dump, nodes: [Int]): String {
+private def exprList(d: Dump, nodes: [NodeId]): String {
     mutable val parts: [String] = []
     for node in nodes {
         parts ~= [dumpExpr(d, node)]
@@ -770,9 +768,8 @@ private def exprList(d: Dump, nodes: [Int]): String {
 private def dumpVar(d: Dump, name: String, nameSpan: (Int, Int), value: String): String =>
     "(var {quoted(name)} {span(nameSpan)} {value} _ mutable=false)"
 
-private def dumpExpr(d: Dump, node: Int): String {
+private def dumpExpr(d: Dump, node: NodeId): String {
     val where = span(exprSpan(d, node))
-    val parts = children(d.t, node)
     val main = mainToken(d.t, node)
     match kind(d.t, node) {
         Paren => dumpExpr(d, parenInner(d.t, node))
@@ -787,7 +784,8 @@ private def dumpExpr(d: Dump, node: Int): String {
         }
         CharLiteral => "(char{where} {charValue(d, main)})"
         StringLiteral => {
-            if length(parts) == 0 {
+            val holes = children(d.t, node)
+            if length(holes) == 0 {
                 return "(string{where} {quoted(stringValue(d, node))})"
             }
             mutable val pieces: [String] = []
@@ -800,8 +798,8 @@ private def dumpExpr(d: Dump, node: Int): String {
                 }
                 i = stop
                 if tokenKind(d.t, i) == HoleStart {
-                    pieces ~= [dumpExpr(d, holeExpression(d.t, parts[hole]))]
-                    i = lastToken(d.t, parts[hole]) + 1
+                    pieces ~= [dumpExpr(d, holeExpression(d.t, holes[hole]))]
+                    i = lastToken(d.t, holes[hole]) + 1
                     hole += 1
                 }
             }
@@ -827,8 +825,8 @@ private def dumpExpr(d: Dump, node: Int): String {
         }
         Binary => "(binary{where} {binaryOperator(operator(d.t, node))} {dumpExpr(d, binaryLeft(d.t, node))} {dumpExpr(d, binaryRight(d.t, node))})"
         RangeLiteral => {
-            val from = if rangeStart(d.t, node) == 0 => "_" else dumpExpr(d, rangeStart(d.t, node))
-            val to = if rangeEnd(d.t, node) == 0 => "_" else dumpExpr(d, rangeEnd(d.t, node))
+            val from = if rangeStart(d.t, node) == noNode => "_" else dumpExpr(d, rangeStart(d.t, node))
+            val to = if rangeEnd(d.t, node) == noNode => "_" else dumpExpr(d, rangeEnd(d.t, node))
             "(range{where} {from} {to})"
         }
         Is => "(is{where} {dumpExpr(d, testedValue(d.t, node))} {dumpPattern(d, testedPattern(d.t, node), false)})"
@@ -869,17 +867,17 @@ private def dumpExpr(d: Dump, node: Int): String {
             }
             "(with{where} {dumpExpr(d, withObject(d.t, node))} {list(updates)})"
         }
-        Return => if returnValue(d.t, node) == 0 => "(return{where} (unitlit{where}))" else "(return{where} {dumpExpr(d, returnValue(d.t, node))})"
+        Return => if returnValue(d.t, node) == noNode => "(return{where} (unitlit{where}))" else "(return{where} {dumpExpr(d, returnValue(d.t, node))})"
         Fail => "(return{where} (error{where} {dumpExpr(d, failValue(d.t, node))}))"
         Break => "(break{where})"
         Continue => "(continue{where})"
         Block => dumpBlock(d, node, [])
         UnitLiteral => "(unitlit{where})"
-        TupleLiteral | TargetTuple => "(tuplelit{where} {exprList(d, parts)})"
-        ArrayLiteral => "(arraylit{where} {exprList(d, parts)})"
+        TupleLiteral | TargetTuple => "(tuplelit{where} {exprList(d, children(d.t, node))})"
+        ArrayLiteral => "(arraylit{where} {exprList(d, children(d.t, node))})"
         MapLiteral => {
-            mutable val keys: [Int] = []
-            mutable val values: [Int] = []
+            mutable val keys: [NodeId] = []
+            mutable val values: [NodeId] = []
             for i in 0..mapEntryCount(d.t, node) {
                 keys ~= [mapKey(d.t, node, i)]
                 values ~= [mapValue(d.t, node, i)]
@@ -887,7 +885,7 @@ private def dumpExpr(d: Dump, node: Int): String {
             "(map{where} {exprList(d, keys)} {exprList(d, values)})"
         }
         Lambda => {
-            val returnType = if lambdaResult(d.t, node) == 0 => "_" else dumpType(d, lambdaResult(d.t, node))
+            val returnType = if lambdaResult(d.t, node) == noNode => "_" else dumpType(d, lambdaResult(d.t, node))
             "(lambda{where} {paramList(d, lambdaParams(d.t, node))} {returnType} {dumpBody(d, lambdaParams(d.t, node), lambdaBody(d.t, node))} _)"
         }
         Match => {
@@ -900,7 +898,7 @@ private def dumpExpr(d: Dump, node: Int): String {
         For => {
             val binding = forPattern(d.t, node)
             if kind(d.t, binding) == TuplePattern {
-                val name = "for.{d.numbers[node]}"
+                val name = "for.{d.numbers[node.n]}"
                 val nameSpan = extent(d, binding)
                 val unpack = "(stmt {span(nameSpan)} (patterndecl {dumpPattern(d, binding, false)} (id{span(nameSpan)} {quoted(name)} [])))"
                 return "(for{where} {dumpVar(d, name, nameSpan, dumpExpr(d, forIterated(d.t, node)))} {dumpBlock(d, forBody(d.t, node), [unpack])})"
@@ -914,7 +912,7 @@ private def dumpExpr(d: Dump, node: Int): String {
         }
         If => {
             val head = ifCondition(d.t, node)
-            val otherwise = if ifElse(d.t, node) == 0 => "_" else dumpExpr(d, ifElse(d.t, node))
+            val otherwise = if ifElse(d.t, node) == noNode => "_" else dumpExpr(d, ifElse(d.t, node))
             if kind(d.t, head) == TypeTest {
                 val token = mainToken(d.t, head)
                 val test = "(test {quoted(text(d, token))} {span(tokenSpan(d, token))} {typeList(d, children(d.t, head))})"
@@ -928,7 +926,7 @@ private def dumpExpr(d: Dump, node: Int): String {
 }
 
 // An `if` or `while` head as a condition and a binding, one of which is `_`.
-private def conditionAndBinding(d: Dump, head: Int): (String, String) {
+private def conditionAndBinding(d: Dump, head: NodeId): (String, String) {
     if kind(d.t, head) == OptionBinding {
         val token = mainToken(d.t, head)
         return ("_", dumpVar(d, text(d, token), tokenSpan(d, token), dumpExpr(d, optionBindingValue(d.t, head))))
@@ -938,25 +936,24 @@ private def conditionAndBinding(d: Dump, head: Int): (String, String) {
 
 // ---- Patterns ----
 
-private def dumpPattern(d: Dump, node: Int, isMutable: Bool): String {
+private def dumpPattern(d: Dump, node: NodeId, isMutable: Bool): String {
     val where = span(extent(d, node))
-    val parts = children(d.t, node)
     val what = match kind(d.t, node) {
         BindingPattern => {
             val token = mainToken(d.t, node)
-            val annotation = if bindingPatternType(d.t, node) == 0 => "_" else dumpType(d, bindingPatternType(d.t, node))
+            val annotation = if bindingPatternType(d.t, node) == noNode => "_" else dumpType(d, bindingPatternType(d.t, node))
             "(var {quoted(text(d, token))} {span(tokenSpan(d, token))} _ {annotation} mutable={isMutable})"
         }
         TuplePattern => {
             mutable val elements: [String] = []
-            for element in parts {
+            for element in children(d.t, node) {
                 elements ~= [dumpPattern(d, element, isMutable)]
             }
             "(tuplepat {list(elements)})"
         }
         Alternatives => {
             mutable val alternatives: [String] = []
-            for alternative in parts {
+            for alternative in children(d.t, node) {
                 alternatives ~= [dumpPattern(d, alternative, false)]
             }
             "(alts {list(alternatives)})"
@@ -967,7 +964,7 @@ private def dumpPattern(d: Dump, node: Int, isMutable: Bool): String {
     "(pat{where} {what})"
 }
 
-private def dumpConstructor(d: Dump, node: Int): String {
+private def dumpConstructor(d: Dump, node: NodeId): String {
     val named = constructorPatternType(d.t, node)
     val path = nameWords(d.t, named)
     val pathSpan = span((nodeStart(d.t, named), tokenEnd(d.t, mainToken(d.t, named))))
@@ -975,7 +972,7 @@ private def dumpConstructor(d: Dump, node: Int): String {
     for argument in constructorPatternArguments(d.t, node) {
         arguments ~= [dumpPattern(d, argument, false)]
     }
-    if namedTypeArgs(d.t, named) != 0 {
+    if namedTypeArgs(d.t, named) != noNode {
         return "(ctor {dumpType(d, named)} {list(arguments)})"
     }
     val single = if length(path) == 1 => path[0] else ""

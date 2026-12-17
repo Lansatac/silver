@@ -203,13 +203,13 @@ private def computeShape<X>(mutable db: Db<Tables<X>>, key: Int): Shape? {
     val main = mainToken(t, n)
     val isIntrinsic = k == IntrinsicFunction || k == IntrinsicType || k == IntrinsicAlias
     mutable val typeParams: [String] = []
-    if (k == Function || k == IntrinsicFunction || k == TypeDecl || k == IntrinsicType || k == Interface) && declarationTypeParams(t, n) != 0 {
+    if (k == Function || k == IntrinsicFunction || k == TypeDecl || k == IntrinsicType || k == Interface) && declarationTypeParams(t, n) != noNode {
         for p in children(t, declarationTypeParams(t, n)) {
             typeParams ~= [tokenText(t, mainToken(t, p))]
         }
     }
     mutable val members: [SumMember] = []
-    if k == TypeDecl && typeDeclMembers(t, n) != 0 {
+    if k == TypeDecl && typeDeclMembers(t, n) != noNode {
         for m in children(t, typeDeclMembers(t, n)) {
             val mk = kind(t, m)
             if mk == ValuesMember {
@@ -243,8 +243,8 @@ private def computeShape<X>(mutable db: Db<Tables<X>>, key: Int): Shape? {
 
 // Which of a sum's type parameters the types under a node name: a type named by one word is a type
 // parameter when the sum has one of that name, as nothing in a member's fields can hide it.
-private def mentions(t: Tree, n: Int, typeParams: [String], mutable mentioned: [Bool]): Unit {
-    if n == 0 {
+private def mentions(t: Tree, n: NodeId, typeParams: [String], mutable mentioned: [Bool]): Unit {
+    if n == noNode {
         return
     }
     if kind(t, n) == NamedType && firstToken(t, n) == mainToken(t, n) {
@@ -261,7 +261,7 @@ private def mentions(t: Tree, n: Int, typeParams: [String], mutable mentioned: [
 }
 
 // Whether a NamedType is one name: no module path before it and no type arguments.
-private def isPlain(t: Tree, named: Int): Bool => firstToken(t, named) == mainToken(t, named) && namedTypeArgs(t, named) == 0
+private def isPlain(t: Tree, named: NodeId): Bool => firstToken(t, named) == mainToken(t, named) && namedTypeArgs(t, named) == noNode
 
 private def itemKind(k: NodeKind): ItemKind => match k {
     Function | NativeFunction | IntrinsicFunction => FunctionItem

@@ -69,7 +69,7 @@ private def checkFile(path: String, source: String): (Int, Int) {
         val to = units[u + 1]
         val reach = tokenStart(t, if u + 2 < length(units) => units[u + 2] else to)
         val body = bigBody(t, from, to)
-        if body == 0 {
+        if body == noNode {
             val (f, n) = mutate(path, source, t, from, to, "", reach, "")
             failures += f
             parses += n
@@ -123,19 +123,19 @@ private def mutate(path: String, source: String, t: Tree, from: Int, to: Int, be
 }
 
 // The body of the declaration that runs from token `from` to `to`, when it's a function or test of
-// 120 tokens or more whose body is a closed block of statements, else NoNode.
-private def bigBody(t: Tree, from: Int, to: Int): Int {
+// 120 tokens or more whose body is a closed block of statements, else `noNode`.
+private def bigBody(t: Tree, from: Int, to: Int): NodeId {
     if to - from < 120 {
-        return 0
+        return noNode
     }
     for item in children(t, root(t)) {
         if firstToken(t, item) == from && (kind(t, item) == Function || kind(t, item) == Test) {
             val body = if kind(t, item) == Function => functionBody(t, item) else testBody(t, item)
             val closed = kind(t, body) == Block && tokenKind(t, lastToken(t, body)) == RightBrace
-            return if closed && childCount(t, body) > 0 => body else 0
+            return if closed && childCount(t, body) > 0 => body else noNode
         }
     }
-    0
+    noNode
 }
 
 // The tokens where each of the file's declarations starts, the first being 0 and each running to
@@ -175,23 +175,23 @@ private def problemIn(text: String, t: Tree): String {
             return "an error from {e.start} to {e.end} isn't in the input"
         }
     }
-    mutable val n = 1
-    while n < nodeCount(t) {
+    for i in 1..nodeCount(t) {
+        val n = NodeId(i)
         for c in children(t, n) {
-            if c >= n {
-                return "node {n}'s child {c} doesn't come before it"
+            if c.n >= n.n {
+                return "node {n.n}'s child {c.n} doesn't come before it"
             }
         }
         if kind(t, n) != File && (firstToken(t, n) > lastToken(t, n) || lastToken(t, n) >= tokenCount(t)) {
-            return "node {n}, a {kind(t, n)}, covers tokens {firstToken(t, n)} to {lastToken(t, n)}"
+            return "node {n.n}, a {kind(t, n)}, covers tokens {firstToken(t, n)} to {lastToken(t, n)}"
         }
         if kind(t, n) == Malformed && childCount(t, n) > 0 {
             return "a Malformed node has children"
         }
         if kind(t, n) != File {
             for c in children(t, n) {
-                if c != 0 && (firstToken(t, c) < firstToken(t, n) || lastToken(t, c) > lastToken(t, n)) {
-                    return "node {n}, a {kind(t, n)}, doesn't hold its child {c}, a {kind(t, c)}"
+                if c != noNode && (firstToken(t, c) < firstToken(t, n) || lastToken(t, c) > lastToken(t, n)) {
+                    return "node {n.n}, a {kind(t, n)}, doesn't hold its child {c.n}, a {kind(t, c)}"
                 }
             }
         }
@@ -199,15 +199,14 @@ private def problemIn(text: String, t: Tree): String {
         if k == File || k == Block || k == Match || k == Interface {
             mutable val previous = -1
             for c in children(t, n) {
-                if c != 0 {
+                if c != noNode {
                     if firstToken(t, c) <= previous {
-                        return "the children of node {n}, a {k}, overlap or are out of order at {c}"
+                        return "the children of node {n.n}, a {k}, overlap or are out of order at {c.n}"
                     }
                     previous = lastToken(t, c)
                 }
             }
         }
-        n += 1
     }
     // Every token but separators and those passed over is in one of the File's children, which the
     // check above has in order.

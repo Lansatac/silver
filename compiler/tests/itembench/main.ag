@@ -1,4 +1,4 @@
-// Loads every file a list names into one database and asks for every item's syntax, header and
+// Loads every file of a corpus into one database and asks for every item's syntax, header and
 // typed body, with what's wrong with its types and its body, every file's declared names and what's
 // wrong with its imports,
 // which resolves each name an import lists, and what's wrong with each file's conformances, which
@@ -8,16 +8,21 @@
 // top of a file and after a line is added inside one of its functions. Each edit has to run the
 // parse, the split, the list, the head, the sequence and each of that file's items' syntax, the
 // second the edited function's shape, declaration, body and the check over its body too, and
-// nothing more: no header, and no other body. It exits with 1 when a check fails or a file can't be
-// read.
+// nothing more: no header, and no other body. It exits with 1 when a check fails or the corpus
+// can't be read.
+//
+// The corpus is fixed, so that the queries run on it change only when the compiler does: it is
+// `corpus.txt` beside this file, a snapshot of every file the stage listed at the commit that added
+// it, the repository's `.ag` files and the D parser's test cases then, each as a line
+// `==== <path> <length in bytes>`, the file's bytes and a line feed.
 //
 // A file is the module its `module` line names, in the package its name's first word is (its first
 // two under `silver`); one with no `module` line is named by its path, and they share one package.
-// Every package uses every other, so the imports that can be followed are. Some can't, the list
-// being every file of the repository and no one program: packages of one name are in several
+// Every package uses every other, so the imports that can be followed are. Some can't, the corpus
+// being a snapshot of the whole repository and no one program: packages of one name are in several
 // directories of the conformance suite. How many is printed and not held.
 //
-//     itembench <list>
+//     itembench <corpus>
 module silver.itembench.main
 
 import lang.process : exit
@@ -32,28 +37,18 @@ import silver.queries
 
 def main(args: [String]): Unit ! IoError {
     if length(args) != 1 {
-        eprintl("usage: itembench <file listing the files to load>")
+        eprintl("usage: itembench <corpus>")
         exit(1)
     }
-    mutable val paths: [String] = []
-    mutable val texts: [String] = []
-    for path in lines(readFile(args[0])?) {
-        if isEmpty(path) {
-            continue
-        }
-        match readFile(path) {
-            Ok(text) => {
-                paths ~= [path]
-                texts ~= [text]
-            }
-            Error(_) => {
-                eprintl("{path} can't be read")
-                exit(1)
-            }
+    val (paths, texts) = match unpack(readFile(args[0])?) {
+        Some(files) => files
+        None => {
+            eprintl("{args[0]} isn't a corpus")
+            exit(1)
         }
     }
     if length(paths) == 0 {
-        eprintl("{args[0]} lists no files")
+        eprintl("{args[0]} holds no files")
         exit(1)
     }
     mutable val db = newDatabase()
@@ -125,6 +120,31 @@ def main(args: [String]): Unit ! IoError {
     if !holds {
         exit(1)
     }
+}
+
+// The paths and texts of a corpus's files, or None if it isn't one.
+private def unpack(corpus: String): ([String], [String])? {
+    val data = bytes(corpus)
+    mutable val paths: [String] = []
+    mutable val texts: [String] = []
+    mutable val at = 0
+    while at < length(data) {
+        mutable val end = at
+        while end < length(data) && data[end] != 10 {
+            end += 1
+        }
+        val header = stripPrefix(slice(corpus, at, end), "==== ") ?? return None
+        val words = split(header, " ")
+        val size = parseInt(words[length(words) - 1]) ?? return None
+        val start = end + 1
+        if start + size + 1 > length(data) || data[start + size] != 10 {
+            return None
+        }
+        paths ~= [slice(header, 0, length(bytes(header)) - length(bytes(words[length(words) - 1])) - 1)]
+        texts ~= [slice(corpus, start, start + size)]
+        at = start + size + 1
+    }
+    Some((paths, texts))
 }
 
 val scripts: String = "(scripts)"

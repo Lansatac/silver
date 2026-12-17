@@ -89,7 +89,7 @@ type Problem(code: Code, message: String, at: Where)
 
 // A file's items in the order they're written, each with its node in the file's tree, its start and
 // its syntax errors, then the file's own syntax errors; every offset is the file's.
-type FileSplit(items: [ItemId], nodes: [Int], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
+type FileSplit(items: [ItemId], nodes: [NodeId], starts: [Int], errors: [[SyntaxError]], fileErrors: [SyntaxError])
 
 // The items a file declares, ordered by name so that moving one changes nothing.
 type ItemList(items: [ItemId], diagnostics: [Problem])
@@ -313,7 +313,7 @@ type ConformKey = ScopeIndexKey(scope: View, iface: ItemId, head: String) | Visi
 // What a name or a field in a body means: a declaration; the `index`th field of the type `owner`; a
 // local, by the node of the item's syntax that binds it (a parameter's Param, a `val`, a binding in
 // a pattern, an `if val`'s OptionBinding, a nested `def`); or nothing that's known.
-type Meaning = NoMeaning | MeansEntity(entity: Entity) | MeansField(owner: TypeId, index: Int) | MeansLocal(binding: Int)
+type Meaning = NoMeaning | MeansEntity(entity: Entity) | MeansField(owner: TypeId, index: Int) | MeansLocal(binding: NodeId)
 
 // What a call calls: a function, with its type arguments; a type's constructor, or that of a member
 // a sum declares, with the type's arguments; a conversion to a built-in type; a function value; or
@@ -333,7 +333,7 @@ type Choice = NoChoice | CallsFunction(entity: Entity, typeArgs: [TypeId]) | Con
 // in `val x: Int? = (n)` with `n: Int`, `(n)` is `Int?` and `n` is `Int` landing as `Int?`. One whose
 // value is dropped is `Unit`, its parts' values dropped where they are, so the dropped list holds
 // each arm's and each block's last value rather than the form.
-type Body(types: [TypeId?], landsAs: [TypeId?], meanings: [Meaning], choices: [Choice], dropped: [Int], problems: [Problem])
+type Body(types: [TypeId?], landsAs: [TypeId?], meanings: [Meaning], choices: [Choice], dropped: [NodeId], problems: [Problem])
 
 // What an item's number stands for: a name in a file, with the module the file was when the number
 // was given.
