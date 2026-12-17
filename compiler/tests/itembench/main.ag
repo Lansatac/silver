@@ -12,14 +12,14 @@
 // can't be read.
 //
 // The corpus is fixed, so that the queries run on it change only when the compiler does: it is
-// `corpus.txt` beside this file, every file the stage listed when it was made, the repository's
-// `.ag` files and the D parser's test cases, each as a line `==== <path> <length in bytes>`, the
-// file's bytes and a line feed.
+// `corpus.txt` beside this file, a snapshot of every file the stage listed at the commit that added
+// it, the repository's `.ag` files and the D parser's test cases then, each as a line
+// `==== <path> <length in bytes>`, the file's bytes and a line feed.
 //
 // A file is the module its `module` line names, in the package its name's first word is (its first
 // two under `silver`); one with no `module` line is named by its path, and they share one package.
 // Every package uses every other, so the imports that can be followed are. Some can't, the corpus
-// being every file of the repository and no one program: packages of one name are in several
+// being a snapshot of the whole repository and no one program: packages of one name are in several
 // directories of the conformance suite. How many is printed and not held.
 //
 //     itembench <corpus>
