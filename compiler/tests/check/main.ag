@@ -36,6 +36,9 @@ type Expected(code: String, path: String, line: Int)
 type Case(name: String, start: String, prelude: String?, companion: String?, packages: [Package], scriptUses: [String],
     scriptHomes: [(String, String)], rejected: Bool, first: Expected?)
 
+// The pending list's names, each once in the order written, and the same names as a set.
+type Pending(names: [String], listed: Set<String>)
+
 def main(args: [String]): Unit ! IoError {
     if length(args) != 3 {
         eprintl("usage: check <case list> <pending list> <errorcodes.d>")
@@ -61,7 +64,7 @@ def main(args: [String]): Unit ! IoError {
         named&.add(c.name)
         loaded = db&.give(c, loaded, &texts)
         val wrong = db&.verdict(c)
-        val listed = pending[c.name] != None
+        val listed = pending.listed.contains(c.name)
         if wrong == "" && listed {
             printl("{c.name}: comes out as expected, so it's to be taken off the pending list")
             failures += 1
@@ -78,7 +81,7 @@ def main(args: [String]): Unit ! IoError {
             accepted += 1
         }
     }
-    for name in keys(pending) {
+    for name in pending.names {
         if !named.contains(name) {
             printl("{name}: is in the pending list, and is no case")
             failures += 1
@@ -128,18 +131,20 @@ private def ours(c: Case): Bool {
 
 // ---- Reading the lists ----
 
-private def readPending(text: String): [String: Bool] {
-    mutable val pending: [String: Bool] = [:]
+private def readPending(text: String): Pending {
+    mutable val names: [String] = []
+    mutable val listed = set<String>()
     for line in lines(text) {
         val name = match splitOnce(line, "#") {
             Some((before, _)) => trim(before)
             None => trim(line)
         }
-        if !isEmpty(name) {
-            pending[name] = true
+        if !isEmpty(name) && !listed.contains(name) {
+            names ~= [name]
+            listed&.add(name)
         }
     }
-    pending
+    Pending(names, listed)
 }
 
 // The files of `lang`, then the cases.
