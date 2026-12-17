@@ -616,7 +616,6 @@ private def dumpBody(d: Dump, params: NodeId, body: NodeId): String {
 
 private def dumpType(d: Dump, node: NodeId): String {
     val where = span(typeExtent(d.t, node))
-    val parts = children(d.t, node)
     match kind(d.t, node) {
         ParenType => dumpType(d, parenTypeInner(d.t, node))
         OptionType => "(option{where} {dumpType(d, optionTypeInner(d.t, node))})"
@@ -638,9 +637,9 @@ private def dumpType(d: Dump, node: NodeId): String {
             "(fn{where} {typeList(d, params)} {if anyMutable => bools(mutables) else "[]"} {dumpType(d, functionTypeResult(d.t, node))})"
         }
         UnitType => "(unit{where})"
-        TupleType => "(tuple{where} {typeList(d, parts)})"
+        TupleType => "(tuple{where} {typeList(d, children(d.t, node))})"
         ErrorUnionType => "(errors{where} {dumpType(d, errorUnionSuccess(d.t, node))} {typeList(d, errorUnionErrors(d.t, node))})"
-        JoinedType => "(joined{where} {typeList(d, parts)})"
+        JoinedType => "(joined{where} {typeList(d, children(d.t, node))})"
         _ => "unexpected type"
     }
 }
@@ -771,7 +770,6 @@ private def dumpVar(d: Dump, name: String, nameSpan: (Int, Int), value: String):
 
 private def dumpExpr(d: Dump, node: NodeId): String {
     val where = span(exprSpan(d, node))
-    val parts = children(d.t, node)
     val main = mainToken(d.t, node)
     match kind(d.t, node) {
         Paren => dumpExpr(d, parenInner(d.t, node))
@@ -786,7 +784,8 @@ private def dumpExpr(d: Dump, node: NodeId): String {
         }
         CharLiteral => "(char{where} {charValue(d, main)})"
         StringLiteral => {
-            if length(parts) == 0 {
+            val holes = children(d.t, node)
+            if length(holes) == 0 {
                 return "(string{where} {quoted(stringValue(d, node))})"
             }
             mutable val pieces: [String] = []
@@ -799,8 +798,8 @@ private def dumpExpr(d: Dump, node: NodeId): String {
                 }
                 i = stop
                 if tokenKind(d.t, i) == HoleStart {
-                    pieces ~= [dumpExpr(d, holeExpression(d.t, parts[hole]))]
-                    i = lastToken(d.t, parts[hole]) + 1
+                    pieces ~= [dumpExpr(d, holeExpression(d.t, holes[hole]))]
+                    i = lastToken(d.t, holes[hole]) + 1
                     hole += 1
                 }
             }
@@ -874,8 +873,8 @@ private def dumpExpr(d: Dump, node: NodeId): String {
         Continue => "(continue{where})"
         Block => dumpBlock(d, node, [])
         UnitLiteral => "(unitlit{where})"
-        TupleLiteral | TargetTuple => "(tuplelit{where} {exprList(d, parts)})"
-        ArrayLiteral => "(arraylit{where} {exprList(d, parts)})"
+        TupleLiteral | TargetTuple => "(tuplelit{where} {exprList(d, children(d.t, node))})"
+        ArrayLiteral => "(arraylit{where} {exprList(d, children(d.t, node))})"
         MapLiteral => {
             mutable val keys: [NodeId] = []
             mutable val values: [NodeId] = []
@@ -939,7 +938,6 @@ private def conditionAndBinding(d: Dump, head: NodeId): (String, String) {
 
 private def dumpPattern(d: Dump, node: NodeId, isMutable: Bool): String {
     val where = span(extent(d, node))
-    val parts = children(d.t, node)
     val what = match kind(d.t, node) {
         BindingPattern => {
             val token = mainToken(d.t, node)
@@ -948,14 +946,14 @@ private def dumpPattern(d: Dump, node: NodeId, isMutable: Bool): String {
         }
         TuplePattern => {
             mutable val elements: [String] = []
-            for element in parts {
+            for element in children(d.t, node) {
                 elements ~= [dumpPattern(d, element, isMutable)]
             }
             "(tuplepat {list(elements)})"
         }
         Alternatives => {
             mutable val alternatives: [String] = []
-            for alternative in parts {
+            for alternative in children(d.t, node) {
                 alternatives ~= [dumpPattern(d, alternative, false)]
             }
             "(alts {list(alternatives)})"

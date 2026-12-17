@@ -160,10 +160,6 @@ private def make(mutable p: Parser, kind: NodeKind, main: Int, first: Int, child
     node
 }
 
-private def childOf(p: Parser, node: NodeId, index: Int): NodeId => p.children[p.childStarts[node.n] + index]
-
-private def childrenOf(p: Parser, node: NodeId): [NodeId] => p.children[p.childStarts[node.n]..p.childStarts[node.n + 1]]
-
 // ---- Errors ----
 
 // From the token at place `start` to the last one taken.
@@ -627,7 +623,7 @@ private def parseNativeType(mutable p: Parser): NodeId ! SyntaxError {
     if at(p, LeftParen) {
         val parensStart = p.pos
         fields = p&.parseFields()?
-        if p.childStarts[fields.n + 1] == p.childStarts[fields.n] {
+        if childCount(view(p), fields) == 0 {
             p&.report(errorFrom(p, parensStart,
                 "A native type with no fields is written `native type {textOfToken(p, name)}`, with no `()`"))
         }
@@ -1020,7 +1016,7 @@ private def markerProblem(p: Parser, name: String, typeParams: NodeId): String {
         return "is a built-in type"
     }
     if typeParams != noNode {
-        for param in childrenOf(p, typeParams) {
+        for param in children(view(p), typeParams) {
             if textOfToken(p, p.mains[param.n]) == name {
                 return "is a type parameter"
             }
@@ -1058,7 +1054,6 @@ private def view(p: Parser): Tree =>
 
 // A type as `printTypeExpr` in the D compiler prints it, for messages.
 private def printType(t: Tree, node: NodeId): String {
-    val parts = children(t, node)
     match kind(t, node) {
         ParenType => printType(t, parenTypeInner(t, node))
         OptionType => {
@@ -1095,7 +1090,7 @@ private def printType(t: Tree, node: NodeId): String {
             "({params}) -> {printType(t, functionTypeResult(t, node))}"
         }
         UnitType => "()"
-        TupleType => "({printTypes(t, parts, ", ")})"
+        TupleType => "({printTypes(t, children(t, node), ", ")})"
         ErrorUnionType => {
             mutable val text = "{printErrorPart(t, errorUnionSuccess(t, node))} !"
             mutable val separator = " "
@@ -1105,7 +1100,7 @@ private def printType(t: Tree, node: NodeId): String {
             }
             text
         }
-        _ => printTypes(t, parts, " & ")
+        _ => printTypes(t, children(t, node), " & ")
     }
 }
 
@@ -1314,7 +1309,7 @@ private def parsePatternElement(mutable p: Parser): NodeId ! SyntaxError {
 private def parseNestedFunction(mutable p: Parser, functionKind: FunctionKind): NodeId ! SyntaxError {
     val declaration = p&.parseFunction(functionKind)?
     if functionKind == OrdinaryDef && functionTypeParams(view(p), declaration) != noNode {
-        val first = childOf(p, functionTypeParams(view(p), declaration), 0)
+        val first = child(view(p), functionTypeParams(view(p), declaration), 0)
         p&.report(SyntaxError(p.tokens.starts[p.mains[first.n]], tokenEnd(p.data, p.tokens, p.mains[first.n]),
             "A nested `def` can't take type parameters, but it can use those of the function around it"))
     }
@@ -2349,7 +2344,7 @@ private def parseSingleMatchPattern(mutable p: Parser): NodeId ! SyntaxError {
     }
     if atLiteral(p) {
         val literal = p&.parseLiteral()?
-        if p.kinds[literal.n] == StringLiteral && p.childStarts[literal.n + 1] > p.childStarts[literal.n] {
+        if p.kinds[literal.n] == StringLiteral && childCount(view(p), literal) > 0 {
             fail errorFrom(p, start, r"A string in a pattern can't have holes; write `\{` for a literal brace")
         }
         return literal
