@@ -72,6 +72,9 @@ private struct BodyContext
     /// Set when a `return` here doesn't fit what its lambda is being asked to return, for a block
     /// to learn that of its statements, whose problems don't fail a check by themselves, or null.
     bool* refused;
+    /// The name of the function around this when it returns `Unit` because a block follows its
+    /// parameters with no result type, for errors to say what to write; otherwise null.
+    string leftOut;
 }
 
 /// A use of a generic function from a body, with the witnesses checking found for it.
@@ -168,6 +171,14 @@ private final class TypeChecker
     private bool[Id!Expr] _negatedLiterals;
     /// Constants whose initializer already has an error, which evaluating would only repeat.
     private bool[Id!ConstDecl] _unevaluable;
+    /// The module of each constant with no type written.
+    private string[Id!ConstDecl] _untypedConstants;
+    /// Those whose type has been started on.
+    private bool[Id!ConstDecl] _constantsStarted;
+    /// How many result and constant types are being worked out, each inside the last.
+    private size_t _settling;
+    /// How many can be, before the compiler's own stack could run out.
+    private enum settlingLimit = 300;
     /// The functions bounds supply that an earlier bound of the same function supplies already,
     /// by the earlier one.
     private Id!FunctionDecl[Id!FunctionDecl] _repeatedBounds;
@@ -328,7 +339,7 @@ private final class TypeChecker
                         _declarer.declareConstructor(decl);
                     },
                     (const ConstDecl c) {
-                        declareConstant(c);
+                        declareConstant(c, mod.name);
                     },
                     (const InterfaceDecl i) {
                         _declarer.declareInterface(i);
@@ -394,6 +405,7 @@ private final class TypeChecker
         // can need, and before any body. One that's needed first is found from there.
         foreach (entry; _entries) findConformance(entry);
         checkConformances();
+        settleInOrder(programModules);
 
         foreach (mod; programModules)
         {
@@ -1000,21 +1012,67 @@ private final class TypeChecker
         noteUse(site, span, use.use.func, use.use.typeArgs, use.use.witnesses);
     }
 
-    /// Reports a constant whose type isn't one a constant can have, which uses then don't report again.
-    private void declareConstant(const ConstDecl constant)
+    /// Reports a constant whose type isn't one a constant can have, which uses then don't report
+    /// again. One with no type written has its type worked out when it's first needed.
+    private void declareConstant(const ConstDecl constant, string moduleName)
     {
-        auto type = constant.type is null ? _types.error : _declarer.resolveType(*constant.type);
+        if (constant.type is null) _untypedConstants[constant.id] = moduleName;
+        auto type = constant.type is null ? _types.error : constantType(_declarer.resolveType(*constant.type), constant.type.span);
+        _typing.symbolTypes[SymbolId(constant.id)] = type;
+    }
+
+    /// `type`, or `error` once it's reported at `span` for not being a type a constant can have.
+    private Type constantType(Type type, Span span)
+    {
         bool[Type] visiting;
         auto offending = nonConstantPart(type, visiting);
-        if (offending != Type.init)
-        {
-            auto inside = offending == type ? "" : ", which holds `%s`".format(_types.describe(offending));
-            _collector.reportError(DiagnosticCode.InvalidConstantType, constant.type.span,
-                "A top-level constant can't be `%s`%s; it can be a Bool, a number, a String, Unit, or a product, sum, tuple or option of those"
-                    .format(_types.describe(type), inside));
-            type = _types.error;
-        }
-        _typing.symbolTypes[SymbolId(constant.id)] = type;
+        if (offending == Type.init) return type;
+        auto inside = offending == type ? "" : ", which holds `%s`".format(_types.describe(offending));
+        _collector.reportError(DiagnosticCode.InvalidConstantType, span,
+            "A top-level constant can't be `%s`%s; it can be a Bool, a number, a String, Unit, or a product, sum, tuple or option of those"
+                .format(_types.describe(type), inside));
+        return _types.error;
+    }
+
+    /// Works out the type of `c`, a constant with no type written, from its initializer, checking
+    /// it, if that hasn't been started. Whatever needs its type asks for this first, so the order
+    /// constants and functions are checked in doesn't matter. One reached again while its type is
+    /// being worked out is in a cycle, which evaluating constants reports, and is an error until then.
+    private void settleConstant(Id!ConstDecl c)
+    {
+        auto moduleName = c in _untypedConstants;
+        if (moduleName is null || c in _constantsStarted) return;
+        _constantsStarted[c] = true;
+        apart(() {
+            auto constant = _resolutions.declarations.constants[c];
+            if (_settling >= settlingLimit)
+            {
+                _collector.reportError(DiagnosticCode.CompilerFailure, constant.nameSpan, tooDeep("`%s`'s type".format(constant.name)));
+                _unevaluable[c] = true;
+                return;
+            }
+            _settling++;
+            scope (exit) _settling--;
+            auto reported = _collector.diagnostics.length;
+            auto type = _types.error;
+            if (requireConstantExpr(constant.value))
+            {
+                type = _declarer.requireTyped(synthesize(constant.value, BodyContext(Site(*moduleName), _types.error)),
+                    constant.value.span);
+                requireConstantParts(constant.value);
+            }
+            if (type != _types.error) type = constantType(type, constant.nameSpan);
+            auto hidden = constant.isPrivate ? null : privateTypeIn(type);
+            if (hidden !is null)
+            {
+                _collector.reportError(DiagnosticCode.PrivateTypeExposed, constant.nameSpan,
+                    ("`%s` is private, so it can't appear in a public constant's type, and `%s` is `%s`; "
+                        ~ "make `%s` private or `%s` public").format(hidden, constant.name, _types.describe(type), constant.name, hidden));
+            }
+            _typing.symbolTypes[SymbolId(c)] = type;
+            // One that's an error only for being in a cycle is left for evaluating to report.
+            if (_collector.diagnostics.length > reported) _unevaluable[c] = true;
+        });
     }
 
     /// The part of `type` that keeps it from being a constant's type, `type` itself or one inside
@@ -1503,6 +1561,7 @@ private final class TypeChecker
 
     private void checkConstant(const ConstDecl constant, string moduleName)
     {
+        if (constant.type is null) return settleConstant(constant.id);
         auto type = _typing.symbolTypes[SymbolId(constant.id)];
         auto reported = _collector.diagnostics.length;
         if (type != _types.error && requireConstantExpr(constant.value))
@@ -1683,7 +1742,7 @@ private final class TypeChecker
                 (const FunctionData fd)=>fd.ret,
                 (_)=>_types.error
                 );
-            checkBody(*func.body, returnType, siteOf(func.id), func.testName !is null);
+            checkBody(*func.body, returnType, siteOf(func.id), func.testName !is null, func.returnType is null ? func.name : null);
         }
         if (func.body !is null) rejectReadsBeforeChanges(*func.body);
     }
@@ -1703,6 +1762,95 @@ private final class TypeChecker
         apart(() => workOutResult(f, *floors));
     }
 
+    /// What's reported when working out `what` would nest too deeply in others being worked out.
+    private static string tooDeep(string what)
+    {
+        return ("The compiler doesn't handle this yet: working out %s needs more than %s other result or constant types "
+            ~ "worked out first, each inside the last; write it out").format(what, settlingLimit);
+    }
+
+    /// Works out, before any body is checked, each result type and constant type that's worked out
+    /// from a body or an initializer, after those it names, so that one seldom needs another
+    /// worked out inside it and a long chain of them doesn't nest. One in a cycle of them, or that
+    /// names one that is, is left to where it's first needed, which is where the cycle is reported.
+    private void settleInOrder(R)(R modules)
+    {
+        SymbolId[] nodes;
+        foreach (mod; modules)
+        {
+            foreach (decl; mod.declarations)
+            {
+                decl.kind.match!(
+                    (const FunctionDecl f) { if (f.id in _resolutions.resultFloors) nodes ~= SymbolId(f.id); },
+                    (const ConstDecl c) { if (c.type is null) nodes ~= SymbolId(c.id); },
+                    (_) {},
+                );
+            }
+        }
+        bool isNode(SymbolId s) => s.match!(
+            (const Id!FunctionDecl f) => (f in _resolutions.resultFloors) !is null,
+            (const Id!ConstDecl c) => (c in _untypedConstants) !is null,
+            _ => false);
+        SymbolId[] usesOf(SymbolId s) => s.match!(
+            (const Id!FunctionDecl f) => _resolutions.functionUses.get(f, null),
+            (const Id!ConstDecl c) => _resolutions.constantUses.get(c, null),
+            _ => null).filter!(u => isNode(u)).map!(u => cast() u).array;
+
+        // Tarjan's strongly connected components, with a stack of its own, which finds each
+        // component after every one it names.
+        struct Frame { SymbolId node; SymbolId[] uses; size_t next; }
+        size_t[SymbolId] index, low;
+        bool[SymbolId] onStack, tainted;
+        SymbolId[] stack;
+        Frame[] frames;
+        size_t counter;
+        void enter(SymbolId n)
+        {
+            index[n] = low[n] = counter++;
+            stack ~= n;
+            onStack[n] = true;
+            frames ~= Frame(n, usesOf(n), 0);
+        }
+        foreach (root; nodes)
+        {
+            if (root in index) continue;
+            enter(root);
+            while (frames.length > 0)
+            {
+                auto frame = &frames[$ - 1];
+                if (frame.next < frame.uses.length)
+                {
+                    auto use = frame.uses[frame.next++];
+                    if (use !in index) enter(use);
+                    else if (onStack.get(use, false)) low[frame.node] = min(low[frame.node], index[use]);
+                    continue;
+                }
+                auto node = frame.node;
+                auto uses = frame.uses;
+                frames.length--;
+                if (frames.length > 0) low[frames[$ - 1].node] = min(low[frames[$ - 1].node], low[node]);
+                if (low[node] != index[node]) continue;
+                SymbolId[] component;
+                do
+                {
+                    component ~= stack[$ - 1];
+                    onStack[stack[$ - 1]] = false;
+                    stack.length--;
+                }
+                while (component[$ - 1] != node);
+                auto bad = component.length > 1 || uses.canFind(node)
+                    || component.any!(m => usesOf(m).any!(u => tainted.get(u, false)));
+                foreach (m; component) tainted[m] = bad;
+                if (bad) continue;
+                node.match!(
+                    (const Id!FunctionDecl f) => settleResult(f),
+                    (const Id!ConstDecl c) => settleConstant(c),
+                    (_) {},
+                );
+            }
+        }
+    }
+
     private void workOutResult(Id!FunctionDecl f, const(TypeParam)[] floors)
     {
         auto func = _resolutions.declarations.functions[f];
@@ -1713,17 +1861,35 @@ private final class TypeChecker
                 return;
             case ResultState.working:
                 _recursiveResults[f] = true;
-                _collector.reportError(DiagnosticCode.RecursiveResultType, func.returnType.span,
-                    ("The type `%s` returns is worked out from its body, which uses `%s` before that's known; "
-                        ~ "write the type it returns in place of `%s`").format(func.name, func.name, printTypeExpr(*func.returnType)));
+                auto message = "The type `%s` returns is worked out from its body, which uses `%s` before that's known; "
+                    .format(func.name, func.name);
+                if (func.returnType is null)
+                {
+                    _collector.reportError(DiagnosticCode.RecursiveResultType, func.nameSpan,
+                        message ~ "write the type it returns after its parameters");
+                }
+                else
+                {
+                    _collector.reportError(DiagnosticCode.RecursiveResultType, func.returnType.span,
+                        message ~ "write the type it returns in place of `%s`".format(printTypeExpr(*func.returnType)));
+                }
                 _typing.symbolTypes[SymbolId(f)] = _types.function_(signature.params, _types.error, signature.mutables);
                 return;
             case ResultState.waiting:
                 break;
         }
+        if (_settling >= settlingLimit)
+        {
+            _collector.reportError(DiagnosticCode.CompilerFailure, func.nameSpan, tooDeep("`%s`'s result type".format(func.name)));
+            _typing.symbolTypes[SymbolId(f)] = _types.function_(signature.params, _types.error, signature.mutables);
+            _resultStates[f] = ResultState.settled;
+            return;
+        }
+        _settling++;
+        scope (exit) _settling--;
         _resultStates[f] = ResultState.working;
         auto result = inferReturn(*func.body, siteOf(f), false,
-            Floored(signature.ret, floors, "`%s` returns".format(func.name)));
+            Floored(signature.ret, floors, "`%s` returns".format(func.name)), func.returnType is null ? func.name : null);
         if (f in _recursiveResults) result = _types.error;
         _typing.symbolTypes[SymbolId(f)] = _types.function_(signature.params, result, signature.mutables);
         _resultStates[f] = ResultState.settled;
@@ -1733,7 +1899,7 @@ private final class TypeChecker
         auto hidden = func.isPrivate || written ? null : privateTypeIn(result);
         if (hidden !is null)
         {
-            _collector.reportError(DiagnosticCode.PrivateTypeExposed, func.returnType.span,
+            _collector.reportError(DiagnosticCode.PrivateTypeExposed, func.returnType is null ? func.nameSpan : func.returnType.span,
                 ("`%s` is private, so it can't appear in a public function's signature, and `%s` returns `%s`; "
                     ~ "make `%s` private or `%s` public").format(hidden, func.name, _types.describe(result), func.name, hidden));
         }
@@ -1911,8 +2077,10 @@ private final class TypeChecker
             return _types.error;
         }
 
+        // A nested `def` with a block and no result type returns `Unit`.
+        auto unitLeftOut = lambda.returnType is null && lambda.blockBody;
         Type ret = lambda.returnType !is null ? _declarer.resolveType(*lambda.returnType)
-            : expected !is null ? expected.ret : Type.init;
+            : unitLeftOut ? _types.unit : expected !is null ? expected.ret : Type.init;
         if (retyped) _lambdaTyping[expr.id] = ++_lambdaTypingCount;
         _lambdaTypings ~= _lambdaTyping[expr.id];
         scope (exit) _lambdaTypings.length--;
@@ -1943,14 +2111,20 @@ private final class TypeChecker
             else
             {
                 auto reported = _collector.diagnostics.length;
-                ret = inferReturn(*lambda.body, site, optional);
+                // A nested `def` whose body uses it before its result is known needs it written.
+                auto self = Unsettled(lambda.self, lambda.self.isValid ? _resolutions.declarations.locals[lambda.self].nameSpan
+                    : Span.init, site.unsettled);
+                auto inside = site;
+                if (lambda.self.isValid) inside.unsettled = &self;
+                ret = inferReturn(*lambda.body, inside, optional, Floored.init, lambda.self.isValid ? lambda.name : null);
+                if (self.usedItself) ret = _types.error;
                 if (standing) _inferredResults[key] = InferredResult(ret, _collector.diagnostics[reported .. $].dup);
             }
         }
         else
         {
             if (lambda.self.isValid) _typing.symbolTypes[SymbolId(lambda.self)] = _types.function_(params, ret, mutables);
-            checkBody(*lambda.body, ret, site);
+            checkBody(*lambda.body, ret, site, false, unitLeftOut ? lambda.name : null);
         }
 
         auto failed = wrongCount || ret == _types.error || params.canFind(_types.error);
@@ -2022,7 +2196,9 @@ private final class TypeChecker
     /// option counting as a bare `None` and one on an error union as a bare `Error`. With
     /// `optional`, that type is an option, so a body that returns `(a, b)` returns `(a, b)?`.
     /// With `floored`, it's the type written there, with its floors as what the body returns.
-    private Type inferReturn(const Expr body, Site site, bool optional = false, const Floored floored = Floored.init)
+    /// `named` is the function's name when it's a `def` whose result type is left out.
+    private Type inferReturn(const Expr body, Site site, bool optional = false, const Floored floored = Floored.init,
+        string named = null)
     {
         InferredReturn inferred;
         auto fallible = floored.floors.length > 0 && _types.isErrorUnion(floored.written);
@@ -2079,7 +2255,9 @@ private final class TypeChecker
         else
         {
             form.onlyErrorsCode = DiagnosticCode.UntypedErrorUnion;
-            form.onlyErrors = "Nothing this lambda returns says what its value is; write its return type";
+            form.onlyErrors = named is null ? "Nothing this lambda returns says what its value is; write its return type"
+                : "Nothing `%s` returns says what its value is; write its result type".format(named);
+            form.untyped = named;
         }
         auto reported = _collector.diagnostics.length;
         if (!fallible && seen.errors.length > 0 && (floored.floors.length > 0 || seen.nones.length > 0))
@@ -2097,7 +2275,8 @@ private final class TypeChecker
             else
             {
                 _collector.reportError(DiagnosticCode.InvalidPropagation, seen.nones[0],
-                    "This `?` returns `None`, where another one here passes on an error; write the lambda's return type");
+                    "This `?` returns `None`, where another one here passes on an error; write %s".format(
+                        named is null ? "the lambda's return type" : "`%s`'s result type".format(named)));
             }
             return _types.error;
         }
@@ -2194,11 +2373,13 @@ private final class TypeChecker
         );
     }
 
-    /// Checks a function or lambda body in a fresh context, against its return type.
-    private void checkBody(const Expr body, Type returnType, Site site, bool testBody = false)
+    /// Checks a function or lambda body in a fresh context, against its return type. `leftOut` is
+    /// as for `BodyContext`.
+    private void checkBody(const Expr body, Type returnType, Site site, bool testBody = false, string leftOut = null)
     {
         auto ctx = BodyContext(site, returnType);
         ctx.testBody = testBody;
+        ctx.leftOut = leftOut;
         if (returnType == _types.unit)
         {
             checkDiscarded(body, ctx);
@@ -2369,7 +2550,18 @@ private final class TypeChecker
         if (ctx.leaves !is null) *ctx.leaves = true;
         if (ctx.inferred is null)
         {
-            if (!returnsErrorToNowhere(*ret.value, ctx)) check(*ret.value, ctx.returnType, ctx);
+            if (returnsErrorToNowhere(*ret.value, ctx)) return _types.never;
+            if (ctx.leftOut is null) check(*ret.value, ctx.returnType, ctx);
+            else
+            {
+                auto type = synthesize(*ret.value, ctx);
+                if (type != _types.unit && type != _types.never && type != _types.error)
+                {
+                    _collector.reportError(DiagnosticCode.TypeMismatch, ret.value.span,
+                        "`%s` has a block and no result type, so it returns `Unit`; %s".format(ctx.leftOut,
+                            toReturn(ctx, type)));
+                }
+            }
             return _types.never;
         }
         // It's one of the parts the result is found from: typed by itself while what the parts
@@ -2397,6 +2589,13 @@ private final class TypeChecker
         return _types.never;
     }
 
+    /// What an error says to make the function around `ctx` return `type`.
+    private string toReturn(BodyContext ctx, Type type)
+    {
+        return ctx.leftOut is null ? "it could return `%s`".format(_types.describe(type))
+            : "write `: %s` after `%s`'s parameters".format(_types.describe(type), ctx.leftOut);
+    }
+
     /// Reports `fail e` or `return Error(e)` where what's returned can't hold an error.
     private bool returnsErrorToNowhere(const Expr value, BodyContext ctx)
     {
@@ -2415,9 +2614,9 @@ private final class TypeChecker
                 else
                 {
                     _collector.reportError(DiagnosticCode.InvalidPropagation, value.span,
-                        "This returns the error `%s`, but this function returns `%s`, which can't hold one; it could return `%s ! %s`"
-                            .format(_types.describe(reason), _types.describe(returnType), _types.describe(returnType),
-                                _types.describe(reason)));
+                        "This returns the error `%s`, but this function returns `%s`, which can't hold one; %s"
+                            .format(_types.describe(reason), _types.describe(returnType),
+                                toReturn(ctx, _types.errorUnion(returnType, reason))));
                 }
                 return true;
             },
@@ -3546,6 +3745,9 @@ private final class TypeChecker
         /// What's reported when every part is an error, so nothing says what the value is.
         DiagnosticCode onlyErrorsCode;
         string onlyErrors;
+        /// The name of the function whose result type, left out, the parts are, for a bare `None`,
+        /// `[]` or `[:]` among them to ask for it; otherwise null.
+        string untyped;
     }
 
     /// A type parameter of the function a form is typed as. `what` is what the parts that share
@@ -3666,6 +3868,7 @@ private final class TypeChecker
             }
             if (_collector.diagnostics.length > reported || type == _types.never || found != _types.never) continue;
             found = form.keepsBare && (isBareLiteralType(type) || _types.isFailure(type)) ? type
+                : form.untyped !is null && isBareLiteralType(type) ? reportUntypedResult(form.untyped, type, part.span)
                 : _declarer.requireTyped(type, part.span);
         }
         if (_collector.diagnostics.length > reported) return _types.error;
@@ -3675,6 +3878,16 @@ private final class TypeChecker
             return _types.error;
         }
         return found;
+    }
+
+    /// Reports a bare `None`, `[]` or `[:]`, of `type`, that's what the function `name`, with no
+    /// result type written, returns.
+    private Type reportUntypedResult(string name, Type type, Span span)
+    {
+        auto bare = type == _types.none ? "None" : type == _types.emptyArray ? "[]" : "[:]";
+        _collector.reportError(type == _types.none ? DiagnosticCode.UntypedNone : DiagnosticCode.UntypedEmptyArray, span,
+            "`%s` returns this `%s`, which doesn't say what type it is; write `%s`'s result type".format(name, bare, name));
+        return _types.error;
     }
 
     /// The type of `expr` when it's a form, typed as the call beside it in
@@ -4462,9 +4675,9 @@ private final class TypeChecker
             else if (checked && !_types.isErrorUnion(returnType))
             {
                 _collector.reportError(DiagnosticCode.InvalidPropagation, span,
-                    "`?` passes on `%s`, but this function returns `%s`, which can't hold one; it could return `%s ! %s`"
-                        .format(_types.describe(reason), _types.describe(returnType), _types.describe(returnType),
-                            _types.describe(reason)));
+                    "`?` passes on `%s`, but this function returns `%s`, which can't hold one; %s"
+                        .format(_types.describe(reason), _types.describe(returnType),
+                            toReturn(ctx, _types.errorUnion(returnType, reason))));
             }
             else if (checked && !errorFits(reason, _types.errorOf(returnType)))
             {
@@ -9520,7 +9733,7 @@ private final class TypeChecker
 
     private Type symbolType(SymbolId symbol)
     {
-        symbol.match!((const Id!FunctionDecl f) => settleResult(f), (_) {});
+        symbol.match!((const Id!FunctionDecl f) => settleResult(f), (const Id!ConstDecl c) => settleConstant(c), (_) {});
         if (auto type = symbol in _typing.symbolTypes)
         {
             noteRead(symbol, *type);

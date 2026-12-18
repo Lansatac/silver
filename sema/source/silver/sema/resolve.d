@@ -109,9 +109,11 @@ package struct Resolution
     /// For a parameter type that's an interface name, the hidden type parameter it stands for,
     /// and for an interface name or `A & B` in a result type, its floor.
     SideTable!(Id!TypeExpr, Id!TypeParam) sugarParams;
-    /// The floors in a function's result type: one for each interface name or `A & B` in it, an
-    /// outer one before those in its type arguments. Each stands for the type the body gives
-    /// there, which its bounds check, and none is a type parameter of the function.
+    /// The functions whose result type is worked out from their bodies, each with the floors in
+    /// its result type: one for each interface name or `A & B` in it, an outer one before those
+    /// in its type arguments. Each stands for the type the body gives there, which its bounds
+    /// check, and none is a type parameter of the function. One whose result is left out after
+    /// `=>` has none.
     SideTable!(Id!FunctionDecl, const(TypeParam)[]) resultFloors;
     /// The same for a lambda's or nested `def's result type.
     SideTable!(Id!Expr, const(TypeParam)[]) lambdaFloors;
@@ -149,6 +151,12 @@ package struct Resolution
     /// isn't declared in, where the closure holds a copy of its value, so the type checker can
     /// reject writing one.
     SideTable!(Id!Expr, bool) capturedMutableUses;
+    /// The module-level functions and constants each function's body and each constant's
+    /// initializer names, or could by a name that's overloaded, for the type checker to work out
+    /// what's worked out from them in an order that seldom nests.
+    SideTable!(Id!FunctionDecl, SymbolId[]) functionUses;
+    /// The same for each constant's initializer.
+    SideTable!(Id!ConstDecl, SymbolId[]) constantUses;
 
     /// The type parameters of `func`: those it declares, then its hidden ones.
     const(TypeParam)[] typeParamsOf(Id!FunctionDecl func) const
@@ -697,8 +705,12 @@ private final class NameResolver
     private SideTable!(Id!Expr, bool) _modulePaths;
     private SideTable!(Id!Expr, bool) _capturedMutableUses;
     private SideTable!(Id!VarDecl, Id!VarDecl[]) _earlierLocalOverloads;
+    private SideTable!(Id!FunctionDecl, SymbolId[]) _functionUses;
+    private SideTable!(Id!ConstDecl, SymbolId[]) _constantUses;
     /// The module-level function whose body is being resolved.
     private Id!FunctionDecl _bodyOf;
+    /// The constant whose initializer is being resolved.
+    private Id!ConstDecl _initializerOf;
     /// Where the nodes resolution makes up get their IDs.
     private NodeIds _ids;
 
@@ -761,7 +773,7 @@ private final class NameResolver
         return Resolution(_resolutions, _typeResolutions, _callees, _constructions, _captures, _conversions, _methodLookups, _overloads,
             _operatorLookups, _declarations, _nativeLibraries, cast(const(Scope)[string]) _moduleScopes, _hiddenParams, _sugarParams,
             _resultFloors, _lambdaFloors, _boundFunctions, _requirements, _forwards, _aliasedInstances, _forwardImports, _listedImports, _conformances, _tests,
-            _hiddenModules, _earlierLocalOverloads, _modulePaths, _capturedMutableUses);
+            _hiddenModules, _earlierLocalOverloads, _modulePaths, _capturedMutableUses, _functionUses, _constantUses);
     }
 
     /// Works out what every module forwards. A blanket forward passes on what its module forwards
@@ -1553,11 +1565,18 @@ private final class NameResolver
                             : func.body is null ? InterfaceUse.bodilessParameter : InterfaceUse.none);
                     }
                     auto floored = sugared && func.body !is null;
-                    resolveTypeExpr(*func.returnType, declScope, floored ? InterfaceUse.floor
-                        : func.body is null ? InterfaceUse.bodilessResult : InterfaceUse.none);
-                    if (floored)
+                    if (func.returnType is null)
                     {
-                        if (auto floors = floorsIn(*func.returnType)) _resultFloors[func.id] = floors;
+                        if (!func.blockBody) _resultFloors[func.id] = null;
+                    }
+                    else
+                    {
+                        resolveTypeExpr(*func.returnType, declScope, floored ? InterfaceUse.floor
+                            : func.body is null ? InterfaceUse.bodilessResult : InterfaceUse.none);
+                        if (floored)
+                        {
+                            if (auto floors = floorsIn(*func.returnType)) _resultFloors[func.id] = floors;
+                        }
                     }
                     if (!func.isPrivate)
                     {
@@ -1569,7 +1588,7 @@ private final class NameResolver
                         {
                             reportPrivateType(param.type, "a public function's signature");
                         }
-                        reportPrivateType(*func.returnType, "a public function's signature");
+                        if (func.returnType !is null) reportPrivateType(*func.returnType, "a public function's signature");
                     }
                     declScope = declareBounds(func, declScope, name, sugared);
 
@@ -1609,7 +1628,9 @@ private final class NameResolver
                 },
                 (const ConstDecl constant) {
                     resolveConstantType(constant, _moduleScopes[name]);
+                    _initializerOf = constant.id;
                     resolveExpr(constant.value, _moduleScopes[name]);
+                    _initializerOf = Id!ConstDecl.init;
                 },
                 (const AliasDecl _) {},
                 (ref const InterfaceDecl interface_) {
@@ -1985,6 +2006,7 @@ private final class NameResolver
     private Path recordFunctions(const Expr expr, string name, Candidates candidates)
     {
         if (candidates.count == 1) return recordValue(expr, name, SymbolId(candidates.groups.joiner.front));
+        foreach (f; candidates.groups.joiner) noteUse(SymbolId(f));
         _overloads[expr.id] = candidates;
         return Path(Path.Kind.Value);
     }
@@ -2055,15 +2077,9 @@ private final class NameResolver
         );
     }
 
-    /// Reports a constant with no type.
     private void resolveConstantType(const ConstDecl constant, const Scope current)
     {
-        if (constant.type is null)
-        {
-            _collector.reportError(DiagnosticCode.MissingConstantType, constant.nameSpan,
-                "a top-level constant needs a type: `val %s: Type = ...`".format(constant.name));
-            return;
-        }
+        if (constant.type is null) return;
         resolveTypeExpr(*constant.type, current, InterfaceUse.constant);
         if (!constant.isPrivate) reportPrivateType(*constant.type, "a public constant's type");
     }
@@ -2799,6 +2815,17 @@ private final class NameResolver
     {
         auto candidates = moduleFunctions(name, scopeTable);
         if (candidates.count > 0) _methodLookups[call] = candidates;
+        foreach (f; candidates.groups.joiner) noteUse(SymbolId(f));
+    }
+
+    /// Notes that the body or initializer being resolved names `symbol`, if it's a module-level
+    /// function or constant.
+    private void noteUse(SymbolId symbol)
+    {
+        auto named = symbol.match!((const Id!FunctionDecl _) => true, (const Id!ConstDecl _) => true, _ => false);
+        if (!named) return;
+        if (_bodyOf.isValid) _functionUses.require(_bodyOf) ~= symbol;
+        else if (_initializerOf.isValid) _constantUses.require(_initializerOf) ~= symbol;
     }
 
     /// The functions syntax at `expr` could call by each of `names`, as `operatorLookups` keeps them.
@@ -2956,6 +2983,7 @@ private final class NameResolver
         if (!alias_.isValid)
         {
             _resolutions[expr.id] = symbol;
+            noteUse(symbol);
             return Path(Path.Kind.Value);
         }
 

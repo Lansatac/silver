@@ -3782,3 +3782,36 @@ unittest
     analyzed("def find(name: String): Int => 1\ndef main(): Unit {\n    printl(find(3))\n}")
         .onlyMessage(DiagnosticCode.TypeMismatch).should.endWith("type `String`");
 }
+
+@("a result type or a constant's type left out is worked out where it's needed, in any order")
+unittest
+{
+    auto a = analyzed("def main() { }\ndef c() => b() + 1\ndef b() => a()\ndef a() => 3\n"
+        ~ "def u(x: Int) { }\nval later = limit * 2\nval limit = 100\nval ratio = 1.5");
+    a.shouldHaveNoDiagnostics();
+    a.shouldDeclareType(At("c", 1), "() -> Int");
+    a.shouldDeclareType(At("u", 1), "(Int) -> Unit");
+    a.shouldDeclareType(At("later", 1), "Int");
+    a.shouldDeclareType(At("ratio", 1), "Float");
+}
+
+@("working out a long chain of left out result and constant types, declared callers first, doesn't nest")
+unittest
+{
+    import std.range : iota;
+    import std.algorithm : map;
+    import std.array : join;
+
+    enum depth = 4000;
+    auto functions = iota(depth, 0, -1).map!(i => format("def f%s() => f%s() + 1", i, i - 1)).join("\n");
+    auto constants = iota(depth, 0, -1).map!(i => format("val c%s = c%s + 1", i, i - 1)).join("\n");
+    analyzed("def main() { }\n" ~ functions ~ "\ndef f0() => 1\n" ~ constants ~ "\nval c0 = 1").shouldHaveNoDiagnostics();
+}
+
+@("a constant whose type is left out takes its initializer's, and reports at its name what it can't be")
+unittest
+{
+    analyzedConstants("private type H(x: Int)\nval h = H(1)").shouldReport(DiagnosticCode.PrivateTypeExposed, At("h", 1));
+    analyzedConstants("val a = b\nval b = a").shouldReport(DiagnosticCode.ConstantCycle, At("a", 2));
+    analyzedConstants("val n = None").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
+}
