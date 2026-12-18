@@ -545,7 +545,9 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 
 ## Current implementation
 
-- Leaving out a named function's result type isn't built yet: today every named function writes it, `: Unit` included, and `def main() {` is a syntax error.
+- A result type left out after `=>` is worked out where it's first needed, and before any body is checked for the functions and constants whose bodies name each other in a chain, so a chain of them doesn't nest; one more than 300 deep that can't be worked out that way, as in a long cycle, is `AG0000`. A function that needs its own result is `AG0090` at its name, at the one reached first. One a conformance uses whose body needs the conformance is the unmet-conformance error, `AG0095`, saying to write that function's result type.
+- `return` with a value in a function with a block and no result type is `AG0053`, and `?` or `fail` there is `AG0063`; each says what result type to write. A bare `None` or `[]` that's all a `=>` body gives is `AG0062` or `AG0064`, and a body that only gives `Error(e)` is `AG0085`, each asking for the result type. A bodiless function with no result type is a syntax error, `AG0001`.
+- The compiler written in Silver gives a block with no result type `Unit`; a result left out after `=>` is unknown to its callers there, as one written with an interface's name is, until its typed bodies work results out.
 - A lambda or nested `def` reading a `mutable val` or mutable parameter captures its value as it is when the closure is made, which for a nested `def` is where it's declared (decided, 7 December 2026: a `def` reading a mutable that changes after it is declared sees the value at the declaration). Writing one there, a call whose receiver it is included, is `AG0037`.
 - A nested function can call itself and those declared before it, but not one declared after it.
 - An `opEquals`, `opHash` or `opString` for `Ref` isn't used.
