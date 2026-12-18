@@ -205,6 +205,8 @@ private final class TypeChecker
     /// What was found by work that an attempt set off but isn't part of it, as checking another
     /// function's body to learn its result is, held until no attempt can take it back.
     private Found _aside;
+    /// What working out a result or constant type before any body reported, until checking reaches it.
+    private Diagnostic[][SymbolId] _heldBack;
     /// The blocks whose statements have been typed, which is done once however often the block's
     /// value is tried, each by what its statements read from around them.
     private Around[Id!Expr] _statementsTyped;
@@ -1556,6 +1558,7 @@ private final class TypeChecker
 
     private void checkConstant(const ConstDecl constant, string moduleName)
     {
+        releaseHeldBack(SymbolId(constant.id));
         if (constant.type is null) return settleConstant(constant.id);
         auto type = _typing.symbolTypes[SymbolId(constant.id)];
         auto reported = _collector.diagnostics.length;
@@ -1727,6 +1730,7 @@ private final class TypeChecker
     private void checkFunction(const FunctionDecl func)
     {
         _remembered = null;
+        releaseHeldBack(SymbolId(func.id));
         if (func.id in _resolutions.resultFloors)
         {
             settleResult(func.id);
@@ -1757,6 +1761,16 @@ private final class TypeChecker
         apart(() => workOutResult(f, *floors));
     }
 
+    /// Reports what working out `symbol`'s type before any body reported.
+    private void releaseHeldBack(SymbolId symbol)
+    {
+        if (auto held = symbol in _heldBack)
+        {
+            foreach (diagnostic; *held) _collector.report(diagnostic);
+            _heldBack.remove(symbol);
+        }
+    }
+
     /// What's reported when working out `what` would nest too deeply in others being worked out.
     private static string tooDeep(string what)
     {
@@ -1768,7 +1782,8 @@ private final class TypeChecker
     /// from a body or an initializer, after those it names, so that one seldom needs another
     /// worked out inside it and a long chain of them doesn't nest. One in a cycle of two or more,
     /// or that names one that is, is left to where it's first needed, which decides where the cycle
-    /// is reported; one that names only itself is reported at itself whoever needs it first.
+    /// is reported; one that names only itself is reported at itself whoever needs it first. What
+    /// working one out reports is held back until checking reaches it, to keep the source's order.
     private void settleInOrder(R)(R modules)
     {
         SymbolId[] nodes;
@@ -1836,11 +1851,13 @@ private final class TypeChecker
                 auto bad = component.length > 1 || component.any!(m => usesOf(m).any!(u => tainted.get(u, false)));
                 foreach (m; component) tainted[m] = bad;
                 if (bad) continue;
+                auto reported = _collector.diagnostics.length;
                 node.match!(
                     (const Id!FunctionDecl f) => settleResult(f),
                     (const Id!ConstDecl c) => settleConstant(c),
                     (_) {},
                 );
+                if (_collector.diagnostics.length > reported) _heldBack[node] = _collector.dropAfter(reported).dup;
             }
         }
     }
