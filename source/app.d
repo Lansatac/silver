@@ -5,10 +5,7 @@ extern (C) __gshared bool rt_cmdline_enabled = false;
 
 int main(string[] args)
 {
-    import std.exception : ErrnoException;
-    import std.stdio : stdout, StdioException;
-
-    import silver.runtime.outputerror : systemError;
+    import silver.interpreter.stack : runOnLargeStack;
 
     // A write to a closed pipe then fails with EPIPE, which is reported, rather than killing the process.
     version (Posix)
@@ -17,6 +14,20 @@ int main(string[] args)
 
         signal(SIGPIPE, SIG_IGN);
     }
+    // The checker recurses as deep as a program's declarations nest, so the work has the same
+    // large stack on every system rather than the main thread's, which is 8 MB on Linux.
+    int status;
+    runOnLargeStack(() { status = runAndFlush(args); });
+    return status;
+}
+
+private int runAndFlush(string[] args)
+{
+    import std.exception : ErrnoException;
+    import std.stdio : stdout, StdioException;
+
+    import silver.runtime.outputerror : systemError;
+
     // What the tool itself writes (a test report, a listing of Core) to a standard output that can't be written
     // ends it as a failed write of a program's would. An error from anything else is left to be what it was.
     int status;

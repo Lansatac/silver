@@ -54,8 +54,8 @@
 			"preGenerateCommands-windows": ["\"$DUB\" build :stampversion --root=\"$PACKAGE_DIR.\" && \"$PACKAGE_DIR.\\build\\stampversion.exe\" \"$PACKAGE_DIR.\\generated\\version.txt\" \"$PACKAGE_DIR.\""],
 			"dependencies": {
 				"fluent-asserts": "~>2.1"
-			}
+			},
+			"lflags-windows": ["/STACK:67108864"]
 		}
-	],
-	"lflags-windows": ["/STACK:67108864"]
+	]
 }
