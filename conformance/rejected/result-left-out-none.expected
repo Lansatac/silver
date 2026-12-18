@@ -1,0 +1,1 @@
+AG0062: `nothing` returns this `None`, which doesn't say what type it is; write `nothing`'s result type

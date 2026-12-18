@@ -1,0 +1,6 @@
+// After a block and no result type, a function returns Unit, so a last value is left unused.
+def answer() { 42 }
+
+def main() {
+    answer()
+}

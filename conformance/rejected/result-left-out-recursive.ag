@@ -1,0 +1,6 @@
+// A function that calls itself writes its result type.
+def fact(n: Int) => if n == 0 => 1 else n * fact(n - 1)
+
+def main() {
+    printl(fact(3))
+}

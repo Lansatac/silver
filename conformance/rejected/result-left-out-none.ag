@@ -1,0 +1,6 @@
+// `None` with nothing expected of it doesn't say its type, so the result type is written.
+def nothing() => None
+
+def main() {
+    printl(nothing())
+}

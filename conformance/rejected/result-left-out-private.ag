@@ -1,0 +1,7 @@
+// A public function whose body gives a private type is an error at its name.
+private type Secret(code: Int)
+
+def reveal() => Secret(1)
+
+def main() {
+}

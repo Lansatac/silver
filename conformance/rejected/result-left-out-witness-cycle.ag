@@ -1,0 +1,12 @@
+// A function a conformance uses whose body needs that conformance writes its result type.
+interface Shows { def show(v: Self): String }
+
+type P(x: Int)
+conform P: Shows
+def show(p: P) => say(p)
+
+def say<T: Shows>(x: T) => show(x)
+
+def main() {
+    printl(say(P(3)))
+}

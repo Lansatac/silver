@@ -1,0 +1,1 @@
+AG0001: A function of an interface has no body to give its result type, so it writes it, as `: Unit`

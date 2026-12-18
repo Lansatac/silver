@@ -1,0 +1,13 @@
+// A conformance's function can leave its result type out; its result is worked out from its
+// body when the conformance is found, and held to what the interface needs.
+interface Shows { def show(v: Self): String }
+
+type P(x: Int)
+conform P: Shows
+def show(p: P) => "P{p.x}"
+
+def say<T: Shows>(x: T) => show(x)
+
+def main() {
+    printl(say(P(3)))
+}

@@ -1,0 +1,7 @@
+// A public constant whose initializer gives a private type is an error at its name.
+private type Secret(code: Int)
+
+val secret = Secret(1)
+
+def main() {
+}

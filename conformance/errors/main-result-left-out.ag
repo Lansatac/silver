@@ -1,0 +1,9 @@
+// `main` written with `=>` and no result type takes the type of what it calls, here an error union.
+type Failed(reason: String)
+
+def run(): Unit ! Failed {
+    printl("running")
+    fail Failed("bad")
+}
+
+def main() => run()

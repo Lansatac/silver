@@ -1,0 +1,68 @@
+// A function's result type can be left out: after a block it's Unit, and after `=>` it's the
+// expression's type, worked out wherever it's needed, whatever order the functions are in.
+
+def main() {
+    greet()
+    printl(greeting())
+    printl(twice(21))
+    printl(third())
+    printl(id(7))
+    printl(id("seven"))
+    printl(pair(1.5))
+    printl(show(1))
+    printl(show("a"))
+    printl(apply(twice, 4))
+    val f = twice
+    printl(f(5))
+    val g: (String) -> String = show
+    printl(g("b"))
+    printl(maybe(true))
+    printl(maybe(false))
+    printl(sum((3, 4)))
+    printl(block())
+    printl(total(2) ?? -1)
+    printl(total(-2) ?? -1)
+    nested()
+}
+
+def greet() {
+    printl("hi")
+}
+
+def greeting() => "bar"
+def twice(x: Int) => x * 2
+def third() => second() + 1
+def second() => first() * 2
+def first() => 20
+def id<T>(x: T) => x
+def pair<T>(x: T) => (x, x)
+def show(x: Int) => "int {x}"
+def show(x: String) => "string {x}"
+def apply(f: (Int) -> Int, x: Int): Int => f(x)
+def maybe(yes: Bool) => if yes => 1 else None
+def sum((a, b): (Int, Int)) => a + b
+def block() => {
+    val x = 6
+    x * 7
+}
+
+type Negative(value: Int)
+def checked(x: Int): Int ! Negative => if x < 0 => Error(Negative(x)) else x
+def doubled(x: Int) => checked(x)? * 2
+def total(x: Int) => match doubled(x) {
+    Ok(v) => Some(v)
+    Error(_) => None
+}
+
+def nested() {
+    def inc(x: Int) => x + 1
+    def say(x: Int) {
+        printl(inc(x))
+    }
+    say(1)
+    def deep() => {
+        val y = inc(2)
+        y * 3
+    }
+    printl(deep())
+}

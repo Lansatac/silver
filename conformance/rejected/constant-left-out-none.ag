@@ -1,0 +1,5 @@
+// `None` doesn't say its type, so a constant that is one writes it.
+val missing = None
+
+def main() {
+}

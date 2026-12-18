@@ -1,0 +1,7 @@
+// Constants with no type that need each other are a cycle.
+val a = b
+val b = a
+
+def main() {
+    printl(a)
+}
