@@ -3815,3 +3815,20 @@ unittest
     analyzedConstants("val a = b\nval b = a").shouldReport(DiagnosticCode.ConstantCycle, At("a", 2));
     analyzedConstants("val n = None").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
 }
+
+// Fails until working out results before bodies keeps the errors in the order of the source, as
+// they were before (on master, with an interface-named result too).
+@("errors in a body whose result is worked out from it come after those earlier in the source")
+unittest
+{
+    import std.algorithm : canFind, map;
+    import std.array : array, join;
+
+    foreach (result; ["", ": Range<Int>"])
+    {
+        auto a = analyzed("def main(): Unit {\n    val x: String = 1\n}\ndef f()" ~ result ~ " => {\n    val y: Bool = 2\n    1..3\n}");
+        auto messages = a.collector.diagnostics.map!(d => d.message).array;
+        assert(messages.length == 2, messages.join("\n"));
+        assert(messages[0].canFind("`String`") && messages[1].canFind("`Bool`"), messages.join("\n"));
+    }
+}
