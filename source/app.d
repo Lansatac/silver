@@ -5,8 +5,6 @@ extern (C) __gshared bool rt_cmdline_enabled = false;
 
 int main(string[] args)
 {
-    import silver.interpreter.stack : runOnLargeStack;
-
     // A write to a closed pipe then fails with EPIPE, which is reported, rather than killing the process.
     version (Posix)
     {
@@ -14,11 +12,19 @@ int main(string[] args)
 
         signal(SIGPIPE, SIG_IGN);
     }
-    // The checker recurses as deep as a program's declarations nest, so the work has the same
-    // large stack on every system rather than the main thread's, which is 8 MB on Linux.
-    int status;
-    runOnLargeStack(() { status = runAndFlush(args); });
-    return status;
+    // The checker recurses as deep as a program's declarations nest, so the work has a 512 MB stack
+    // on every system. On Windows the linker gives the main thread that much, only reserved; a
+    // thread's would be committed whole. Elsewhere the main thread has 8 MB, and a thread's stack
+    // takes memory only as it's used.
+    version (Windows) return runAndFlush(args);
+    else
+    {
+        import silver.interpreter.stack : runOnLargeStack;
+
+        int status;
+        runOnLargeStack(() { status = runAndFlush(args); });
+        return status;
+    }
 }
 
 private int runAndFlush(string[] args)
