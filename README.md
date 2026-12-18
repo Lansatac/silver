@@ -22,7 +22,7 @@ def parse(line: String): Shape ! BadInput {
     }
 }
 
-def area(shape: Shape): Float => match shape {
+def area(shape: Shape) => match shape {
     Circle(r) => pi * r * r
     Rect(w, h) => w * h
 }
@@ -71,7 +71,7 @@ Download the archive for your platform from the [latest release](https://github.
 Here's a program to try it out with:
 
 ```silver
-def main(): Unit {
+def main() {
     printl("Hello, world!")
 }
 ```
