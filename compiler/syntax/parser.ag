@@ -671,7 +671,12 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): NodeId
     val (params, firstPattern) = p&.parseParams()?
     p&.require(RightParen, "`)` or `,`")?
     val paramList = p&.make(Params, token(p, open), token(p, open), params)
-    val returnType = p&.parseTypeAnnotation()?
+    // Only a function with a body can leave its result type out, which then comes from the body.
+    val bodyNext = functionKind == RequiredDef && (at(p, FatArrow) || at(p, LeftBrace))
+    if !at(p, Colon) && functionKind != OrdinaryDef && !bodyNext {
+        fail SyntaxError(p.tokens.starts[name], tokenEnd(p.data, p.tokens, name), bodilessResult(functionKind))
+    }
+    val returnType = if at(p, Colon) => p&.parseTypeAnnotation()? else noNode
     if firstPattern != noNode && functionKind != OrdinaryDef {
         val message = if functionKind == RequiredDef
             => "A function of an interface says what a type has to have, so its parameters are names, not patterns"
@@ -695,6 +700,15 @@ private def parseFunction(mutable p: Parser, functionKind: FunctionKind): NodeId
             p&.make(RequiredFunction, name, token(p, start), [paramList, returnType])
         }
     }
+}
+
+private def bodilessResult(functionKind: FunctionKind): String {
+    val which = match functionKind {
+        NativeDef => "A `native def`"
+        IntrinsicDef => "An `intrinsic def`"
+        _ => "A function of an interface"
+    }
+    which ~ " has no body to give its result type, so it writes it, as `: Unit`"
 }
 
 // `=> expression` or a block, after a function's signature or a test's name.

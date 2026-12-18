@@ -361,7 +361,7 @@ private def declarationLines(d: Dump, node: NodeId): [String] {
         Test => {
             val testName = stringValue(d, testTitle(d.t, node))
             val literalSpan = extent(d, testTitle(d.t, node))
-            [decl(where, "(function {quoted("test " ~ testName)} {span(literalSpan)} kind=ordinary symbol=_ private=true typeParams=[] params=[] returns=(unit{span(literalSpan)}) body={dumpExpr(d, testBody(d.t, node))} test={quoted(testName)})")]
+            [decl(where, "(function {quoted("test " ~ testName)} {span(literalSpan)} kind=ordinary symbol=_ private=true typeParams=[] params=[] returns=(unit{span(literalSpan)}) body={dumpExpr(d, testBody(d.t, node))} block={bodyIsBlock(d.t, testBody(d.t, node))} test={quoted(testName)})")]
         }
         TypeDecl => {
             val typeParams = typeParamList(d, typeDeclTypeParams(d.t, node))
@@ -551,7 +551,9 @@ private def dumpFunction(d: Dump, node: NodeId, functionKind: String, symbol: St
         _ => (noNode, requiredParams(d.t, node), requiredResult(d.t, node), noNode)
     }
     val bodyText = if body == noNode => "_" else dumpBody(d, params, body)
-    "(function {quoted(text(d, token))} {span(tokenSpan(d, token))} kind={functionKind} symbol={symbol} private={isPrivate} typeParams={typeParamList(d, typeParams)} params={paramList(d, params)} returns={dumpType(d, returnType)} body={bodyText} test=_)"
+    val returns = if returnType == noNode => "_" else dumpType(d, returnType)
+    val block = body != noNode && bodyIsBlock(d.t, body)
+    "(function {quoted(text(d, token))} {span(tokenSpan(d, token))} kind={functionKind} symbol={symbol} private={isPrivate} typeParams={typeParamList(d, typeParams)} params={paramList(d, params)} returns={returns} body={bodyText} block={block} test=_)"
 }
 
 private def paramList(d: Dump, params: NodeId): String {
@@ -697,7 +699,9 @@ private def dumpStatement(d: Dump, node: NodeId): String {
         }
         Function => {
             val token = mainToken(d.t, node)
-            val lambda = "(lambda{span(where)} {paramList(d, functionParams(d.t, node))} {dumpType(d, functionResult(d.t, node))} {dumpBody(d, functionParams(d.t, node), functionBody(d.t, node))} {quoted(text(d, token))})"
+            val result = functionResult(d.t, node)
+            val returns = if result == noNode => "_" else dumpType(d, result)
+            val lambda = "(lambda{span(where)} {paramList(d, functionParams(d.t, node))} {returns} {dumpBody(d, functionParams(d.t, node), functionBody(d.t, node))} {quoted(text(d, token))} block={bodyIsBlock(d.t, functionBody(d.t, node))})"
             "(var {quoted(text(d, token))} {span(tokenSpan(d, token))} {lambda} _ mutable=false)"
         }
         NativeFunction => {
@@ -886,7 +890,7 @@ private def dumpExpr(d: Dump, node: NodeId): String {
         }
         Lambda => {
             val returnType = if lambdaResult(d.t, node) == noNode => "_" else dumpType(d, lambdaResult(d.t, node))
-            "(lambda{where} {paramList(d, lambdaParams(d.t, node))} {returnType} {dumpBody(d, lambdaParams(d.t, node), lambdaBody(d.t, node))} _)"
+            "(lambda{where} {paramList(d, lambdaParams(d.t, node))} {returnType} {dumpBody(d, lambdaParams(d.t, node), lambdaBody(d.t, node))} _ block=false)"
         }
         Match => {
             mutable val arms: [String] = []

@@ -236,7 +236,8 @@ type MemberType(name: String, of: TypeId, owned: Bool, fields: [FieldType])
 type RequiredType(name: String, params: [Parameter], result: TypeId?)
 
 // A declaration's written types resolved, as numbers in the type table; a result or a constant's type
-// is None where nothing is written. A function's `interfaceResult` is whether its result names an
+// is None where nothing is written, a function's result then being its body's, and one left out
+// after a block is `Unit`. A function's `interfaceResult` is whether its result names an
 // interface, whose type is then the body's; a type's `fields` are a sum's shared fields when it has
 // `members`; an alias's `target` has every alias in it followed, and is None for an `intrinsic alias`; in an interface's `requires` and
 // `functions`, `Self` is `SelfOf(item)`. `problems` are what's wrong with the declaration that its

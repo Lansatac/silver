@@ -509,3 +509,16 @@ test "each error records what the parser was reading at the top when it found it
         """)) ==
         ["def", "a"])
 }
+
+test "a function with a body can leave its result type out, and whether its body is a block says what that means" {
+    for (source, block) in [("def f() => 1", false), ("def f() \{ 1 }", true), ("def f()\n\{\n    1\n}", true),
+        ("def f() => \{ 1 }", false), ("def f() =>\n    \{ 1 }", false), ("def f() /* c */ \{ 1 }", true)] {
+        val t = parse(source)
+        expect(length(errors(t)) == 0, source)
+        expect(functionResult(t, nth(t, root(t), 0)) == noNode, source)
+        expect(bodyIsBlock(t, body(t)) == block, source)
+    }
+    for source in ["native def f()", "intrinsic def f()", "interface I \{ def f(x: Self) }"] {
+        expect(rejected(source), source)
+    }
+}

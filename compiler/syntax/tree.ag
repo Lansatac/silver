@@ -35,7 +35,7 @@ type NodeKind = NoNode
     // The name.
     | Name
     // A declaration's first token is `private` when it's written. A function's main token is its
-    // name; TypeParams?, Params, its result type, its body.
+    // name; TypeParams?, Params, its result type?, its body.
     | Function
     // A StringLiteral? for the symbol after `native`, Params, its result type.
     | NativeFunction
@@ -319,6 +319,19 @@ def functionParams(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 def functionResult(t: Tree, node: NodeId): NodeId => child(t, node, 2)
 
 def functionBody(t: Tree, node: NodeId): NodeId => child(t, node, 3)
+
+// Whether a Function's or Test's body is a block rather than `=>` and an expression, which with
+// no result type makes a function's result `Unit`.
+def bodyIsBlock(t: Tree, body: NodeId): Bool {
+    if kind(t, body) != Block {
+        return false
+    }
+    mutable val before = previousToken(t, firstToken(t, body))
+    while before >= 0 && tokenKind(t, before) == Newline {
+        before = previousToken(t, before)
+    }
+    before < 0 || tokenKind(t, before) != FatArrow
+}
 
 // A NativeFunction's StringLiteral?.
 def nativeSymbol(t: Tree, node: NodeId): NodeId => child(t, node, 0)
