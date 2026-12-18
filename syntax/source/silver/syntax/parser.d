@@ -477,7 +477,7 @@ private final class Parser
     {
         auto which = kind == FunctionKind.native ? "A `native def`" : kind == FunctionKind.intrinsic ? "An `intrinsic def`"
             : "A function of an interface";
-        return which ~ " has no body to give its result type, so it writes it, as `: Unit`";
+        return which ~ " has no body to give its result type, so write it after its parameters, as in `: Unit`";
     }
 
     /// `=> expression` or a block, after a function's signature or a test's name. `block` says which.

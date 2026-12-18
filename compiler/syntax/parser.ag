@@ -708,7 +708,7 @@ private def bodilessResult(functionKind: FunctionKind): String {
         IntrinsicDef => "An `intrinsic def`"
         _ => "A function of an interface"
     }
-    which ~ " has no body to give its result type, so it writes it, as `: Unit`"
+    which ~ " has no body to give its result type, so write it after its parameters, as in `: Unit`"
 }
 
 // `=> expression` or a block, after a function's signature or a test's name.

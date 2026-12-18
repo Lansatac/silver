@@ -1,1 +1,1 @@
-AG0001: A `native def` has no body to give its result type, so it writes it, as `: Unit`
+AG0001: A `native def` has no body to give its result type, so write it after its parameters, as in `: Unit`
