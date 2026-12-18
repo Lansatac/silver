@@ -20,6 +20,7 @@ import silver.sema.hooks : checkTypeHooks;
 import silver.sema.recursion;
 import silver.sema.type;
 import silver.sema.resolve;
+import silver.sema.stack : stackNearlyFull;
 import silver.sema.table : journal, SideTable;
 import silver.sema.typing;
 
@@ -175,10 +176,6 @@ private final class TypeChecker
     private string[Id!ConstDecl] _untypedConstants;
     /// Those whose type has been started on.
     private bool[Id!ConstDecl] _constantsStarted;
-    /// How many result and constant types are being worked out, each inside the last.
-    private size_t _settling;
-    /// How many can be, before the compiler's own stack could run out.
-    private enum settlingLimit = 300;
     /// The functions bounds supply that an earlier bound of the same function supplies already,
     /// by the earlier one.
     private Id!FunctionDecl[Id!FunctionDecl] _repeatedBounds;
@@ -1045,14 +1042,12 @@ private final class TypeChecker
         _constantsStarted[c] = true;
         apart(() {
             auto constant = _resolutions.declarations.constants[c];
-            if (_settling >= settlingLimit)
+            if (stackNearlyFull())
             {
                 _collector.reportError(DiagnosticCode.CompilerFailure, constant.nameSpan, tooDeep("`%s`'s type".format(constant.name)));
                 _unevaluable[c] = true;
                 return;
             }
-            _settling++;
-            scope (exit) _settling--;
             auto reported = _collector.diagnostics.length;
             auto type = _types.error;
             if (requireConstantExpr(constant.value))
@@ -1765,14 +1760,15 @@ private final class TypeChecker
     /// What's reported when working out `what` would nest too deeply in others being worked out.
     private static string tooDeep(string what)
     {
-        return ("The compiler doesn't handle this yet: working out %s needs more than %s other result or constant types "
-            ~ "worked out first, each inside the last; write it out").format(what, settlingLimit);
+        return ("The compiler doesn't handle this yet: working out %s needs more other result or constant types "
+            ~ "worked out first, each inside the last, than its stack has room for; write it out").format(what);
     }
 
     /// Works out, before any body is checked, each result type and constant type that's worked out
     /// from a body or an initializer, after those it names, so that one seldom needs another
-    /// worked out inside it and a long chain of them doesn't nest. One in a cycle of them, or that
-    /// names one that is, is left to where it's first needed, which is where the cycle is reported.
+    /// worked out inside it and a long chain of them doesn't nest. One in a cycle of two or more,
+    /// or that names one that is, is left to where it's first needed, which decides where the cycle
+    /// is reported; one that names only itself is reported at itself whoever needs it first.
     private void settleInOrder(R)(R modules)
     {
         SymbolId[] nodes;
@@ -1826,7 +1822,6 @@ private final class TypeChecker
                     continue;
                 }
                 auto node = frame.node;
-                auto uses = frame.uses;
                 frames.length--;
                 if (frames.length > 0) low[frames[$ - 1].node] = min(low[frames[$ - 1].node], low[node]);
                 if (low[node] != index[node]) continue;
@@ -1838,8 +1833,7 @@ private final class TypeChecker
                     stack.length--;
                 }
                 while (component[$ - 1] != node);
-                auto bad = component.length > 1 || uses.canFind(node)
-                    || component.any!(m => usesOf(m).any!(u => tainted.get(u, false)));
+                auto bad = component.length > 1 || component.any!(m => usesOf(m).any!(u => tainted.get(u, false)));
                 foreach (m; component) tainted[m] = bad;
                 if (bad) continue;
                 node.match!(
@@ -1878,15 +1872,13 @@ private final class TypeChecker
             case ResultState.waiting:
                 break;
         }
-        if (_settling >= settlingLimit)
+        if (stackNearlyFull())
         {
             _collector.reportError(DiagnosticCode.CompilerFailure, func.nameSpan, tooDeep("`%s`'s result type".format(func.name)));
             _typing.symbolTypes[SymbolId(f)] = _types.function_(signature.params, _types.error, signature.mutables);
             _resultStates[f] = ResultState.settled;
             return;
         }
-        _settling++;
-        scope (exit) _settling--;
         _resultStates[f] = ResultState.working;
         auto result = inferReturn(*func.body, siteOf(f), false,
             Floored(signature.ret, floors, "`%s` returns".format(func.name)), func.returnType is null ? func.name : null);
