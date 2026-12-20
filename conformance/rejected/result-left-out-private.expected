@@ -1,0 +1,1 @@
+AG0039: `Secret` is private, so it can't appear in a public function's signature, and `reveal` returns `Secret`; make `reveal` private or `Secret` public

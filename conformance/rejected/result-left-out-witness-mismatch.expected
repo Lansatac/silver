@@ -1,0 +1,1 @@
+AG0095: `P` can't be a `Shows`: `show(P)` returns `Int`, where `String` is needed

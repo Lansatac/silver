@@ -1,0 +1,1 @@
+AG0027: `main` must return `Unit`, or `Unit ! E` for an error type `E`

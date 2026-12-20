@@ -1,0 +1,1 @@
+AG0095: `P` can't be a `Shows`: a function it would use works out its result type from its body, which needs this conformance already; write that function's result type

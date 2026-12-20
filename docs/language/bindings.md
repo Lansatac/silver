@@ -40,11 +40,11 @@ val origin: Point = Point(0, 0)
 val primes: [Int] = sieve(100)
 ```
 
-A constant has a lowercase name, a required type annotation, and is reached like a function (`limit`, `some.module.limit`). Top-level bindings can't be mutable. Constants may refer to each other in any order, but not in a [cycle](compile-time.md#cycles). The values a marker gives its sum's [shared fields](user-types.md#shared-fields) are constants too.
+A constant has a lowercase name and an optional type annotation, and is reached like a function (`limit`, `some.module.limit`). Top-level bindings can't be mutable. Constants may refer to each other in any order, but not in a [cycle](compile-time.md#cycles). The values a marker gives its sum's [shared fields](user-types.md#shared-fields) are constants too.
 
 A constant's value is [worked out at compile time](compile-time.md) under the same rules as at runtime, so anything that would panic is a compile error. Its initializer is any expression that doesn't reach outside the program, and can call any function. Its type is [any type whose values can't change](compile-time.md#what-a-constant-can-be): not a function, a `Ref` or a native type with no fields, or a type holding one.
 
-A literal adapts to the type it's given for, as `Color(245, ...)` makes `UInt8`s, and a value is promoted into an option or a sum as anywhere.
+A literal adapts to the type it's given for, as `Color(245, ...)` makes `UInt8`s, and a value is promoted into an option or a sum as anywhere. Without an annotation the constant's type is its initializer's, as for a `val` in a function: `val limit = 100` is an `Int`, and `val small: UInt8 = 100` is how to have a `UInt8`. A public constant whose initializer gives a private type is an error, as writing that type would be.
 
 A constant is [one value](compile-time.md#one-value) like any other: each use is that value, compared and printed structurally. It isn't a pattern: a lowercase name in a pattern binds what arrives, whatever constant has that name.
 
@@ -87,6 +87,7 @@ Type `[Card]` has no member named `handSize`
 
 [Compile-time evaluation](compile-time.md) isn't built, so a constant is narrower than described above:
 
+- With no annotation, its type is worked out from its initializer where it's first needed, so constants can name each other in any order. A cycle of them is `AG0060`, and a public one whose initializer gives a private type is `AG0039` at its name. The compiler written in Silver gives such a constant no type yet.
 - Its type can be `Bool`, an integer type, `Char`, `Float`, `Float32`, `String` or `Unit`, or a product, a marker, a sum, a tuple or an option, when every type inside it can be a constant's too. A [native type with fields](native.md) is a product here, and an instance of a generic type, as `Box<Int>`, is allowed. A type that is or holds an array, a dictionary or an error union can't be a constant's (`AG0035`), even when the value written has none of them: `type Shape = Polygon(points: [Int]) | Circle(radius: Float)` can't be, though `Circle(1.0)` holds no array.
 - Its initializer is built from literals, parentheses and other constants, by name or qualified; a type's constructor called with constants, and a marker's name; a tuple of constants, `None` and `Some(...)`; a field of a constant, or of a field of one, as `origin.x` or `segment.to.y`, and a shared field of a marker, as `Mercury.radius`, but not a field of a value built in place, as `Point(1, 2).x`; and unary and binary operators and string interpolation, on `Bool`s, numbers, `String`s and `Unit`. Anything else is `AG0059`: a function call, a conversion, `with`, `if`, `match`, a block, `is`, and an operator on another type or one that calls an operator function, so `origin == Point(0, 0)` and `"{origin}"` aren't constants.
 - A cycle is found from the names an initializer mentions, whether or not they'd be reached, so `val on: Bool = false && on` is a cycle (`AG0060`). The cycle rule takes a marker's shared-field values a marker at a time: `Mercury(Earth.mass, 1.0) | Earth(Mercury.radius, 2.0)` is a cycle.

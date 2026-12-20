@@ -22,7 +22,7 @@ def parse(line: String): Shape ! BadInput {
     }
 }
 
-def area(shape: Shape): Float => match shape {
+def area(shape: Shape) => match shape {
     Circle(r) => pi * r * r
     Rect(w, h) => w * h
 }
@@ -50,7 +50,7 @@ If one of the lines were `"rect 1 x"`, `?` would pass the error up to `main`, an
 ## What Silver is like
 
 - **Immutable by default.** A `val` can't change, and neither can anything inside it. Changing something takes `mutable val`, so the places where state changes are easy to find. Arrays, dictionaries and user types are values, so changing one never changes another binding's copy. Sharing state takes a `Ref<T>`, which is the one exception, and its type says so.
-- **No null, no exceptions.** A value that might be missing is an option, `T?`. An operation that can fail returns an error union, `T ! E`, where `E` is a type you declare. `?` passes the failure up to the caller, `??` substitutes a fallback, and `!` says the failure can't happen (the program panics if it does). The signature of a function tells you everything that can go wrong.
+- **No null, no exceptions.** A value that might be missing is an option, `T?`. An operation that can fail returns an error union, `T ! E`, where `E` is a type you declare. `?` passes the failure up to the caller, `??` substitutes a fallback, and `!` says the failure can't happen (the program panics if it does). A function's type tells you everything that can go wrong.
 - **Ranges are first class.** `map`, `filter`, `take`, `zip` and the other adapters are lazy: each item goes through the whole chain before the next one starts, and no intermediate arrays are made. `for` steps through any range, including ones you define yourself.
 - **Types are declared in one line.** Products, sums and markers are compared and printed by their structure, and `match` checks that every case is covered. `with` makes a copy with some fields changed.
 - **Interfaces are checked at compile time.** An interface is a set of function signatures. Ordinary functions satisfy it, and a `conform` declaration says that a type does, even a type from another package. Generic code bounded by an interface is checked when it's written, not when it's used.
@@ -71,7 +71,7 @@ Download the archive for your platform from the [latest release](https://github.
 Here's a program to try it out with:
 
 ```silver
-def main(): Unit {
+def main() {
     printl("Hello, world!")
 }
 ```

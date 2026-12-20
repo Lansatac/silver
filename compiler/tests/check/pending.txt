@@ -55,6 +55,9 @@ rejected/shared-type-array-tuples-crossed
 rejected/shared-type-array-values-differ
 rejected/shared-type-dictionary-keys-differ
 rejected/shared-type-match-arms-differ
+# A `return`'s value against the function's result, here `Unit` after a block with none written,
+# which isn't reported with `: Unit` written either.
+rejected/result-left-out-return-value
 #
 # Generic calls, bounds and lambdas (silver-ynm4.8).
 rejected/argument-count-value
@@ -114,6 +117,15 @@ rejected/interface-floor-returns-other-error
 rejected/interface-floor-shape
 rejected/generic-growing-call
 rejected/if-type-impossible
+# A result left out after `=>`, which is the body's type as an interface-named result is: `main`'s
+# and a public function's are checked once it's worked out.
+rejected/result-left-out-main
+rejected/result-left-out-private
 
 # Type arguments written on a field read through `?.`, which a field takes none of, as with `.`.
 rejected/safe-member-type-arguments-field
+
+# A constant's type left out, which is its initializer's (silver-ynm4.13): a use of it and a public
+# one whose type is private.
+rejected/constant-left-out-literal
+rejected/constant-left-out-private

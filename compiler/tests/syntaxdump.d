@@ -289,9 +289,10 @@ string dumpParam(Param p) => "(param %s %s %s mutable=%s apart=%s)".format(quote
 
 string dumpFunction(FunctionDecl f)
 {
-    return "(function %s %s kind=%s symbol=%s private=%s typeParams=%s params=%s returns=%s body=%s test=%s)".format(
+    return "(function %s %s kind=%s symbol=%s private=%s typeParams=%s params=%s returns=%s body=%s block=%s test=%s)".format(
         quoted(f.name), at(f.nameSpan), f.kind, optionalString(f.symbol), f.isPrivate, each(f.typeParams, &dumpTypeParam),
-        each(f.params, &dumpParam), dumpType(f.returnType), optional(f.body, &dumpExpr), optionalString(f.testName));
+        each(f.params, &dumpParam), optional(f.returnType, &dumpType), optional(f.body, &dumpExpr), f.blockBody,
+        optionalString(f.testName));
 }
 
 string dumpType(TypeExpr t)
@@ -358,8 +359,8 @@ string dumpExpr(Expr e)
         (WithExpr w) => "(with%s %s %s)".format(where, dumpExpr(*w.object), each(w.updates, &dumpUpdate)),
         (MatchExpr m) => "(match%s %s %s)".format(where, dumpExpr(*m.subject), each(m.arms, &dumpArm)),
         (IsExpr i) => "(is%s %s %s)".format(where, dumpExpr(*i.value), dumpPattern(*i.pattern)),
-        (Lambda l) => "(lambda%s %s %s %s %s)".format(where, each(l.params, &dumpParam), optional(l.returnType, &dumpType),
-            dumpExpr(*l.body), optionalString(l.name)),
+        (Lambda l) => "(lambda%s %s %s %s %s block=%s)".format(where, each(l.params, &dumpParam), optional(l.returnType, &dumpType),
+            dumpExpr(*l.body), optionalString(l.name), l.blockBody),
         (OkExpr o) => "(ok%s %s)".format(where, dumpExpr(*o.value)),
         (ErrorExpr x) => "(error%s %s)".format(where, dumpExpr(*x.value)),
         (AssertExpr a) => "(assert%s %s)".format(where, dumpExpr(*a.operand)),

@@ -1,0 +1,6 @@
+// `[]` with nothing expected of it doesn't say its type, so the result type is written.
+def none() => []
+
+def main() {
+    printl(none())
+}

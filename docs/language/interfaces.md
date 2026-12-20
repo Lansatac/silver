@@ -365,7 +365,7 @@ def bad(xs: [Int]): Range<Int> => length(xs)    // error in bad: an Int isn't a 
 - A function that needs its own result, by calling itself or a function that calls it, writes the type out. Another function of the same name isn't the function itself.
 - Only a function with a body has a type to take: a `native def` writes its result type out.
 - A lambda's and a nested `def`'s result type can be written this way too.
-- Every other result type is still written in full.
+- Every other result type is written in full, or [left out](functions.md#declarations).
 
 ### Only in a signature
 
@@ -405,4 +405,4 @@ Declared conformance is built as described above, except what needs packages and
 - Beside an interface name in a result type, a literal has its default type, since nothing but the interface is there to say otherwise. `def f(xs: [Int]): (Float, Range<Int>) => (1, xs)` is a mismatch; `(1.0, xs)` and `[1.0, 2.0]` are how to write them, and the error says so. The errors of an error union aren't beside it in this sense: they're written out, and a literal in an `Error` adapts to them.
 - `Ok(None)` and `Ok([])` under an interface name are errors even where another branch says what the type is, since the `Ok` has to have a type of its own.
 - A private alias for a public type doesn't count as private in what a public function returns through an interface name, since the result's type is the type the alias names.
-- When two functions need each other's result, the error is at the result type of the one reached first, and doesn't name the other.
+- When two functions need each other's result, the error is at the result type of the one reached first, or at its name when its result type is left out, and doesn't name the other.

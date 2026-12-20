@@ -1,0 +1,2 @@
+// `main` with `=>` and no result type takes its body's type, which has to be Unit.
+def main() => 5

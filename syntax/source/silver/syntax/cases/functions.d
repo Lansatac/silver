@@ -14,7 +14,14 @@ immutable Case[] functions = [
         "(def h (p: Int, q: Int): Int (block (val z p) => (Add z q)))",
         "(def k (): Int 1)",
     ]),
-    rejectsDeclaration("def a() => 1"), // the return type is required
+    // The result type can be left out of a function with a body.
+    declaresAs("def a() => 1", "(def a () 1)"),
+    declaresAs("def a() { 1 }", "(def a () (block => 1))"),
+    declaresAs("def a(x: Int)\n{\n    x\n}", "(def a (x: Int) (block => x))"),
+    declaresAs("def a() => {\n    1\n}", "(def a () (block => 1))"),
+    declaresAs("def a((w, h): (Int, Int)) => w", "(def a (parameter.0: (Int, Int)) (block (val (w, h) parameter.0) => w))"),
+    parsesAs("def a() { }", "(val a (lambda () (block)))"),
+    parsesAs("def a() => 1", "(val a (lambda () 1))"),
     declaresAs("def a(mutable x: Int): Int => x", "(def a (mutable x: Int): Int x)"),
     declaresAs("def a(y: Int, mutable x: Int, mutable z: Int): Unit { }", "(def a (y: Int, mutable x: Int, mutable z: Int): Unit (block))"),
     declaresAs("def a(mutable\n    x: Int): Int => x", "(def a (mutable x: Int): Int x)"),
@@ -24,6 +31,9 @@ immutable Case[] functions = [
     declaresAs("native def print(value : String) : Unit", "(native def print (value: String): Unit)"),
     declaresAs("native def now() : Int", "(native def now (): Int)"),
     rejectsDeclaration("native def f() : Int => 1"), // natives have no body
+    rejectsDeclaration("native def f()"), // nor a result type to take from one
+    rejectsDeclaration("intrinsic def f()"),
+    rejectsDeclaration("interface I { def f(x: Self) }"),
     rejectsDeclaration("native val a = 1"),
 
     declaresAs("def a() : Int {\n    return 1\n}", "(def a (): Int (block => (return 1)))"),

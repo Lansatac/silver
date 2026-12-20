@@ -126,6 +126,17 @@ def resultsOnly<X>(db: Db<Tables<X>>, iface: ItemId, h: InterfaceHeader): [Bool]
 
 private def missing(): Written => Written(WMissing, "", "", [], [], 0, 0)
 
+// A function's result type as written, where one left out after a block is `Unit`, and one left
+// out after `=>` is missing, to be worked out from the body.
+private def writtenResult(t: Tree, n: NodeId): Written {
+    val result = functionResult(t, n)
+    if result == noNode && kind(t, n) == Function && bodyIsBlock(t, functionBody(t, n)) {
+        val name = mainToken(t, n)
+        return Written(WUnit, "", "", [], [], tokenStart(t, name), tokenEnd(t, name))
+    }
+    written(t, result)
+}
+
 private def written(t: Tree, n: NodeId): Written {
     if n == noNode {
         return missing()
@@ -216,7 +227,7 @@ private def computeDeclaration<X>(mutable db: Db<Tables<X>>, key: Int): Declarat
     val hidden = isPrivate(t, n)
     val d: Declaration = match k {
         Function | IntrinsicFunction => FunctionDeclaration(name, start, end, hidden, if k == Function => Ordinary else Intrinsic,
-            writtenParams(t, functionTypeParams(t, n)), writtenValues(t, functionParams(t, n)), written(t, functionResult(t, n)))
+            writtenParams(t, functionTypeParams(t, n)), writtenValues(t, functionParams(t, n)), writtenResult(t, n))
         NativeFunction => FunctionDeclaration(name, start, end, hidden, Native, [], writtenValues(t, functionParams(t, n)),
             written(t, functionResult(t, n)))
         TypeDecl | IntrinsicType => {

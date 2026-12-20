@@ -512,7 +512,9 @@ package final class Declarer
         {
             _typing.symbolTypes[SymbolId(param.id)] = params[i];
         }
-        auto returnType = resolveType(func.returnType);
+        // One left out is `Unit` after a block, and after `=>` it's worked out from the body when
+        // it's needed, which `error` stands for until then.
+        auto returnType = func.returnType !is null ? resolveType(*func.returnType) : func.blockBody ? _types.unit : _types.error;
         if (func.kind == FunctionKind.native || func.kind == FunctionKind.intrinsic)
         {
             foreach (param; func.params.filter!(p => p.mutable))

@@ -1339,15 +1339,6 @@ unittest
         .shouldReport(DiagnosticCode.ModuleIsNotAValue, At("geo", 2));
 }
 
-@("name resolution reports a constant with no type, at its name, and nothing else")
-unittest
-{
-    analyzed("val x = 1\ndef main(): Unit => ()").shouldReport(DiagnosticCode.MissingConstantType, At("x", 1));
-    // It has no type to compare a use with, and evaluating it can't add anything.
-    analyzed("val x = 1\nval y: String = x\ndef main(): Unit => ()")
-        .shouldReport(DiagnosticCode.MissingConstantType, At("x", 1));
-}
-
 @("name resolution accepts a constant of every primitive type")
 unittest
 {

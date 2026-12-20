@@ -209,6 +209,8 @@ struct Lambda
     /// For a nested `def`, its name and the local it's bound to, which its body can call.
     string name;
     Id!VarDecl self;
+    /// Whether it's a nested `def` whose body is a block rather than `=>` and an expression.
+    bool blockBody;
 }
 
 /// `()`, the only value of type Unit.
@@ -937,7 +939,8 @@ struct FunctionDecl
     Param[] params;
     /// null unless the kind is `ordinary`.
     Expr* body;
-    TypeExpr returnType;
+    /// null when it's left out, which only a function with a body can do.
+    TypeExpr* returnType;
     FunctionKind kind;
     /// The C symbol a native binds, which is its name unless `native("...")` gives another.
     string symbol;
@@ -945,6 +948,9 @@ struct FunctionDecl
     TypeParam[] typeParams;
     /// For a `test`, its name, which the function's own name can't be written as; otherwise null.
     string testName;
+    /// Whether the body is a block rather than `=>` and an expression, which with no result type
+    /// makes the result `Unit`.
+    bool blockBody;
 }
 
 enum FunctionKind
@@ -1271,8 +1277,8 @@ private string printSignature(const FunctionDecl f)
     import std.algorithm : map;
     import std.array : join;
 
-    return "(" ~ f.params.map!(p => (p.mutable ? "mutable " : "") ~ p.name ~ ": " ~ printTypeExpr(p.type)).join(", ") ~ "): "
-        ~ printTypeExpr(f.returnType);
+    return "(" ~ f.params.map!(p => (p.mutable ? "mutable " : "") ~ p.name ~ ": " ~ printTypeExpr(p.type)).join(", ") ~ ")"
+        ~ (f.returnType is null ? "" : ": " ~ printTypeExpr(*f.returnType));
 }
 
 @("Build and match a statement")

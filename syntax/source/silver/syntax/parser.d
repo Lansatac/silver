@@ -441,7 +441,12 @@ private final class Parser
         Stmt[] unpacks;
         auto params = parseParams(unpacks);
         expect(TokenKind.rightParen, "`)` or `,`");
-        auto returnType = parseTypeAnnotation();
+        TypeExpr* returnType;
+        if (at(TokenKind.colon)) returnType = boxed(parseTypeAnnotation());
+        else if (kind != FunctionKind.ordinary && !(kind == FunctionKind.required && (at(TokenKind.fatArrow) || at(TokenKind.leftBrace))))
+        {
+            throw error(spanOf(nameToken), bodilessResult(kind));
+        }
         if (unpacks.length > 0 && kind != FunctionKind.ordinary)
         {
             throw error(unpacks[0].span, kind == FunctionKind.required
@@ -450,26 +455,38 @@ private final class Parser
         }
 
         Expr* body;
+        bool blockBody;
         if (kind == FunctionKind.ordinary)
         {
-            body = boxed(takingApart(unpacks, parseBody()));
+            body = boxed(takingApart(unpacks, parseBody(blockBody)));
         }
         else if (kind == FunctionKind.required && (at(TokenKind.fatArrow) || at(TokenKind.leftBrace)))
         {
             auto bodyStart = at(TokenKind.fatArrow) ? tokens[pos + 1].start : here;
-            parseBody();
+            bool ignored;
+            parseBody(ignored);
             throw error(spanFrom(bodyStart), "A function of an interface has no body; it says what a type has to have");
         }
-        return FunctionDecl(ids.next!FunctionDecl, name, spanOf(nameToken), params, body, returnType, kind, symbol,
+        auto decl = FunctionDecl(ids.next!FunctionDecl, name, spanOf(nameToken), params, body, returnType, kind, symbol,
             false, typeParams);
+        decl.blockBody = blockBody;
+        return decl;
     }
 
-    /// `=> expression` or a block, after a function's signature or a test's name.
-    private Expr parseBody()
+    private static string bodilessResult(FunctionKind kind)
+    {
+        auto which = kind == FunctionKind.native ? "A `native def`" : kind == FunctionKind.intrinsic ? "An `intrinsic def`"
+            : "A function of an interface";
+        return which ~ " has no body to give its result type, so write it after its parameters, as in `: Unit`";
+    }
+
+    /// `=> expression` or a block, after a function's signature or a test's name. `block` says which.
+    private Expr parseBody(out bool block)
     {
         skipNewlineBefore(TokenKind.leftBrace);
         if (accept(TokenKind.fatArrow)) return parseExpression();
-        if (at(TokenKind.leftBrace)) return parseBlock();
+        block = at(TokenKind.leftBrace);
+        if (block) return parseBlock();
         throw failure("`=>` or a block");
     }
 
@@ -672,11 +689,13 @@ private final class Parser
         auto literal = parseStringLiteral();
         auto name = plainString(literal, "A test's name");
         auto nameSpan = literal.span;
-        auto body = parseBody();
+        bool block;
+        auto body = parseBody(block);
         auto unit = TypeExpr(ids.next!TypeExpr, nameSpan, TypeExprKind(UnitType()));
-        auto f = FunctionDecl(ids.next!FunctionDecl, "test " ~ name, nameSpan, null, boxed(body), unit,
+        auto f = FunctionDecl(ids.next!FunctionDecl, "test " ~ name, nameSpan, null, boxed(body), boxed(unit),
             FunctionKind.ordinary, null, true);
         f.testName = name;
+        f.blockBody = block;
         return f;
     }
 
@@ -1010,7 +1029,7 @@ private final class Parser
         }
         auto binding = ids.next!VarDecl;
         auto nested = Expr(ids.next!Expr, spanFrom(start),
-            ExprKind(Lambda(decl.params, boxed(decl.returnType), decl.body, decl.name, binding)));
+            ExprKind(Lambda(decl.params, decl.returnType, decl.body, decl.name, binding, decl.blockBody)));
         return Stmt(spanFrom(start), StmtKind(VarDecl(binding, decl.name, decl.nameSpan, nested, null, false)));
     }
 

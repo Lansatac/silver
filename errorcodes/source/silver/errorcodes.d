@@ -69,7 +69,7 @@ enum DiagnosticCode : string
     ShadowedDeclaration = "AG0031",
     TypeEmptyParens = "AG0032",
     DuplicateField = "AG0033",
-    MissingConstantType = "AG0034",
+    // AG0034, a constant with no type written, went when a constant's type could be left out.
     InvalidConstantType = "AG0035",
     JumpOutsideLoop = "AG0036",
     CapturedMutable = "AG0037",

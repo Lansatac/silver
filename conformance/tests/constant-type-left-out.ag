@@ -1,0 +1,36 @@
+// A constant's type can be left out, and is then its initializer's, a literal's being its
+// default: constants refer to each other in any order, and a function's body uses one.
+
+val twice = limit * 2
+val limit = 100
+val ratio = 1.5
+val name = "limit {twice}"
+val origin = Point(0, 0)
+val unit = Point(1, limit)
+val corner = (origin, unit.y)
+val found = Some(limit)
+val nothing: Int? = None
+val inverted = !on
+val on = true
+val first = 'a'
+val color = Red
+
+type Point(x: Int, y: Int)
+type Color = Red | Green
+
+def main() {
+    printl(limit)
+    printl(twice)
+    printl(ratio)
+    printl(name)
+    printl(origin)
+    printl(corner)
+    printl(found)
+    printl(nothing)
+    printl(inverted)
+    printl(first)
+    printl(color)
+    printl(bigger(limit))
+}
+
+def bigger(x: Int) => x + twice

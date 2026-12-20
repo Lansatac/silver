@@ -1,0 +1,7 @@
+// A function of an interface has no body to take its result type from.
+interface Shows {
+    def show(v: Self)
+}
+
+def main() {
+}

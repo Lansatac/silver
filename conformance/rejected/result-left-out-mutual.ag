@@ -1,0 +1,7 @@
+// Two functions that each need the other's result: the first one reached says so.
+def even(n: Int) => if n == 0 => true else odd(n - 1)
+def odd(n: Int) => if n == 0 => false else even(n - 1)
+
+def main() {
+    printl(even(4))
+}

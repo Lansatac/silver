@@ -974,8 +974,10 @@ private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutab
     val params = functionParams(cx.t, n)
     val (types, mutables, written) = db&.writtenParameters(cx, &c, params)
     val resultNode = functionResult(cx.t, n)
-    val writtenResult = if resultNode != noNode => db&.writtenAs(cx, &c, resultNode, true) else cx.unknown
-    // A result written with an interface's name is the body's type, which a later layer works out.
+    // One left out after a block is `Unit`, and after `=>` it's the body's type, as one written with
+    // an interface's name is, which a later layer works out.
+    val writtenResult = if resultNode != noNode => db&.writtenAs(cx, &c, resultNode, true)
+        else if bodyIsBlock(cx.t, functionBody(cx.t, n)) => cx.unit else cx.unknown
     val result = if namesInterface(db, writtenResult) => cx.unknown else writtenResult
     val of = if written && result != cx.unknown && functionTypeParams(cx.t, n) == noNode => db.tables&.typeNumber(FunctionOf(types, mutables, result))
         else cx.unknown

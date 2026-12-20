@@ -1,0 +1,8 @@
+// After a block and no result type, `return` takes no value.
+def answer() {
+    return 42
+}
+
+def main() {
+    answer()
+}

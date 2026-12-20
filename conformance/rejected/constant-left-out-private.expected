@@ -1,0 +1,1 @@
+AG0039: `Secret` is private, so it can't appear in a public constant's type, and `secret` is `Secret`; make `secret` private or `Secret` public

@@ -45,7 +45,8 @@
 			"postBuildCommands-posix": ["\"$PACKAGE_DIR./ship.sh\" silver silverc"],
 			"postBuildCommands-windows": ["\"$PACKAGE_DIR.\\ship.cmd\" silver.exe silverc.exe"],
 			"preGenerateCommands-posix": ["\"$DUB\" build :frontend --root=\"$PACKAGE_DIR.\""],
-			"preGenerateCommands-windows": ["\"$DUB\" build :frontend --root=\"$PACKAGE_DIR.\""]
+			"preGenerateCommands-windows": ["\"$DUB\" build :frontend --root=\"$PACKAGE_DIR.\""],
+			"lflags-windows": ["/STACK:536870912"]
 		},
 		{
 			"name": "unittest",
@@ -54,8 +55,8 @@
 			"preGenerateCommands-windows": ["\"$DUB\" build :stampversion --root=\"$PACKAGE_DIR.\" && \"$PACKAGE_DIR.\\build\\stampversion.exe\" \"$PACKAGE_DIR.\\generated\\version.txt\" \"$PACKAGE_DIR.\""],
 			"dependencies": {
 				"fluent-asserts": "~>2.1"
-			}
+			},
+			"lflags-windows": ["/STACK:67108864"]
 		}
-	],
-	"lflags-windows": ["/STACK:67108864"]
+	]
 }

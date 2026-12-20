@@ -1,0 +1,9 @@
+// A result worked out from the body is held to what the interface needs.
+interface Shows { def show(v: Self): String }
+
+type P(x: Int)
+conform P: Shows
+def show(p: P) => p.x
+
+def main() {
+}

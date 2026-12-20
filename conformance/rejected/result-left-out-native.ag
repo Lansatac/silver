@@ -1,0 +1,5 @@
+// A `native def` has no body to take its result type from.
+native def abs(x: Int32)
+
+def main() {
+}

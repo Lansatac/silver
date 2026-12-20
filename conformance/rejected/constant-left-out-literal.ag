@@ -1,0 +1,8 @@
+// A literal with no type written has its default type, so this constant is an Int.
+val small = 100
+
+def take(x: UInt8) => x
+
+def main() {
+    printl(take(small))
+}

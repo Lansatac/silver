@@ -1,0 +1,5 @@
+// A nested `def` that calls itself writes its result type too.
+def main() {
+    def count(n: Int) => if n == 0 => 0 else count(n - 1) + 1
+    printl(count(3))
+}
