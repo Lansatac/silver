@@ -932,3 +932,23 @@ test "an argument for a type parameter that another's bound gives isn't checked 
         """)
     expect(db&.problems(file) == [], "{db&.problems(file)}")
 }
+
+
+// The same holds for overloads: where any of those taking as many arguments has a bound that gives
+// the type parameter, the argument isn't what it is alone, and where none has, it is.
+test "an argument for overloads whose type parameter a bound gives isn't checked with nothing expected" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        interface Rng<T> { def nextOf(self: Self): T? }
+        type Bag<T>(items: [T])
+        def has<R: Rng<T>, T>(r: R, x: T): Bool => true
+        def has(): Bool => false
+        def show<T>(x: T): Unit {}
+        def show(): Unit {}
+        def a1(b: Bag<UInt64>): Bool => has(b, 18446744073709551615)
+        def a2(b: Bag<Int?>): Bool => has(b, None)
+        def a3(): Unit => show([1, "a"])
+        """)
+    expect(db&.problems(file) == ["AG0053 10:25"], "{db&.problems(file)}")
+}

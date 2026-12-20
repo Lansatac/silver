@@ -134,7 +134,7 @@ rejected/interface-floor-returns-other-error
 rejected/interface-floor-shape
 rejected/generic-growing-call
 rejected/if-type-impossible
-
+#
 # A result left out after `=>`, which is the body's type as an interface-named result is: `main`'s
 # and a public function's are checked once it's worked out.
 rejected/result-left-out-main

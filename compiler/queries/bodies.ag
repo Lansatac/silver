@@ -2647,8 +2647,10 @@ private def overloadedWant<X>(mutable db: Db<Tables<X>>, cx: Context, every: [En
 }
 
 // Whether a generic function's argument alone decides the type parameter its parameter is: the
-// parameter's type is the bare parameter, which no other parameter and not the result mentions. A
-// lambda is left to a later layer, which gives it its parameters.
+// parameter's type is the bare parameter, which no other parameter, not the result and no bound
+// mentions, and which has no bound of its own. A bound can give the parameter, as `R: Rng<T>` gives
+// `T` from the conformance chosen for `R`, and what a bound of its own asks of it is a later layer's.
+// A lambda is left to a later layer, which gives it its parameters.
 private def decidedAlone<X>(db: Db<Tables<X>>, cx: Context, item: ItemId, h: FunctionHeader, i: Int, a: NodeId): Bool {
     if kind(cx.t, a) == Lambda || h.interfaceResult {
         return false
@@ -2661,6 +2663,16 @@ private def decidedAlone<X>(db: Db<Tables<X>>, cx: Context, item: ItemId, h: Fun
         if j != i && contains(paramsIn(db, h.params[j].of, item), index) {
             return false
         }
+    }
+    for p in h.typeParams {
+        for bound in p.bounds {
+            if contains(paramsIn(db, bound, item), index) {
+                return false
+            }
+        }
+    }
+    if index < length(h.typeParams) && length(h.typeParams[index].bounds) > 0 {
+        return false
     }
     val result = h.result ?? return false
     !contains(paramsIn(db, result, item), index)
