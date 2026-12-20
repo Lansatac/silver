@@ -826,3 +826,24 @@ test "a tuple literal taken apart is checked element by element, each like its o
     expect(db&.problems(file) == ["AG0062 8:19"], "{db&.problems(file)}")
     expect(db&.hover(file, "f", "1", 1) == "UInt8", db&.hover(file, "f", "1", 1))
 }
+
+// types.md, "A type of its own": `(1, None)` has nothing to make it anything, so it gives the
+// elements beside it no type, and no type made of an unknown one is a candidate they all accept.
+test "a part with no type alone gives no candidate, so the parts beside it don't take a type from it" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(m: Int, c: Bool): Unit {
+            val a = [(1, None), (2, 3)]
+            val b = [(1, None), (2, m)]
+            val d = if c => (None, 1) else (m, 2.5)
+        }
+        """)
+    mutable val lines: [Int] = []
+    for d in db&.diagnostics(file) {
+        lines ~= [d.place.line]
+    }
+    expect(lines == [3, 4, 5], "{db&.problems(file)}")
+    // The `None` is what's wrong in the last, not the `2.5` of a part that's right.
+    expect(!contains(db&.problems(file), "AG0053 5:40"), "{db&.problems(file)}")
+}
