@@ -686,6 +686,25 @@ test "an else-if chain of blocks as a statement is typed in time in proportion t
     expect(long < short * 16 + 200, "{short}us for 32 arms and {long}us for 256")
 }
 
+// Forms `depth` deep whose parts share a type: `if`s as values in arms, arrays of arrays, and sums.
+def nestedForms(depth: Int): String {
+    val start = "module a\ndef f(k: Bool, n: Int): Unit \{\n    val a: Int? = "
+    val wrapped = repeated("if k => (", depth) ~ "n" ~ repeated(") else 1", depth)
+    val arrays = repeated("[", depth) ~ "1" ~ repeated("]", depth)
+    val sums = repeated("(", depth) ~ "n" ~ repeated(" + 1)", depth)
+    start ~ wrapped ~ "\n    val b = " ~ arrays ~ "\n    val c: Int? = " ~ sums ~ "\n}\n"
+}
+
+test "forms nested deep share a type in time in proportion to their depth" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", nestedForms(64))
+    expect(db&.problems(file) == [], "{db&.problems(file)}")
+    val short = bodyMicros(nestedForms(64))
+    val long = bodyMicros(nestedForms(256))
+    // Four times as deep should take about four times as long; 16 times is quadratic.
+    expect(long < short * 8 + 200, "{short}us at 64 levels and {long}us at 256")
+}
+
 test "a qualified name that's private to its module is reported as private" {
     mutable val db = newDatabase()
     _ = db&.add("a", "module a\nval x: Int = 1\nprivate val secret: Int = 2\n")

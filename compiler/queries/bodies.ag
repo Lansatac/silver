@@ -1468,6 +1468,8 @@ type Frame(locals: [Local], bound: [String])
 
 private def noFrame(): Frame => Frame([], [])
 
+private def isBare(f: Frame): Bool => length(f.locals) == 0 && length(f.bound) == 0
+
 // A part of a form: its node, and what it sees.
 type Part(node: NodeId, frame: Frame)
 
@@ -1511,6 +1513,9 @@ private def leaveFrame(mutable c: Checker, before: Int): Unit {
 }
 
 private def tryPart<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Part, want: Want): Tried {
+    if isBare(p.frame) {
+        return db&.tried(cx, &c, p.node, want)
+    }
     val before = c&.enterFrame(p.frame)
     val got = db&.tried(cx, &c, p.node, want)
     c&.leaveFrame(before)
@@ -1518,6 +1523,9 @@ private def tryPart<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checke
 }
 
 private def checkPart<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Part, want: Want): TypeId {
+    if isBare(p.frame) {
+        return db&.check(cx, &c, p.node, want)
+    }
     val before = c&.enterFrame(p.frame)
     val got = db&.check(cx, &c, p.node, want)
     c&.leaveFrame(before)
