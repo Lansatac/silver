@@ -309,8 +309,12 @@ private def writtenMember(t: Tree, m: NodeId): [WrittenMember] {
 
 // What a written type is resolved in: the item and its file, the type parameters in scope (the
 // item's own), the interface whose `Self` is in scope if one is, the aliases being followed when an
-// alias's type is being worked out (else empty), and whether a private type is an error here.
-type Scope(item: ItemId, file: FileId, params: [String], iface: ItemId?, following: [ItemId], public: Bool)
+// alias's type is being worked out, and whether a private type is an error here.
+type Scope(item: ItemId, file: FileId, params: [String], iface: ItemId?, following: Following?, public: Bool)
+
+// The aliases on a chain being followed: the one whose type is being worked out, and every one met
+// on the way to here, itself included.
+type Following(root: ItemId, on: Set<ItemId>)
 
 // Where an interface name may stand for a type: nowhere; as the whole type of a module-level `def`'s
 // parameter; inside a `def`'s result; or as the whole result, where the success side of an error
@@ -475,7 +479,7 @@ private def resolveNamed<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written,
         if shape.isIntrinsic {
             return db.tables&.typeNumber(NamedOf(e.item, "", shape.name, [], false))
         }
-        if length(scope.following) == 0 {
+        if scope.following == None {
             val target = db&.aliasType(e.item).of
             return target ?? db&.errorType()
         }
@@ -511,7 +515,7 @@ private def noArguments<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, 
 // interface is a type there only as the result of a lambda or a nested `def` (`asResult`).
 def bodyType<X>(mutable db: Db<Tables<X>>, item: ItemId, params: [String], t: Tree, n: NodeId, asResult: Bool): (TypeId?, [Problem]) {
     mutable val found = Found([], true, false, false, [:])
-    val scope = Scope(item, itemFile(db, item), params, None, [], false)
+    val scope = Scope(item, itemFile(db, item), params, None, None, false)
     val resolved = db&.resolveWritten(scope, written(t, n), if asResult => WholeResult else NoInterface, &found)
     (resolved, found.problems)
 }
@@ -526,14 +530,16 @@ def isType<X>(mutable db: Db<Tables<X>>, e: Entity): Bool {
 }
 
 // An alias's type worked out while following a chain of aliases, which `following` holds.
-private def follow<X>(mutable db: Db<Tables<X>>, item: ItemId, following: [ItemId], mutable found: Found): TypeId {
-    if contains(following, item) {
-        // Only an alias on the cycle names itself; one that leads into it is only unknown.
-        if following[0] == item {
-            found.cyclic = true
+private def follow<X>(mutable db: Db<Tables<X>>, item: ItemId, following: Following?, mutable found: Found): TypeId {
+    if val f = following {
+        if f.on.contains(item) {
+            // Only an alias on the cycle names itself; one that leads into it is only unknown.
+            if f.root == item {
+                found.cyclic = true
+            }
+            found.intoCycle = true
+            return db&.errorType()
         }
-        found.intoCycle = true
-        return db&.errorType()
     }
     if val known = found.followed[item] {
         found.cyclic = found.cyclic || known.cyclic
@@ -544,7 +550,11 @@ private def follow<X>(mutable db: Db<Tables<X>>, item: ItemId, following: [ItemI
         d: AliasDeclaration => d.target
         _ => return db&.errorType()
     }
-    val scope = Scope(item, itemFile(db, item), [], None, following ~ [item], false)
+    val on = match following {
+        Some(f) => Following(f.root, add(f.on, item))
+        None => Following(item, add(set<ItemId>(), item))
+    }
+    val scope = Scope(item, itemFile(db, item), [], None, Some(on), false)
     mutable val quiet = Found([], false, false, false, found.followed)
     val t = db&.resolve(scope, target, NoInterface, &quiet)
     found.followed = quiet.followed
@@ -556,7 +566,7 @@ private def follow<X>(mutable db: Db<Tables<X>>, item: ItemId, following: [ItemI
 
 private def computeAliasType<X>(mutable db: Db<Tables<X>>, key: Int): AliasTarget {
     mutable val found = Found([], false, false, false, [:])
-    val t = db&.follow(ItemId(key), [], &found)
+    val t = db&.follow(ItemId(key), None, &found)
     if found.intoCycle => AliasTarget(db&.errorType(), found.cyclic) else AliasTarget(t, false)
 }
 
@@ -574,7 +584,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, key: Int): Header? {
     val seen = !d.isPrivate && db&.fileInfo(file).companionOf == None
     match d {
         f: FunctionDeclaration => {
-            val scope = Scope(item, file, names(f.typeParams), None, [], seen)
+            val scope = Scope(item, file, names(f.typeParams), None, None, seen)
             val parameters = db&.typeParameters(scope, f.typeParams, None, &found)
             val hasBody = f.origin == Ordinary
             mutable val params: [Parameter] = []
@@ -594,7 +604,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, key: Int): Header? {
         }
         t: TypeDeclaration => {
             val own = names(t.typeParams)
-            val scope = Scope(item, file, own, None, [], seen && t.origin != Intrinsic)
+            val scope = Scope(item, file, own, None, None, seen && t.origin != Intrinsic)
             if t.origin != Intrinsic {
                 checkDeclaredName(scope, d, &found)
             }
@@ -628,7 +638,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, key: Int): Header? {
             if a.isIntrinsic {
                 return Some(AliasHeader(None, []))
             }
-            val scope = Scope(item, file, [], None, [], seen)
+            val scope = Scope(item, file, [], None, None, seen)
             checkDeclaredName(scope, d, &found)
             val target = db&.resolveWritten(scope, a.target, NoInterface, &found)
             if db&.aliasType(item).cyclic {
@@ -638,11 +648,11 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, key: Int): Header? {
             Some(AliasHeader(target, found.problems))
         }
         c: ConstantDeclaration => {
-            val of = db&.resolveWritten(Scope(item, file, [], None, [], seen), c.of, NoInterface, &found)
+            val of = db&.resolveWritten(Scope(item, file, [], None, None, seen), c.of, NoInterface, &found)
             Some(ConstantHeader(of, found.problems))
         }
         i: InterfaceDeclaration => {
-            val scope = Scope(item, file, names(i.typeParams), Some(item), [], seen)
+            val scope = Scope(item, file, names(i.typeParams), Some(item), None, seen)
             checkDeclaredName(scope, d, &found)
             val parameters = db&.typeParameters(scope, i.typeParams, Some("An interface's type parameter can't have a bound"), &found)
             val requires = db&.interfacesOf(scope, i.requires, &found)
@@ -678,7 +688,7 @@ private def names(ps: [WrittenParam]): [String] {
 
 private def conformanceHeader<X>(mutable db: Db<Tables<X>>, item: ItemId, file: FileId, d: ConformDeclaration, mutable found: Found): Header? {
     val declared = names(d.typeParams)
-    val scope = Scope(item, file, declared, None, [], false)
+    val scope = Scope(item, file, declared, None, None, false)
     val parameters = db&.typeParameters(scope, d.typeParams,
         Some("A conformance's type parameter takes its bounds in `when`, as `conform<T> Box<T>: Json when T: Json`"), &found)
     val conforming = db&.resolve(scope, d.conforming, NoInterface, &found)
@@ -737,17 +747,21 @@ private def fieldTypes<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [WrittenV
     out
 }
 
-// Each written type as an interface, as a bound or a conformance names them.
+// Each written type as an interface, as a bound or a conformance names them. One that isn't an
+// interface is reported and becomes the unknown type, in its place, so a conformance's interfaces
+// stay in step with what it writes.
 private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Written], mutable found: Found): [TypeId] {
     mutable val out: [TypeId] = []
     for w in ws {
         val t = db&.resolve(scope, w, InResult, &found)
         match typeOf(db, t) {
-            NamedOf(_, _, _, _, isInterface) => {
-                if !isInterface {
-                    problem(&found, scope, NotAnInterface, "`{typeText(db, t)}` is a type, and a bound names an interface",
-                        w.start, w.end)
-                }
+            NamedOf(_, _, _, _, true) => {
+                out ~= [t]
+                continue
+            }
+            NamedOf(_, _, _, _, false) => {
+                problem(&found, scope, NotAnInterface, "`{typeText(db, t)}` is a type, and a bound names an interface",
+                    w.start, w.end)
             }
             UnresolvedType => ()
             _ => {
@@ -755,7 +769,7 @@ private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Writte
                     w.start, w.end)
             }
         }
-        out ~= [t]
+        out ~= [db&.errorType()]
     }
     out
 }
@@ -848,7 +862,7 @@ private def computeHeaderCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem
     val h = db&.header(item) ?? return []
     val d = db&.declaration(item) ?? return []
     mutable val found = Found([], true, false, false, [:])
-    val scope = Scope(item, itemFile(db, item), [], None, [], false)
+    val scope = Scope(item, itemFile(db, item), [], None, None, false)
     match (h, d) {
         (t: TypeHeader, td: TypeDeclaration) => {
             if !t.isIntrinsic {
@@ -1380,7 +1394,6 @@ private def requirementCycle<X>(mutable db: Db<Tables<X>>, item: ItemId, h: Inte
             }
             return Some(if chain == "" => "" else ", through {chain}")
         }
-        // What's required may be a type, by mistake, which requires nothing.
         if val other = db&.interfaceHeader(at) {
             for r in other.requires {
                 match typeOf(db, r) {
@@ -1413,7 +1426,7 @@ private def checkDecided<X>(mutable db: Db<Tables<X>>, scope: Scope, h: ConformH
             }
             for b in w.bounds {
                 match typeOf(db, b) {
-                    NamedOf(iface, _, _, args, true) => {
+                    NamedOf(iface, _, _, args, _) => {
                         val ih = db&.interfaceHeader(iface) ?? continue
                         val only = resultsOnly(db, iface, ih)
                         for i in 0..length(args) {
@@ -1448,7 +1461,7 @@ private def checkBounds<X>(mutable db: Db<Tables<X>>, scope: Scope, p: WrittenPa
     for i in 0..length(bounds) {
         for j in 0..i {
             match (typeOf(db, bounds[j]), typeOf(db, bounds[i])) {
-                (NamedOf(a, _, name, first, true), NamedOf(b, _, _, second, true)) => {
+                (NamedOf(a, _, name, first, _), NamedOf(b, _, _, second, _)) => {
                     if a != b || first == second {
                         continue
                     }

@@ -243,6 +243,32 @@ test "an interface where a type is wanted, and a type where an interface is" {
         "AG0045 13:25", "AG0087 14:27"])
 }
 
+test "a type where an interface is wanted is reported once, and the header holds the unknown type in its place" {
+    mutable val db = newDatabase()
+    _ = db&.add("a", "module a\ntype Point(x: Int)\n")
+    val file = db&.add("b", r"""
+        module b
+        import a
+        interface Json { def toJson(value: Self): String }
+        interface Shown: Point & Json { def show(value: Self): String }
+        def f<T: Point>(x: T): Int => 1
+        type Box<T>(value: T)
+        conform<T> Box<T>: Point & Json when T: Point
+        def toJson<T>(b: Box<T>): String => ""
+        conform<T> T: Point
+        """)
+    // The last conformance isn't also told it conforms every type that meets its bounds, since it names no interface.
+    expect(db&.problems(file) == ["AG0045 4:18", "AG0045 5:10", "AG0045 7:20", "AG0045 7:41", "AG0045 9:15"])
+    val error = db&.errorType()
+    val unknown = typeText(db, error)
+    val shown = db&.interfaceHeader(db&.named(file, "Shown")) ?? return
+    expect(texts(db, shown.requires) == "{unknown}, Json")
+    val f = db&.functionHeader(db&.named(file, "f")) ?? return
+    expect(texts(db, f.typeParams[0].bounds) == unknown)
+    val c = db&.conformHeader(db&.named(file, "conform")) ?? return
+    expect(texts(db, c.interfaces) == "{unknown}, Json" && texts(db, c.when[0].bounds) == unknown)
+}
+
 test "what a conformance's type parameters and when bounds can be" {
     mutable val db = newDatabase()
     _ = db&.add("lib", r"""

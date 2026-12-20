@@ -239,9 +239,12 @@ type RequiredType(name: String, params: [Parameter], result: TypeId?)
 // is None where nothing is written, a function's result then being its body's, and one left out
 // after a block is `Unit`. A function's `interfaceResult` is whether its result names an
 // interface, whose type is then the body's; a type's `fields` are a sum's shared fields when it has
-// `members`; an alias's `target` has every alias in it followed, and is None for an `intrinsic alias`; in an interface's `requires` and
-// `functions`, `Self` is `SelfOf(item)`. `problems` are what's wrong with the declaration that its
-// own text and what its names mean show. A test has no header.
+// `members`; an alias's `target` has every alias in it followed, and is None for an `intrinsic alias`;
+// in an interface's `requires` and `functions`, `Self` is `SelfOf(item)`. Each type in an
+// interface's `requires`, a conformance's `interfaces` and a type parameter's or a `when`'s bounds is
+// an interface or the unknown type, since one written there that isn't an interface is reported and
+// made the unknown type. `problems` are what's wrong with the declaration that its own text and what
+// its names mean show. A test has no header.
 type Header = FunctionHeader(typeParams: [TypeParameter], params: [Parameter], result: TypeId?, interfaceResult: Bool, problems: [Problem])
     | TypeHeader(typeParams: [TypeParameter], fields: [FieldType], members: [MemberType], isIntrinsic: Bool, problems: [Problem])
     | AliasHeader(target: TypeId?, problems: [Problem])
@@ -283,9 +286,17 @@ type AliasTarget(of: TypeId?, cyclic: Bool)
 // A conformance item's `index`th interface, which is one conformance of a type to an interface.
 type ConformAt(item: ItemId, index: Int)
 
+// What a type is with its parts left out, which a conformance's type has to share with a type for it
+// to apply (`headOf`): `ParamHead` for a type parameter alone, whose conformance applies to any type
+// that meets its bounds; a declared type or a sum's member by its item and member; a tuple, a
+// function or an error union by how many parts it has; and otherwise by its kind.
+type Head = ParamHead | BuiltinHead(name: String) | NamedHead(item: ItemId, member: String) | SelfHead | OptionHead
+    | ArrayHead | DictionaryHead | TupleHead(size: Int) | FunctionTypeHead(params: Int) | UnionHead(errors: Int)
+    | JoinedHead | UnknownHead
+
 // One conformance a package or a file declares: the interface's item, and the head of the type that
-// conforms (`headOf`), "*" when that is a type parameter alone.
-type ConformEntry(at: ConformAt, iface: ItemId, head: String)
+// conforms.
+type ConformEntry(at: ConformAt, iface: ItemId, head: Head)
 
 // Where a type's conformance comes from: a conformance, with what its type parameters are for the
 // type asked about; or a bound on a type parameter, the `param`th of the item `owner`, or an
@@ -306,7 +317,7 @@ type View = PackageView(home: PackageId) | FileView(file: FileId)
 
 // What each conformance query with more than a number to ask of is keyed by: a scope or a viewpoint
 // with an interface's item and a head, or with a type and an interface type.
-type ConformKey = ScopeIndexKey(scope: View, iface: ItemId, head: String) | VisibleKey(view: View, iface: ItemId, head: String)
+type ConformKey = ScopeIndexKey(scope: View, iface: ItemId, head: Head) | VisibleKey(view: View, iface: ItemId, head: Head)
     | ConformsKey(view: View, of: TypeId, iface: TypeId)
 
 // ---- The body layer ----
