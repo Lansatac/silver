@@ -298,6 +298,10 @@ type Head = ParamHead | BuiltinHead(name: String) | NamedHead(item: ItemId, memb
 // conforms.
 type ConformEntry(at: ConformAt, iface: ItemId, head: Head)
 
+// The conformances a package or a file declares, in the order of their files' paths and in a file by
+// their names, and the same grouped by interface and by interface and head, each group in that order.
+type ScopeConformances(entries: [ConformEntry], byInterface: [ItemId: [ConformEntry]], byHead: [(ItemId, Head): [ConformAt]])
+
 // Where a type's conformance comes from: a conformance, with what its type parameters are for the
 // type asked about; or a bound on a type parameter, the `param`th of the item `owner`, or an
 // interface such a bound requires.
@@ -391,7 +395,7 @@ type Tables<X>(
     aliasTypes: Memo<AliasTarget>,
     headerChecks: Memo<[Problem]>,
     seen: Memo<[View]>,
-    scopeConformances: Memo<[ConformEntry]>,
+    scopeConformances: Memo<ScopeConformances>,
     scopeIndexes: Memo<[ConformAt]>,
     visible: Memo<[ConformAt]>,
     conforms: Memo<Conformance>,

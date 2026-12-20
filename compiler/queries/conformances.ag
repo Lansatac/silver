@@ -4,7 +4,8 @@
 // file sees its package's and its own.
 //
 //   seen(view)                      the scopes a viewpoint sees: packages, and a file's own
-//   scopeConformances(scope)        the conformances a package's modules, or one file, declare
+//   scopeConformances(scope)        the conformances a package's modules, or one file, declare, and
+//                                   the same grouped by interface and by interface and head
 //   scopeIndex(scope, iface, head)  those of them to one interface for types of one head
 //   visible(view, iface, head)      the same over every scope a viewpoint sees
 //   conforms(view, type, iface)     the conformance that applies, for a real type or one built from
@@ -39,7 +40,8 @@ val conformDepth: Int = 32
 
 def seenQ<X>(): Query<Tables<X>, [View]> => Query(seenT, [], (t, i) => t.seen.at(i),
     (mutable t, i, v) => t.seen&.store(i, v), computeSeen)
-def scopeConformancesQ<X>(): Query<Tables<X>, [ConformEntry]> => Query(scopeConformancesT, [], (t, i) => t.scopeConformances.at(i),
+def scopeConformancesQ<X>(): Query<Tables<X>, ScopeConformances> => Query(scopeConformancesT, ScopeConformances([], [:], [:]),
+    (t, i) => t.scopeConformances.at(i),
     (mutable t, i, v) => t.scopeConformances&.store(i, v), computeScopeConformances)
 def scopeIndexQ<X>(): Query<Tables<X>, [ConformAt]> => Query(scopeIndexT, [], (t, i) => t.scopeIndexes.at(i),
     (mutable t, i, v) => t.scopeIndexes&.store(i, v), computeScopeIndex)
@@ -86,8 +88,8 @@ def viewOf<X>(mutable db: Db<Tables<X>>, file: FileId): View {
 // of), then packages in the order of their names.
 def seen<X>(mutable db: Db<Tables<X>>, view: View): [View] => db&.ask(seenQ(), viewKey(view))
 
-// In the order of their files' paths, and in a file by the conformances' names.
-def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: View): [ConformEntry] => db&.ask(scopeConformancesQ(), viewKey(scope))
+// In the order of their files' paths, and in a file by the conformances' names, and grouped in that order.
+def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: View): ScopeConformances => db&.ask(scopeConformancesQ(), viewKey(scope))
 
 def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: View, iface: ItemId, head: Head): [ConformAt] {
     val key = db.tables.conformKeys&.intern(ScopeIndexKey(scope, iface, head))
@@ -251,7 +253,7 @@ private def directUses<X>(mutable db: Db<Tables<X>>, home: PackageId): [PackageI
     found
 }
 
-private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, key: Int): [ConformEntry] {
+private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, key: Int): ScopeConformances {
     val files = match keyView(key) {
         PackageView(home) => db&.packageFiles(home)
         FileView(file) => [file]
@@ -270,7 +272,7 @@ private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, key: Int): [C
             }
         }
     }
-    found
+    ScopeConformances(found, found.groupBy(e => e.iface), group(found.map(e => ((e.iface, e.head), e.at))))
 }
 
 private def computeScopeIndex<X>(mutable db: Db<Tables<X>>, key: Int): [ConformAt] {
@@ -278,13 +280,7 @@ private def computeScopeIndex<X>(mutable db: Db<Tables<X>>, key: Int): [ConformA
         ScopeIndexKey(scope, iface, head) => (scope, iface, head)
         _ => return []
     }
-    mutable val found: [ConformAt] = []
-    for e in db&.scopeConformances(scope) {
-        if e.iface == iface && e.head == head {
-            found ~= [e.at]
-        }
-    }
-    found
+    db&.scopeConformances(scope).byHead[(iface, head)] ?? []
 }
 
 private def computeVisible<X>(mutable db: Db<Tables<X>>, key: Int): [ConformAt] {
@@ -678,16 +674,14 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem
     val view = keyView(number)
     mutable val found: [Problem] = []
     mutable val done = set<(ConformAt, ConformAt)>()
-    val own = db&.scopeConformances(view)
+    val own = db&.scopeConformances(view).entries
     for e in own {
         val a = Seen(e, view)
         mutable val others: [Seen] = []
         if e.head == ParamHead {
             for s in db&.seen(view) {
-                for f in db&.scopeConformances(s) {
-                    if f.iface == e.iface {
-                        others ~= [Seen(f, s)]
-                    }
+                for f in db&.scopeConformances(s).byInterface[e.iface] ?? [] {
+                    others ~= [Seen(f, s)]
                 }
             }
         } else {
@@ -727,7 +721,7 @@ private def seenAt<X>(mutable db: Db<Tables<X>>, at: ConformAt, iface: ItemId, h
 // viewpoint sees can make a type meet them.
 private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
     val scopes = db&.seen(view)
-    val own = db&.scopeConformances(view)
+    val own = db&.scopeConformances(view).entries
     mutable val lowers: [View] = []
     match view {
         FileView(file) => {
@@ -768,7 +762,7 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
         if s == view {
             continue
         }
-        for e in db&.scopeConformances(s) {
+        for e in db&.scopeConformances(s).entries {
             entries ~= [Seen(e, s)]
         }
     }
