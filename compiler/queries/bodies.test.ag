@@ -911,3 +911,24 @@ test "a literal that could be two of a sum's members, neither its default, is re
         """)
     expect(db&.problems(file) == ["AG0053 5:16", "AG0053 6:16"], "{db&.problems(file)}")
 }
+// ---- Found in the second review ----
+
+// types.md, "A shared type": a type parameter that a bound gives, as `T` in `R: Rng<T>`, isn't found
+// from the arguments: the conformance of the type chosen for `R` says what it is. So an argument
+// given to such a `T` isn't what it is alone, though no other parameter's type and not the result
+// mentions `T`.
+test "an argument for a type parameter that another's bound gives isn't checked with nothing expected" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        interface Rng<T> { def nextOf(self: Self): T? }
+        type Bag<T>(items: [T])
+        def has<R: Rng<T>, T>(r: R, x: T): Bool => true
+        def two<T, U: Rng<T>>(x: T, u: U): Unit {}
+        def a1(b: Bag<UInt64>): Bool => has(b, 18446744073709551615)
+        def a2(b: Bag<Int?>): Bool => has(b, None)
+        def a3(b: Bag<[Int]>): Bool => has(b, [])
+        def a4(b: Bag<UInt64>): Unit => two(18446744073709551615, b)
+        """)
+    expect(db&.problems(file) == [], "{db&.problems(file)}")
+}
