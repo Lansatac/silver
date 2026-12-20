@@ -737,17 +737,21 @@ private def fieldTypes<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [WrittenV
     out
 }
 
-// Each written type as an interface, as a bound or a conformance names them.
+// Each written type as an interface, as a bound or a conformance names them. One that isn't an
+// interface is reported and becomes the unknown type, in its place, so a conformance's interfaces
+// stay in step with what it writes.
 private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Written], mutable found: Found): [TypeId] {
     mutable val out: [TypeId] = []
     for w in ws {
         val t = db&.resolve(scope, w, InResult, &found)
         match typeOf(db, t) {
-            NamedOf(_, _, _, _, isInterface) => {
-                if !isInterface {
-                    problem(&found, scope, NotAnInterface, "`{typeText(db, t)}` is a type, and a bound names an interface",
-                        w.start, w.end)
-                }
+            NamedOf(_, _, _, _, true) => {
+                out ~= [t]
+                continue
+            }
+            NamedOf(_, _, _, _, false) => {
+                problem(&found, scope, NotAnInterface, "`{typeText(db, t)}` is a type, and a bound names an interface",
+                    w.start, w.end)
             }
             UnresolvedType => ()
             _ => {
@@ -755,7 +759,7 @@ private def interfacesOf<X>(mutable db: Db<Tables<X>>, scope: Scope, ws: [Writte
                     w.start, w.end)
             }
         }
-        out ~= [t]
+        out ~= [db&.errorType()]
     }
     out
 }
@@ -1380,7 +1384,6 @@ private def requirementCycle<X>(mutable db: Db<Tables<X>>, item: ItemId, h: Inte
             }
             return Some(if chain == "" => "" else ", through {chain}")
         }
-        // What's required may be a type, by mistake, which requires nothing.
         if val other = db&.interfaceHeader(at) {
             for r in other.requires {
                 match typeOf(db, r) {
@@ -1413,7 +1416,7 @@ private def checkDecided<X>(mutable db: Db<Tables<X>>, scope: Scope, h: ConformH
             }
             for b in w.bounds {
                 match typeOf(db, b) {
-                    NamedOf(iface, _, _, args, true) => {
+                    NamedOf(iface, _, _, args, _) => {
                         val ih = db&.interfaceHeader(iface) ?? continue
                         val only = resultsOnly(db, iface, ih)
                         for i in 0..length(args) {
@@ -1448,7 +1451,7 @@ private def checkBounds<X>(mutable db: Db<Tables<X>>, scope: Scope, p: WrittenPa
     for i in 0..length(bounds) {
         for j in 0..i {
             match (typeOf(db, bounds[j]), typeOf(db, bounds[i])) {
-                (NamedOf(a, _, name, first, true), NamedOf(b, _, _, second, true)) => {
+                (NamedOf(a, _, name, first, _), NamedOf(b, _, _, second, _)) => {
                     if a != b || first == second {
                         continue
                     }

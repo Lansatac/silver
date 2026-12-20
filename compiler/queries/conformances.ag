@@ -262,7 +262,7 @@ private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, key: Int): [C
             val h = db&.conformHeader(item) ?? continue
             for k in 0..length(h.interfaces) {
                 match typeOf(db, h.interfaces[k]) {
-                    NamedOf(iface, _, _, _, true) => {
+                    NamedOf(iface, _, _, _, _) => {
                         found ~= [ConformEntry(ConformAt(item, k), iface, headOf(db, h.conforming))]
                     }
                     _ => ()
@@ -417,7 +417,7 @@ private def solveOnce<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface
 // leaves open.
 private def chooses<X>(mutable db: Db<Tables<X>>, given: TypeId, ifaceItem: ItemId, wanted: [TypeId], only: [Bool]): Bool {
     val args = match typeOf(db, given) {
-        NamedOf(item, _, _, args, true) => if item == ifaceItem => args else return false
+        NamedOf(item, _, _, args, _) => if item == ifaceItem => args else return false
         _ => return false
     }
     val unknown = db&.errorType()
@@ -462,7 +462,7 @@ def boundsOf<X>(mutable db: Db<Tables<X>>, owner: ItemId, index: Int): [TypeId] 
         }
         found ~= [b]
         match typeOf(db, b) {
-            NamedOf(iface, _, _, args, true) => {
+            NamedOf(iface, _, _, args, _) => {
                 val ih = db&.interfaceHeader(iface) ?? continue
                 for r in ih.requires {
                     queue ~= [db&.substitute(r, iface, args)]
@@ -516,7 +516,7 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: Ty
             done[i] = true
             progress = true
             val (boundItem, boundArgs) = match typeOf(db, bounds[i]) {
-                NamedOf(item, _, _, args, true) => (item, args)
+                NamedOf(item, _, _, args, _) => (item, args)
                 _ => return DoesNotApply(height)
             }
             val question = db&.withBindings(bounds[i], at.item, bindings)
@@ -532,7 +532,7 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: Ty
             match solved.answer {
                 OneConformance(_, given) => {
                     val givenArgs = match typeOf(db, given) {
-                        NamedOf(item, _, _, args, true) => if item == boundItem => args else return DoesNotApply(height)
+                        NamedOf(item, _, _, args, _) => if item == boundItem => args else return DoesNotApply(height)
                         _ => return DoesNotApply(height)
                     }
                     for j in 0..length(boundArgs) {
@@ -635,7 +635,7 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Pr
             continue
         }
         val (ifaceItem, args) = match typeOf(db, iface) {
-            NamedOf(i, _, _, args, true) => (i, args)
+            NamedOf(i, _, _, args, _) => (i, args)
             _ => continue
         }
         val ih = db&.interfaceHeader(ifaceItem) ?? continue
@@ -645,7 +645,7 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Pr
                 continue
             }
             val name = match typeOf(db, required) {
-                NamedOf(_, _, name, _, true) => name
+                NamedOf(_, _, name, _, _) => name
                 _ => continue
             }
             val w = d.interfaces[k]
@@ -878,7 +878,7 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
             }
             for bound in w.bounds {
                 match typeOf(db, bound) {
-                    NamedOf(boundItem, _, _, _, true) => {
+                    NamedOf(boundItem, _, _, _, _) => {
                         if !db&.couldMeet(view, boundItem, hs.conforming, specific.entry.at.item) {
                             return None
                         }
