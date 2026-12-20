@@ -174,122 +174,11 @@ private def bools(items: [Bool]): String {
 
 // ---- Literals ----
 
-// A string literal's text, escapes decoded, with no holes.
-private def stringValue(d: Dump, literal: NodeId): String {
-    val main = mainToken(d.t, literal)
-    if tokenKind(d.t, main) == RawString || tokenKind(d.t, main) == RawMultiline {
-        return rawText(d.t, main)
-    }
-    val (value, _, _) = textRun(d, main + 1)
-    value
-}
-
-// The text from the token `from` up to a hole or the closing quote, where that run starts and
-// ends, and the token it stops at.
-private def textRun(d: Dump, from: Int): (String, (Int, Int), Int) {
-    mutable val value = ""
-    mutable val i = from
-    while isStringPiece(tokenKind(d.t, i)) {
-        value ~= match tokenKind(d.t, i) {
-            StringText | LineText => text(d, i)
-            StringBreak => "\n"
-            _ => decodeEscape(text(d, i))
-        }
-        i += 1
-    }
-    val where = if i == from => (0, 0) else (tokenStart(d.t, from), tokenEnd(d.t, i - 1))
-    (value, where, i)
-}
-
-private def isStringPiece(k: TokenKind): Bool => k == StringText || k == LineText || k == StringEscape || k == StringBreak
-
-private def decodeEscape(escape: String): String {
-    val data = bytes(escape)
-    match data[1] {
-        117 => utf8(hexNumber(data[3..length(data) - 1]))
-        110 => "\n"
-        114 => "\r"
-        116 => "\t"
-        48 => "\0"
-        _ => decode(data[1..2]) ?? "?"
-    }
-}
-
-private def hexNumber(digits: [UInt8]): Int {
-    mutable val value = 0
-    for b in digits {
-        value = value * 16 + hexDigitValue(b)
-    }
-    value
-}
-
-private def utf8(scalar: Int): String {
-    val encoded: [UInt8] = if scalar < 0x80 {
-        [UInt8(scalar)]
-    } else if scalar < 0x800 {
-        [UInt8(0xC0 | (scalar >> 6)), UInt8(0x80 | (scalar & 0x3F))]
-    } else if scalar < 0x10000 {
-        [UInt8(0xE0 | (scalar >> 12)), UInt8(0x80 | ((scalar >> 6) & 0x3F)), UInt8(0x80 | (scalar & 0x3F))]
-    } else {
-        [UInt8(0xF0 | (scalar >> 18)), UInt8(0x80 | ((scalar >> 12) & 0x3F)), UInt8(0x80 | ((scalar >> 6) & 0x3F)),
-            UInt8(0x80 | (scalar & 0x3F))]
-    }
-    decode(encoded) ?? "?"
-}
-
-// A character literal's character, as a number.
-private def charValue(d: Dump, token: Int): Int {
-    val data = bytes(text(d, token))
-    if data[1] == 92 {
-        return match data[2] {
-            117 => hexNumber(data[4..length(data) - 2])
-            110 => 10
-            114 => 13
-            116 => 9
-            48 => 0
-            b => Int(b)
-        }
-    }
-    val first = Int(data[1])
-    if first < 0x80 {
-        return first
-    }
-    val size = if first < 0xE0 => 2 else if first < 0xF0 => 3 else 4
-    mutable val value = if size == 2 => first & 0x1F else if size == 3 => first & 0x0F else first & 0x07
-    mutable val i = 2
-    while i < size + 1 {
-        value = (value << 6) | (Int(data[i]) & 0x3F)
-        i += 1
-    }
-    value
-}
-
 // An integer literal as the D parser holds it: its value, or for one too large for 64 bits, its
 // digits and radix.
-private def intValue(d: Dump, token: Int): String {
-    val written = bytes(text(d, token))
-    val (radix, from) = match tokenKind(d.t, token) {
-        HexInteger => (16, 2)
-        BinaryInteger => (2, 2)
-        _ => (10, 0)
-    }
-    val base = UInt64(radix)
-    mutable val value: UInt64 = 0
-    mutable val plain: [UInt8] = []
-    mutable val tooLarge = false
-    for b in written[from..] {
-        if b == 95 {
-            continue
-        }
-        plain ~= [b]
-        val digit = UInt64(hexDigitValue(b))
-        if tooLarge || value > (18446744073709551615 - digit) / base {
-            tooLarge = true
-        } else {
-            value = value * base + digit
-        }
-    }
-    if tooLarge => "0 tooLarge=true {quoted(decode(plain) ?? "")} {radix}" else "{value} tooLarge=false \"\" 10"
+private def intText(d: Dump, token: Int): String {
+    val v = intValue(d.t, token)
+    if v.tooLarge => "0 tooLarge=true {quoted(v.digits)} {v.radix}" else "{v.value} tooLarge=false \"\" 10"
 }
 
 // ---- Module and declarations ----
@@ -307,7 +196,7 @@ private def dumpModule(d: Dump): String {
                 header = "(path {strings(nameWords(d.t, path))} {span(extent(d, item))})"
             }
             NativeLibrary => {
-                library = "({quoted(stringValue(d, libraryName(d.t, item)))} {span(extent(d, item))})"
+                library = "({quoted(stringValue(d.t, libraryName(d.t, item)))} {span(extent(d, item))})"
             }
             _ => {
                 declarations ~= declarationLines(d, item)
@@ -354,12 +243,12 @@ private def declarationLines(d: Dump, node: NodeId): [String] {
         }
         Function => [decl(where, dumpFunction(d, node, "ordinary", "_", hidden))]
         NativeFunction => {
-            val symbol = if nativeSymbol(d.t, node) == noNode => quoted(name) else quoted(stringValue(d, nativeSymbol(d.t, node)))
+            val symbol = if nativeSymbol(d.t, node) == noNode => quoted(name) else quoted(stringValue(d.t, nativeSymbol(d.t, node)))
             [decl(where, dumpFunction(d, node, "native", symbol, hidden))]
         }
         IntrinsicFunction => [decl(where, dumpFunction(d, node, "intrinsic", "_", hidden))]
         Test => {
-            val testName = stringValue(d, testTitle(d.t, node))
+            val testName = stringValue(d.t, testTitle(d.t, node))
             val literalSpan = extent(d, testTitle(d.t, node))
             [decl(where, "(function {quoted("test " ~ testName)} {span(literalSpan)} kind=ordinary symbol=_ private=true typeParams=[] params=[] returns=(unit{span(literalSpan)}) body={dumpExpr(d, testBody(d.t, node))} block={bodyIsBlock(d.t, testBody(d.t, node))} test={quoted(testName)})")]
         }
@@ -705,7 +594,7 @@ private def dumpStatement(d: Dump, node: NodeId): String {
             "(var {quoted(text(d, token))} {span(tokenSpan(d, token))} {lambda} _ mutable=false)"
         }
         NativeFunction => {
-            val symbol = if nativeSymbol(d.t, node) == noNode => quoted(text(d, mainToken(d.t, node))) else quoted(stringValue(d, nativeSymbol(d.t, node)))
+            val symbol = if nativeSymbol(d.t, node) == noNode => quoted(text(d, mainToken(d.t, node))) else quoted(stringValue(d.t, nativeSymbol(d.t, node)))
             dumpFunction(d, node, "native", symbol, false)
         }
         IntrinsicFunction => dumpFunction(d, node, "intrinsic", "_", false)
@@ -779,24 +668,24 @@ private def dumpExpr(d: Dump, node: NodeId): String {
         Paren => dumpExpr(d, parenInner(d.t, node))
         BoolLiteral => "(bool{where} {tokenKind(d.t, main) == KwTrue})"
         IntLiteral => {
-            val literal = "(int{where} {intValue(d, main)})"
+            val literal = "(int{where} {intText(d, main)})"
             if tokenKind(d.t, firstToken(d.t, node)) == MinusSign => "(unary{where} Minus {literal})" else literal
         }
         FloatLiteral => {
             val (start, end) = extent(d, node)
             "(float{where} {quoted(slice(source(d.t), start, end))})"
         }
-        CharLiteral => "(char{where} {charValue(d, main)})"
+        CharLiteral => "(char{where} {charValue(d.t, main)})"
         StringLiteral => {
             val holes = children(d.t, node)
             if length(holes) == 0 {
-                return "(string{where} {quoted(stringValue(d, node))})"
+                return "(string{where} {quoted(stringValue(d.t, node))})"
             }
             mutable val pieces: [String] = []
             mutable val i = main + 1
             mutable val hole = 0
             while tokenKind(d.t, i) != StringEnd && tokenKind(d.t, i) != MultilineEnd {
-                val (value, runSpan, stop) = textRun(d, i)
+                val (value, runSpan, stop) = textRun(d.t, i)
                 if stop > i {
                     pieces ~= ["(string{span(runSpan)} {quoted(value)})"]
                 }

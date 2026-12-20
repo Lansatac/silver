@@ -1,6 +1,8 @@
-// The lexer, the parser and the flat syntax tree they make of a file.
+// The lexer, the parser and the flat syntax tree they make of a file, and the values its literals
+// write.
 module silver.syntax
 
 forward import silver.syntax.lexer
 forward import silver.syntax.tree
 forward import silver.syntax.parser
+forward import silver.syntax.literals

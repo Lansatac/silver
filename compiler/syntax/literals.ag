@@ -1,0 +1,137 @@
+// What a literal's text stands for: a string's text with its escapes decoded, a character's scalar
+// value and an integer's value, read from the tree's tokens.
+module silver.syntax.literals
+
+import lang.string : decode
+import silver.syntax.lexer
+import silver.syntax.tree
+
+// An integer literal's value, without its sign. One too large for 64 bits has `tooLarge`, and its
+// digits, underscores left out, in `radix`.
+type IntValue(value: UInt64, tooLarge: Bool, digits: String, radix: Int)
+
+// Whether a number literal is written with a `-` before it.
+def isNegated(t: Tree, literal: NodeId): Bool => tokenKind(t, firstToken(t, literal)) == MinusSign
+
+// A float literal's number as written, without its sign.
+def floatText(t: Tree, literal: NodeId): String => tokenText(t, mainToken(t, literal))
+
+// The value of an integer literal's number token.
+def intValue(t: Tree, token: Int): IntValue {
+    val written = bytes(tokenText(t, token))
+    val (radix, from) = match tokenKind(t, token) {
+        HexInteger => (16, 2)
+        BinaryInteger => (2, 2)
+        _ => (10, 0)
+    }
+    val base = UInt64(radix)
+    mutable val value: UInt64 = 0
+    mutable val plain: [UInt8] = []
+    mutable val tooLarge = false
+    for b in written[from..] {
+        if b == 95 {
+            continue
+        }
+        plain ~= [b]
+        val digit = UInt64(hexDigitValue(b))
+        if tooLarge || value > (18446744073709551615 - digit) / base {
+            tooLarge = true
+        } else {
+            value = value * base + digit
+        }
+    }
+    IntValue(if tooLarge => 0 else value, tooLarge, decode(plain) ?? "", radix)
+}
+
+// A string literal's text, escapes decoded, up to its first hole.
+def stringValue(t: Tree, literal: NodeId): String {
+    val main = mainToken(t, literal)
+    if tokenKind(t, main) == RawString || tokenKind(t, main) == RawMultiline {
+        return rawText(t, main)
+    }
+    val (value, _, _) = textRun(t, main + 1)
+    value
+}
+
+// Whether a string literal has no holes, so that `stringValue` is all of it.
+def isPlainString(t: Tree, literal: NodeId): Bool => length(children(t, literal)) == 0
+
+// The text from the token `from` up to a hole or the closing quote, where that run starts and
+// ends, and the token it stops at.
+def textRun(t: Tree, from: Int): (String, (Int, Int), Int) {
+    mutable val value = ""
+    mutable val i = from
+    while isStringPiece(tokenKind(t, i)) {
+        value ~= match tokenKind(t, i) {
+            StringText | LineText => tokenText(t, i)
+            StringBreak => "\n"
+            _ => decodeEscape(tokenText(t, i))
+        }
+        i += 1
+    }
+    val where = if i == from => (0, 0) else (tokenStart(t, from), tokenEnd(t, i - 1))
+    (value, where, i)
+}
+
+private def isStringPiece(k: TokenKind): Bool => k == StringText || k == LineText || k == StringEscape || k == StringBreak
+
+private def decodeEscape(escape: String): String {
+    val data = bytes(escape)
+    match data[1] {
+        117 => utf8(hexNumber(data[3..length(data) - 1]))
+        110 => "\n"
+        114 => "\r"
+        116 => "\t"
+        48 => "\0"
+        _ => decode(data[1..2]) ?? "?"
+    }
+}
+
+private def hexNumber(digits: [UInt8]): Int {
+    mutable val value = 0
+    for b in digits {
+        value = value * 16 + hexDigitValue(b)
+    }
+    value
+}
+
+private def utf8(scalar: Int): String {
+    val encoded: [UInt8] = if scalar < 0x80 {
+        [UInt8(scalar)]
+    } else if scalar < 0x800 {
+        [UInt8(0xC0 | (scalar >> 6)), UInt8(0x80 | (scalar & 0x3F))]
+    } else if scalar < 0x10000 {
+        [UInt8(0xE0 | (scalar >> 12)), UInt8(0x80 | ((scalar >> 6) & 0x3F)), UInt8(0x80 | (scalar & 0x3F))]
+    } else {
+        [UInt8(0xF0 | (scalar >> 18)), UInt8(0x80 | ((scalar >> 12) & 0x3F)), UInt8(0x80 | ((scalar >> 6) & 0x3F)),
+            UInt8(0x80 | (scalar & 0x3F))]
+    }
+    decode(encoded) ?? "?"
+}
+
+// A character literal's character, as a number, from its token.
+def charValue(t: Tree, token: Int): Int {
+    val data = bytes(tokenText(t, token))
+    if data[1] == 92 {
+        return match data[2] {
+            117 => hexNumber(data[4..length(data) - 2])
+            110 => 10
+            114 => 13
+            116 => 9
+            48 => 0
+            b => Int(b)
+        }
+    }
+    val first = Int(data[1])
+    if first < 0x80 {
+        return first
+    }
+    val size = if first < 0xE0 => 2 else if first < 0xF0 => 3 else 4
+    mutable val value = if size == 2 => first & 0x1F else if size == 3 => first & 0x0F else first & 0x07
+    mutable val i = 2
+    while i < size + 1 {
+        value = (value << 6) | (Int(data[i]) & 0x3F)
+        i += 1
+    }
+    value
+}
