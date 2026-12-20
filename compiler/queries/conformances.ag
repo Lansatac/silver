@@ -31,6 +31,7 @@ import silver.queries.database
 import silver.queries.names
 import silver.queries.types
 import silver.queries.headers
+import std.range
 import std.set
 
 // How many conformances in turn a search through `when` bounds can need, as the D compiler has it.
@@ -88,12 +89,12 @@ def seen<X>(mutable db: Db<Tables<X>>, view: View): [View] => db&.ask(seenQ(), v
 // In the order of their files' paths, and in a file by the conformances' names.
 def scopeConformances<X>(mutable db: Db<Tables<X>>, scope: View): [ConformEntry] => db&.ask(scopeConformancesQ(), viewKey(scope))
 
-def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: View, iface: ItemId, head: String): [ConformAt] {
+def scopeIndex<X>(mutable db: Db<Tables<X>>, scope: View, iface: ItemId, head: Head): [ConformAt] {
     val key = db.tables.conformKeys&.intern(ScopeIndexKey(scope, iface, head))
     db&.ask(scopeIndexQ(), key)
 }
 
-def visible<X>(mutable db: Db<Tables<X>>, view: View, iface: ItemId, head: String): [ConformAt] {
+def visible<X>(mutable db: Db<Tables<X>>, view: View, iface: ItemId, head: Head): [ConformAt] {
     val key = db.tables.conformKeys&.intern(VisibleKey(view, iface, head))
     db&.ask(visibleQ(), key)
 }
@@ -165,22 +166,20 @@ def placedIn<X>(db: Db<Tables<X>>, p: Problem): FileId? => match p.at {
     _ => None
 }
 
-// The head of a type, which a conformance's type has to share with a type for it to apply: "*" for
-// a type parameter, which a conformance of a type parameter alone has, and otherwise what the type
-// is with its parts left out.
-def headOf<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db, t) {
-    BuiltinType(name) => "b{name}"
-    NamedOf(item, member, _, _, _) => "n{item.n}.{member}"
-    ParamOf(_, _, _) => "*"
-    SelfOf(_) => "S"
-    OptionOf(_) => "?"
-    ArrayOf(_) => "["
-    DictionaryOf(_, _) => "\{"
-    TupleOf(elements) => "({length(elements)}"
-    FunctionOf(params, _, _) => "f{length(params)}"
-    UnionOf(_, errors) => "!{length(errors)}"
-    JoinedOf(_) => "&"
-    UnresolvedType => "u"
+// The head of a type, which a conformance's type has to share with a type for it to apply.
+def headOf<X>(db: Db<Tables<X>>, t: TypeId): Head => match typeOf(db, t) {
+    BuiltinType(name) => BuiltinHead(name)
+    NamedOf(item, member, _, _, _) => NamedHead(item, member)
+    ParamOf(_, _, _) => ParamHead
+    SelfOf(_) => SelfHead
+    OptionOf(_) => OptionHead
+    ArrayOf(_) => ArrayHead
+    DictionaryOf(_, _) => DictionaryHead
+    TupleOf(elements) => TupleHead(length(elements))
+    FunctionOf(params, _, _) => FunctionTypeHead(length(params))
+    UnionOf(_, errors) => UnionHead(length(errors))
+    JoinedOf(_) => JoinedHead
+    UnresolvedType => UnknownHead
 }
 
 // ---- Working them out ----
@@ -386,7 +385,7 @@ private def solveOnce<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface
     // What a type parameter's bounds say is all that's known of it, as a bound is all a generic
     // function knows; a conformance of every type that meets a bound is looked at only when none does.
     if length(found) == 0 {
-        val heads = if isParam => ["*"] else [headOf(db, t), "*"]
+        val heads = if isParam => [ParamHead] else [headOf(db, t), ParamHead]
         for head in heads {
             for at in db&.visible(view, ifaceItem, head) {
                 match db&.apply(view, at, t, budget, &asked) {
@@ -678,12 +677,12 @@ type Seen(entry: ConformEntry, scope: View)
 private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem] {
     val view = keyView(number)
     mutable val found: [Problem] = []
-    mutable val done = set<String>()
+    mutable val done = set<(ConformAt, ConformAt)>()
     val own = db&.scopeConformances(view)
     for e in own {
         val a = Seen(e, view)
         mutable val others: [Seen] = []
-        if e.head == "*" {
+        if e.head == ParamHead {
             for s in db&.seen(view) {
                 for f in db&.scopeConformances(s) {
                     if f.iface == e.iface {
@@ -692,7 +691,7 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem
                 }
             }
         } else {
-            for head in [e.head, "*"] {
+            for head in [e.head, ParamHead] {
                 for at in db&.visible(view, e.iface, head) {
                     others ~= [db&.seenAt(at, e.iface, head)]
                 }
@@ -702,11 +701,11 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem
             if b.entry.at == e.at {
                 continue
             }
-            val key = if b.scope == view => pairKey(e.at, b.entry.at) else "{e.at.item.n} {e.at.index}  {b.entry.at.item.n} {b.entry.at.index}"
-            if done.contains(key) {
+            // Two of the viewpoint's own are met from each side, and worked out once.
+            if done.contains((b.entry.at, e.at)) || done.contains((e.at, b.entry.at)) {
                 continue
             }
-            done&.add(key)
+            done&.add((e.at, b.entry.at))
             if val p = db&.overlap(view, a, b) {
                 found ~= [p]
             }
@@ -716,13 +715,8 @@ private def computeOverlaps<X>(mutable db: Db<Tables<X>>, number: Int): [Problem
     found
 }
 
-// The same key for a pair whichever is first.
-private def pairKey(a: ConformAt, b: ConformAt): String =>
-    if a.item.n < b.item.n || (a.item == b.item && a.index < b.index) => "{a.item.n} {a.index}  {b.item.n} {b.index}"
-    else "{b.item.n} {b.index}  {a.item.n} {a.index}"
-
 // A conformance the index gives, with its scope.
-private def seenAt<X>(mutable db: Db<Tables<X>>, at: ConformAt, iface: ItemId, head: String): Seen =>
+private def seenAt<X>(mutable db: Db<Tables<X>>, at: ConformAt, iface: ItemId, head: Head): Seen =>
     Seen(ConformEntry(at, iface, head), db&.viewOf(itemFile(db, at.item)))
 
 // What overlaps between conformances a viewpoint sees and doesn't declare, which it reports when no
@@ -778,34 +772,26 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
             entries ~= [Seen(e, s)]
         }
     }
-    // By their places in `entries`: the conformances to each interface, and to each interface for
-    // each head. Only a conformance of a type parameter alone, of head "*", can overlap one of another
-    // head, so one of a type is paired with those of its head and of "*", and one of "*" with all.
-    mutable val numbers: [String: Int] = [:]
-    mutable val ofInterface: [Int] = []
-    mutable val ofHead: [Int] = []
-    for e in entries {
-        ofInterface ~= [numbered(&numbers, "{e.entry.iface.n}")]
-        ofHead ~= [numbered(&numbers, "{e.entry.iface.n} {e.entry.head}")]
-    }
-    val byInterface = groupsOf(ofInterface, length(numbers))
-    val byHead = groupsOf(ofHead, length(numbers))
+    // By their places in `entries`, in order: the conformances to each interface, and to each
+    // interface for each head. Only a conformance of a type parameter alone can overlap one of another
+    // head, so one of a type is paired with those of its head and of `ParamHead`, and one of
+    // `ParamHead` with all.
+    val places = 0..length(entries)
+    val byInterface = places.groupBy(i => entries[i].entry.iface)
+    val byHead = places.groupBy(i => (entries[i].entry.iface, entries[i].entry.head))
     mutable val found: [Problem] = []
-    for i in 0..length(entries) {
+    for i in places {
         val a = entries[i]
-        val blankets = match numbers["{a.entry.iface.n} *"] {
-            Some(g) => byHead.of(g)
-            None => []
-        }
-        val partners = if a.entry.head == "*" => byInterface.of(ofInterface[i])
+        val blankets = byHead[(a.entry.iface, ParamHead)] ?? []
+        val partners = if a.entry.head == ParamHead => byInterface[a.entry.iface] ?? []
             else if covered => blankets
-            else byHead.of(ofHead[i]) ~ blankets
+            else (byHead[(a.entry.iface, a.entry.head)] ?? []) ~ blankets
         for j in partners {
             if j <= i {
                 continue
             }
             val b = entries[j]
-            val blanket = a.entry.head == "*" || b.entry.head == "*"
+            val blanket = a.entry.head == ParamHead || b.entry.head == ParamHead
             if !blanket && (covered || a.scope == b.scope || a.entry.head != b.entry.head) {
                 continue
             }
@@ -825,48 +811,6 @@ private def belowPairs<X>(mutable db: Db<Tables<X>>, view: View): [Problem] {
     }
     found
 }
-
-// The number a key has, given it if it has none yet.
-private def numbered(mutable numbers: [String: Int], key: String): Int {
-    if val n = numbers[key] {
-        return n
-    }
-    val n = length(numbers)
-    numbers[key] = n
-    n
-}
-
-// Places grouped by a number each has: those with number `g`, in order, are
-// `places[starts[g]..starts[g + 1]]`.
-type Groups(places: [Int], starts: [Int])
-
-private def groupsOf(numbers: [Int], count: Int): Groups {
-    mutable val starts: [Int] = []
-    for _ in 0..count + 1 {
-        starts ~= [0]
-    }
-    for g in numbers {
-        starts[g + 1] += 1
-    }
-    for g in 0..count {
-        starts[g + 1] += starts[g]
-    }
-    mutable val next: [Int] = []
-    for g in 0..count {
-        next ~= [starts[g]]
-    }
-    mutable val places: [Int] = []
-    for _ in numbers {
-        places ~= [0]
-    }
-    for i in 0..length(numbers) {
-        places[next[numbers[i]]] = i
-        next[numbers[i]] += 1
-    }
-    Groups(places, starts)
-}
-
-private def of(groups: Groups, g: Int): [Int] => groups.places[groups.starts[g]..groups.starts[g + 1]]
 
 // Two conformances to one interface overlap when some type has both: their types are one type with
 // their parameters bound, and the interface's arguments that its functions take as parameters are
@@ -918,11 +862,12 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
         _ => ""
     }
     mutable val message = ""
-    if (a.entry.head == "*") != (b.entry.head == "*") {
-        val blanket = if a.entry.head == "*" => a else b
-        val specific = if a.entry.head == "*" => b else a
-        val hblanket = if a.entry.head == "*" => ha else hb
-        val hs = if a.entry.head == "*" => hb else ha
+    val aBlanket = a.entry.head == ParamHead
+    if aBlanket != (b.entry.head == ParamHead) {
+        val blanket = if aBlanket => a else b
+        val specific = if aBlanket => b else a
+        val hblanket = if aBlanket => ha else hb
+        val hs = if aBlanket => hb else ha
         val param = match typeOf(db, hblanket.conforming) {
             ParamOf(_, index, _) => index
             _ => return None
@@ -967,7 +912,7 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
 // it: some conformance to the interface has a type that's one with it once both have their parameters
 // bound, whatever that conformance's `when`.
 private def couldMeet<X>(mutable db: Db<Tables<X>>, view: View, iface: ItemId, t: TypeId, owner: ItemId): Bool {
-    for head in [headOf(db, t), "*"] {
+    for head in [headOf(db, t), ParamHead] {
         for at in db&.visible(view, iface, head) {
             val h = db&.conformHeader(at.item) ?? continue
             mutable val s: [TypeId: TypeId] = [:]

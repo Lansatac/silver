@@ -486,3 +486,61 @@ test "an overlap two packages report, neither using the other, is listed once fo
         expect(found[0].code == OverlappingConformance && found[0].place.path == "glue2.ag" && found[0].place.line == 5)
     }
 }
+
+// Every overlap a database reports: each file's diagnostics, then what each package reports elsewhere.
+def overlapsSeen(mutable db: Database, homes: [String], paths: [String]): [String] {
+    mutable val out: [String] = []
+    for path in paths {
+        val file = db.fileOf(path) ?? panic("no {path}")
+        for d in db&.diagnostics(file) {
+            out ~= ["{path}: {d.code.number} {d.place.line} {d.message}"]
+        }
+    }
+    for home in homes {
+        for d in db&.packageDiagnostics(db.packageOf(home) ?? panic("no {home}")) {
+            out ~= ["{home}: {d.code.number} {d.place.path} {d.place.line} {d.message}"]
+        }
+    }
+    out
+}
+
+test "a database that has seen edits reports overlaps as a fresh one does" {
+    val homes = ["shapes", "json", "glue", "glue2", "top"]
+    val shapes = "module shapes\ntype Point(x: Int)\ntype Line(n: Int)\n"
+    val json = "module json\ninterface Json \{ def toJson(value: Self): String }\ninterface Sized \{ def size(value: Self): Int }\n" ~
+        "conform<T> [T]: Json\nconform [Int]: Json\nconform<T> T: Json when T: Sized\n"
+    val glue = "module glue\nimport shapes\nimport json\nconform Point: Json\nconform Line: Json\nconform<T> T?: Json\nconform Point: Sized\n"
+    val glue2 = "module glue2\nimport shapes\nimport json\nconform Line: Json\nconform Point: Json\nconform Int?: Json\n"
+    mutable val db = newDatabase()
+    db&.setProject(homes, None)
+    // Items, files and packages are numbered in another order than a fresh database numbers them.
+    _ = db&.addIn("glue2", "glue2", "module glue2\nimport shapes\nimport json\nconform Int?: Json\nconform Point: Json\n")
+    _ = db&.addIn("glue", "glue", "module glue\nimport json\nconform Int: Json\n")
+    _ = db&.addIn("json", "json", "module json\ninterface Json \{ def toJson(value: Self): String }\nconform [Int]: Json\n")
+    _ = db&.addIn("shapes", "shapes", "module shapes\ntype Line(n: Int)\n")
+    for home in ["glue", "glue2"] {
+        db&.setUses(home, ["shapes", "json"])
+    }
+    db&.setUses("top", ["glue", "glue2"])
+    _ = db&.addIn("top", "top", "module top\n")
+    _ = db&.overlapsSeen(homes, ["glue.ag", "glue2.ag", "json.ag"])
+    _ = db&.addIn("json", "json", json)
+    _ = db&.addIn("shapes", "shapes", shapes)
+    _ = db&.addIn("glue2", "glue2", glue2)
+    _ = db&.addIn("glue", "glue", glue)
+    mutable val fresh = newDatabase()
+    fresh&.setProject(homes, None)
+    for home in ["glue", "glue2"] {
+        fresh&.setUses(home, ["shapes", "json"])
+    }
+    fresh&.setUses("top", ["glue", "glue2"])
+    _ = fresh&.addIn("shapes", "shapes", shapes)
+    _ = fresh&.addIn("json", "json", json)
+    _ = fresh&.addIn("glue", "glue", glue)
+    _ = fresh&.addIn("glue2", "glue2", glue2)
+    _ = fresh&.addIn("top", "top", "module top\n")
+    val paths = ["glue.ag", "glue2.ag", "json.ag"]
+    val expected = fresh&.overlapsSeen(homes, paths)
+    expect(length(expected) > 3)
+    expect(db&.overlapsSeen(homes, paths) == expected)
+}
