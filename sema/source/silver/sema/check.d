@@ -8475,7 +8475,7 @@ private final class TypeChecker
                     auto earliest = all.filter!(t => reading(t) == first).array;
                     if (earliest.length == 1) return earliest[0];
                 }
-                _collector.reportError(DiagnosticCode.NoSharedType, at, form
+                _collector.reportError(DiagnosticCode.TypeMismatch, at, form
                     ? "%s could be %-(`%s`%| or %) here, and neither fits the other; write the type of one"
                         .format(param.name, all.map!(t => _types.describe(t)))
                     : "`%s` could be %-(`%s`%| or %) here, and neither fits the other; write the type arguments, or the type of an argument"

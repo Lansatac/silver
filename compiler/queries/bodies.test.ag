@@ -875,3 +875,39 @@ test "a literal's value decides whether it accepts a type the parts beside it co
     expect(db&.problems(file) == ["AG0058 4:37"], "{db&.problems(file)}")
     expect(db&.hover(file, "f", "[300]", 0) == "[Float] as B", db&.hover(file, "f", "[300]", 0))
 }
+
+// numbers.md, "Conversions": a literal argument is range-checked at compile time, and a value only
+// when the program runs.
+test "a conversion's integer literal is read as the type converted to, so its value has to fit it" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(): Int8 => Int8(300)
+        def g(): UInt64 => UInt64(-1)
+        def h(): UInt64 => UInt64((18446744073709551615))
+        def k(): UInt64 {
+            val n = -1
+            UInt64(n)
+        }
+        """)
+    expect(db&.problems(file) == ["AG0058 2:23", "AG0058 3:27"], "{db&.problems(file)}")
+    val found = db&.diagnostics(file)
+    expect(found[1].message == "`UInt` can't hold a negative value", found[1].message)
+    expect(db&.hover(file, "h", "18446744073709551615", 0) == "UInt", db&.hover(file, "h", "18446744073709551615", 0))
+}
+
+// types.md, "A shared type": where a literal's parts could make two of a sum's members and neither
+// is made of their default types, which was meant is asked, as it is of a lone literal.
+test "a literal that could be two of a sum's members, neither its default, is reported as the scalar is" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        type C = :[Int8] | :[Int16]
+        type P = :Int8 | :Int16
+        def f(): Unit {
+            val c: C = [1]
+            val p: P = 1
+        }
+        """)
+    expect(db&.problems(file) == ["AG0053 5:16", "AG0053 6:16"], "{db&.problems(file)}")
+}

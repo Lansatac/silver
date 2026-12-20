@@ -1495,11 +1495,12 @@ type Limit = AnyType | Numbers | Integers | Signed
 type Outcome = Agreed(of: TypeId) | Failed | Unsettled
 
 // The type a form's parts share, as decided before they're checked against it: one that would do;
-// two that would and neither fits the other; the nearest, where none would do; two nearest of which
-// neither fits the other; or none at all, where `open` says whether something this layer doesn't
-// know could still give one.
-type Decision = Chosen(of: TypeId) | Ambiguous(a: TypeId, b: TypeId) | Closest(of: TypeId) | Different(a: TypeId, b: TypeId)
-    | NoCandidate(open: Bool)
+// two that would and neither fits the other, or two of a sum's members the expected type gives; the
+// nearest, where none would do; two nearest of which neither fits the other; or none at all, where
+// `open` says whether something this layer doesn't know could still give one.
+type Decision = Chosen(of: TypeId) | Ambiguous(a: TypeId, b: TypeId) | Unchosen(a: TypeId, b: TypeId, sum: TypeId) | Closest(of: TypeId)
+    | Different(a: TypeId, b: TypeId) | NoCandidate(open: Bool)
+
 private def enterFrame(mutable c: Checker, f: Frame): Int {
     c&.openScope()
     for l in f.locals {
@@ -1723,7 +1724,9 @@ private def decide<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
             }
         }
     }
-    for group in [givers, expected, third] {
+    val groups = [givers, expected, third]
+    for g in 0..length(groups) {
+        val group = groups[g]
         mutable val viable: [TypeId] = []
         for t in group {
             if db.within(limit, t) && db&.resultFits(cx, made, want, t) && db&.acceptedByAll(cx, &c, parts, alones, t) {
@@ -1737,6 +1740,12 @@ private def decide<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
                 }
                 None => {
                     val (a, b) = db&.apart(viable)
+                    // Two of a sum's members, as for a lone literal, ask which was meant.
+                    if g == 1 {
+                        if val sum = db&.expectedSum(want) {
+                            return Unchosen(a, b, sum)
+                        }
+                    }
                     return Ambiguous(a, b)
                 }
             }
@@ -1762,8 +1771,14 @@ private def settle<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
         Chosen(t) => db&.finish(cx, &c, parts, alones, t)
         Closest(t) => db&.finish(cx, &c, parts, alones, t)
         Ambiguous(a, b) => {
-            cx.problem(&c, NoSharedType, "{name} could be `{typeText(db, a)}` or `{typeText(db, b)}` here, and neither fits the other; " ~
+            cx.problem(&c, TypeMismatch, "{name} could be `{typeText(db, a)}` or `{typeText(db, b)}` here, and neither fits the other; " ~
                 "write the type of one", form)
+            db&.leaveParts(cx, &c, parts, later(cx))
+            Failed
+        }
+        Unchosen(a, b, sum) => {
+            cx.problem(&c, TypeMismatch, "This literal could be `{typeText(db, a)}` or `{typeText(db, b)}` in `{typeText(db, sum)}`, " ~
+                "and neither is made of its parts' default types; write the type of the one you mean", form)
             db&.leaveParts(cx, &c, parts, later(cx))
             Failed
         }
@@ -1777,6 +1792,15 @@ private def settle<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
             Unsettled
         }
     }
+}
+
+// The sum an expected type is, inside its option and error-union layers.
+private def expectedSum<X>(mutable db: Db<Tables<X>>, want: Want): TypeId? {
+    val x = match want {
+        Wanted(of) => db.peeled(of)
+        _ => return None
+    }
+    if db&.isSum(x) => Some(x) else None
 }
 
 private def adding(xs: [TypeId], x: TypeId): [TypeId] => if contains(xs, x) => xs else xs ~ [x]
@@ -2593,15 +2617,11 @@ private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 }
 
 // What a conversion's argument is checked against: an integer literal, through parentheses, is read
-// as the type converted to where that holds its value, and otherwise, as any other argument, it's
+// as the type converted to, so its value has to fit it, and otherwise, as any other argument, it's
 // what it is alone, so a float literal is a `Float` that the conversion rounds.
 private def conversionWant<X>(db: Db<Tables<X>>, cx: Context, a: NodeId, to: TypeId): Want {
-    val (literal, negated) = literalWithin(cx, a) ?? return Free
-    val name = db.numberName(to)
-    if !isNumberName(name) || kind(cx.t, literal) == FloatLiteral {
-        return Free
-    }
-    if outOfRange(cx.t, literal, negated, name) == None => Wanted(to) else Free
+    val (literal, _) = literalWithin(cx, a) ?? return Free
+    if !db.isBuiltinNumber(to) || kind(cx.t, literal) == FloatLiteral => Free else Wanted(to)
 }
 
 // What an argument of overloads a later layer chooses among is checked against: nothing, where each
