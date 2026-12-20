@@ -847,3 +847,17 @@ test "a part with no type alone gives no candidate, so the parts beside it don't
     // The `None` is what's wrong in the last, not the `2.5` of a part that's right.
     expect(!contains(db&.problems(file), "AG0053 5:40"), "{db&.problems(file)}")
 }
+
+// numbers.md, "Conversions": `Float32(d)` rounds a `Float`, so a literal written inside it is
+// rounded twice, first to a `Float`, where `val x: Float32 = text` rounds the text once.
+test "a float literal converted to a Float32 is a Float, which the conversion rounds" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(): Float32 => Float32(0.1)
+        def g(): Float32 => 0.1
+        """)
+    expect(db&.problems(file) == [], "{db&.problems(file)}")
+    expect(db&.hover(file, "f", "0.1", 0) == "Float", db&.hover(file, "f", "0.1", 0))
+    expect(db&.hover(file, "g", "0.1", 0) == "Float32", db&.hover(file, "g", "0.1", 0))
+}
