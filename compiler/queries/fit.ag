@@ -25,7 +25,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
     if s == x {
         return Fits(0)
     }
-    if !db&.decides(s) || !db&.decides(x) {
+    if !db&.isDecided(s) || !db&.isDecided(x) {
         return Undecided
     }
     if typeOf(db, s) == BuiltinType("Never") {
@@ -118,7 +118,7 @@ private val decidableSize: Int = 64
 
 // Whether what this layer knows decides fits involving a type: it mentions no type parameter,
 // `Self`, interface, unknown type, function type or `intrinsic alias`.
-private def decides<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
+def isDecided<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
     if hasParams(db, t) || mentionsSelf(db, t) || namesInterface(db, t) || mentionsUnknown(db, t) || typeSize(db, t) > decidableSize {
         return false
     }

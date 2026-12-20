@@ -1,0 +1,268 @@
+// What a number literal's value allows, as `docs/language/numbers.md` has it: which built-in number
+// types it can be, whether its value fits one, and a constant key's value, by which a dictionary
+// literal's repeated keys are found.
+module silver.queries.numbers
+
+import lang.string : decode
+import std.string : parseFloat
+import silver.syntax
+
+// Whether a built-in type's name is a number's, an integer's or a float's, and whether an integer
+// type can hold a negative value.
+def isNumberName(name: String): Bool => isIntegerName(name) || isFloatName(name)
+
+def isIntegerName(name: String): Bool => match name {
+    "Int" | "Int8" | "Int16" | "Int32" | "UInt" | "UInt8" | "UInt16" | "UInt32" => true
+    _ => false
+}
+
+def isFloatName(name: String): Bool => name == "Float" || name == "Float32"
+
+def isSignedName(name: String): Bool => match name {
+    "Int" | "Int8" | "Int16" | "Int32" | "Float" | "Float32" => true
+    _ => false
+}
+
+// How a literal reads as a number type, for the last tie-break between types that take it equally
+// well: as an integer, as a `Float`, as a `Float32`.
+def reading(name: String): Int => if name == "Float32" => 2 else if name == "Float" => 1 else 0
+
+// The largest value an integer type holds, and the largest a negative one of it has without its sign.
+private def largest(name: String): UInt64 => match name {
+    "Int8" => 127
+    "Int16" => 32767
+    "Int32" => 2147483647
+    "Int" => 9223372036854775807
+    "UInt8" => 255
+    "UInt16" => 65535
+    "UInt32" => 4294967295
+    _ => 18446744073709551615
+}
+
+private def largestNegative(name: String): UInt64 => if name == "Int" => 9223372036854775808 else largest(name) + 1
+
+// The number literal a node is, and whether it's negated: a literal, or `-` written before one, as
+// in `-1` and `-(1)`, which are literals read by their value. None for anything else.
+def numberLiteral(t: Tree, n: NodeId): (NodeId, Bool)? {
+    match kind(t, n) {
+        IntLiteral | FloatLiteral => Some((n, isNegated(t, n)))
+        Unary => {
+            if tokenKind(t, mainToken(t, n)) != MinusSign {
+                return None
+            }
+            mutable val inner = unaryOperand(t, n)
+            while kind(t, inner) == Paren {
+                inner = parenInner(t, inner)
+            }
+            val k = kind(t, inner)
+            if (k == IntLiteral || k == FloatLiteral) && !isNegated(t, inner) => Some((inner, true)) else None
+        }
+        _ => None
+    }
+}
+
+// Why a number literal, node `literal` of `t`, negated or not, holds no value of the built-in number
+// type `name`, or None when it holds one. Only a float literal's rounding to infinity is out of a
+// float type's range.
+def outOfRange(t: Tree, literal: NodeId, negated: Bool, name: String): String? {
+    if kind(t, literal) == FloatLiteral {
+        return floatOutOfRange(floatText(t, literal), name, "float literal")
+    }
+    val v = intValue(t, mainToken(t, literal))
+    if v.tooLarge {
+        if isFloatName(name) {
+            return if v.radix == 10 => floatOutOfRange(v.digits, name, "integer literal")
+                else floatValueOutOfRange(floatOfDigits(v.digits, v.radix), name, "integer literal")
+        }
+        return Some("This integer literal doesn't fit in 64 bits")
+    }
+    if !isIntegerName(name) {
+        return None
+    }
+    if negated && !isSignedName(name) {
+        return Some("`{name}` can't hold a negative value")
+    }
+    if v.value > (if negated => largestNegative(name) else largest(name)) {
+        return Some("`{if negated => "-" else ""}{v.value}` doesn't fit in `{name}`")
+    }
+    None
+}
+
+private def floatOutOfRange(written: String, name: String, what: String): String? {
+    if name == "Float32" {
+        val value = parseFloat(withoutUnderscores(written))
+        val over = match value {
+            None => true
+            Some(x) => x > float32Midpoint || (x == float32Midpoint && !belowFloat32Midpoint(written))
+        }
+        return if over => Some(float32Message(what)) else None
+    }
+    if name == "Float" && parseFloat(withoutUnderscores(written)) == None {
+        return Some(floatMessage(what))
+    }
+    None
+}
+
+private def floatValueOutOfRange(value: Float?, name: String, what: String): String? {
+    val x = value ?? return if name == "Float32" => Some(float32Message(what)) else Some(floatMessage(what))
+    if name == "Float32" && x >= float32Midpoint => Some(float32Message(what)) else None
+}
+
+private def float32Message(what: String): String => "This {what} doesn't fit in `Float32`; its largest value is about 3.4028235e38"
+
+private def floatMessage(what: String): String => "This {what} doesn't fit in `Float`; its largest value is about 1.7976931348623157e308"
+
+// The midpoint between the largest `Float32` and 2^128, which a `Float` holds exactly. A value from
+// it up rounds to infinity as a `Float32`.
+private val float32Midpoint: Float = 340282356779733661637539395458142568448.0
+
+private val float32MidpointDigits: String = "340282356779733661637539395458142568448"
+
+// Whether the decimal number `written`, which rounds to the midpoint as a `Float`, is below it,
+// worked out from its digits.
+private def belowFloat32Midpoint(written: String): Bool {
+    val (digits, point) = decimalDigits(written)
+    val limit = bytes(float32MidpointDigits)
+    if point != length(limit) {
+        return point < length(limit)
+    }
+    val own = bytes(digits)
+    for i in 0..length(limit) {
+        val d: UInt8 = if i < length(own) => own[i] else 48
+        if d != limit[i] {
+            return d < limit[i]
+        }
+    }
+    false
+}
+
+// A decimal number's significant digits, without leading zeros, and how many of them are before its
+// point (which can be fewer than none, or more than there are).
+private def decimalDigits(written: String): (String, Int) {
+    val data = bytes(withoutUnderscores(written))
+    mutable val digits: [UInt8] = []
+    mutable val point = 0
+    mutable val seenPoint = false
+    mutable val i = 0
+    while i < length(data) && data[i] != 101 && data[i] != 69 {
+        val b = data[i]
+        if b == 46 {
+            seenPoint = true
+        } else if length(digits) == 0 && b == 48 {
+            if seenPoint {
+                point -= 1
+            }
+        } else {
+            digits ~= [b]
+            if !seenPoint {
+                point += 1
+            }
+        }
+        i += 1
+    }
+    mutable val exponent = 0
+    if i < length(data) {
+        exponent = parseExponent(decodeBytes(data[i + 1..]))
+    }
+    (decodeBytes(digits), point + exponent)
+}
+
+private def parseExponent(text: String): Int {
+    val data = bytes(text)
+    mutable val i = 0
+    mutable val negative = false
+    if i < length(data) && (data[i] == 43 || data[i] == 45) {
+        negative = data[i] == 45
+        i += 1
+    }
+    mutable val value = 0
+    while i < length(data) {
+        if value < 100000 {
+            value = value * 10 + Int(data[i] - 48)
+        }
+        i += 1
+    }
+    if negative => -value else value
+}
+
+private def decodeBytes(data: [UInt8]): String => decode(data) ?? ""
+
+private def withoutUnderscores(text: String): String {
+    mutable val out: [UInt8] = []
+    for b in bytes(text) {
+        if b != 95 {
+            out ~= [b]
+        }
+    }
+    decodeBytes(out)
+}
+
+// An integer literal's digits too large for 64 bits as the `Float` nearest it, None for one too
+// large for a `Float`.
+private def floatOfDigits(digits: String, radix: Int): Float? {
+    if radix == 10 {
+        return parseFloat(digits)
+    }
+    mutable val value = 0.0
+    for b in bytes(digits) {
+        value = value * Float(radix) + Float(hexDigitValue(b))
+    }
+    if value > 1.7976931348623157e308 => None else Some(value)
+}
+
+// ---- Constant keys ----
+
+// A key of a dictionary literal that's written out and can't vary, as a string two keys share
+// exactly when they're the same key: a number as the key type `keyType` holds it (a `Float32`
+// rounded to one, `-0.0` the same as `0.0`), a string's or a character's value, a tuple of those.
+// None for any other key, and for a number that doesn't fit the key type.
+def constantKey(t: Tree, key: NodeId, keyType: String): String? {
+    if val found = numberLiteral(t, key) {
+        val (literal, negated) = found
+        return numberKey(t, literal, negated, keyType)
+    }
+    match kind(t, key) {
+        StringLiteral => if isPlainString(t, key) => Some("s{stringValue(t, key)}") else None
+        CharLiteral => Some("c{charValue(t, mainToken(t, key))}")
+        BoolLiteral => Some("b{tokenText(t, mainToken(t, key))}")
+        Paren => constantKey(t, parenInner(t, key), keyType)
+        TupleLiteral => {
+            mutable val out = "("
+            for e in children(t, key) {
+                val part = constantKey(t, e, "") ?? return None
+                out ~= "{part},"
+            }
+            Some("{out})")
+        }
+        _ => None
+    }
+}
+
+private def numberKey(t: Tree, key: NodeId, negated: Bool, keyType: String): String? {
+    match kind(t, key) {
+        IntLiteral => {
+            val v = intValue(t, mainToken(t, key))
+            if v.tooLarge {
+                return if isFloatName(keyType) => floatKey(floatOfDigits(v.digits, v.radix), negated, keyType) else None
+            }
+            if isFloatName(keyType) {
+                return floatKey(Some(Float(v.value)), negated, keyType)
+            }
+            if negated && v.value != 0 => Some("-{v.value}") else Some("{v.value}")
+        }
+        _ => floatKey(parseFloat(withoutUnderscores(floatText(t, key))), negated, keyType)
+    }
+}
+
+private def floatKey(value: Float?, negated: Bool, keyType: String): String? {
+    val x = value ?? return None
+    val signed = if negated => -x else x
+    if keyType == "Float32" {
+        val single = Float32(signed)
+        if single > Float32(3.4028234663852886e38) || single < Float32(-3.4028234663852886e38) {
+            return None
+        }
+        return if single == Float32(0.0) => Some("g0") else Some("g{single}")
+    }
+    if signed == 0.0 => Some("f0") else Some("f{signed}")
+}

@@ -315,6 +315,214 @@ test "an item with a syntax error reports only that" {
     expect(length(db&.problems(file)) == 1)
 }
 
+// ---- Literals and the shared type ----
+
+test "a number literal takes the number type expected through option layers, else its default" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(): Unit {
+            val n = 3
+            val b: (Int?)? = 1
+            val d: UInt8? = 1
+            val e: Float32 = 2
+            val g: Float = 99999999999999999999
+            val h: Int8 = -128
+        }
+        """)
+    expect(db&.problems(file) == [], "{db&.problems(file)}")
+    expect(db&.hover(file, "f", "3", 0) == "Int")
+    expect(db&.hover(file, "f", "1", 0) == "Int as (Int?)?")
+    expect(db&.hover(file, "f", "1", 1) == "UInt8 as UInt8?")
+    expect(db&.hover(file, "f", "2", 0) == "Float32")
+    expect(db&.hover(file, "f", "-128", 0) == "Int8")
+}
+
+test "a number literal out of its type's range is reported, and its value doesn't choose the type" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(small: UInt8, n: Int8): Unit {
+            val a: Int8 = 300
+            val b: UInt8 = -1
+            val c = 99999999999999999999
+            val d: Float32 = 1e40
+            val e = [small, 300]
+            val g = n == 300
+        }
+        """)
+    expect(db&.problems(file) == ["AG0058 3:19", "AG0058 4:20", "AG0058 5:13", "AG0058 6:22", "AG0058 7:21", "AG0058 8:18"],
+        "{db&.problems(file)}")
+}
+
+test "a literal in a sum is the number member overloads would choose" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        type N = :Int8 | :Float
+        type P = :Int8 | :Int16
+        type V = :Int? | :String
+        def f(): Unit {
+            val a: N = 1
+            val b: N = 1.5
+            val c: P = 1
+            val d: V = 1
+        }
+        """)
+    expect(db&.hover(file, "f", "1", 0) == "Int8 as N")
+    expect(db&.hover(file, "f", "1.5", 0) == "Float as N")
+    expect(db&.problems(file) == ["AG0053 8:16", "AG0053 9:16"], "{db&.problems(file)}")
+}
+
+test "None, [] and [:] take the type expected, and ask for one where nothing's expected" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(): Unit {
+            val a: Int? = None
+            val b: [Int] = []
+            val c: [String: Int] = [:]
+            val d = None
+            val e = []
+            val g = [:]
+            val h: Int = None
+            _ = None
+            val (_, x) = (None, 2)
+        }
+        """)
+    expect(db&.hover(file, "f", "None", 0) == "Int?")
+    expect(db&.hover(file, "f", "[]", 0) == "[Int]")
+    expect(db&.problems(file) == ["AG0062 6:13", "AG0064 7:13", "AG0064 8:13", "AG0053 9:18"], "{db&.problems(file)}")
+}
+
+// The examples of `docs/language/types.md`, "A shared type", that need no generic call, option form or
+// error union.
+val shared: String = r"""
+    module a
+    type W = :Int | :String
+    def f(n: Int, small: UInt8, c: Bool): Unit {
+        val xs: [Int?] = [n, n]
+        val w: (Int?)? = (None)
+        val q: UInt8? = 1 + 2
+        val x: W = n + 1
+        val a = [small, 1, 2]
+        val b = [1, 2.5]
+        val d = [1, 2.5, None]
+        val e = [("a", 1), ("b", 2.5)]
+        val g = if c => n else 2
+        val h: Float = if c => 1 else 2
+    }
+    """
+
+test "the parts of a form share a type, from what they are, what's expected and what they are alone" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", shared)
+    expect(db&.problems(file) == [], "{db&.problems(file)}")
+    expect(db&.hover(file, "f", "[n, n]", 0) == "[Int?]")
+    expect(db&.hover(file, "f", "n", 0) == "Int as Int?")
+    expect(db&.hover(file, "f", "(None)", 0) == "(Int?)?")
+    expect(db&.hover(file, "f", "1 + 2", 0) == "UInt8 as UInt8?")
+    expect(db&.hover(file, "f", "n + 1", 0) == "Int as W")
+    expect(db&.hover(file, "f", "[small, 1, 2]", 0) == "[UInt8]")
+    expect(db&.hover(file, "f", "[1, 2.5]", 0) == "[Float]")
+    expect(db&.hover(file, "f", "[1, 2.5, None]", 0) == "[Float?]")
+    expect(db&.hover(file, "f", "[(\"a\", 1), (\"b\", 2.5)]", 0) == "[(String, Float)]")
+    expect(db&.hover(file, "f", "if c => n else 2", 0) == "Int")
+    expect(db&.hover(file, "f", "if c => 1 else 2", 0) == "Float")
+}
+
+test "parts that share no type are reported, each against the type most of them accept" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(n: Int, x: Float, c: Bool): Unit {
+            val a = [n, x]
+            val b = [(1, 2.5), (2.5, 3)]
+            val d = if c => n else "s"
+            val e: [Float] = [1, 2, n, 4]
+            val g = [1: "x", "y": "z"]
+            val h = if true { [1] } else { [:] }
+            val k = [n: 1, x: 2]
+        }
+        """)
+    expect(db&.problems(file) == ["AG0053 3:13", "AG0053 4:13", "AG0053 5:13", "AG0053 6:29", "AG0053 7:14", "AG0053 8:36",
+        "AG0053 9:13"], "{db&.problems(file)}")
+}
+
+test "arithmetic and comparison on built-in numbers are typed by their rows" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(n: Int, x: Float, y: Float32, u: UInt8): Unit {
+            val a = n + x
+            val b = n < x
+            val c = x & 1
+            val d = ~x
+            val e = x +% 1.0
+            val g = -u
+            val h = n >> 1.5
+            val k: UInt8 = n + 1
+            val m = u << 2
+            val p = (n * 2) % 3 == 1
+            val q = y * 2
+        }
+        """)
+    expect(db&.problems(file) == ["AG0056 3:13", "AG0056 4:13", "AG0056 5:13", "AG0056 6:13", "AG0056 7:13", "AG0056 8:13",
+        "AG0056 9:13", "AG0053 10:20"], "{db&.problems(file)}")
+    expect(db&.hover(file, "f", "u << 2", 0) == "UInt8")
+    expect(db&.hover(file, "f", "y * 2", 0) == "Float32")
+    expect(db&.hover(file, "f", "(n * 2) % 3 == 1", 0) == "Bool")
+}
+
+test "a range of integers is lang's Interval of them" {
+    mutable val db = newDatabase()
+    db&.setProject(["lang", ""], None)
+    _ = db&.setFileIn("lang.ag", "lang", "lang", "module lang\ntype Interval<T>(low: T, high: T)\n")
+    val file = db&.add("a", r"""
+        module a
+        def f(n: UInt8, m: Int?): Unit {
+            val a = 0..n
+            val b = 0..10
+            val c: Interval<UInt32> = 1..2
+            val d = 1.5..2
+            val e = 0..m
+            val g: Interval<UInt8> = 0..5
+        }
+        """)
+    expect(db&.hover(file, "f", "0..n", 0) == "Interval<UInt8>", db&.hover(file, "f", "0..n", 0))
+    expect(db&.hover(file, "f", "0..10", 0) == "Interval<Int>", db&.hover(file, "f", "0..10", 0))
+    expect(db&.hover(file, "f", "1..2", 0) == "Interval<UInt32>", db&.hover(file, "f", "1..2", 0))
+    expect(db&.problems(file) == ["AG0056 6:13", "AG0056 7:13"], "{db&.problems(file)}")
+}
+
+test "a dictionary key written twice is reported where it's written the second time" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(): Unit {
+            val a = [1: "a", 0x1: "b"]
+            val b = [0.0: "a", -0.0: "b"]
+            val c: [Float32: Int] = [0.1: 1, 0.10000000000000001: 2]
+            val d = ["a": 1, "\u{61}": 2]
+            val e = [1: "a", 2: "b"]
+        }
+        """)
+    expect(db&.problems(file) == ["AG0099 3:22", "AG0099 4:24", "AG0099 5:38", "AG0099 6:22"], "{db&.problems(file)}")
+}
+
+test "a part of A & B that isn't an interface is reported and held as the unknown type" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        interface Shown { def show(self: Self): String }
+        type Point(x: Int)
+        def f(p: Shown & Point): String => p.show()
+        """)
+    expect(db&.problems(file) == ["AG0045 4:18"], "{db&.problems(file)}")
+    val h = db&.functionHeader(db&.itemNamed(file, "f")) ?? return
+    expect(typeText(db, h.params[0].of) == "Shown & Error", typeText(db, h.params[0].of))
+}
+
 // ---- What an edit reruns ----
 
 val edited: String = r"""

@@ -5,17 +5,19 @@
 //   bodyCheck(item)   what's wrong that needs the body typed and doesn't decide a type: a value
 //                     dropped where `Unit` is expected
 //
-// A body is checked in one pass: each node once, with what's expected of it passed in, so checking
-// takes time in proportion to the body however deeply it nests. Lambdas and nested `def`s are part
+// A body is checked in one pass: each node once, with what's expected of it passed in, and where a
+// form's parts share a type, each tried once for each candidate asked of it, so checking takes time
+// in proportion to the body however deeply it nests. Lambdas and nested `def`s are part
 // of their item's answer, since an edit to them is an edit to it. A body asks for its item's syntax
 // and header, what the names it uses mean (`lookup`, one name at a time), and the headers of what
 // they name, so an edit to a body reruns that body and the check over it, and an edit to a header
 // reruns the bodies that use what it declares.
 //
-// What this layer doesn't type yet (calls of generic or overloaded functions, method calls,
-// operators, literals that take a type other than their default, the forms that need a shared type,
-// patterns, lambdas without written types) has the unknown type, which fits everything and is never
-// reported again, so a later layer's error is never reported as another here.
+// What this layer doesn't type yet (calls of generic or overloaded functions, method calls, operator
+// functions, `Some`, `Ok`, `Error`, `??`, `~`, patterns, lambdas without written types) has the
+// unknown type, which fits everything and is never reported again, so a later layer's error is never
+// reported as another here. What such a call or form is given is checked against the unknown type,
+// which asks nothing of it: `None` and `[]` there are left for that layer to type.
 module silver.queries.bodies
 
 import silver.db
@@ -28,6 +30,7 @@ import silver.queries.names
 import silver.queries.types
 import silver.queries.headers
 import silver.queries.fit
+import silver.queries.numbers
 import std.set
 
 def bodyQ<X>(): Query<Tables<X>, Body?> => Query(bodyT, None, (t, i) => t.bodies.at(i),
@@ -95,8 +98,19 @@ type Level(body: Want, returns: Want, loops: Int)
 // What a check has found so far, by node, and where it is: the locals in scope with where each
 // scope's start, the functions being checked, the names of the functions bounds supply, and what
 // names mean in the module, kept for the body's check.
+//
+// A trial is a check made only to learn whether a node takes a type, as a form does for each
+// candidate for the type its parts share: `trial` counts those open, and while one is, nothing is
+// reported or recorded as dropped, and `errors` counts what would have been reported. What a trial
+// finds is kept in `trials` by node and what was asked of it, and found there again, so a node is
+// tried once for each thing asked of it, and nesting forms costs time in proportion to their size.
+// What a trial writes in the side tables is written again by the check that stands.
 type Checker(types: [TypeId?], landsAs: [TypeId?], meanings: [Meaning], choices: [Choice], dropped: [NodeId], problems: [Problem],
-    locals: [Local], scopes: [Int], levels: [Level], bound: [String], names: [String: Names], byName: [String: [Int]])
+    locals: [Local], scopes: [Int], levels: [Level], bound: [String], names: [String: Names], byName: [String: [Int]],
+    trial: Int, errors: Int, trials: [(Int, Int): Tried])
+
+// What a trial found: the type the node landed as, and whether anything was wrong.
+type Tried(of: TypeId, failed: Bool)
 
 // ---- Working out a body ----
 
@@ -127,7 +141,7 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, key: Int): Body? {
         meanings ~= [NoMeaning]
         choices ~= [NoChoice]
     }
-    mutable val c = Checker(types, types, meanings, choices, [], [], [], [0], [], [], [:], [:])
+    mutable val c = Checker(types, types, meanings, choices, [], [], [], [0], [], [], [:], [:], 0, 0, [:])
     if k == Test {
         c.levels ~= [Level(Dropped, Wanted(cx.unit), 0)]
         _ = db&.check(cx, &c, testBody(t, top), Dropped)
@@ -147,7 +161,8 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, key: Int): Body? {
             function: FunctionHeader => function
             _ => return None
         }
-        val (bodyWant, returns) = wants(cx, if known.interfaceResult => None else known.result)
+        // What a result named by an interface is, a later layer works out.
+        val (bodyWant, returns) = if known.interfaceResult => (later(cx), later(cx)) else wants(cx, known.result)
         c.levels ~= [Level(bodyWant, returns, 0)]
         db&.boundFunctions(known, &c)
         val params = functionParams(t, top)
@@ -167,7 +182,7 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, key: Int): Body? {
 // there's none, a type, or for `Unit` a body whose value is dropped and returns of a `Unit`.
 private def wants(cx: Context, result: TypeId?): (Want, Want) {
     val written = result ?? return (Free, Free)
-    if written == cx.unknown => (Free, Free)
+    if written == cx.unknown => (later(cx), later(cx))
     else if written == cx.unit => (Dropped, Wanted(cx.unit))
     else (Wanted(written), Wanted(written))
 }
@@ -210,7 +225,7 @@ private def addBoundFunctions<X>(mutable db: Db<Tables<X>>, interfaces: [TypeId]
         val t = pending[length(pending) - 1]
         pending = pending[0..length(pending) - 1]
         match typeOf(db, t) {
-            NamedOf(item, _, _, _, true) => {
+            NamedOf(item, _, _, _, _) => {
                 if seen.contains(item) {
                     continue
                 }
@@ -372,7 +387,8 @@ private def writtenType<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 
 private def writtenAs<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, asResult: Bool): TypeId {
     val (resolved, found) = db&.bodyType(cx.item, cx.typeParams, cx.t, n, asResult)
-    if !cx.quiet {
+    c.errors += length(found)
+    if !cx.quiet && c.trial == 0 {
         c.problems ~= found
     }
     resolved ?? cx.unknown
@@ -382,7 +398,8 @@ private def problem(cx: Context, mutable c: Checker, code: Code, message: String
     cx.problemAt(&c, code, message, nodeStart(cx.t, n), nodeEnd(cx.t, n))
 
 private def problemAt(cx: Context, mutable c: Checker, code: Code, message: String, start: Int, end: Int): Unit {
-    if !cx.quiet {
+    c.errors += 1
+    if !cx.quiet && c.trial == 0 {
         c.problems ~= [Problem(code, message, InItem(cx.item, start, end))]
     }
 }
@@ -641,6 +658,46 @@ private def check<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker,
     if n == noNode {
         return cx.unknown
     }
+    if c.trial == 0 {
+        return db&.checkNode(cx, &c, n, want)
+    }
+    val key = (n.n, wantKey(want))
+    if val known = c.trials[key] {
+        if known.failed {
+            c.errors += 1
+        }
+        return known.of
+    }
+    val before = c.errors
+    val of = db&.checkNode(cx, &c, n, want)
+    c.trials[key] = Tried(of, c.errors > before)
+    of
+}
+
+private def wantKey(want: Want): Int => match want {
+    Free => -1
+    Dropped => -2
+    Wanted(x) => x.n
+}
+
+// Checks node `n` against `want` in a trial, reporting nothing: what it lands as, and whether it
+// took what was asked.
+private def tried<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): Tried {
+    c.trial += 1
+    val before = c.errors
+    val of = db&.check(cx, &c, n, want)
+    val failed = c.errors > before
+    c.errors = before
+    c.trial -= 1
+    Tried(of, failed)
+}
+
+// What a later layer decides is expected: the unknown type, against which a node that takes its type
+// from where it goes is what it is by itself, and asks for nothing to be written.
+private def later(cx: Context): Want => Wanted(cx.unknown)
+
+private def checkNode<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    c.landsAs[n.n] = None
     match kind(cx.t, n) {
         Paren => {
             val inner = db&.check(cx, &c, parenInner(cx.t, n), want)
@@ -650,13 +707,41 @@ private def check<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker,
         Block => db&.checkBlock(cx, &c, n, want)
         If => db&.checkIf(cx, &c, n, want)
         Match => db&.checkMatch(cx, &c, n, want)
-        IntLiteral => db&.checkNumber(cx, &c, n, want, cx.int)
-        FloatLiteral => db&.checkNumber(cx, &c, n, want, cx.float)
+        IntLiteral | FloatLiteral => db&.checkNumber(cx, &c, n, want)
+        ArrayLiteral => db&.checkArray(cx, &c, n, want)
+        MapLiteral => db&.checkDictionary(cx, &c, n, want)
+        TupleLiteral => db&.checkTuple(cx, &c, n, want)
+        RangeLiteral => db&.checkRange(cx, &c, n, want)
+        Binary => {
+            if isRowOperator(operator(cx.t, n)) {
+                return db&.checkOperator(cx, &c, n, want)
+            }
+            val own = db&.synthesize(cx, &c, n)
+            db&.land(cx, &c, n, own, want)
+        }
+        Unary => if numberLiteral(cx.t, n) != None => db&.checkNumber(cx, &c, n, want) else db&.checkUnary(cx, &c, n, want)
+        Identifier => {
+            if tokenText(cx.t, mainToken(cx.t, n)) == "None" {
+                return db&.checkEmpty(cx, &c, n, want, "None")
+            }
+            val own = db&.checkName(cx, &c, n)
+            db&.land(cx, &c, n, own, want)
+        }
         _ => {
             val own = db&.synthesize(cx, &c, n)
             db&.land(cx, &c, n, own, want)
         }
     }
+}
+
+// Whether a node takes its type from where it goes, rather than having one of its own: a number
+// literal, `None`, a form, arithmetic and a lambda. Anything else is what it is wherever it's written.
+private def takesType(t: Tree, n: NodeId): Bool => match kind(t, n) {
+    IntLiteral | FloatLiteral | ArrayLiteral | MapLiteral | TupleLiteral | RangeLiteral | Paren | Block | If | Match | Lambda => true
+    Binary => isRowOperator(operator(t, n)) && !isComparison(operator(t, n))
+    Unary => tokenText(t, mainToken(t, n)) != "!"
+    Identifier => tokenText(t, mainToken(t, n)) == "None"
+    _ => false
 }
 
 private def checkFree<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId): TypeId => db&.check(cx, &c, n, Free)
@@ -667,7 +752,9 @@ private def land<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, 
     match want {
         Free => own
         Dropped => {
-            c.dropped ~= [n]
+            if c.trial == 0 {
+                c.dropped ~= [n]
+            }
             if own == cx.never => own else cx.unit
         }
         Wanted(x) => db&.landIn(cx, &c, n, own, x)
@@ -675,7 +762,7 @@ private def land<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, 
 }
 
 private def landIn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, own: TypeId, x: TypeId): TypeId {
-    if own == cx.unknown {
+    if own == cx.unknown || x == cx.unknown {
         return own
     }
     match db&.fit(own, x) {
@@ -723,47 +810,234 @@ private def builtMember<X>(mutable db: Db<Tables<X>>, c: Checker, n: NodeId): Ty
     if length(shape.typeParams) > 0 => None else Some(db.tables&.typeNumber(NamedOf(e.item, e.member, e.member, [], false)))
 }
 
-// A number literal: its default type where that fits or nothing's expected, and otherwise, where a
-// number type is expected through any option and error-union layers, that type, its range checked
-// by a later layer. Against anything else it's left to that layer.
-private def checkNumber<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want, default: TypeId): TypeId {
+// Whether a value of type `own`, node `n`, fits where `x` is expected, as `landIn` takes it, with
+// nothing reported.
+private def fitsAs<X>(mutable db: Db<Tables<X>>, c: Checker, n: NodeId, own: TypeId, x: TypeId): Bool {
+    match db&.fit(own, x) {
+        DoesNotFit => {
+            val member = db&.builtMember(c, n) ?? return false
+            match db&.fit(member, x) {
+                Fits(_) => true
+                _ => false
+            }
+        }
+        _ => true
+    }
+}
+
+// ---- Literals ----
+
+// A number literal: its default type, `Int` or `Float`, where nothing is expected, and otherwise the
+// number type inside the expected type's option and error-union layers, or in a sum the number
+// member that overloaded functions taking each would be chosen by. Its value has to fit the type.
+private def checkNumber<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val (literal, negated) = numberLiteral(cx.t, n) ?? return cx.unknown
+    val isFloat = kind(cx.t, literal) == FloatLiteral
+    val default = if isFloat => cx.float else cx.int
     val x = match want {
         Wanted(of) => of
-        _ => return db&.land(cx, &c, n, default, want)
-    }
-    match db&.fit(default, x) {
-        Fits(_) => db&.land(cx, &c, n, default, want)
         _ => {
-            if val core = db.numberIn(x) {
-                if default != cx.float || isFloat(db, core) {
-                    c.types[n.n] = core
-                    if core != x {
-                        c.landsAs[n.n] = x
-                    }
-                    return x
-                }
-            }
-            c.types[n.n] = cx.unknown
-            cx.unknown
+            db&.inRange(cx, &c, n, default)
+            return db&.land(cx, &c, n, default, want)
         }
     }
+    if x == cx.unknown || !db&.isDecided(x) {
+        return db&.land(cx, &c, n, default, want)
+    }
+    val core = db.peeled(x)
+    mutable val target = core
+    if db.isBuiltinNumber(core) {
+        if isFloat && !isFloatName(db.numberName(core)) {
+            return db&.misfit(cx, &c, n, default, x)
+        }
+    } else if db&.isSum(core) {
+        target = db&.literalTarget(cx, &c, n, core, isFloat) ?? return db&.unfit(cx, &c, n)
+    } else {
+        return db&.misfit(cx, &c, n, default, x)
+    }
+    db&.inRange(cx, &c, n, target)
+    c.types[n.n] = target
+    if target != x {
+        c.landsAs[n.n] = x
+    }
+    x
 }
 
-// The number type an expected type has inside its option and error-union layers, or None.
-private def numberIn<X>(db: Db<Tables<X>>, x: TypeId): TypeId? => match typeOf(db, x) {
-    OptionOf(inner) => db.numberIn(inner)
-    UnionOf(success, _) => db.numberIn(success)
-    BuiltinType(name) => if isNumber(name) => Some(x) else None
-    _ => None
+// A node of type `own` reported where `x` is expected, which then has the unknown type.
+private def misfit<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, own: TypeId, x: TypeId): TypeId {
+    cx.problem(&c, TypeMismatch, "Type `{typeText(db, own)}` is not assignable to type `{typeText(db, x)}`", n)
+    db&.unfit(cx, &c, n)
 }
 
-private def isNumber(name: String): Bool => match name {
-    "Int" | "Int8" | "Int16" | "Int32" | "UInt" | "UInt8" | "UInt16" | "UInt32" | "Float" | "Float32" => true
-    _ => false
+private def unfit<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId): TypeId {
+    c.types[n.n] = cx.unknown
+    cx.unknown
 }
 
-private def isFloat<X>(db: Db<Tables<X>>, t: TypeId): Bool => typeOf(db, t) == BuiltinType("Float") || typeOf(db, t) == BuiltinType("Float32")
+// Reports a number literal whose value the built-in number type `target` doesn't hold. A literal's
+// value doesn't decide the type it takes, so a trial doesn't count it as refusing the type.
+private def inRange<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, target: TypeId): Unit {
+    if c.trial > 0 {
+        return
+    }
+    val (literal, negated) = numberLiteral(cx.t, n) ?? return
+    if val why = outOfRange(cx.t, literal, negated, db.numberName(target)) {
+        cx.problem(&c, LiteralOutOfRange, why, n)
+    }
+}
 
+// The number member of a sum a number literal becomes: of those its value fits, the one overloaded
+// functions taking each would be chosen by, with a step for becoming other than its default type
+// and then an integer before a `Float` before a `Float32`. When its value fits none, they're ranked
+// as if it fitted, so its range is reported against the one a lone function would be. None, and
+// reported, when no member takes it or two tie.
+private def literalTarget<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, sum: TypeId, isFloat: Bool): TypeId? {
+    val (literal, negated) = numberLiteral(cx.t, n) ?? return None
+    mutable val numbers: [TypeId] = []
+    mutable val optionOfNumber = false
+    for m in db&.sumMembers(sum) {
+        if db.isBuiltinNumber(m) {
+            if !isFloat || isFloatName(db.numberName(m)) {
+                numbers ~= [m]
+            }
+        } else if m != db.peeled(m) && db.isBuiltinNumber(db.peeled(m)) {
+            optionOfNumber = true
+        }
+    }
+    mutable val fitting: [TypeId] = []
+    for m in numbers {
+        if outOfRange(cx.t, literal, negated, db.numberName(m)) == None {
+            fitting ~= [m]
+        }
+    }
+    if length(fitting) > 0 {
+        numbers = fitting
+    }
+    if length(numbers) == 0 {
+        if isFloat {
+            _ = db&.misfit(cx, &c, n, cx.float, sum)
+        } else {
+            cx.problem(&c, TypeMismatch, "An integer isn't a member of `{typeText(db, sum)}`{if optionOfNumber => "; write `Some(...)`" else ""}", n)
+        }
+        return None
+    }
+    val default = if isFloat => cx.float else cx.int
+    mutable val best = 1000
+    mutable val chosen: [TypeId] = []
+    for m in numbers {
+        val rank = (if m == default => 0 else 3) + reading(db.numberName(m))
+        if rank < best {
+            best = rank
+            chosen = [m]
+        } else if rank == best {
+            chosen ~= [m]
+        }
+    }
+    if length(chosen) == 1 {
+        return Some(chosen[0])
+    }
+    mutable val named = ""
+    for i in 0..length(chosen) {
+        named ~= "{if i > 0 => " or " else ""}`{typeText(db, chosen[i])}`"
+    }
+    cx.problem(&c, TypeMismatch, "This literal could be {named} in `{typeText(db, sum)}`, and none is its default; convert it to the " ~
+        "one you mean, as in `{typeText(db, chosen[0])}(...)`", n)
+    None
+}
+
+// The types of a sum's members, with its type arguments put in.
+private def sumMembers<X>(mutable db: Db<Tables<X>>, sum: TypeId): [TypeId] {
+    match typeOf(db, sum) {
+        NamedOf(item, _, _, args, _) => {
+            val h = db&.typeHeader(item) ?? return []
+            mutable val out: [TypeId] = []
+            for m in h.members {
+                out ~= [db&.substitute(m.of, item, args)]
+            }
+            out
+        }
+        _ => []
+    }
+}
+
+// An expected type without its option and error-union layers.
+private def peeled<X>(db: Db<Tables<X>>, x: TypeId): TypeId => match typeOf(db, x) {
+    OptionOf(inner) => db.peeled(inner)
+    UnionOf(success, _) => db.peeled(success)
+    _ => x
+}
+
+private def isBuiltinNumber<X>(db: Db<Tables<X>>, t: TypeId): Bool => isNumberName(db.numberName(t))
+
+// A built-in type's name, "" for any other type.
+private def numberName<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db, t) {
+    BuiltinType(name) => name
+    _ => ""
+}
+
+// `None`, `[]` or `[:]`, written `which`: the option, array or dictionary it lands in, in no steps,
+// which with nothing expected there is none of.
+private def checkEmpty<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want, which: String): TypeId {
+    val x = match want {
+        Wanted(of) => of
+        _ => {
+            val (code, example) = match which {
+                "None" => (UntypedNone, "Int? = None")
+                "[]" => (UntypedEmptyArray, "[Int] = []")
+                _ => (UntypedEmptyArray, "[String: Int] = [:]")
+            }
+            cx.problem(&c, code, "This `{which}` has no type to take here; annotate one, as in `val x: {example}`", n)
+            return db&.unfit(cx, &c, n)
+        }
+    }
+    if x == cx.unknown || !db&.isDecided(x) {
+        c.types[n.n] = x
+        return x
+    }
+    val target = db&.emptyTarget(x, which) ?? return db&.misfitWritten(cx, &c, n, which, x)
+    c.types[n.n] = target
+    if target != x {
+        c.landsAs[n.n] = x
+    }
+    x
+}
+
+private def misfitWritten<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, which: String, x: TypeId): TypeId {
+    cx.problem(&c, TypeMismatch, "Type `{which}` is not assignable to type `{typeText(db, x)}`", n)
+    db&.unfit(cx, &c, n)
+}
+
+// What `None`, `[]` or `[:]` is where `x` is expected: `x` when it's an option, array or dictionary,
+// else the one inside its option and error-union layers or among a sum's members. Where a sum has
+// several, the sum, which a later layer works out.
+private def emptyTarget<X>(mutable db: Db<Tables<X>>, x: TypeId, which: String): TypeId? {
+    val takes = match typeOf(db, x) {
+        OptionOf(_) => which == "None"
+        ArrayOf(_) => which == "[]"
+        DictionaryOf(_, _) => which == "[:]"
+        _ => false
+    }
+    if takes {
+        return Some(x)
+    }
+    match typeOf(db, x) {
+        OptionOf(inner) => db&.emptyTarget(inner, which)
+        UnionOf(success, _) => db&.emptyTarget(success, which)
+        NamedOf(_, _, _, _, _) => {
+            if !db&.isSum(x) {
+                return None
+            }
+            mutable val found: [TypeId] = []
+            for m in db&.sumMembers(x) {
+                if db&.emptyTarget(m, which) != None {
+                    found ~= [m]
+                }
+            }
+            if length(found) == 0 => None else if length(found) == 1 => Some(found[0]) else Some(x)
+        }
+        _ => None
+    }
+}
 // The type of an expression whose type doesn't depend on what's expected of it, or that this layer
 // checks only with nothing expected.
 private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId): TypeId {
@@ -786,7 +1060,7 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         With => db&.checkWith(cx, &c, n)
         Return => db&.checkReturn(cx, &c, n)
         Fail => {
-            _ = db&.checkFree(cx, &c, failValue(cx.t, n))
+            _ = db&.check(cx, &c, failValue(cx.t, n), later(cx))
             cx.never
         }
         Break | Continue => {
@@ -823,26 +1097,19 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
                 c&.closeScope()
                 return result
             }
-            // A comparison is a `Bool`, and can't finish when an operand that always runs can't.
-            val left = db&.checkFree(cx, &c, binaryLeft(cx.t, n))
-            val right = db&.checkFree(cx, &c, binaryRight(cx.t, n))
-            match operator(cx.t, n) {
-                "==" | "!=" | "<" | "<=" | ">" | ">=" => if left == cx.never || right == cx.never => cx.never else cx.bool
-                "||" => if left == cx.never => cx.never else cx.bool
-                _ => cx.unknown
-            }
-        }
-        Unary => {
-            val operand = db&.checkFree(cx, &c, unaryOperand(cx.t, n))
-            if operand == cx.never => cx.never else if tokenText(cx.t, mainToken(cx.t, n)) == "!" => cx.bool else cx.unknown
+            // `||` is a `Bool`, and can't finish when its left can't; what `~` and `??` are, a later
+            // layer works out.
+            val left = db&.check(cx, &c, binaryLeft(cx.t, n), later(cx))
+            _ = db&.check(cx, &c, binaryRight(cx.t, n), later(cx))
+            if operator(cx.t, n) == "||" => (if left == cx.never => cx.never else cx.bool) else cx.unknown
         }
         Instantiate => {
-            _ = db&.checkFree(cx, &c, instantiateName(cx.t, n))
+            _ = db&.check(cx, &c, instantiateName(cx.t, n), later(cx))
             cx.unknown
         }
-        TupleLiteral | ArrayLiteral | MapLiteral | RangeLiteral | Index | SafeMember | Assert | Propagate => {
+        Index | SafeMember | Assert | Propagate => {
             for part in children(cx.t, n) {
-                _ = db&.checkFree(cx, &c, part)
+                _ = db&.check(cx, &c, part, later(cx))
             }
             cx.unknown
         }
@@ -865,12 +1132,15 @@ private def checkBlock<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
     val statements = children(cx.t, n)
     val last = length(statements) - 1
     val valued = last >= 0 && isExpression(kind(cx.t, statements[last]))
+    // What's wrong in its statements isn't what's wrong with the block's value.
+    val before = c.errors
     for i in 0..length(statements) {
         if i == last && valued {
             break
         }
         db&.checkStatement(cx, &c, statements[i])
     }
+    c.errors = before
     val result = if valued => db&.check(cx, &c, statements[last], want) else db&.landUnit(cx, &c, n, want)
     c&.closeScope()
     c.types[n.n] = result
@@ -909,11 +1179,12 @@ private def checkStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
                 "'{tokenText(cx.t, mainToken(cx.t, n))}' is already declared in this scope")
         }
         PatternVal => {
-            val got = db&.checkFree(cx, &c, patternValValue(cx.t, n))
+            val got = db&.checkDestructured(cx, &c, patternValPattern(cx.t, n), patternValValue(cx.t, n))
             db&.bindPattern(cx, &c, patternValPattern(cx.t, n), got, false)
         }
+        // With no value kept, nothing asks a discarded value for a type.
         Discard => {
-            _ = db&.checkFree(cx, &c, discardValue(cx.t, n))
+            _ = db&.check(cx, &c, discardValue(cx.t, n), later(cx))
         }
         Assignment => db&.checkAssignment(cx, &c, n)
         Function => db&.checkNestedFunction(cx, &c, n)
@@ -927,7 +1198,7 @@ private def checkStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
 private def checkAssignment<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId): Unit {
     val target = assignmentTarget(cx.t, n)
     val value = assignmentValue(cx.t, n)
-    mutable val want = Free
+    mutable val want = later(cx)
     if kind(cx.t, target) == TargetTuple {
         for part in children(cx.t, target) {
             _ = db&.checkTarget(cx, &c, part)
@@ -991,7 +1262,10 @@ private def checkNestedFunction<X>(mutable db: Db<Tables<X>>, cx: Context, mutab
             db&.bindParameter(cx, &c, nodes[i], types[i])
         }
     }
-    _ = db&.check(cx, &c, functionBody(cx.t, n), bodyWant)
+    // A trial asks nothing of a nested function's body.
+    if c.trial == 0 {
+        _ = db&.check(cx, &c, functionBody(cx.t, n), bodyWant)
+    }
     c&.closeLevel()
 }
 
@@ -1006,7 +1280,8 @@ private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
         val writtenResult = db&.writtenAs(cx, &c, resultNode, true)
         result = if namesInterface(db, writtenResult) => cx.unknown else writtenResult
     }
-    val (bodyWant, returns) = wants(cx, result)
+    // What a lambda without a written result returns is worked out where it goes.
+    val (bodyWant, returns) = if result == None => (later(cx), later(cx)) else wants(cx, result)
     c&.openLevel(bodyWant, returns)
     if params != noNode {
         val nodes = children(cx.t, params)
@@ -1014,7 +1289,10 @@ private def checkLambda<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
             db&.bindParameter(cx, &c, nodes[i], types[i])
         }
     }
-    _ = db&.check(cx, &c, lambdaBody(cx.t, n), bodyWant)
+    // A lambda's body is checked once, and nothing that decides a type looks inside it first.
+    if c.trial == 0 {
+        _ = db&.check(cx, &c, lambdaBody(cx.t, n), bodyWant)
+    }
     c&.closeLevel()
     val given = result ?? return cx.unknown
     if written && given != cx.unknown && !contains(types, cx.unknown) {
@@ -1046,81 +1324,961 @@ private def checkReturn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 
 // ---- if, match and conditions ----
 
+// An `if` whose value is wanted, as one form with the arms of its `else if`s; or one whose value is
+// dropped, or that ends without an `else`, whose arms are statements.
 private def checkIf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    if want == Dropped || !hasLastElse(cx.t, n) {
+        return db&.checkIfStatement(cx, &c, n, want)
+    }
+    mutable val ifs: [NodeId] = []
+    mutable val parts: [Part] = []
+    mutable val unfinished = false
+    mutable val at = n
+    while true {
+        ifs ~= [at]
+        val (frame, condition) = db&.conditionFrame(cx, &c, ifCondition(cx.t, at))
+        // Nothing after a condition that can't finish runs: that `if` is a `Never`, and its arms
+        // are checked with nothing expected.
+        if condition == cx.never {
+            val before = c&.enterFrame(frame)
+            _ = db&.check(cx, &c, ifThen(cx.t, at), Free)
+            c&.leaveFrame(before)
+            _ = db&.check(cx, &c, ifElse(cx.t, at), Free)
+            c.types[at.n] = cx.never
+            ifs = ifs[0..length(ifs) - 1]
+            unfinished = true
+            break
+        }
+        parts ~= [Part(ifThen(cx.t, at), frame)]
+        val otherwise = ifElse(cx.t, at)
+        if kind(cx.t, otherwise) == If {
+            at = otherwise
+        } else {
+            parts ~= [Part(otherwise, noFrame())]
+            break
+        }
+    }
+    if length(parts) == 0 {
+        return db&.land(cx, &c, n, cx.never, want)
+    }
+    val result = db&.checkChoice(cx, &c, n, parts, unfinished, want, "Branches")
+    for i in ifs {
+        if i != n {
+            c.types[i.n] = c.types[n.n]
+        }
+    }
+    result
+}
+
+// Whether an `if`, through its `else if`s, ends with an `else`.
+private def hasLastElse(t: Tree, n: NodeId): Bool {
+    val otherwise = ifElse(t, n)
+    if otherwise == noNode => false else if kind(t, otherwise) == If => hasLastElse(t, otherwise) else true
+}
+
+private def checkIfStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
     val otherwise = ifElse(cx.t, n)
-    c&.openScope()
-    val boundBefore = length(c.bound)
-    val condition = db&.checkCondition(cx, &c, ifCondition(cx.t, n), true)
-    // Nothing is looked for in what can't be reached: a condition that can't finish makes the
-    // `if` a `Never`, and its arms are checked with nothing expected.
+    val (frame, condition) = db&.conditionFrame(cx, &c, ifCondition(cx.t, n))
+    val before = c&.enterFrame(frame)
+    val taken = db&.check(cx, &c, ifThen(cx.t, n), if condition == cx.never => Free else Dropped)
+    c&.leaveFrame(before)
     if condition == cx.never {
-        _ = db&.check(cx, &c, ifThen(cx.t, n), if otherwise == noNode => Dropped else Free)
-        c.bound = c.bound[0..boundBefore]
-        c&.closeScope()
         _ = db&.check(cx, &c, otherwise, Free)
         c.types[n.n] = cx.never
         return cx.never
     }
-    val taken = db&.check(cx, &c, ifThen(cx.t, n), if otherwise == noNode => Dropped else want)
-    c.bound = c.bound[0..boundBefore]
-    c&.closeScope()
     if otherwise == noNode {
         val result = db&.landUnit(cx, &c, n, want)
         c.types[n.n] = cx.unit
         return result
     }
-    val other = db&.check(cx, &c, otherwise, want)
-    val result = cx.joined([taken, other], want)
-    c.types[n.n] = result
-    result
+    val other = if kind(cx.t, otherwise) == If => db&.checkIfStatement(cx, &c, otherwise, Dropped)
+        else db&.check(cx, &c, otherwise, Dropped)
+    val own = if taken == cx.never && other == cx.never => cx.never else cx.unit
+    c.types[n.n] = own
+    if own == cx.never || want == Dropped => own else db&.landUnit(cx, &c, n, want)
 }
 
 private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
     val subject = db&.checkFree(cx, &c, matchSubject(cx.t, n))
-    val armWant = if subject == cx.never => Free else want
-    mutable val arms: [TypeId] = []
+    mutable val parts: [Part] = []
     for arm in matchArms(cx.t, n) {
         if kind(cx.t, arm) != Arm {
             continue
         }
         c&.openScope()
+        val start = length(c.locals)
         db&.bindPattern(cx, &c, armPattern(cx.t, arm), cx.unknown, false)
-        arms ~= [db&.check(cx, &c, armBody(cx.t, arm), armWant)]
+        parts ~= [Part(armBody(cx.t, arm), Frame(c.locals[start..], []))]
         c&.closeScope()
     }
-    val result = if subject == cx.never => cx.never else cx.joined(arms, want)
-    c.types[n.n] = result
-    result
+    if subject == cx.never || want == Dropped {
+        mutable val all = length(parts) > 0
+        for p in parts {
+            val before = c&.enterFrame(p.frame)
+            if db&.check(cx, &c, p.node, if subject == cx.never => Free else Dropped) != cx.never {
+                all = false
+            }
+            c&.leaveFrame(before)
+        }
+        val own = if subject == cx.never || all => cx.never else if length(parts) == 0 => cx.unknown else cx.unit
+        c.types[n.n] = own
+        return own
+    }
+    if length(parts) == 0 {
+        c.types[n.n] = cx.unknown
+        return cx.unknown
+    }
+    db&.checkChoice(cx, &c, n, parts, false, want, "Match arms")
 }
 
-// What an `if`'s or `match`'s arms come to together: `Never` when none finishes; where something's
-// wanted or the value's dropped, what they each land as; and with nothing expected, the type they
-// all have, or one a later layer works out when they differ.
-private def joined(cx: Context, arms: [TypeId], want: Want): TypeId {
-    mutable val finishing: [TypeId] = []
-    for a in arms {
-        if a != cx.never {
-            finishing ~= [a]
+// The arms of an `if` or a `match`, which are `choose<T>(a: T, b: T): T`'s arguments: the form is a
+// `Never` when none of them finishes, or `unfinished` says one more doesn't.
+private def checkChoice<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, parts: [Part], unfinished: Bool, want: Want,
+    name: String): TypeId {
+    val alones = db&.alonesOf(cx, &c, parts)
+    val expected = db&.expectedFor(cx, Itself, want)
+    val outcome = db&.share(cx, &c, n, parts, alones, Itself, AnyType, want, expected, name)
+    if allUnfinished(alones) {
+        return db&.land(cx, &c, n, cx.never, want)
+    }
+    match outcome {
+        Agreed(of) => db&.land(cx, &c, n, of, want)
+        _ => db&.land(cx, &c, n, cx.unknown, want)
+    }
+}
+
+// Checks a condition in a scope of its own, and gives what it declares for the branch it guards.
+private def conditionFrame<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, condition: NodeId): (Frame, TypeId) {
+    c&.openScope()
+    val start = length(c.locals)
+    val boundBefore = length(c.bound)
+    val got = db&.checkCondition(cx, &c, condition, true)
+    val frame = Frame(c.locals[start..], c.bound[boundBefore..])
+    c.bound = c.bound[0..boundBefore]
+    c&.closeScope()
+    (frame, got)
+}
+
+// ---- The shared type ----
+
+// What a part of a form sees beyond the form's scope: the locals and bound functions an arm's
+// condition or pattern declared.
+type Frame(locals: [Local], bound: [String])
+
+private def noFrame(): Frame => Frame([], [])
+
+// A part of a form: its node, and what it sees.
+type Part(node: NodeId, frame: Frame)
+
+// What a part is with nothing expected: a type of its own that it gives; one it takes, as a literal or
+// a form does; none, for a part that has to be told one, as `None` does; a type this layer doesn't
+// know, which accepts every type; or a part that can't finish.
+type Alone = Gives(of: TypeId) | Takes(of: TypeId) | TakesNothing | Opaque | Unfinished
+
+// How a form's result is made of the type its parts share: as that type, an array of it, lang's
+// `Interval` of it, one slot of a type made of several (a dictionary's keys or values), or a type that
+// doesn't depend on it, as a comparison's `Bool`. A slot has the type expected there, if any.
+type Made = Itself | ArrayOfIt | IntervalOfIt(item: ItemId, name: String) | SlotOf(expected: [TypeId]) | Unrelated
+
+// What a type parameter's bound asks of the type: nothing, a built-in number, an integer, or a number
+// that can be negative.
+type Limit = AnyType | Numbers | Integers | Signed
+
+// What a form's parts came to: the type they share, which every one accepted; or that it's wrong,
+// and reported; or that nothing decides it here.
+type Outcome = Agreed(of: TypeId) | Failed | Unsettled
+
+// The type a form's parts share, as decided before they're checked against it: one that would do;
+// two that would and neither fits the other; the nearest, where none would do; two nearest of which
+// neither fits the other; or none at all, where `open` says whether something this layer doesn't
+// know could still give one.
+type Decision = Chosen(of: TypeId) | Ambiguous(a: TypeId, b: TypeId) | Closest(of: TypeId) | Different(a: TypeId, b: TypeId)
+    | NoCandidate(open: Bool)
+private def enterFrame(mutable c: Checker, f: Frame): Int {
+    c&.openScope()
+    for l in f.locals {
+        c&.pushLocal(l)
+    }
+    val before = length(c.bound)
+    c.bound ~= f.bound
+    before
+}
+
+private def leaveFrame(mutable c: Checker, before: Int): Unit {
+    c.bound = c.bound[0..before]
+    c&.closeScope()
+}
+
+private def tryPart<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Part, want: Want): Tried {
+    val before = c&.enterFrame(p.frame)
+    val got = db&.tried(cx, &c, p.node, want)
+    c&.leaveFrame(before)
+    got
+}
+
+private def checkPart<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Part, want: Want): TypeId {
+    val before = c&.enterFrame(p.frame)
+    val got = db&.check(cx, &c, p.node, want)
+    c&.leaveFrame(before)
+    got
+}
+
+// What each part is with nothing expected. A part with a type of its own is checked here, once.
+private def alonesOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, parts: [Part]): [Alone] {
+    mutable val out: [Alone] = []
+    for p in parts {
+        if takesType(cx.t, p.node) {
+            val got = db&.tryPart(cx, &c, p, Free)
+            out ~= [if got.of == cx.never => Unfinished else if got.of == cx.unknown => (if got.failed => TakesNothing else Opaque)
+                else Takes(got.of)]
+        } else {
+            val own = db&.checkPart(cx, &c, p, Free)
+            out ~= [if own == cx.never => Unfinished else if own == cx.unknown => Opaque else Gives(own)]
         }
     }
-    if length(finishing) == 0 {
-        return if length(arms) == 0 => cx.unknown else cx.never
+    out
+}
+
+private def allUnfinished(alones: [Alone]): Bool {
+    for a in alones {
+        if a != Unfinished {
+            return false
+        }
     }
-    match want {
-        Wanted(x) => x
-        Dropped => cx.unit
-        Free => {
-            for a in finishing {
-                if a != finishing[0] {
-                    return cx.unknown
+    true
+}
+
+private def anyUnfinished(alones: [Alone]): Bool => contains(alones, Unfinished)
+
+// The type a part has alone, if it has one.
+private def aloneType(a: Alone): TypeId? => match a {
+    Gives(of) => Some(of)
+    Takes(of) => Some(of)
+    _ => None
+}
+
+// Whether a part accepts `t` as its type.
+private def accepts<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Part, a: Alone, t: TypeId): Bool => match a {
+    Gives(of) => db&.fitsAs(c, p.node, of, t)
+    Opaque | Unfinished => true
+    _ => !db&.tryPart(cx, &c, p, Wanted(t)).failed
+}
+
+// What the expected type gives as candidates, matched against how the result is made of them.
+private def expectedFor<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, want: Want): [TypeId] {
+    val x = match want {
+        Wanted(of) => if of == cx.unknown => return [] else of
+        _ => return []
+    }
+    val core = db.peeled(x)
+    match made {
+        Itself => if core == x => [x] else [core, x]
+        ArrayOfIt => {
+            mutable val out: [TypeId] = []
+            for m in db&.shapedLike(core) {
+                match typeOf(db, m) {
+                    ArrayOf(element) => {
+                        out = adding(out, element)
+                    }
+                    _ => ()
                 }
             }
-            finishing[0]
+            out
+        }
+        IntervalOfIt(item, _) => match typeOf(db, core) {
+            NamedOf(other, "", _, args, false) => if other == item && length(args) == 1 => args else []
+            _ => []
+        }
+        SlotOf(expected) => expected
+        Unrelated => []
+    }
+}
+
+// The result a form makes of `t`.
+private def resultOf<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, t: TypeId): TypeId => match made {
+    Itself => t
+    ArrayOfIt => db.tables&.typeNumber(ArrayOf(t))
+    IntervalOfIt(item, name) => db.tables&.typeNumber(NamedOf(item, "", name, [t], false))
+    SlotOf(_) => t
+    Unrelated => cx.bool
+}
+
+// Whether the result a form makes of `t` fits what's expected of it.
+private def resultFits<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, want: Want, t: TypeId): Bool {
+    match made {
+        SlotOf(expected) => {
+            if length(expected) == 0 || contains(expected, t) || !db&.isDecided(t) {
+                return true
+            }
+            for slot in expected {
+                if !db&.isDecided(slot) {
+                    return true
+                }
+            }
+            return false
+        }
+        Unrelated => {
+            return true
+        }
+        _ => ()
+    }
+    match want {
+        Wanted(x) => x == cx.unknown || db&.fit(db&.resultOf(cx, made, t), x) != DoesNotFit
+        _ => true
+    }
+}
+
+private def within<X>(db: Db<Tables<X>>, limit: Limit, t: TypeId): Bool => match limit {
+    AnyType => true
+    Numbers => isNumberName(db.numberName(t))
+    Integers => isIntegerName(db.numberName(t))
+    Signed => isSignedName(db.numberName(t))
+}
+
+// Decides the type a form's parts share and checks the parts against it.
+private def share<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, form: NodeId, parts: [Part], alones: [Alone], made: Made,
+    limit: Limit, want: Want, expected: [TypeId], name: String): Outcome =>
+    db&.settle(cx, &c, form, parts, alones, db&.decide(cx, &c, parts, alones, made, limit, want, expected), name)
+
+// Decides the type a form's parts share, by the three groups of candidates `docs/language/types.md`
+// has under "A shared type": the types of the parts that have one, what the expected type gives, and
+// what every part is alone with an option of each that a part refuses.
+private def decide<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, parts: [Part], alones: [Alone], made: Made, limit: Limit,
+    want: Want, expected: [TypeId]): Decision {
+    mutable val givers: [TypeId] = []
+    mutable val own: [TypeId] = []
+    for a in alones {
+        match a {
+            Gives(of) => {
+                givers = adding(givers, of)
+                own = adding(own, of)
+            }
+            Takes(of) => {
+                own = adding(own, of)
+            }
+            _ => ()
+        }
+    }
+    mutable val third = own
+    mutable val added: [TypeId] = []
+    for t in own {
+        for i in 0..length(parts) {
+            if !db&.accepts(cx, &c, parts[i], alones[i], t) {
+                val option = db.tables&.typeNumber(OptionOf(t))
+                third = adding(third, option)
+                added = adding(added, option)
+                break
+            }
+        }
+    }
+    for group in [givers, expected, third] {
+        mutable val viable: [TypeId] = []
+        for t in group {
+            if db.within(limit, t) && db&.resultFits(cx, made, want, t) && db&.acceptedByAll(cx, &c, parts, alones, t) {
+                viable = adding(viable, t)
+            }
+        }
+        if length(viable) > 0 {
+            match db&.least(viable, added, true) {
+                Some(t) => {
+                    return Chosen(t)
+                }
+                None => {
+                    val (a, b) = db&.apart(viable)
+                    return Ambiguous(a, b)
+                }
+            }
+        }
+    }
+    // Group 3's union of the parts' errors is a later slice's, and until it's built, parts that are
+    // error unions are left to it.
+    for t in own {
+        match typeOf(db, t) {
+            UnionOf(_, _) => {
+                return NoCandidate(true)
+            }
+            _ => ()
+        }
+    }
+    db&.nearest(cx, &c, parts, alones, made, limit, want, [expected, givers, third])
+}
+
+// Checks the parts as a decision says, reporting what it finds wrong.
+private def settle<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, form: NodeId, parts: [Part], alones: [Alone], d: Decision,
+    name: String): Outcome {
+    match d {
+        Chosen(t) => db&.finish(cx, &c, parts, alones, t)
+        Closest(t) => db&.finish(cx, &c, parts, alones, t)
+        Ambiguous(a, b) => {
+            cx.problem(&c, NoSharedType, "{name} could be `{typeText(db, a)}` or `{typeText(db, b)}` here, and neither fits the other; " ~
+                "write the type of one", form)
+            db&.leaveParts(cx, &c, parts, later(cx))
+            Failed
+        }
+        Different(a, b) => {
+            cx.problem(&c, TypeMismatch, "{name} have different types `{typeText(db, a)}` and `{typeText(db, b)}`", form)
+            db&.leaveParts(cx, &c, parts, later(cx))
+            Failed
+        }
+        NoCandidate(open) => {
+            db&.leaveParts(cx, &c, parts, if open => later(cx) else Free)
+            Unsettled
+        }
+    }
+}
+private def adding(xs: [TypeId], x: TypeId): [TypeId] => if contains(xs, x) => xs else xs ~ [x]
+
+private def acceptedByAll<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, parts: [Part], alones: [Alone], t: TypeId): Bool {
+    for i in 0..length(parts) {
+        if !db&.accepts(cx, &c, parts[i], alones[i], t) {
+            return false
+        }
+    }
+    true
+}
+
+// Of the candidates that would do, the least: the one that fits each of the others, or is one of
+// them without the option group 3 added. Between number types that every part accepts, which only
+// number literals do, where none fits another, an integer type comes before `Float` and `Float`
+// before `Float32`.
+private def least<X>(mutable db: Db<Tables<X>>, viable: [TypeId], added: [TypeId], literals: Bool): TypeId? {
+    for t in viable {
+        val option = db.tables&.typeNumber(OptionOf(t))
+        mutable val fitsAll = true
+        for other in viable {
+            if other != t && !(other == option && contains(added, other)) && db&.fit(t, other) == DoesNotFit {
+                fitsAll = false
+                break
+            }
+        }
+        if fitsAll {
+            return Some(t)
+        }
+    }
+    if !literals {
+        return None
+    }
+    mutable val best: [TypeId] = []
+    mutable val rank = 3
+    for t in viable {
+        val name = db.numberName(t)
+        if !isNumberName(name) {
+            return None
+        }
+        val r = if isIntegerName(name) => 0 else reading(name)
+        if r < rank {
+            rank = r
+            best = [t]
+        } else if r == rank {
+            best ~= [t]
+        }
+    }
+    if length(best) == 1 => Some(best[0]) else None
+}
+
+// Two of several candidates of which neither fits the other.
+private def apart<X>(mutable db: Db<Tables<X>>, ts: [TypeId]): (TypeId, TypeId) {
+    for i in 0..length(ts) {
+        for j in i + 1..length(ts) {
+            if db&.fit(ts[i], ts[j]) == DoesNotFit && db&.fit(ts[j], ts[i]) == DoesNotFit {
+                return (ts[i], ts[j])
+            }
+        }
+    }
+    (ts[0], ts[1])
+}
+
+// Checks each part against the type they share.
+private def finish<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, parts: [Part], alones: [Alone], t: TypeId): Outcome {
+    val before = c.errors
+    for i in 0..length(parts) {
+        match alones[i] {
+            Gives(of) => {
+                _ = db&.landIn(cx, &c, parts[i].node, of, t)
+            }
+            Opaque => {
+                if takesType(cx.t, parts[i].node) {
+                    _ = db&.checkPart(cx, &c, parts[i], Wanted(t))
+                }
+            }
+            Unfinished => {
+                if takesType(cx.t, parts[i].node) {
+                    _ = db&.checkPart(cx, &c, parts[i], Free)
+                }
+            }
+            _ => {
+                _ = db&.checkPart(cx, &c, parts[i], Wanted(t))
+            }
+        }
+    }
+    if c.errors > before => Failed else Agreed(t)
+}
+
+// Checks the parts that take a type against `want`, where the form has none to give them.
+private def leaveParts<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, parts: [Part], want: Want): Unit {
+    for p in parts {
+        if takesType(cx.t, p.node) {
+            _ = db&.checkPart(cx, &c, p, want)
         }
     }
 }
 
-// A condition of an `if` or `while`, or a part of one joined by `&&`: what `is` and `if val` bind
+// Where no candidate suits every part: the one most parts accept, preferring one whose result fits,
+// then the expected type's, then a giver's, is what the others are reported against. Two that tie and
+// neither fits the other are reported at the form. With no candidate at all, the parts that take a
+// type are checked with nothing expected, so that one with none says so, unless something this layer
+// doesn't know could still give one.
+private def nearest<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, parts: [Part], alones: [Alone], made: Made, limit: Limit,
+    want: Want, groups: [[TypeId]]): Decision {
+    mutable val suited = false
+    for g in groups {
+        for t in g {
+            if db.within(limit, t) && db&.resultFits(cx, made, want, t) {
+                suited = true
+            }
+        }
+    }
+    mutable val bestScore = -1
+    mutable val best: [TypeId] = []
+    mutable val seen: [TypeId] = []
+    for g in groups {
+        mutable val inGroup: [TypeId] = []
+        mutable val groupScore = -1
+        for t in g {
+            if contains(seen, t) || (suited && !(db.within(limit, t) && db&.resultFits(cx, made, want, t))) {
+                continue
+            }
+            seen ~= [t]
+            mutable val score = 0
+            for i in 0..length(parts) {
+                if db&.accepts(cx, &c, parts[i], alones[i], t) {
+                    score += 1
+                }
+            }
+            if score > groupScore {
+                groupScore = score
+                inGroup = [t]
+            } else if score == groupScore {
+                inGroup ~= [t]
+            }
+        }
+        if groupScore > bestScore {
+            bestScore = groupScore
+            best = inGroup
+        }
+    }
+    if length(best) == 0 {
+        mutable val open = contains(alones, Opaque)
+        match want {
+            Wanted(of) => {
+                if of == cx.unknown || !db&.isDecided(of) {
+                    open = true
+                }
+            }
+            _ => ()
+        }
+        return NoCandidate(open)
+    }
+    match db&.least(best, [], false) {
+        Some(t) => Closest(t)
+        None => {
+            val (a, b) = db&.apart(best)
+            Different(a, b)
+        }
+    }
+}
+// ---- Collections, ranges and operators ----
+
+private def partsOf(nodes: [NodeId]): [Part] {
+    mutable val out: [Part] = []
+    for n in nodes {
+        out ~= [Part(n, noFrame())]
+    }
+    out
+}
+
+// `[a, b, c]`, which is `array<T>(a: T, b: T, c: T): [T]`, and `[]`.
+private def checkArray<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val elements = children(cx.t, n)
+    if length(elements) == 0 {
+        return db&.checkEmpty(cx, &c, n, want, "[]")
+    }
+    val parts = partsOf(elements)
+    val alones = db&.alonesOf(cx, &c, parts)
+    val outcome = db&.share(cx, &c, n, parts, alones, ArrayOfIt, AnyType, want, db&.expectedFor(cx, ArrayOfIt, want), "Array elements")
+    if anyUnfinished(alones) {
+        return db&.land(cx, &c, n, cx.never, want)
+    }
+    match outcome {
+        Agreed(of) => db&.land(cx, &c, n, db.tables&.typeNumber(ArrayOf(of)), want)
+        _ => db&.land(cx, &c, n, cx.unknown, want)
+    }
+}
+
+// `[k1: v1, k2: v2]`, which is `dict<K, V>(k1: K, v1: V, k2: K, v2: V): [K: V]`, and `[:]`. A key
+// written twice is reported where it's written the second time.
+private def checkDictionary<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val count = mapEntryCount(cx.t, n)
+    if count == 0 {
+        return db&.checkEmpty(cx, &c, n, want, "[:]")
+    }
+    mutable val keys: [NodeId] = []
+    mutable val values: [NodeId] = []
+    for i in 0..count {
+        keys ~= [mapKey(cx.t, n, i)]
+        values ~= [mapValue(cx.t, n, i)]
+    }
+    val (keySlot, valueSlot) = db&.dictionarySlots(cx, want)
+    val keyParts = partsOf(keys)
+    val valueParts = partsOf(values)
+    mutable val keyAlones: [Alone] = []
+    mutable val valueAlones: [Alone] = []
+    for i in 0..count {
+        keyAlones ~= db&.alonesOf(cx, &c, [keyParts[i]])
+        valueAlones ~= db&.alonesOf(cx, &c, [valueParts[i]])
+    }
+    val keyMade = SlotOf(keySlot)
+    val valueMade = SlotOf(valueSlot)
+    val k = db&.share(cx, &c, n, keyParts, keyAlones, keyMade, AnyType, want, db&.expectedFor(cx, keyMade, want), "Dictionary keys")
+    val v = db&.share(cx, &c, n, valueParts, valueAlones, valueMade, AnyType, want, db&.expectedFor(cx, valueMade, want), "Dictionary values")
+    match k {
+        Agreed(of) => db&.repeatedKeys(cx, &c, keys, of)
+        _ => ()
+    }
+    if anyUnfinished(keyAlones) || anyUnfinished(valueAlones) {
+        return db&.land(cx, &c, n, cx.never, want)
+    }
+    match (k, v) {
+        (Agreed(key), Agreed(value)) => db&.land(cx, &c, n, db.tables&.typeNumber(DictionaryOf(key, value)), want)
+        _ => db&.land(cx, &c, n, cx.unknown, want)
+    }
+}
+
+private def repeatedKeys<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, keys: [NodeId], of: TypeId): Unit {
+    if c.trial > 0 {
+        return
+    }
+    mutable val seen = set<String>()
+    for key in keys {
+        val constant = constantKey(cx.t, key, db.numberName(of)) ?? continue
+        if seen.contains(constant) {
+            cx.problem(&c, RepeatedKey, "This key is written twice in the dictionary, and one of the two can only be a mistake", key)
+        } else {
+            seen&.add(constant)
+        }
+    }
+}
+
+// What a literal's parts are expected to be, by what's expected of the literal: these and
+// `expectedFor` are the one place each literal kind asks it. Only a dictionary, tuple or array type
+// inside the expected type's option and error-union layers gives its parts anything.
+private def dictionarySlots<X>(mutable db: Db<Tables<X>>, cx: Context, want: Want): ([TypeId], [TypeId]) {
+    val x = match want {
+        Wanted(of) => if of == cx.unknown => return ([], []) else of
+        _ => return ([], [])
+    }
+    mutable val keys: [TypeId] = []
+    mutable val values: [TypeId] = []
+    for m in db&.shapedLike(db.peeled(x)) {
+        match typeOf(db, m) {
+            DictionaryOf(k, v) => {
+                keys = adding(keys, k)
+                values = adding(values, v)
+            }
+            _ => ()
+        }
+    }
+    (keys, values)
+}
+
+// The types a literal could build where `core` is expected: `core`, or each member of a sum.
+private def shapedLike<X>(mutable db: Db<Tables<X>>, core: TypeId): [TypeId] => if db&.isSum(core) => db&.sumMembers(core) else [core]
+
+// A tuple's elements' expected types, the unknown type for each where a later layer decides, and
+// none where nothing is expected of them.
+private def tupleSlots<X>(mutable db: Db<Tables<X>>, cx: Context, want: Want, count: Int): [TypeId] {
+    val x = match want {
+        Wanted(of) => of
+        _ => return []
+    }
+    if x == cx.unknown {
+        mutable val out: [TypeId] = []
+        for _ in 0..count {
+            out ~= [cx.unknown]
+        }
+        return out
+    }
+    mutable val found: [[TypeId]] = []
+    for m in db&.shapedLike(db.peeled(x)) {
+        match typeOf(db, m) {
+            TupleOf(parts) => {
+                if length(parts) == count {
+                    found ~= [parts]
+                }
+            }
+            _ => ()
+        }
+    }
+    if length(found) == 1 => found[0] else []
+}
+
+// `(a, b)`, which is `tuple<A, B>(a: A, b: B): (A, B)`: each element has a type parameter of its
+// own, so each is checked against its place in an expected tuple, or with nothing expected.
+private def checkTuple<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val elements = children(cx.t, n)
+    mutable val slots: [TypeId?] = []
+    for s in db&.tupleSlots(cx, want, length(elements)) {
+        slots ~= [Some(s)]
+    }
+    db&.checkTupleWith(cx, &c, n, slots, want)
+}
+
+// A value taken apart by `val (a, b) = ...`: where it's a tuple literal, an element bound to `_`
+// is discarded, and nothing asks it for a type.
+private def checkDestructured<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, pattern: NodeId, value: NodeId): TypeId {
+    if kind(cx.t, value) != TupleLiteral || kind(cx.t, pattern) != TuplePattern {
+        return db&.checkFree(cx, &c, value)
+    }
+    val elements = children(cx.t, value)
+    val parts = children(cx.t, pattern)
+    if length(elements) != length(parts) {
+        return db&.checkFree(cx, &c, value)
+    }
+    mutable val slots: [TypeId?] = []
+    mutable val any = false
+    for p in parts {
+        val discarded = kind(cx.t, p) == BindingPattern && tokenText(cx.t, mainToken(cx.t, p)) == "_"
+        any = any || discarded
+        slots ~= [if discarded => Some(cx.unknown) else None]
+    }
+    if !any {
+        return db&.checkFree(cx, &c, value)
+    }
+    c.landsAs[value.n] = None
+    db&.checkTupleWith(cx, &c, value, slots, Free)
+}
+
+// A tuple literal whose elements are checked against `slots`: none for nothing expected of any, and
+// of the ones given, None for one with nothing expected of it.
+private def checkTupleWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, slots: [TypeId?], want: Want): TypeId {
+    val elements = children(cx.t, n)
+    mutable val types: [TypeId] = []
+    mutable val unfinished = false
+    mutable val wrong = false
+    for i in 0..length(elements) {
+        val before = c.errors
+        val slot = if length(slots) > 0 => slots[i] else None
+        val got = db&.check(cx, &c, elements[i], match slot {
+            Some(s) => Wanted(s)
+            None => Free
+        })
+        if c.errors > before && slot != None && slot != Some(cx.unknown) {
+            wrong = true
+        }
+        unfinished = unfinished || got == cx.never
+        types ~= [c.types[elements[i].n] ?? cx.unknown]
+    }
+    if unfinished {
+        return db&.land(cx, &c, n, cx.never, want)
+    }
+    if wrong {
+        return db&.land(cx, &c, n, cx.unknown, want)
+    }
+    mutable val written: [TypeId] = []
+    for i in 0..length(slots) {
+        if val s = slots[i] {
+            if s != cx.unknown {
+                written ~= [s]
+            }
+        }
+    }
+    val own = if length(slots) > 0 && length(written) == length(slots) => db.tables&.typeNumber(TupleOf(written))
+        else db.tables&.typeNumber(TupleOf(types))
+    db&.land(cx, &c, n, own, want)
+}
+
+// `a..b`, which is `interval<T: integer>(a: T, b: T): Interval<T>`, lang's `Interval`. A range open at
+// either end is left to a later layer.
+private def checkRange<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val start = rangeStart(cx.t, n)
+    val end = rangeEnd(cx.t, n)
+    val interval = db&.langType(cx, "Interval")
+    if start == noNode || end == noNode || interval == None {
+        for part in [start, end] {
+            if part != noNode {
+                _ = db&.check(cx, &c, part, later(cx))
+            }
+        }
+        return db&.land(cx, &c, n, cx.unknown, want)
+    }
+    val e = interval ?? return cx.unknown
+    val shape = db&.shape(e.item) ?? return cx.unknown
+    val made = IntervalOfIt(e.item, shape.name)
+    val parts = partsOf([start, end])
+    val alones = db&.alonesOf(cx, &c, parts)
+    val bounds = db&.row(cx, &c, n, parts, alones, made, Integers, want, "a..b")
+    if anyUnfinished(alones) {
+        return db&.land(cx, &c, n, cx.never, want)
+    }
+    match bounds {
+        Agreed(of) => db&.land(cx, &c, n, db&.resultOf(cx, made, of), want)
+        _ => db&.land(cx, &c, n, cx.unknown, want)
+    }
+}
+// A type lang declares, by name.
+private def langType<X>(mutable db: Db<Tables<X>>, cx: Context, name: String): Entity? {
+    val lang = db&.imports(cx.file).lang ?? return None
+    for e in all(db&.exports(lang, name)) {
+        if e.member == "" && db&.shape(e.item) != None {
+            return Some(e)
+        }
+    }
+    None
+}
+
+// The operators with a row in `docs/language/types.md`'s table, typed as calls of the functions
+// there when every operand is a built-in number by itself, as `==` and `!=` always are.
+private def isRowOperator(op: String): Bool => match op {
+    "+" | "-" | "*" | "/" | "%" | "+%" | "-%" | "*%" | "&" | "|" | "^" | "<<" | ">>" | "==" | "!=" | "<" | "<=" | ">" | ">=" => true
+    _ => false
+}
+
+private def isComparison(op: String): Bool => match op {
+    "==" | "!=" | "<" | "<=" | ">" | ">=" => true
+    _ => false
+}
+
+// Whether every operand is a built-in number by itself, or doesn't finish.
+private def allNumbers<X>(db: Db<Tables<X>>, alones: [Alone]): Bool {
+    for a in alones {
+        if a == Unfinished {
+            continue
+        }
+        val of = aloneType(a) ?? return false
+        if !db.isBuiltinNumber(of) {
+            return false
+        }
+    }
+    true
+}
+
+private def checkOperator<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val op = operator(cx.t, n)
+    val parts = partsOf([binaryLeft(cx.t, n), binaryRight(cx.t, n)])
+    val alones = db&.alonesOf(cx, &c, parts)
+    val comparison = isComparison(op)
+    val finishes = !anyUnfinished(alones)
+    // Otherwise the operator calls its operator function, which a later layer chooses.
+    if !(op == "==" || op == "!=") && !db.allNumbers(alones) {
+        db&.leaveParts(cx, &c, parts, later(cx))
+        return db&.land(cx, &c, n, if !finishes => cx.never else if comparison => cx.bool else cx.unknown, want)
+    }
+    if op == "<<" || op == ">>" {
+        val shifted = db&.row(cx, &c, n, [parts[0]], [alones[0]], Itself, Integers, want, op)
+        _ = db&.row(cx, &c, n, [parts[1]], [alones[1]], Itself, Integers, Free, op)
+        return match shifted {
+            Agreed(of) => db&.land(cx, &c, n, if finishes => of else cx.never, want)
+            _ => db&.land(cx, &c, n, if finishes => cx.unknown else cx.never, want)
+        }
+    }
+    val limit = match op {
+        "+%" | "-%" | "*%" | "&" | "|" | "^" => Integers
+        "+" | "-" | "*" | "/" | "%" => Numbers
+        _ => AnyType
+    }
+    val outcome = db&.row(cx, &c, n, parts, alones, if comparison => Unrelated else Itself, limit, if comparison => Free else want, op)
+    if !finishes {
+        return db&.land(cx, &c, n, cx.never, want)
+    }
+    if comparison {
+        return db&.land(cx, &c, n, cx.bool, want)
+    }
+    match outcome {
+        Agreed(of) => db&.land(cx, &c, n, of, want)
+        _ => db&.land(cx, &c, n, cx.unknown, want)
+    }
+}
+
+// `-a` and `~a`, which are `neg<T: signed>(x: T): T` and `not<T: integer>(x: T): T` for a built-in
+// number, and `!a`, a `Bool`.
+private def checkUnary<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val op = tokenText(cx.t, mainToken(cx.t, n))
+    val operand = unaryOperand(cx.t, n)
+    if op == "!" {
+        val got = db&.check(cx, &c, operand, later(cx))
+        return db&.land(cx, &c, n, if got == cx.never => cx.never else cx.bool, want)
+    }
+    val parts = partsOf([operand])
+    val alones = db&.alonesOf(cx, &c, parts)
+    val finishes = !anyUnfinished(alones)
+    if !db.allNumbers(alones) {
+        db&.leaveParts(cx, &c, parts, later(cx))
+        return db&.land(cx, &c, n, if finishes => cx.unknown else cx.never, want)
+    }
+    val outcome = db&.row(cx, &c, n, parts, alones, Itself, if op == "-" => Signed else Integers, want, op)
+    if !finishes {
+        return db&.land(cx, &c, n, cx.never, want)
+    }
+    match outcome {
+        Agreed(of) => db&.land(cx, &c, n, of, want)
+        _ => db&.land(cx, &c, n, cx.unknown, want)
+    }
+}
+
+// The operands of a row, or a range's bounds: the type they share with nothing expected has to
+// meet the row's bound, and then they're checked against what's expected, as arguments are.
+private def row<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, parts: [Part], alones: [Alone], made: Made,
+    limit: Limit, want: Want, symbol: String): Outcome {
+    val free = db&.decide(cx, &c, parts, alones, Itself, AnyType, Free, [])
+    val name = if symbol == "a..b" => "Range bounds" else "Operands of `{symbol}`"
+    match free {
+        Chosen(t) => {
+            if !db.within(limit, t) {
+                cx.problem(&c, InvalidOperand, limitText(db, symbol, t), n)
+                db&.leaveParts(cx, &c, parts, later(cx))
+                return Failed
+            }
+            match made {
+                Unrelated => db&.finish(cx, &c, parts, alones, t)
+                _ => db&.share(cx, &c, n, parts, alones, made, limit, want, db&.expectedFor(cx, made, want), name)
+            }
+        }
+        NoCandidate(_) => db&.share(cx, &c, n, parts, alones, made, limit, want, db&.expectedFor(cx, made, want), name)
+        _ => {
+            if symbol == "a..b" {
+                return db&.settle(cx, &c, n, parts, alones, free, name)
+            }
+            mutable val types: [TypeId] = []
+            for a in alones {
+                if val of = aloneType(a) {
+                    types = adding(types, of)
+                }
+            }
+            val (a, b) = if length(types) >= 2 => (types[0], types[1]) else match free {
+                Ambiguous(x, y) => (x, y)
+                Different(x, y) => (x, y)
+                Closest(x) => (x, x)
+                _ => (cx.unknown, cx.unknown)
+            }
+            val verb = if isComparison(symbol) => "compare" else "combine"
+            cx.problem(&c, InvalidOperand, "`{symbol}` can't {verb} `{typeText(db, a)}` and `{typeText(db, b)}`", n)
+            db&.leaveParts(cx, &c, parts, later(cx))
+            Failed
+        }
+    }
+}
+
+// What's said of an operand whose type a row's bound refuses.
+private def limitText<X>(db: Db<Tables<X>>, symbol: String, t: TypeId): String {
+    if symbol == "a..b" {
+        return "`a..b` needs integer bounds, got `{typeText(db, t)}`"
+    }
+    if symbol == "-" {
+        return "`{typeText(db, t)}` can't be negated"
+    }
+    "`{symbol}` needs an integer, got `{typeText(db, t)}`"
+}// A condition of an `if` or `while`, or a part of one joined by `&&`: what `is` and `if val` bind
 // is declared in the scope that's open, which holds the branch taken, and an `if type` adds the
 // functions its bounds supply. A condition that's none of these is a `Bool`.
 private def checkCondition<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, whole: Bool): TypeId {
@@ -1227,7 +2385,7 @@ private def checkBefore<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
             _ => ()
         }
     } else if k == Instantiate {
-        _ = db&.checkFree(cx, &c, n)
+        _ = db&.check(cx, &c, n, later(cx))
         return AType
     } else if k == Member {
         match db&.checkBefore(cx, &c, memberObject(cx.t, n)) {
@@ -1260,7 +2418,7 @@ private def checkBefore<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
             }
         }
     }
-    AValue(db&.checkFree(cx, &c, n))
+    AValue(db&.check(cx, &c, n, later(cx)))
 }
 
 // `x.name` read as a value: a field, or a name in a module.
@@ -1306,7 +2464,9 @@ private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
                     "{length(args)}", n)
             }
             c.choices[n.n] = Converts(to)
-            db&.freeArguments(cx, &c, args)
+            for a in args {
+                _ = db&.check(cx, &c, a, db.conversionWant(cx, a, to))
+            }
             to
         }
         CallsUnknown => {
@@ -1323,9 +2483,21 @@ private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
     result
 }
 
+// What a conversion's argument is checked against: a number literal is read as the type converted to
+// where that holds its value, and otherwise, as any other argument, it's what it is alone.
+private def conversionWant<X>(db: Db<Tables<X>>, cx: Context, a: NodeId, to: TypeId): Want {
+    val (literal, negated) = numberLiteral(cx.t, a) ?? return Free
+    val name = db.numberName(to)
+    if !isNumberName(name) || (kind(cx.t, literal) == FloatLiteral && !isFloatName(name)) {
+        return Free
+    }
+    if outOfRange(cx.t, literal, negated, name) == None => Wanted(to) else Free
+}
+
+// Arguments a later layer checks against what they're given to.
 private def freeArguments<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, args: [NodeId]): Unit {
     for a in args {
-        _ = db&.checkFree(cx, &c, a)
+        _ = db&.check(cx, &c, a, later(cx))
     }
 }
 
@@ -1390,10 +2562,10 @@ private def calleeOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
             }
         }
         Instantiate => {
-            _ = db&.checkFree(cx, &c, callee)
+            _ = db&.check(cx, &c, callee, later(cx))
             CallsUnknown
         }
-        _ => CallsTyped(db&.checkFree(cx, &c, callee), "")
+        _ => CallsTyped(db&.check(cx, &c, callee, later(cx)), "")
     }
 }
 
@@ -1431,7 +2603,7 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             } else {
                 for i in 0..length(args) {
                     val p = h.params[i].of
-                    _ = db&.check(cx, &c, args[i], if generic => Free else Wanted(p))
+                    _ = db&.check(cx, &c, args[i], if hasParams(db, p) => later(cx) else Wanted(p))
                 }
             }
             val result = h.result ?? return cx.unknown
@@ -1485,7 +2657,7 @@ private def giveFields<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
     }
     for i in 0..length(args) {
         val of = fields[i].of
-        _ = db&.check(cx, &c, args[i], if hasParams(db, of) => Free else Wanted(of))
+        _ = db&.check(cx, &c, args[i], if hasParams(db, of) => later(cx) else Wanted(of))
     }
 }
 
@@ -1554,7 +2726,7 @@ private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
     val of = db&.checkFree(cx, &c, withObject(cx.t, n))
     if of == cx.never {
         for update in withUpdates(cx.t, n) {
-            _ = db&.checkFree(cx, &c, fieldUpdateValue(cx.t, update))
+            _ = db&.check(cx, &c, fieldUpdateValue(cx.t, update), later(cx))
         }
         return of
     }
@@ -1599,7 +2771,7 @@ private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
             at = next ?? cx.unknown
         }
         val value = fieldUpdateValue(cx.t, update)
-        _ = db&.check(cx, &c, value, if at == cx.unknown || at == cx.never || hasParams(db, at) => Free else Wanted(at))
+        _ = db&.check(cx, &c, value, if at == cx.unknown || at == cx.never || hasParams(db, at) => later(cx) else Wanted(at))
     }
     of
 }
