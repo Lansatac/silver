@@ -807,3 +807,22 @@ test "of a sum's members a literal's parts could make, the one its default type 
     expect(db&.problems(file) == [], "{db&.problems(file)}")
     expect(db&.hover(file, "f", "[1]", 0) == "[Int] as A", db&.hover(file, "f", "[1]", 0))
 }
+
+// tuples.md, "Destructuring": against a tuple literal of the same count the pattern goes element by
+// element, each part checked like its own `val`, whether it's `_`, annotated, or a pattern itself.
+test "a tuple literal taken apart is checked element by element, each like its own val" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def f(): Unit {
+            val (a: Int?, b) = (None, 2)
+            val (p, (_, q)) = (1, (None, 2))
+            val (c: UInt8, d: Float32) = (1, 2)
+            val (e: [Int], g) = ([], 1)
+            val (o: UInt64, _) = (18446744073709551615, [])
+            val (y, _) = (None, 2)
+        }
+        """)
+    expect(db&.problems(file) == ["AG0062 8:19"], "{db&.problems(file)}")
+    expect(db&.hover(file, "f", "1", 1) == "UInt8", db&.hover(file, "f", "1", 1))
+}
