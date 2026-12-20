@@ -743,3 +743,67 @@ test "a module-qualified call given the wrong number of arguments names the func
     expect(length(found) == 1)
     expect(found[0].message == "`a.two` takes 2 arguments (x: Int, y: Int), but this call gives 1 argument", found[0].message)
 }
+
+// ---- Found in the review of literals and the shared type ----
+
+// A form given to something a later layer types, or beside a part one types, has nothing decided
+// about it here: what it's expected to be could make every one of these right, and does.
+test "parts whose shared type a later layer's expected type could give aren't reported" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        type W = :Int | :String
+        type J = :[J] | :String | :Int | :Bool
+        def id<T>(x: T): T => x
+        def big(): UInt64 => 1
+        def parse(s: String): J ! String => parse(s)
+        def a1(): Bool => id(big()) == 12157665459056928801
+        def a2(): [UInt64]? => Some([18446744073709551615])
+        def a3(): Bool => parse("x") == Ok([[1, 2], "a,b", []])
+        def a4(n: Int): [W]? => Some([n, "s"])
+        def a5(n: Int): [W] => id([n, "s"])
+        def a6(c: Bool, n: Int): W? => Some(if c => n else "s")
+        def a7(): [UInt8: W]? => Some([1: "a", 2: 3])
+        def a8(): UInt64? => Some(18446744073709551615 + 0)
+        def a9(c: Bool): UInt64? => Some(if c => 18446744073709551615 else 0)
+        def a10(): [UInt64: Int]? => Some([18446744073709551615: 1])
+        def a11(u: UInt64): Bool => 18446744073709551615 == id(u)
+        """)
+    expect(db&.problems(file) == [], "{db&.problems(file)}")
+}
+
+// `and<T: integer>`, `neg<T: signed>` and the rest: a type the bound refuses isn't the operands'
+// because it's the one expected.
+test "an operator's operands aren't the expected type when its row's bound refuses that type" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        def b1(): UInt8 => -(1 + 2)
+        def b2(): Float => 1 & 2
+        def b3(): Float => 1 << 2
+        def b4(): Float => ~1
+        def b5(): Float32 => 1 +% 2
+        def b6(c: Bool): Float => if c => 1 | 2 else 3
+        """)
+    mutable val lines: [Int] = []
+    for d in db&.diagnostics(file) {
+        lines ~= [d.place.line]
+    }
+    expect(lines == [2, 3, 4, 5, 6, 7], "{db&.problems(file)}")
+    expect(db&.hover(file, "b2", "1 & 2", 0) != "Float", db&.hover(file, "b2", "1 & 2", 0))
+}
+
+// types.md, "A shared type": against `:Box<Int> | :Box<UInt8>`, `Box(1)` is the `Box<Int>`, chosen
+// as overloaded functions taking each would be, and a literal is its default type before another.
+test "of a sum's members a literal's parts could make, the one its default type makes is chosen" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        type A = :[Int] | :[UInt8]
+        type D = :[UInt8: String] | :[Int: String]
+        def f(): A => [1]
+        def g(): D => [1: "a"]
+        """)
+    expect(db&.problems(file) == [], "{db&.problems(file)}")
+    expect(db&.hover(file, "f", "[1]", 0) == "[Int] as A", db&.hover(file, "f", "[1]", 0))
+}
