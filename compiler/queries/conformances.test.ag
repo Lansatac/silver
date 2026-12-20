@@ -552,3 +552,26 @@ test "a database that has seen edits reports overlaps as a fresh one does" {
     expect(startsWith(fromFresh, "two: "))
     expect(fromEdited == fromFresh)
 }
+
+test "a conformance of every type that overlaps several reports them in one order, however its items were numbered" {
+    val head = "module a\ninterface Json \{ def toJson(value: Self): String }\ntype Bag<T>(value: T)\ntype Box<T>(value: T)\n"
+    // Written last, it's where both are reported; its name comes first, so it's the one that meets the others.
+    val text = "{head}conform<T> Bag<T>: Json\nconform<T> Box<T>: Json\nconform<A> A: Json\n"
+    mutable val db = newDatabase()
+    // `Box`'s conformance is numbered before `Bag`'s here, and after it in a fresh database.
+    val file = db&.add("a", "{head}conform<T> Box<T>: Json\n")
+    _ = db&.problems(file)
+    _ = db&.add("a", text)
+    mutable val fresh = newDatabase()
+    val freshFile = fresh&.add("a", text)
+    mutable val expected: [String] = []
+    for d in fresh&.diagnostics(freshFile) {
+        expected ~= [d.message]
+    }
+    mutable val found: [String] = []
+    for d in db&.diagnostics(file) {
+        found ~= [d.message]
+    }
+    expect(length(expected) == 2)
+    expect(found == expected)
+}
