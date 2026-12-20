@@ -338,7 +338,7 @@ test "a number literal takes the number type expected through option layers, els
     expect(db&.hover(file, "f", "-128", 0) == "Int8")
 }
 
-test "a number literal out of its type's range is reported, and its value doesn't choose the type" {
+test "a number literal out of its type's range is reported where it's written" {
     mutable val db = newDatabase()
     val file = db&.add("a", r"""
         module a
@@ -860,4 +860,18 @@ test "a float literal converted to a Float32 is a Float, which the conversion ro
     expect(db&.problems(file) == [], "{db&.problems(file)}")
     expect(db&.hover(file, "f", "0.1", 0) == "Float", db&.hover(file, "f", "0.1", 0))
     expect(db&.hover(file, "g", "0.1", 0) == "Float32", db&.hover(file, "g", "0.1", 0))
+}
+
+// numbers.md, "Literals": a type fits a literal by its value, so a member that can't hold it
+// isn't a candidate, and where the shared type can't, the literal's range is what's reported.
+test "a literal's value decides whether it accepts a type the parts beside it could share" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        type B = :[Int8] | :[Float]
+        def f(): B => [300]
+        def g(small: UInt8): [UInt8] => [1, 300, small]
+        """)
+    expect(db&.problems(file) == ["AG0058 4:37"], "{db&.problems(file)}")
+    expect(db&.hover(file, "f", "[300]", 0) == "[Float] as B", db&.hover(file, "f", "[300]", 0))
 }

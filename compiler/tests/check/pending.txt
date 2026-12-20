@@ -45,9 +45,10 @@ rejected/safe-call-unit-option-unused
 rejected/safe-call-unknown
 rejected/shared-type-arm-error-not-listed
 #
-# Generic calls, bounds and lambdas (silver-ynm4.8).
+# Generic calls, bounds and lambdas, `derivedCompare`'s among them (silver-ynm4.8).
 rejected/argument-count-value
 rejected/lambda-checked-once-value-given
+rejected/ord-derived-part
 rejected/shared-type-calls-differ
 rejected/shared-type-form-lambda-body
 rejected/shared-type-lambda-annotations
@@ -68,12 +69,16 @@ rejected/untyped-alone-tuple-with-none
 rejected/untyped-lambda-return-range
 rejected/unused-value-unit-lambda
 #
-# Overload choice, method calls, indexing and operator functions, `~` among them (silver-ynm4.9).
+# Overload choice, method calls, indexing and operator functions, `~` among them, and what `for`
+# loops over, which a conformance to `Range` or `Iterable` says (silver-ynm4.9).
 rejected/argument-count-imported
 rejected/argument-count-receiver
+rejected/conform-when-shape-mismatch
 rejected/interface-floor-beyond
 rejected/interval-method-call
 rejected/interval-value-other-type
+rejected/iterable-not-a-range
+rejected/iterable-undeclared
 rejected/method-untyped-receiver-generic
 rejected/mutable-receiver-fallback-type
 rejected/mutable-receiver-safe-error-union-statement
@@ -104,11 +109,13 @@ rejected/overload-expected-never-chooses-method
 rejected/overload-inner-under-lone-outer
 rejected/range-branches-seq-hint
 rejected/range-collect-hint
+rejected/range-indexed-byindex-hint
 rejected/seq-shadowed-name
 rejected/slice-open-end-type
 rejected/slice-without-interval-index
 rejected/unused-value-in-place-hint
-## A `&` argument, the receiver of `&.` among them, is exactly its parameter's type (silver-ynm4.11,
+#
+# A `&` argument, the receiver of `&.` among them, is exactly its parameter's type (silver-ynm4.11,
 # mutable places).
 rejected/mutable-receiver-type
 #
@@ -127,13 +134,7 @@ rejected/interface-floor-returns-other-error
 rejected/interface-floor-shape
 rejected/generic-growing-call
 rejected/if-type-impossible
-# What `for` loops over, which a conformance to `Range` or `Iterable` says, and an order derived
-# from a type's parts.
-rejected/conform-when-shape-mismatch
-rejected/iterable-not-a-range
-rejected/iterable-undeclared
-rejected/ord-derived-part
-rejected/range-indexed-byindex-hint
+
 # A result left out after `=>`, which is the body's type as an interface-named result is: `main`'s
 # and a public function's are checked once it's worked out.
 rejected/result-left-out-main
@@ -146,5 +147,3 @@ rejected/safe-member-type-arguments-field
 # one whose type is private.
 rejected/constant-left-out-literal
 rejected/constant-left-out-private
-# A native type's name used as a value, which has no constructor.
-rejected/native-type-constructed
