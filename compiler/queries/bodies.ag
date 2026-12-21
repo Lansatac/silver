@@ -2111,6 +2111,14 @@ private def nearest<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checke
     match db&.least(best, [], false) {
         Some(t) => Closest(t)
         None => {
+            // Several expected types that no part accepts say nothing about the parts, so what they
+            // share by themselves is what doesn't fit.
+            if bestScore == 0 && suited && wanted(want) != None {
+                val free = db&.nearest(cx, &c, parts, alones, made, limit, Free, groups[1..])
+                if free != NoCandidate(false) {
+                    return free
+                }
+            }
             val (a, b) = db&.apart(best)
             Different(a, b)
         }

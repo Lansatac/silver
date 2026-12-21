@@ -657,6 +657,19 @@ test "a right side of ?? with no type of its own that can't be the payload is re
         "{found}")
 }
 
+test "a value none of a sum's members could hold is reported as what it is" {
+    val found = said(r"""
+        module a
+        type Point(x: Int)
+        type Line(y: Int)
+        type S = :Point? | :Line? | :String
+        type A = :[Point] | :[Line]
+        def f1(s: String): S => Some(s)
+        def f2(s: String): A => [s, s]
+        """)
+    expect(found == ["6: Type `String?` is not assignable to type `S`", "7: Type `[String]` is not assignable to type `A`"], "{found}")
+}
+
 test "x! and x? need an option, and x? a function that returns one" {
     val found = said(r"""
         module a
