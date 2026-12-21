@@ -1,0 +1,4 @@
+// `?` takes the value out of an option or an error union, and isn't written on any other value.
+def next(n: Int): Int? => Some(n? + 1)
+
+def main(): Unit => printl(next(1))
