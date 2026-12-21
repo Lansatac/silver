@@ -2822,19 +2822,7 @@ private def safeCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
     if val field = db&.safeField(cx, &c, n, member, of, inner) {
         return db&.callValue(cx, &c, n, field, name, args)
     }
-    mutable val functions: [Entity] = []
-    match db&.named(cx, &c, name) {
-        InModule(found) => {
-            for e in all(found) {
-                val shape = db&.shape(e.item) ?? continue
-                if shape.kind == FunctionItem {
-                    functions ~= [e]
-                }
-            }
-        }
-        NotNamed => ()
-        _ => return db&.unknownCall(cx, &c, args)
-    }
+    val functions = db&.functionsNamed(cx, &c, name) ?? return db&.unknownCall(cx, &c, args)
     if length(functions) == 0 && db&.fieldsOf(inner) != None {
         db&.noMember(cx, &c, n, of, name)
     }
@@ -3222,14 +3210,52 @@ private def calleeOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
         Instantiate => {
             val name = instantiateName(cx.t, callee)
             if kind(cx.t, name) == Member {
-                // `x.f<T>(args)` may be a method call, whose function isn't one of `x`'s fields.
-                _ = db&.checkBefore(cx, &c, memberObject(cx.t, name))
-            } else {
-                _ = db&.check(cx, &c, callee, later(cx))
+                match db&.checkBefore(cx, &c, memberObject(cx.t, name)) {
+                    AValue(of) => {
+                        db&.checkMethodName(cx, &c, name, of)
+                        return CallsUnknown
+                    }
+                    _ => ()
+                }
             }
+            _ = db&.check(cx, &c, callee, later(cx))
             CallsUnknown
         }
         _ => CallsTyped(db&.check(cx, &c, callee, later(cx)), "")
+    }
+}
+
+// The functions a method call of `name` can mean, which are the module-level ones of that name; None
+// where it's a local or what a bound supplies, which a later layer works out.
+private def functionsNamed<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, name: String): [Entity]? {
+    match db&.named(cx, &c, name) {
+        InModule(found) => {
+            mutable val functions: [Entity] = []
+            for e in all(found) {
+                val shape = db&.shape(e.item) ?? continue
+                if shape.kind == FunctionItem {
+                    functions ~= [e]
+                }
+            }
+            Some(functions)
+        }
+        NotNamed => Some([])
+        _ => None
+    }
+}
+
+// Reports the `x.f` that `x.f<T>(args)` calls, node `n`, on a value of type `of`, where `f` is neither a
+// field of it nor a function.
+private def checkMethodName<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, of: TypeId): Unit {
+    val name = tokenText(cx.t, memberName(cx.t, n))
+    val fields = db&.fieldsOf(of) ?? return
+    for f in fields {
+        if f.name == name {
+            return
+        }
+    }
+    if db&.functionsNamed(cx, &c, name) == Some([]) {
+        db&.noMember(cx, &c, n, of, name)
     }
 }
 

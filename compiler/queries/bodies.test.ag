@@ -523,6 +523,23 @@ test "a part of A & B that isn't an interface is reported and held as the unknow
     expect(typeText(db, h.params[0].of) == "Shown & Error", typeText(db, h.params[0].of))
 }
 
+test "a method call with type arguments names a field or a function, and is reported when it's neither" {
+    mutable val db = newDatabase()
+    _ = db&.add("a", "module a\ndef idOf<T>(x: T): T => x\n")
+    val file = db&.add("b", r"""
+        module b
+        import a
+        type Point(x: Int)
+        def same<T>(p: Point, y: T): T => y
+        def f1(p: Point): Int => p.same<Int>(1)
+        def f2(p: Point): Point => p.idOf<Point>()
+        def f3(p: Point): Int => p.nope<Int>(1)
+        def f4(): Int => a.idOf<Int>(1)
+        def f5(): Int => a.nope<Int>(1)
+        """)
+    expect(db&.problems(file) == ["AG0057 7:26", "AG0022 9:18"], "{db&.problems(file)}")
+}
+
 // ---- Options ----
 
 // What a file of functions reports, each as its line and message.
