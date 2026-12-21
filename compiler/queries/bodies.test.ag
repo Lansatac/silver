@@ -523,6 +523,217 @@ test "a part of A & B that isn't an interface is reported and held as the unknow
     expect(typeText(db, h.params[0].of) == "Shown & Error", typeText(db, h.params[0].of))
 }
 
+// ---- Options ----
+
+// What a file of functions reports, each as its line and message.
+def said(text: String): [String] {
+    mutable val db = newDatabase()
+    val file = db&.add("a", text)
+    mutable val out: [String] = []
+    for d in db&.diagnostics(file) {
+        out ~= ["{d.place.line}: {d.message}"]
+    }
+    out
+}
+
+test "what's expected of Some(x) reaches x through the option, and an error in x is reported" {
+    val text = r"""
+        module a
+        type S = :Int? | :String
+        type Oops
+        type Shape = Circle(r: Int) | Dot
+        def f1(): UInt8? => Some(255)
+        def f2(): [Int]? => Some([])
+        def f3(): (Int?)? => Some(None)
+        def f4(): Int? ! Oops => Some(1)
+        def f5(): S => Some(1)
+        def f6(): S? => Some(Some(1))
+        def f7(): Shape? => Some(Dot)
+        def f8(c: Bool): [UInt8?] => [Some(1), if c => Some(2) else None]
+        def f9<T>(x: T): Unit { val y = Some(x) }
+        def g1(): UInt8? => Some(256)
+        def g2(): Unit { val x = Some([1, "a"]) }
+        def g3(): Unit { val x = Some([]) }
+        def g4(): Int? => Some(None)
+        def g5(): S => Some("a")
+        def g6(n: Int): Int? => Some(Some(n))
+        """
+    val found = said(text)
+    expect(found == ["14: `256` doesn't fit in `UInt8`", "15: Type `Int` is not assignable to type `String`",
+        "16: This `[]` has no type to take here; annotate one, as in `val x: [Int] = []`", "17: Type `None` is not assignable to type `Int`",
+        "18: Type `String` is not assignable to type `Int`", "19: Type `Int?` is not assignable to type `Int`"], "{found}")
+    mutable val db = newDatabase()
+    val file = db&.add("a", text)
+    expect(db&.hover(file, "f1", "Some(255)", 0) == "UInt8?")
+    expect(db&.hover(file, "f3", "Some(None)", 0) == "(Int?)?")
+    expect(db&.hover(file, "f5", "Some(1)", 0) == "Int? as S")
+    expect(db&.hover(file, "f9", "Some(x)", 0) == "T?")
+}
+
+test "a ?? b is a's payload where b can be one, and otherwise an option" {
+    val text = r"""
+        module a
+        def todo(): Never => todo()
+        def f1(m: Int?): Int => m ?? 0
+        def f2(m: Int?): Unit { val x = m ?? None }
+        def f3(m: Int?, other: Int?): Unit { val x = m ?? other }
+        def f4(small: UInt8): Unit { val x = Some(1) ?? small }
+        def f5(): Unit { val x = Some(1) ?? 2.5 }
+        def f6(m: Int?): Int { val x = m ?? return 0
+            x }
+        def f7(m: Int?): Int? => m ?? 0
+        def f8(m: Int?): Int => m ?? m ?? 3
+        def f9(): Int => None ?? 1
+        def g1(): String => Some(todo()) ?? 3
+        def g2<T>(x: T?, y: T): T => x ?? y
+        def g3(m: (Int?)?, i: Int?): Int? => m ?? i
+        """
+    mutable val db = newDatabase()
+    val file = db&.add("a", text)
+    expect(db&.problems(file) == [], "{said(text)}")
+    expect(db&.hover(file, "f2", "m ?? None", 0) == "Int?")
+    expect(db&.hover(file, "f3", "m ?? other", 0) == "Int?")
+    expect(db&.hover(file, "f4", "Some(1) ?? small", 0) == "UInt8")
+    expect(db&.hover(file, "f5", "Some(1) ?? 2.5", 0) == "Float")
+    expect(db&.hover(file, "f6", "m ?? return 0", 0) == "Int")
+    expect(db&.hover(file, "f7", "m ?? 0", 0) == "Int as Int?")
+    expect(db&.hover(file, "g1", "Some(todo()) ?? 3", 0) == "Never")
+    expect(db&.hover(file, "g2", "x ?? y", 0) == "T")
+    expect(db&.hover(file, "g3", "m ?? i", 0) == "Int?")
+}
+
+test "?? is reported where a isn't an option as it stands, and where b is neither a payload nor an option of one" {
+    val found = said(r"""
+        module a
+        def f1(n: Int): Int => n ?? 0
+        def f2(n: Int): Int? => (n) ?? 0
+        def f3(c: Bool): Int => (if c => 1 else 2) ?? 0
+        def f4(m: Int?): Int => m ?? "x"
+        def f5(m: Int?, s: String?): Int => m ?? s
+        def f6(m: UInt8?): UInt8 => m ?? 300
+        def f7(m: [UInt8]?): [UInt8] => m ?? [1, 300]
+        def f8(m: Int?): Int => m ?? None
+        def f9(m: Int?): String => m ?? 1
+        def g1(m: [Int]?): [Int] => m ?? [1, "a"]
+        """)
+    expect(found == ["2: `??` needs an option on its left, got `Int`", "3: `??` needs an option on its left, got `Int`",
+        "4: `??` needs an option on its left, got `Int`", "5: This is `String` where `Int` or `Int?` is expected, for `??` on `Int?`",
+        "6: This is `String?` where `Int` or `Int?` is expected, for `??` on `Int?`", "7: `300` doesn't fit in `UInt8`",
+        "8: `300` doesn't fit in `UInt8`", "9: Type `Int?` is not assignable to type `Int`", "10: Type `Int` is not assignable to type `String`",
+        "11: Type `String` is not assignable to type `Int`"], "{found}")
+}
+
+test "x! and x? need an option, and x? a function that returns one" {
+    val found = said(r"""
+        module a
+        type Oops
+        def f1(m: Int?): Int => m!
+        def f2(): UInt8 => Some(3)!
+        def f3(): UInt8 => None!
+        def f4(m: Int?): Int? => Some(m? + 1)
+        def f5(m: (Int?)?): Int => m!!
+        def f6(m: Int?): Int {
+            val g = (x: Int): Int? => m?
+            g(1) ?? 0
+        }
+        test "a" { val m: Int? = 1
+            _ = m? }
+        def g1(n: Int): Int => n!
+        def g2(n: Int): Int? => n?
+        def g3(m: Int?): Int => m?
+        def g4(m: Int?): Int ! Oops => m?
+        def g5(m: Int?) { _ = m? }
+        def g6(m: Int?): Int? {
+            val g = (x: Int): Int => m?
+            g(1)
+        }
+        def g7(m: Int?): String => m!
+        def g8(): Unit { val x = None! }
+        def g9(): Int => None?
+        """)
+    expect(found == ["14: `!` needs an option or an error union, got `Int`", "15: `?` needs an option or an error union, got `Int`",
+        "16: `?` returns `None` when there's no value, but this function returns `Int`; it could return `Int?`",
+        "17: `?` would return `None`, but this function returns `Int ! Oops`, so it needs a reason; write `?? \{ return Error(...) }`",
+        "18: `?` returns `None` when there's no value, but this function returns `Unit`; it could return `Unit?`",
+        "20: `?` returns `None` when there's no value, but this function returns `Int`; it could return `Int?`",
+        "23: Type `Int` is not assignable to type `String`",
+        "24: This `None` has no type to take here; annotate one, as in `val x: Int? = None`",
+        "25: `?` returns `None` when there's no value, but this function returns `Int`; it could return `Int?`"], "{found}")
+}
+
+val throughValues: String = r"""
+    module a
+    type Inner(n: Int)
+    type Outer(i: Inner?, plain: Inner, u: Unit, f: (Int) -> Int)
+    def twice(x: Int): Int => x * 2
+    def positive(x: Int): Int? => if x > 0 => x else None
+    def say(x: Int): Unit {}
+    def attempt(x: Int): Unit? => None
+    def bump(mutable x: Int): Int { x += 1
+        x }
+    def f1(o: Outer?): Unit { val x = o?.plain }
+    def f2(o: Outer?): Unit { val x = o?.i?.n }
+    def f3(m: Int?): Unit { val x = (m?.twice(), m?.positive()) }
+    def f4(o: Outer?): Unit { val x = o?.f(2) }
+    def f5(o: Outer?, m: Int?): Unit { o?.u
+        m?.say()
+        if true => m?.say() else o?.u }
+    def f6(m: Int?): Int? { val x = m?.twice2(return 3)
+        x }
+    def twice2(x: Int, y: Int): Int => x
+    def f7(): Unit { mutable val k: Int? = 1
+        val x = k?&.bump()
+        k?&.twice() }
+    """
+
+test "x?.f is one option deep, whatever the field or the call gives" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", throughValues)
+    expect(db&.problems(file) == [], "{said(throughValues)}")
+    expect(db&.hover(file, "f1", "o?.plain", 0) == "Inner?")
+    expect(db&.hover(file, "f2", "o?.i", 0) == "Inner?")
+    expect(db&.hover(file, "f2", "o?.i?.n", 0) == "Int?")
+    expect(db&.hover(file, "f3", "m?.twice()", 0) == "Int?")
+    expect(db&.hover(file, "f3", "m?.positive()", 0) == "Int?")
+    expect(db&.hover(file, "f4", "o?.f(2)", 0) == "Int?")
+    expect(db&.hover(file, "f6", "m?.twice2(return 3)", 0) == "Int?")
+    expect(db&.hover(file, "f7", "k?&.bump()", 0) == "Int?")
+}
+
+test "?. is reported on a value that isn't an option, for a name it doesn't have, and unused unless it gives Unit" {
+    val found = said("{throughValues}\n" ~ r"""
+        def g1(o: Outer): Inner? => o?.plain
+        def g2(n: Int): Int? => n?.twice()
+        def g3(o: Outer?): Int? => o?.nope
+        def g4(m: Int?): Int? => m?.nope()
+        def g5(o: (Outer?)?): Inner? => o?.plain
+        def g6(m: Int?): Unit { m?.twice() }
+        def g7(m: Int?): Unit { m?.attempt() }
+        def g8(m: Int?): Int => m?.twice()
+        def g9(m: Int?): Int? => m?.twice2("a")
+        def h1(m: Int?): Int => m.nope
+        """)
+    expect(found == ["23: `?.` needs an option or an error union, got `Outer`; a field of any other value is read with `.`",
+        "24: `?.` needs an option or an error union, got `Int`; a function is called on any other value with `.`",
+        "25: Type `Outer?` has no member named `nope`", "26: Type `Int?` has no member named `nope`", "27: Type `(Outer?)?` has no member named `plain`",
+        "28: This value of type `Int?` is unused; bind it with `val`, or drop it with `_ = ...`",
+        "29: This value of type `Unit?` is unused; bind it with `val`, or drop it with `_ = ...`", "30: Type `Int?` is not assignable to type `Int`",
+        "31: Type `String` is not assignable to type `Int`", "32: Type `Int?` has no member named `nope`"], "{found}")
+}
+
+// Option forms `depth` deep: `??` in `Some` in `??`, a chain of `??`, unwrapping and `?.`.
+def nestedOptions(depth: Int): String => "module a\ndef t(x: Int): Int => x\ndef f(m: Int?, c: Bool): Unit \{\n    val a: Int = " ~
+    repeated("(Some(", depth) ~ "1" ~ repeated(") ?? 2)", depth) ~ "\n    val b: Int = " ~ repeated("m ?? ", depth) ~ "3\n    val d: Int = " ~
+    repeated("(if c => Some(", depth) ~ "1" ~ repeated(") else None)!", depth) ~ "\n    val e = m" ~ repeated("?.t()", depth) ~ "\n}\n"
+
+test "option forms nested deep are typed in time in proportion to their depth" {
+    val found = said(nestedOptions(64))
+    expect(found == [], "{found}")
+    val short = bodyMicros(nestedOptions(64))
+    val long = bodyMicros(nestedOptions(256))
+    expect(long < short * 8 + 200, "{short}us at 64 levels and {long}us at 256")
+}
+
 test "a type whose name means another in the file is written with its module's name in a message" {
     mutable val db = newDatabase()
     db&.setProject(["lang", ""], None)
@@ -633,6 +844,16 @@ val disagreeing: String = r"""
     def g1(): Held => [point(), text()]
     def g2(): Unit { val a = [(1, 2.5), (2.5, 3)] }
     def g3(n: Int8, m: Int16): Unit { val a = n..m }
+    type Held2 = :Point? | :Line? | :String
+    def h1(p: Point?): Unit { val a = p ?? line() }
+    def h2(p: Point?, l: Line?): Unit { val a = p ?? l }
+    def h3(p: Point?): Line => p?.x ?? p!
+    def h4(): Held2 => Some(text())
+    def h5(p: Point): Unit { val a = p! }
+    def h6(p: Point?): Line => p?
+    def h7(p: Point?): Unit { p?.shown() }
+    def h8(): Unit { val a = Some([point(), line()]) }
+    def shown(p: Point): String => "s"
     """
 
 test "a database that has seen edits reports what's wrong in bodies as a fresh one does" {
@@ -650,6 +871,9 @@ test "a database that has seen edits reports what's wrong in bodies as a fresh o
         type Small = :Int16 | :Int8
         type Line(to: Int)
         type Point(y: Int)
+        def shown(p: Point): Line => Line(1)
+        def h2(l: Line?, p: Point?): Unit { val a = l ?? p }
+        def h1(p: Line?): Unit { val a = Some([p ?? line()]) }
         def text(): String => "s"
         def line(): Line => Line(1)
         def g3(n: Int16, m: Int8): Unit { val a = (m, n) }

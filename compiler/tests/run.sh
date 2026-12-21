@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Tests the compiler written in Silver: the tests of every package compiler/silver.toml names,
-# interpreted and compiled (which have to agree) and compiled optimized, then silver.syntax held to the D parser. For every
-# .ag file git has and each of the D parser's own test cases, both parsers' trees are dumped in one
-# form, every position included, and have to be the same, as does a rejected file's first error;
+# interpreted and compiled (which have to agree) and compiled optimized, then silver.syntax held to
+# the D parser. For every .ag file git has and each of the D parser's own test cases, both parsers'
+# trees are dumped in one form, every position included, and have to be the same, as does a rejected file's first error;
 # the text written back from silver.syntax's tree has to be the file's; and its error recovery held
 # to ending well on each file's prefixes and on it with a token taken out. Then the queries are held
-# to the conformance suite's cases, which the conformance tests' executable lists, and to reporting nothing in the standard
-# library and the compiler's own packages. $SILVER is the
-# front end, else the one a build of this repository ships in out/, and $DMD the D compiler, else dmd.
+# to the conformance suite's cases, which the conformance tests' executable lists, and to reporting
+# nothing in the standard library and the compiler's own packages. $SILVER is the front end, else the
+# one a build of this repository ships in out/, and $DMD the D compiler, else dmd.
 cd "$(dirname "$0")/../.." || exit 1
 root="$(pwd -W 2>/dev/null || pwd)"
 silver="${SILVER:-$root/out/silver}"
