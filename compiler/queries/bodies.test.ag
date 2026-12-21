@@ -645,6 +645,18 @@ test "an operand with no type of its own that isn't an option is reported, and n
     expect(length(found) == 6, "{found}")
 }
 
+test "a right side of ?? with no type of its own that can't be the payload is reported against it" {
+    val found = said(r"""
+        module a
+        def f1(m: Int?): Int => m ?? []
+        def f2(m: Int?): Int => m ?? Some(None)
+        def f3(m: Int?): Int => m ?? [1, "a"]
+        """)
+    expect(found == ["2: This can't be `Int` or `Int?`, for `??` on `Int?`",
+        "3: This can't be `Int` or `Int?`, for `??` on `Int?`", "4: Type `Int` is not assignable to type `String`"],
+        "{found}")
+}
+
 test "x! and x? need an option, and x? a function that returns one" {
     val found = said(r"""
         module a

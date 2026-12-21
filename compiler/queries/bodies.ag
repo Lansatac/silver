@@ -78,8 +78,20 @@ def choiceAt(b: Body, node: NodeId): Choice => if node.n > 0 && node.n < length(
 // ---- The state of a check ----
 
 // What a place asks of the value that lands in it: nothing, a type, or nothing because the value is
-// dropped where `Unit` is expected.
-type Want = Free | Wanted(of: TypeId) | Dropped
+// dropped where `Unit` is expected. A type asked of an exact parameter's argument (`Exactly`) is passed
+// into a form as any is, and what lands there has to be of that type itself, with no promotion.
+type Want = Free | Wanted(of: TypeId) | Exactly(of: TypeId) | Dropped
+
+// The type a place asks for, if it asks for one.
+private def wanted(want: Want): TypeId? => match want {
+    Wanted(of) => Some(of)
+    Exactly(of) => Some(of)
+    _ => None
+}
+
+// What's wrong so far: how many errors, how many of those are only a number literal out of its type's
+// range, and how many a literal with nothing to take its type from.
+type Wrong(all: Int, range: Int, untyped: Int)
 
 // What a body is checked in that doesn't change while it is: the item, its file and syntax, the
 // type parameters in scope, the modules whose names can start a qualified name, the types every body
@@ -103,19 +115,20 @@ type Level(body: Want, returns: Want, loops: Int, isTest: Bool)
 //
 // A trial is a check made only to learn whether a node takes a type, as a form does for each
 // candidate for the type its parts share: `trial` counts those open, and while one is, nothing is
-// reported or recorded as dropped, and `errors` counts what would have been reported. What a trial
+// reported or recorded as dropped, and `wrong` counts what would have been reported. What a trial
 // finds is kept in `trials` by node and what was asked of it, and found there again, so a node is
 // tried once for each thing asked of it, and nesting forms costs time in proportion to their size.
-// What a trial writes in the side tables is written again by the check that stands. `misfits` counts
-// the errors that aren't a number literal out of its type's range, and `promoted` is whether the node
-// checked last took steps to land where it did, which an exact parameter doesn't allow.
+// What a trial writes in the side tables is written again by the check that stands.
 type Checker(types: [TypeId?], landsAs: [TypeId?], meanings: [Meaning], choices: [Choice], dropped: [NodeId], problems: [Problem],
     locals: [Local], scopes: [Int], levels: [Level], bound: [String], names: [String: Names], byName: [String: [Int]],
-    trial: Int, errors: Int, misfits: Int, promoted: Bool, trials: [(Int, Int): Tried])
+    trial: Int, wrong: Wrong, trials: [(Int, Int): Tried])
 
-// What a trial found: the type the node landed as, whether anything was wrong, whether all that was is
-// a number literal's value, and whether the node was promoted to land there.
-type Tried(of: TypeId, failed: Bool, onlyRange: Bool, promoted: Bool)
+// What a trial found: the type the node landed as, and what was wrong.
+type Tried(of: TypeId, wrong: Wrong)
+
+private def failed(t: Tried): Bool => t.wrong.all > 0
+
+private def since(now: Wrong, before: Wrong): Wrong => Wrong(now.all - before.all, now.range - before.range, now.untyped - before.untyped)
 
 // ---- Working out a body ----
 
@@ -146,7 +159,7 @@ private def computeBody<X>(mutable db: Db<Tables<X>>, key: Int): Body? {
         meanings ~= [NoMeaning]
         choices ~= [NoChoice]
     }
-    mutable val c = Checker(types, types, meanings, choices, [], [], [], [0], [], [], [:], [:], 0, 0, 0, false, [:])
+    mutable val c = Checker(types, types, meanings, choices, [], [], [], [0], [], [], [:], [:], 0, Wrong(0, 0, 0), [:])
     if k == Test {
         c.levels ~= [Level(Dropped, Wanted(cx.unit), 0, true)]
         _ = db&.check(cx, &c, testBody(t, top), Dropped)
@@ -392,7 +405,7 @@ private def writtenType<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 
 private def writtenAs<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, asResult: Bool): TypeId {
     val (resolved, found) = db&.bodyType(cx.item, cx.typeParams, cx.t, n, asResult)
-    c.errors += length(found)
+    c.wrong.all += length(found)
     if !cx.quiet && c.trial == 0 {
         c.problems ~= found
     }
@@ -403,9 +416,11 @@ private def problem(cx: Context, mutable c: Checker, code: Code, message: String
     cx.problemAt(&c, code, message, nodeStart(cx.t, n), nodeEnd(cx.t, n))
 
 private def problemAt(cx: Context, mutable c: Checker, code: Code, message: String, start: Int, end: Int): Unit {
-    c.errors += 1
-    if code != LiteralOutOfRange {
-        c.misfits += 1
+    c.wrong.all += 1
+    if code == LiteralOutOfRange {
+        c.wrong.range += 1
+    } else if code == UntypedNone || code == UntypedEmptyArray {
+        c.wrong.untyped += 1
     }
     if !cx.quiet && c.trial == 0 {
         c.problems ~= [Problem(code, message, InItem(cx.item, start, end))]
@@ -677,50 +692,31 @@ private def check<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker,
     }
     val key = (n.n, wantKey(want))
     if val known = c.trials[key] {
-        if known.failed {
-            c.errors += 1
-        }
-        if known.failed && !known.onlyRange {
-            c.misfits += 1
-        }
-        c.promoted = known.promoted
+        val w = known.wrong
+        c.wrong = Wrong(c.wrong.all + w.all, c.wrong.range + w.range, c.wrong.untyped + w.untyped)
         return known.of
     }
-    val (errors, misfits) = (c.errors, c.misfits)
+    val before = c.wrong
     val of = db&.checkNode(cx, &c, n, want)
-    if !passesOn(cx.t, n) {
-        c.promoted = c.landsAs[n.n] != None
-    }
-    c.trials[key] = Tried(of, c.errors > errors, c.misfits == misfits, c.promoted)
+    c.trials[key] = Tried(of, since(c.wrong, before))
     of
-}
-
-// Whether what a node lands as is what the last node checked in it does: parentheses, and a block
-// with a value.
-private def passesOn(t: Tree, n: NodeId): Bool => match kind(t, n) {
-    Paren => true
-    Block => {
-        val statements = children(t, n)
-        length(statements) > 0 && isExpression(kind(t, statements[length(statements) - 1]))
-    }
-    _ => false
 }
 
 private def wantKey(want: Want): Int => match want {
     Free => -1
     Dropped => -2
     Wanted(x) => x.n
+    Exactly(x) => -3 - x.n
 }
 
 // Checks node `n` against `want` in a trial, reporting nothing: what it lands as, and whether it
 // took what was asked.
 private def tried<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): Tried {
     c.trial += 1
-    val (errors, misfits) = (c.errors, c.misfits)
+    val before = c.wrong
     val of = db&.check(cx, &c, n, want)
-    val found = Tried(of, c.errors > errors, c.misfits == misfits, c.promoted)
-    c.errors = errors
-    c.misfits = misfits
+    val found = Tried(of, since(c.wrong, before))
+    c.wrong = before
     c.trial -= 1
     found
 }
@@ -830,7 +826,30 @@ private def land<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, 
             if own == cx.never => own else cx.unit
         }
         Wanted(x) => db&.landIn(cx, &c, n, own, x)
+        Exactly(x) => db&.landExactly(cx, &c, n, own, x)
     }
+}
+
+// Lands a value of type `own` where `x` itself is asked for, which it isn't promoted to.
+private def landExactly<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, own: TypeId, x: TypeId): TypeId {
+    if own == x || own == cx.never || own == cx.unknown || x == cx.unknown {
+        return own
+    }
+    db&.inexact(cx, &c, n, db&.typeTextIn(cx.file, own), own, x)
+}
+
+// Reports a node, written or of a type as `shown`, where `x` itself is asked for: one that isn't an
+// option is the wrong kind of operand, and another option is a mismatch.
+private def inexact<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, shown: String, own: TypeId, x: TypeId): TypeId {
+    match typeOf(db, own) {
+        OptionOf(_) => {
+            cx.problem(&c, TypeMismatch, "Type `{shown}` is not assignable to type `{db&.typeTextIn(cx.file, x)}`", n)
+        }
+        _ => {
+            cx.problem(&c, InvalidOperand, "This has to be an option as it stands, and `{shown}` isn't one", n)
+        }
+    }
+    db&.unfit(cx, &c, n)
 }
 
 private def landIn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, own: TypeId, x: TypeId): TypeId {
@@ -906,15 +925,19 @@ private def checkNumber<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
     val (literal, negated) = numberLiteral(cx.t, n) ?? return cx.unknown
     val isFloat = kind(cx.t, literal) == FloatLiteral
     val default = if isFloat => cx.float else cx.int
-    val x = match want {
-        Wanted(of) => of
-        _ => {
+    val x = match wanted(want) {
+        Some(of) => of
+        None => {
             db&.inRange(cx, &c, n, default)
             return db&.land(cx, &c, n, default, want)
         }
     }
     if x == cx.unknown || !db&.isDecided(x) {
         return db&.land(cx, &c, n, default, want)
+    }
+    match want {
+        Exactly(_) => return db&.inexact(cx, &c, n, db&.typeTextIn(cx.file, default), default, x)
+        _ => ()
     }
     val core = db.peeled(x)
     mutable val target = core
@@ -1047,9 +1070,9 @@ private def numberName<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(
 // `None`, `[]` or `[:]`, written `which`: the option, array or dictionary it lands in, in no steps,
 // which with nothing expected there is none of.
 private def checkEmpty<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want, which: String): TypeId {
-    val x = match want {
-        Wanted(of) => of
-        _ => {
+    val x = match wanted(want) {
+        Some(of) => of
+        None => {
             val (code, example) = match which {
                 "None" => (UntypedNone, "Int? = None")
                 "[]" => (UntypedEmptyArray, "[Int] = []")
@@ -1062,6 +1085,14 @@ private def checkEmpty<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
     if x == cx.unknown || !db&.isDecided(x) {
         c.types[n.n] = x
         return x
+    }
+    match want {
+        Exactly(_) => {
+            if which != "None" {
+                return db&.inexact(cx, &c, n, which, cx.unknown, x)
+            }
+        }
+        _ => ()
     }
     val target = db&.emptyTarget(x, which) ?? return db&.misfitWritten(cx, &c, n, which, x)
     c.types[n.n] = target
@@ -1201,15 +1232,14 @@ private def checkBlock<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
     val last = length(statements) - 1
     val valued = last >= 0 && isExpression(kind(cx.t, statements[last]))
     // What's wrong in its statements isn't what's wrong with the block's value.
-    val (errors, misfits) = (c.errors, c.misfits)
+    val before = c.wrong
     for i in 0..length(statements) {
         if i == last && valued {
             break
         }
         db&.checkStatement(cx, &c, statements[i])
     }
-    c.errors = errors
-    c.misfits = misfits
+    c.wrong = before
     val result = if valued => db&.check(cx, &c, statements[last], want) else db&.landUnit(cx, &c, n, want)
     c&.closeScope()
     c.types[n.n] = result
@@ -1219,6 +1249,7 @@ private def checkBlock<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
 // The `()` a block with no value, or an `if` with no `else`, gives, where it lands.
 private def landUnit<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId => match want {
     Wanted(x) => db&.landIn(cx, &c, n, cx.unit, x)
+    Exactly(x) => db&.landExactly(cx, &c, n, cx.unit, x)
     _ => cx.unit
 }
 
@@ -1633,7 +1664,7 @@ private def alonesOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Check
             out ~= [Takes(default)]
         } else if takesType(cx.t, p.node) {
             val got = db&.tryPart(cx, &c, p, Free)
-            out ~= [if got.of == cx.never => Unfinished else if got.failed => TakesNothing
+            out ~= [if got.of == cx.never => Unfinished else if failed(got) => TakesNothing
                 else if mentionsUnknown(db, got.of) => Opaque else Takes(got.of)]
         } else {
             val own = db&.checkPart(cx, &c, p, Free)
@@ -1666,10 +1697,8 @@ private def isOpen<X>(mutable db: Db<Tables<X>>, cx: Context, alones: [Alone], w
     if contains(alones, Opaque) {
         return true
     }
-    match want {
-        Wanted(of) => of == cx.unknown || !db&.isDecided(of)
-        _ => false
-    }
+    val of = wanted(want) ?? return false
+    of == cx.unknown || !db&.isDecided(of)
 }
 
 private def allUnfinished(alones: [Alone]): Bool {
@@ -1690,24 +1719,30 @@ private def aloneType(a: Alone): TypeId? => match a {
     _ => None
 }
 
+// What a part is checked against where `t` is the type shared.
+private def slotWant<X>(mutable db: Db<Tables<X>>, p: Part, t: TypeId): Want {
+    val of = db&.slotType(p, t)
+    if p.slot == ExactOption => Exactly(of) else Wanted(of)
+}
+
 // Whether a part accepts `t` as its type.
 private def accepts<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, p: Part, a: Alone, t: TypeId): Bool {
-    val asked = db&.slotType(p, t)
+    val want = db&.slotWant(p, t)
     match a {
-        Gives(of) => if p.slot == ExactOption => of == asked else db&.fitsAs(c, p.node, of, asked)
-        Opaque | Unfinished => true
-        _ => {
-            val got = db&.tryPart(cx, &c, p, Wanted(asked))
-            !got.failed && !(p.slot == ExactOption && got.promoted)
+        Gives(of) => match want {
+            Exactly(asked) => of == asked
+            _ => db&.fitsAs(c, p.node, of, db&.slotType(p, t))
         }
+        Opaque | Unfinished => true
+        _ => !failed(db&.tryPart(cx, &c, p, want))
     }
 }
 
 // What the expected type gives as candidates, matched against how the result is made of them.
 private def expectedFor<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, want: Want): [TypeId] {
-    val x = match want {
-        Wanted(of) => if of == cx.unknown => return [] else of
-        _ => return []
+    val x = wanted(want) ?? return []
+    if x == cx.unknown {
+        return []
     }
     val core = db.peeled(x)
     match made {
@@ -1787,10 +1822,8 @@ private def resultFits<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, wa
         }
         _ => ()
     }
-    match want {
-        Wanted(x) => x == cx.unknown || db&.fit(db&.resultOf(cx, made, t), x) != DoesNotFit
-        _ => true
-    }
+    val x = wanted(want) ?? return true
+    x == cx.unknown || db&.fit(db&.resultOf(cx, made, t), x) != DoesNotFit
 }
 
 private def within<X>(db: Db<Tables<X>>, limit: Limit, t: TypeId): Bool => match limit {
@@ -1920,10 +1953,7 @@ private def settle<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
 
 // The sum an expected type is, inside its option and error-union layers.
 private def expectedSum<X>(mutable db: Db<Tables<X>>, want: Want): TypeId? {
-    val x = match want {
-        Wanted(of) => db.peeled(of)
-        _ => return None
-    }
+    val x = db.peeled(wanted(want) ?? return None)
     if db&.isSum(x) => Some(x) else None
 }
 
@@ -1998,15 +2028,15 @@ private def apart<X>(mutable db: Db<Tables<X>>, ts: [TypeId]): (TypeId, TypeId) 
 
 // Checks each part against the type they share.
 private def finish<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, parts: [Part], alones: [Alone], t: TypeId): Outcome {
-    val before = c.errors
+    val before = c.wrong.all
     for i in 0..length(parts) {
         match alones[i] {
             Gives(of) => {
-                _ = db&.landIn(cx, &c, parts[i].node, of, db&.slotType(parts[i], t))
+                _ = db&.land(cx, &c, parts[i].node, of, db&.slotWant(parts[i], t))
             }
             Opaque => {
                 if takesType(cx.t, parts[i].node) {
-                    _ = db&.checkPart(cx, &c, parts[i], Wanted(db&.slotType(parts[i], t)))
+                    _ = db&.checkPart(cx, &c, parts[i], db&.slotWant(parts[i], t))
                 }
             }
             Unfinished => {
@@ -2015,11 +2045,11 @@ private def finish<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
                 }
             }
             _ => {
-                _ = db&.checkPart(cx, &c, parts[i], Wanted(db&.slotType(parts[i], t)))
+                _ = db&.checkPart(cx, &c, parts[i], db&.slotWant(parts[i], t))
             }
         }
     }
-    if c.errors > before => Failed else Agreed(t)
+    if c.wrong.all > before => Failed else Agreed(t)
 }
 
 // Checks the parts that take a type against `want`, where the form has none to give them.
@@ -2173,9 +2203,9 @@ private def repeatedKeys<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: C
 // `expectedFor` are the one place each literal kind asks it. Only a dictionary, tuple or array type
 // inside the expected type's option and error-union layers gives its parts anything.
 private def dictionarySlots<X>(mutable db: Db<Tables<X>>, cx: Context, want: Want): ([TypeId], [TypeId]) {
-    val x = match want {
-        Wanted(of) => if of == cx.unknown => return ([], []) else of
-        _ => return ([], [])
+    val x = wanted(want) ?? return ([], [])
+    if x == cx.unknown {
+        return ([], [])
     }
     mutable val keys: [TypeId] = []
     mutable val values: [TypeId] = []
@@ -2197,10 +2227,7 @@ private def shapedLike<X>(mutable db: Db<Tables<X>>, core: TypeId): [TypeId] => 
 // A tuple's elements' expected types, the unknown type for each where a later layer decides, and
 // none where nothing is expected of them.
 private def tupleSlots<X>(mutable db: Db<Tables<X>>, cx: Context, want: Want, count: Int): [TypeId] {
-    val x = match want {
-        Wanted(of) => of
-        _ => return []
-    }
+    val x = wanted(want) ?? return []
     if x == cx.unknown {
         mutable val out: [TypeId] = []
         for _ in 0..count {
@@ -2281,13 +2308,13 @@ private def checkTupleWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
     mutable val unfinished = false
     mutable val wrong = false
     for i in 0..length(elements) {
-        val before = c.errors
+        val before = c.wrong.all
         val slot = if length(slots) > 0 => slots[i] else None
         val got = db&.check(cx, &c, elements[i], match slot {
             Some(s) => Wanted(s)
             None => Free
         })
-        if c.errors > before && slot != None && slot != Some(cx.unknown) {
+        if c.wrong.all > before && slot != None && slot != Some(cx.unknown) {
             wrong = true
         }
         unfinished = unfinished || got == cx.never
@@ -2502,9 +2529,8 @@ private def refusedOnlyByRange<X>(mutable db: Db<Tables<X>>, cx: Context, mutabl
         match alones[i] {
             Gives(_) => return false
             _ => {
-                val asked = db&.slotType(parts[i], t)
-                val got = db&.tryPart(cx, &c, parts[i], Wanted(asked))
-                if !got.onlyRange || (parts[i].slot == ExactOption && got.promoted) {
+                val got = db&.tryPart(cx, &c, parts[i], db&.slotWant(parts[i], t))
+                if got.wrong.range < got.wrong.all {
                     return false
                 }
             }
@@ -2566,20 +2592,24 @@ private def checkCoalesce<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
     val right = binaryRight(cx.t, n)
     val first = [left, Part(right, noFrame(), OfIt)]
     val alones = db&.alonesOf(cx, &c, first)
-    val around: Around = match aloneType(alones[0]) {
-        Some(of) => db&.aroundOf(of)
-        None => if alones[0] == TakesNothing => AnOption(cx.unknown) else NotKnown
-    }
-    val payload = match around {
-        AnOption(inner) => inner
-        _ => {
-            if around == Neither {
-                cx.problem(&c, InvalidOperand, "`??` needs an option on its left, got `{db&.typeTextIn(cx.file, aloneType(alones[0]) ?? cx.unknown)}`",
-                    left.node)
+    mutable val payload: TypeId? = None
+    if val of = aloneType(alones[0]) {
+        val around = db&.aroundOf(of)
+        match around {
+            AnOption(inner) => {
+                payload = inner
             }
-            db&.leaveParts(cx, &c, first, later(cx))
-            return db&.land(cx, &c, n, if alones[0] == Unfinished => cx.never else cx.unknown, want)
+            _ => {
+                if around == Neither {
+                    cx.problem(&c, InvalidOperand, "`??` needs an option on its left, got `{db&.typeTextIn(cx.file, of)}`", left.node)
+                }
+                db&.leaveParts(cx, &c, first, later(cx))
+                return db&.land(cx, &c, n, cx.unknown, want)
+            }
         }
+    } else if alones[0] != TakesNothing {
+        db&.leaveParts(cx, &c, first, later(cx))
+        return db&.land(cx, &c, n, if alones[0] == Unfinished => cx.never else cx.unknown, want)
     }
     // What an exact part with a type of its own gives is what's shared, whatever is expected.
     val decidedByLeft = match alones[0] {
@@ -2597,11 +2627,8 @@ private def checkCoalesce<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
     // expected is what's reported.
     mutable val asked: [Want] = [Free]
     if !open {
-        match want {
-            Wanted(_) => {
-                asked = [want, Free]
-            }
-            _ => ()
+        if wanted(want) != None {
+            asked = [want, Free]
         }
     }
     mutable val nothingTakes: Decision = NoCandidate(false)
@@ -2629,14 +2656,23 @@ private def checkCoalesce<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
             }
         }
     }
-    val other = aloneType(alones[1])
-    if payload == cx.unknown || other == None {
+    val expected = payload ?? cx.unknown
+    val option = db.tables&.typeNumber(OptionOf(expected))
+    val either = "`{db&.typeTextIn(cx.file, expected)}` or `{db&.typeTextIn(cx.file, option)}`"
+    val on = "for `??` on `{db&.typeTextIn(cx.file, option)}`"
+    // A right that's wrong by itself is what's reported.
+    val message: String? = match aloneType(alones[1]) {
+        Some(of) => Some("This is `{db&.typeTextIn(cx.file, of)}` where {either} is expected, {on}")
+        None => {
+            val alone = db&.tryPart(cx, &c, first[1], Free)
+            if alone.wrong.untyped == alone.wrong.all => Some("This can't be {either}, {on}") else None
+        }
+    }
+    if payload == None || message == None {
         _ = db&.settle(cx, &c, n, first, alones, nothingTakes, "Operands of `??`")
         return db&.land(cx, &c, n, cx.unknown, want)
     }
-    val option = db.tables&.typeNumber(OptionOf(payload))
-    cx.problem(&c, TypeMismatch, "This is `{db&.typeTextIn(cx.file, other ?? cx.unknown)}` where `{db&.typeTextIn(cx.file, payload)}` or " ~
-        "`{db&.typeTextIn(cx.file, option)}` is expected, for `??` on `{db&.typeTextIn(cx.file, option)}`", right)
+    cx.problem(&c, TypeMismatch, message ?? "", right)
     db&.leaveParts(cx, &c, first, later(cx))
     db&.land(cx, &c, n, cx.unknown, want)
 }
@@ -2675,9 +2711,9 @@ private def checkUnwrapped<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
             }
         }
     }
-    val expected = match want {
-        Wanted(x) => if x == cx.unknown => [] else [x]
-        _ => []
+    val expected = match wanted(want) {
+        Some(x) => if x == cx.unknown => [] else [x]
+        None => []
     }
     match db&.share(cx, &c, n, parts, alones, Itself, AnyType, want, expected, "Values of `{symbol}`") {
         Agreed(of) => {
@@ -2965,7 +3001,7 @@ private def typeBefore<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         return got
     }
     val alone = db&.tryPart(cx, &c, Part(n, noFrame(), OfIt), Free)
-    if alone.failed => cx.unknown else alone.of
+    if failed(alone) => cx.unknown else alone.of
 }
 
 // `x.name` read as a value: a field, or a name in a module.
