@@ -1,0 +1,10 @@
+// A literal reaches a sum only as one of its members too, and `[Int]` is a member of `Inner`.
+type Inner = :[Int] | :Bool
+type Deep = :Inner | :String
+
+def main(): Unit {
+    val i: Inner = [1]
+    val a: Deep = i
+    val b: Deep = [1]
+    printl(a == b)
+}

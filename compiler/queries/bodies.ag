@@ -986,15 +986,14 @@ private def inRange<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checke
 private def literalTarget<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, sum: TypeId, isFloat: Bool): TypeId? {
     val (literal, negated) = numberLiteral(cx.t, n) ?? return None
     mutable val numbers: [TypeId] = []
-    mutable val optionOfNumber = false
-    for m in db&.sumMembers(sum) {
-        if db.isBuiltinNumber(m) {
-            if !isFloat || isFloatName(db.numberName(m)) {
-                numbers ~= [m]
-            }
-        } else if m != db.peeled(m) && db.isBuiltinNumber(db.peeled(m)) {
-            optionOfNumber = true
+    for m in db&.shapedIn(sum, AsNumber) {
+        if !isFloat || isFloatName(db.numberName(m)) {
+            numbers ~= [m]
         }
+    }
+    mutable val optionOfNumber = false
+    for inner in db&.insideOption(sum) {
+        optionOfNumber = optionOfNumber || db.isBuiltinNumber(db.peeled(inner))
     }
     mutable val fitting: [TypeId] = []
     for m in numbers {
@@ -1035,21 +1034,6 @@ private def literalTarget<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
     cx.problem(&c, TypeMismatch, "This literal could be {named} in `{db&.typeTextIn(cx.file, sum)}`, and none is its default; convert it to the " ~
         "one you mean, as in `{db&.typeTextIn(cx.file, chosen[0])}(...)`", n)
     None
-}
-
-// The types of a sum's members, with its type arguments put in.
-private def sumMembers<X>(mutable db: Db<Tables<X>>, sum: TypeId): [TypeId] {
-    match typeOf(db, sum) {
-        NamedOf(item, _, args, _) => {
-            val h = db&.typeHeader(item) ?? return []
-            mutable val out: [TypeId] = []
-            for m in h.members {
-                out ~= [db&.substitute(m.of, item, args)]
-            }
-            out
-        }
-        _ => []
-    }
 }
 
 // An expected type without its option and error-union layers.
@@ -1094,7 +1078,7 @@ private def checkEmpty<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         }
         _ => ()
     }
-    val targets = db&.emptyTargets(x, which)
+    val targets = db&.shapedIn(x, if which == "None" => AsOption else if which == "[]" => AsArray else AsDictionary)
     if length(targets) == 0 {
         return db&.misfitWritten(cx, &c, n, which, x)
     }
@@ -1115,54 +1099,36 @@ private def misfitWritten<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
     db&.unfit(cx, &c, n)
 }
 
-// What `None`, `[]` or `[:]` could be where `x` is expected: `x` when it's an option, array or
-// dictionary, else what's inside its option and error-union layers, or of a sum the members it could be,
-// which are those it reaches in the fewest steps, as overloaded functions taking each would be chosen.
-private def emptyTargets<X>(mutable db: Db<Tables<X>>, x: TypeId, which: String): [TypeId] {
-    if takesEmpty(db, x, which) {
+// What a literal could be, told from how it's written.
+type Shaped = AsOption | AsArray | AsDictionary | AsTuple(count: Int) | AsNumber
+
+// The types of a shape that a literal could be where `x` is expected: `x` itself, else what's inside
+// its option and error-union layers, or of a sum the members of that shape. Every literal asks this
+// for what the expected type gives it, and then chooses among several in its own way.
+private def shapedIn<X>(mutable db: Db<Tables<X>>, x: TypeId, shape: Shaped): [TypeId] {
+    if db.hasShape(x, shape) {
         return [x]
     }
     match typeOf(db, x) {
-        OptionOf(inner) => return db&.emptyTargets(inner, which)
-        UnionOf(success, _) => return db&.emptyTargets(success, which)
+        OptionOf(inner) => return db&.shapedIn(inner, shape)
+        UnionOf(success, _) => return db&.shapedIn(success, shape)
         _ => ()
     }
-    // Only a member is promoted into its sum, so an array isn't made a member that's an option of one,
-    // and a member that's a sum itself is a step further.
-    mutable val level = [x]
-    mutable val seen = [x]
-    while length(level) > 0 {
-        mutable val found: [TypeId] = []
-        mutable val next: [TypeId] = []
-        for sum in level {
-            if !db&.isSum(sum) {
-                continue
-            }
-            for m in db&.sumMembers(sum) {
-                if takesEmpty(db, m, which) {
-                    found = adding(found, m)
-                } else if !contains(seen, m) && length(seen) < emptyReach {
-                    seen ~= [m]
-                    next ~= [m]
-                }
-            }
+    mutable val out: [TypeId] = []
+    for m in db&.sumMembers(x) {
+        if db.hasShape(m, shape) {
+            out = adding(out, m)
         }
-        if length(found) > 0 {
-            return found
-        }
-        level = next
     }
-    []
+    out
 }
 
-// How many types a sum is followed into, which a generic one could name without end.
-private val emptyReach: Int = 256
-
-private def takesEmpty<X>(db: Db<Tables<X>>, t: TypeId, which: String): Bool => match typeOf(db, t) {
-    OptionOf(_) => which == "None"
-    ArrayOf(_) => which == "[]"
-    DictionaryOf(_, _) => which == "[:]"
-    _ => false
+private def hasShape<X>(db: Db<Tables<X>>, t: TypeId, shape: Shaped): Bool => match typeOf(db, t) {
+    OptionOf(_) => shape == AsOption
+    ArrayOf(_) => shape == AsArray
+    DictionaryOf(_, _) => shape == AsDictionary
+    TupleOf(parts) => shape == AsTuple(length(parts))
+    _ => shape == AsNumber && db.isBuiltinNumber(t)
 }
 
 // The type of an expression whose type doesn't depend on what's expected of it, or that this layer
@@ -1775,13 +1741,8 @@ private def expectedFor<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, w
         Itself => if core == x => [x] else [core, x]
         ArrayOfIt => {
             mutable val out: [TypeId] = []
-            for m in db&.shapedLike(core) {
-                match typeOf(db, m) {
-                    ArrayOf(element) => {
-                        out = adding(out, element)
-                    }
-                    _ => ()
-                }
+            for m in db&.shapedIn(x, AsArray) {
+                out ~= partsOf(db, m)
             }
             out
         }
@@ -1795,28 +1756,13 @@ private def expectedFor<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, w
     }
 }
 
-// What `T` is where a `T?` is matched against `x`: what's in the outermost option inside its error-union
-// layers, or in each option among a sum's members.
+// What `T` is where a `T?` is matched against `x`.
 private def insideOption<X>(mutable db: Db<Tables<X>>, x: TypeId): [TypeId] {
-    match typeOf(db, x) {
-        OptionOf(inner) => [inner]
-        UnionOf(success, _) => db&.insideOption(success)
-        _ => {
-            if !db&.isSum(x) {
-                return []
-            }
-            mutable val out: [TypeId] = []
-            for m in db&.sumMembers(x) {
-                match typeOf(db, m) {
-                    OptionOf(inner) => {
-                        out = adding(out, inner)
-                    }
-                    _ => ()
-                }
-            }
-            out
-        }
+    mutable val out: [TypeId] = []
+    for o in db&.shapedIn(x, AsOption) {
+        out ~= partsOf(db, o)
     }
+    out
 }
 
 // The result a form makes of `t`.
@@ -2233,9 +2179,7 @@ private def repeatedKeys<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: C
     }
 }
 
-// What a literal's parts are expected to be, by what's expected of the literal: these and
-// `expectedFor` are the one place each literal kind asks it. Only a dictionary, tuple or array type
-// inside the expected type's option and error-union layers gives its parts anything.
+// What a dictionary literal's keys and values are expected to be, by what's expected of the literal.
 private def dictionarySlots<X>(mutable db: Db<Tables<X>>, cx: Context, want: Want): ([TypeId], [TypeId]) {
     val x = wanted(want) ?? return ([], [])
     if x == cx.unknown {
@@ -2243,7 +2187,7 @@ private def dictionarySlots<X>(mutable db: Db<Tables<X>>, cx: Context, want: Wan
     }
     mutable val keys: [TypeId] = []
     mutable val values: [TypeId] = []
-    for m in db&.shapedLike(db.peeled(x)) {
+    for m in db&.shapedIn(x, AsDictionary) {
         match typeOf(db, m) {
             DictionaryOf(k, v) => {
                 keys = adding(keys, k)
@@ -2254,9 +2198,6 @@ private def dictionarySlots<X>(mutable db: Db<Tables<X>>, cx: Context, want: Wan
     }
     (keys, values)
 }
-
-// The types a literal could build where `core` is expected: `core`, or each member of a sum.
-private def shapedLike<X>(mutable db: Db<Tables<X>>, core: TypeId): [TypeId] => if db&.isSum(core) => db&.sumMembers(core) else [core]
 
 // A tuple's elements' expected types, the unknown type for each where a later layer decides, and
 // none where nothing is expected of them.
@@ -2269,18 +2210,8 @@ private def tupleSlots<X>(mutable db: Db<Tables<X>>, cx: Context, want: Want, co
         }
         return out
     }
-    mutable val found: [[TypeId]] = []
-    for m in db&.shapedLike(db.peeled(x)) {
-        match typeOf(db, m) {
-            TupleOf(parts) => {
-                if length(parts) == count {
-                    found ~= [parts]
-                }
-            }
-            _ => ()
-        }
-    }
-    if length(found) == 1 => found[0] else []
+    val found = db&.shapedIn(x, AsTuple(count))
+    if length(found) == 1 => partsOf(db, found[0]) else []
 }
 
 // `(a, b)`, which is `tuple<A, B>(a: A, b: B): (A, B)`: each element has a type parameter of its
