@@ -564,6 +564,83 @@ test "a header edit reruns the bodies that use it" {
     expect(db&.problems(file) == ["AG0053 7:25"])
 }
 
+// Every message about a file with its code and where it is, and what the check records of each node.
+def answers(mutable db: Database, file: FileId): [String] {
+    mutable val out: [String] = []
+    for d in db&.diagnostics(file) {
+        out ~= ["{d.code.number} {d.place.line}:{d.place.column} {d.message}"]
+    }
+    for item in db&.items(file).items {
+        val b = db&.body(item) ?? continue
+        mutable val types = ""
+        for i in 0..length(b.types) {
+            val of = typeAt(b, NodeId(i)) ?? continue
+            types ~= " {typeText(db, of)}/{typeText(db, landsAt(b, NodeId(i)) ?? of)}"
+        }
+        out ~= ["{itemName(db, item)}:{types}"]
+    }
+    out
+}
+
+// Bodies whose parts disagree, tie or fit several of a sum's members, whose answers and messages name
+// types that nothing but their numbers would put in an order.
+val disagreeing: String = r"""
+    module a
+    type Point(x: Int)
+    type Line(from: Point, to: Point)
+    type Small = :Int8 | :Int16
+    type Arrays = :[Int8] | :[Int16]
+    type Held = :Point | :Line | :String
+    def point(): Point => Point(1)
+    def line(): Line => Line(point(), point())
+    def text(): String => "s"
+    def f1(): Unit { val a = [point(), line()] }
+    def f2(): Unit { val a = [line(), point(), text()] }
+    def f3(c: Bool): Unit { val a = if c => point() else text() }
+    def f4(): Arrays => [1]
+    def f5(): Small => 1
+    def f6(): Unit { val a = [1: point(), 2: line()] }
+    def f7(n: Int, x: Float): Unit { val a = n + x }
+    def f8(n: Int8, m: Int16): Unit { val a = n == m }
+    def f9(): Held => 1
+    def g1(): Held => [point(), text()]
+    def g2(): Unit { val a = [(1, 2.5), (2.5, 3)] }
+    def g3(n: Int8, m: Int16): Unit { val a = n..m }
+    """
+
+test "a database that has seen edits reports what's wrong in bodies as a fresh one does" {
+    mutable val fresh = newDatabase()
+    val freshFile = fresh&.add("a", disagreeing)
+    val expected = fresh&.answers(freshFile)
+    expect(length(fresh&.problems(freshFile)) > 10, "{fresh&.problems(freshFile)}")
+    mutable val db = newDatabase()
+    // Its items, and the types its bodies name, are numbered in another order than a fresh database
+    // numbers them.
+    val file = db&.add("a", r"""
+        module a
+        type Held = :String | :Line | :Point
+        type Arrays = :[Int16] | :[Int8]
+        type Small = :Int16 | :Int8
+        type Line(to: Int)
+        type Point(y: Int)
+        def text(): String => "s"
+        def line(): Line => Line(1)
+        def g3(n: Int16, m: Int8): Unit { val a = (m, n) }
+        def g2(): Unit { val a = [(2.5, 1)] }
+        def f8(n: Int16, m: Int8): Unit { val a = [m] }
+        def f7(n: Float, x: Int): Unit { val a = [n] }
+        def f1(): Unit { val a = [line()] }
+        def point(): Point => Point(1)
+        """)
+    _ = db&.answers(file)
+    _ = db&.add("a", disagreeing)
+    val found = db&.answers(file)
+    for i in 0..length(expected) {
+        expect(found[i] == expected[i], "{found[i]}\nand from a fresh database\n{expected[i]}")
+    }
+    expect(length(found) == length(expected))
+}
+
 // ---- What checking costs ----
 
 // Nanoseconds for a plain loop of array reads and writes, the fastest of five, to say how fast this
