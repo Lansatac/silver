@@ -2890,6 +2890,11 @@ private def checkCondition<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
                 UnionOf(success, _) => success
                 _ => cx.unknown
             }
+            if got != cx.never && db&.aroundOf(got) == Neither {
+                val start = previousToken(cx.t, mainToken(cx.t, n))
+                cx.problem(&c, InvalidOperand, "`{tokenText(cx.t, previousToken(cx.t, start))} val` needs an option, got " ~
+                    "`{db&.typeTextIn(cx.file, got)}`", optionBindingValue(cx.t, n))
+            }
             cx.declare(&c, mainToken(cx.t, n), n, inner, false, DuplicateDeclaration,
                 "'{tokenText(cx.t, mainToken(cx.t, n))}' is already declared in this scope")
             return if got == cx.never => cx.never else cx.bool

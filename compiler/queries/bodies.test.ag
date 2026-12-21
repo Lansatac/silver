@@ -657,6 +657,18 @@ test "a right side of ?? with no type of its own that can't be the payload is re
         "{found}")
 }
 
+test "if val and while val need an option" {
+    val found = said(r"""
+        module a
+        type Oops
+        def f1(m: Int?): Int { if val x = m => x else 0 }
+        def f2(m: Int ! Oops): Int { if val x = m => x else 0 }
+        def f3(n: Int): Unit { if val x = n { _ = x } }
+        def f4(s: String): Unit { while val x = (s) { _ = x } }
+        """)
+    expect(found == ["5: `if val` needs an option, got `Int`", "6: `while val` needs an option, got `String`"], "{found}")
+}
+
 test "a value none of a sum's members could hold is reported as what it is" {
     val found = said(r"""
         module a
