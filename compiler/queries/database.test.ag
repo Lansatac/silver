@@ -630,3 +630,8 @@ test "a bad token straight after an item isn't in the item's syntax" {
     _ = db&.set("def a(): Int => 1$\n")
     expect(db&.itemSyntax(db&.itemNamed("a()")) == apart)
 }
+
+test "a typed id prints as its number" {
+    expect("{FileId(1)} {PackageId(2)} {ModuleId(3)} {ItemId(4)} {TypeId(5)} {NodeId(6)}" == "1 2 3 4 5 6")
+    expect("{[TypeId(7)]} {Some(ItemId(8))}" == "[7] Some(8)")
+}

@@ -210,6 +210,8 @@ type NodeKind = NoNode
 // A node of a tree, by its number there. Node 0 is `noNode`, of kind `NoNode`.
 type NodeId(n: Int)
 
+def opString(node: NodeId): String => "{node.n}"
+
 // The node in a slot left empty.
 val noNode: NodeId = NodeId(0)
 
