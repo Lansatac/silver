@@ -15,6 +15,9 @@
 // only they know how a case's packages are found. It exits with 1 when a case isn't as expected.
 //
 //     check <case list> <pending list> <errorcodes.d>
+//     check corpus <file list> <silver.toml>
+//
+// The second holds them to valid Silver instead (`corpus.ag`).
 //
 // It also holds `Code`, the codes these queries report, to the D compiler's `errorcodes.d`: each member's name
 // and number has to be a code there with that name and number.
@@ -28,6 +31,8 @@ import std.string
 import silver.db
 import silver.syntax
 import silver.queries
+import silver.check.client
+import silver.check.corpus
 
 type Package(name: String, directory: String, uses: [String], files: [String])
 
@@ -40,8 +45,14 @@ type Case(name: String, start: String, prelude: String?, companion: String?, pac
 type Pending(names: [String], listed: Set<String>)
 
 def main(args: [String]): Unit ! IoError {
+    if length(args) == 3 && args[0] == "corpus" {
+        if checkCorpus(args[1], args[2])? > 0 {
+            exit(1)
+        }
+        return
+    }
     if length(args) != 3 {
-        eprintl("usage: check <case list> <pending list> <errorcodes.d>")
+        eprintl("usage: check <case list> <pending list> <errorcodes.d> | check corpus <file list> <silver.toml>")
         exit(2)
     }
     val (langFiles, cases) = readCases(readFile(args[0])?)
@@ -221,56 +232,7 @@ private def listOf(text: String): [String] {
     found
 }
 
-private def directoryOf(path: String): String {
-    val data = bytes(path)
-    mutable val end = length(data)
-    while end > 0 && data[end - 1] != 47 {
-        end -= 1
-    }
-    slice(path, 0, if end > 0 => end - 1 else 0)
-}
-
-private def baseName(path: String): String {
-    val directory = directoryOf(path)
-    val from = if isEmpty(directory) => 0 else length(bytes(directory)) + 1
-    stripSuffix(slice(path, from, length(bytes(path))), ".ag") ?? slice(path, from, length(bytes(path)))
-}
-
 // ---- Giving a case to the database ----
-
-// The module a file is by its package and its path under the package's directory: the package's
-// name for the directory's own `package.ag`, and otherwise the package's name and the path's parts.
-private def moduleOf(home: String, directory: String, path: String): String {
-    val below = stripSuffix(stripPrefix(path, "{directory}/") ?? path, ".ag") ?? path
-    if below == "package" => home else "{home}.{replace(below, "/", ".")}"
-}
-
-// Sets the files of a package: its modules, and their companion test files.
-private def setFiles(mutable db: Database, home: String, directory: String, files: [String], mutable texts: [String: String]): Unit {
-    for path in files {
-        val text = texts[path] ?? readOrEmpty(path)
-        texts[path] = text
-        match stripSuffix(path, ".test.ag") {
-            Some(tested) => {
-                _ = db&.setCompanion(path, "{tested}.ag", text)
-            }
-            None => {
-                _ = db&.setFileIn(path, home, moduleOf(home, directory, path), text)
-            }
-        }
-    }
-}
-
-private def readOrEmpty(path: String): String => match readFile(path) {
-    Ok(text) => text
-    Error(_) => {
-        eprintl("{path} can't be read")
-        exit(2)
-    }
-}
-
-// The package a file with no `module` line is given, by its module's name, which no package can be named.
-private def scriptPackage(name: String): String => "({name})"
 
 // Makes the database hold this case and nothing of the one before but `lang`: its packages and what
 // they use, their files, its prelude and the file it starts from. `loaded` is the files the case
@@ -403,5 +365,3 @@ private def verdict(mutable db: Database, c: Case): String {
     }
     "{first.code} is expected at {first.path}({first.line}), and what's found is {if got == "" => "nothing" else got}"
 }
-
-private def shown(d: Located): String => "{d.code.number} at {d.place.path}({d.place.line},{d.place.column}): {d.message}"

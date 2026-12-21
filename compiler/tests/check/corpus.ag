@@ -1,0 +1,95 @@
+// Holds the queries to valid Silver: every file of `lang`, `std` and its suites, and the compiler's own
+// packages, companion test files included, is given to one database as a client would give it, and
+// has to come out with nothing wrong. All of it compiles, so anything reported is a false error.
+module silver.check.corpus
+
+import std.file
+import std.string
+import std.toml
+import silver.db
+import silver.queries
+import silver.check.client
+
+// A package's name, the directory its modules are under, and what it uses.
+type Home(name: String, directory: String, uses: [String])
+
+// The packages a `silver.toml` describes, their directories beside its own.
+private def described(manifest: String): [Home] ! IoError {
+    val document = parse(readFile(manifest)?)!
+    mutable val homes: [Home] = []
+    for entry in document["package"].asArray() ?? [] {
+        mutable val uses: [String] = []
+        for used in Some(entry)["uses"].asArray() ?? [] {
+            uses ~= [Some(used).asString()!]
+        }
+        homes ~= [Home(Some(entry)["name"].asString()!, "{directoryOf(manifest)}/{Some(entry)["path"].asString()!}", uses)]
+    }
+    homes
+}
+
+// The package a file is in, which is the one whose directory is the deepest around it, by its place
+// in `homes`.
+private def homeOf(homes: [Home], path: String): Int? {
+    mutable val found: Int? = None
+    mutable val deepest = 0
+    for i in 0..length(homes) {
+        val size = length(bytes(homes[i].directory))
+        if startsWith(path, "{homes[i].directory}/") && size > deepest {
+            deepest = size
+            found = Some(i)
+        }
+    }
+    found
+}
+
+// Checks the files of `list`, one path to a line, that are under `stdlib/` or beside `manifest`, and
+// says how many weren't as expected. A file in no package is a script, which has no `module` line.
+def checkCorpus(list: String, manifest: String): Int ! IoError {
+    val homes = [Home("lang", "stdlib/lang", []), Home("std", "stdlib/std", [])] ~ described(manifest)?
+    mutable val files: [[String]] = []
+    for _ in homes {
+        files ~= [[]]
+    }
+    mutable val scripts: [String] = []
+    mutable val paths: [String] = []
+    for path in lines(readFile(list)?) {
+        if !startsWith(path, "stdlib/") && !startsWith(path, "{directoryOf(manifest)}/") {
+            continue
+        }
+        paths ~= [path]
+        match homeOf(homes, path) {
+            Some(i) => {
+                files[i] ~= [path]
+            }
+            None => {
+                scripts ~= [path]
+            }
+        }
+    }
+    mutable val db = newDatabase()
+    mutable val texts: [String: String] = [:]
+    mutable val names: [String] = []
+    for i in 0..length(homes) {
+        names ~= [homes[i].name]
+        db&.setUses(homes[i].name, homes[i].uses)
+        db&.setFiles(homes[i].name, homes[i].directory, files[i], &texts)
+    }
+    for path in scripts {
+        val name = scriptPackage(path)
+        names ~= [name]
+        _ = db&.setScript(path, name, baseName(path), readOrEmpty(path))
+    }
+    db&.setProject(names, Some("std.prelude"))
+    mutable val found = db&.projectDiagnostics()
+    for name in names {
+        found ~= db&.packageDiagnostics(db&.packageNumber(name))
+    }
+    for path in paths {
+        found ~= db&.diagnostics(db.fileOf(path)!)
+    }
+    for d in found {
+        printl("{shown(d)}")
+    }
+    printl("{length(paths)} valid files in {length(homes)} packages and {length(scripts)} scripts: {length(found)} errors reported")
+    if length(paths) == 0 => 1 else length(found)
+}

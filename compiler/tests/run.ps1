@@ -4,7 +4,8 @@
 # form, every position included, and have to be the same, as does a rejected file's first error;
 # the text written back from silver.syntax's tree has to be the file's; and its error recovery held
 # to ending well on each file's prefixes and on it with a token taken out. Then the queries are held
-# to the conformance suite's cases, which the conformance tests' executable lists. $env:SILVER is the
+# to the conformance suite's cases, which the conformance tests' executable lists, and to reporting
+# nothing in the standard library and the compiler's own packages. $env:SILVER is the
 # front end, else the one a build of this repository ships in out\, and $env:DMD the D compiler, else dmd.
 # A command that can't be started stops the script, which then fails.
 $ErrorActionPreference = 'Stop'
@@ -66,6 +67,9 @@ try
     & $silver build -O -o "$work\check.exe" compiler/tests/check
     if ($LASTEXITCODE -ne 0) { exit 1 }
     & "$work\check.exe" "$work\cases.txt" compiler/tests/check/pending.txt errorcodes/source/silver/errorcodes.d
+    if ($LASTEXITCODE -ne 0) { $status = 1 }
+    # And to valid Silver: nothing wrong with the standard library, its suites or the compiler itself.
+    & "$work\check.exe" corpus "$work\files.txt" compiler/silver.toml
     if ($LASTEXITCODE -ne 0) { $status = 1 }
 }
 finally

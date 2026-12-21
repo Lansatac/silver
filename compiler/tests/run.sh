@@ -5,7 +5,8 @@
 # form, every position included, and have to be the same, as does a rejected file's first error;
 # the text written back from silver.syntax's tree has to be the file's; and its error recovery held
 # to ending well on each file's prefixes and on it with a token taken out. Then the queries are held
-# to the conformance suite's cases, which the conformance tests' executable lists. $SILVER is the
+# to the conformance suite's cases, which the conformance tests' executable lists, and to reporting nothing in the standard
+# library and the compiler's own packages. $SILVER is the
 # front end, else the one a build of this repository ships in out/, and $DMD the D compiler, else dmd.
 cd "$(dirname "$0")/../.." || exit 1
 root="$(pwd -W 2>/dev/null || pwd)"
@@ -44,4 +45,6 @@ fi
 SILVER_CASE_LIST="$root/$work/cases.txt" "$conformance" -i "The cases are listed for the compiler written in Silver" || exit 1
 "$silver" build -O -o "$work/check" compiler/tests/check || exit 1
 "$work/check" "$work/cases.txt" compiler/tests/check/pending.txt errorcodes/source/silver/errorcodes.d || status=1
+# And to valid Silver: nothing wrong with the standard library, its suites or the compiler itself.
+"$work/check" corpus "$work/files.txt" compiler/silver.toml || status=1
 exit $status
