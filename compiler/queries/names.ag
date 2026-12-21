@@ -158,6 +158,15 @@ def isEmpty(found: Names): Bool => length(found.near) == 0 && length(found.far) 
 // Whether an entity is a function, which its item's name says: only a function's has parameters.
 def isFunction<X>(db: Db<Tables<X>>, e: Entity): Bool => e.member == "" && itemNameOf(db, e.item).params != ""
 
+// Whether an entity is a type: a type, an alias, an interface, or a member a sum declares.
+def isType<X>(mutable db: Db<Tables<X>>, e: Entity): Bool {
+    if e.member != "" {
+        return true
+    }
+    val shape = db&.shape(e.item) ?? return false
+    shape.kind == TypeItem || shape.kind == AliasItem || shape.kind == InterfaceItem
+}
+
 // Whether a name is more than one declaration that aren't overloads of each other, which is an
 // error where the name is used.
 def isAmbiguous<X>(db: Db<Tables<X>>, found: Names): Bool {

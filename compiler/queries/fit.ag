@@ -56,7 +56,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
                 _ => ()
             }
         }
-        NamedOf(item, member, _, args, isInterface) => {
+        NamedOf(item, member, args, isInterface) => {
             if member == "" && !isInterface && depth < sumDepth {
                 if val h = db&.typeHeader(item) {
                     for m in h.members {
@@ -104,7 +104,7 @@ private def listsAll<X>(mutable db: Db<Tables<X>>, to: [TypeId], from: [TypeId])
 
 // Whether a type is a declared sum.
 def isSum<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool => match typeOf(db, t) {
-    NamedOf(item, member, _, _, isInterface) => {
+    NamedOf(item, member, _, isInterface) => {
         if member != "" || isInterface {
             return false
         }
@@ -130,7 +130,7 @@ private def plainParts<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
         FunctionOf(_, _, _) => {
             return false
         }
-        NamedOf(item, member, _, _, _) => {
+        NamedOf(item, member, _, _) => {
             if member == "" {
                 val shape = db&.shape(item) ?? return false
                 if shape.kind == AliasItem {

@@ -206,13 +206,13 @@ type Declaration(name: String, nameStart: Int, nameEnd: Int, isPrivate: Bool) =
 type TypeId(n: Int)
 
 // A type in the type table: a built-in one by its name; a declared type, interface, or a member a
-// sum declares (`member`), with its name as written for messages and its type arguments; a type
+// sum declares (`member`), with its type arguments, its name being its declaration's; a type
 // parameter, the `index`th of the item that declares it; an interface's `Self`; an option, array,
 // dictionary, tuple or function type; an error union, its success and then its errors; interfaces
 // joined with `&`; and a type that isn't known, which every check passes over so that one mistake
 // is reported once.
 type TypeData = BuiltinType(name: String)
-    | NamedOf(item: ItemId, member: String, name: String, args: [TypeId], isInterface: Bool)
+    | NamedOf(item: ItemId, member: String, args: [TypeId], isInterface: Bool)
     | ParamOf(owner: ItemId, index: Int, name: String)
     | SelfOf(owner: ItemId)
     | OptionOf(inner: TypeId)

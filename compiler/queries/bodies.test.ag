@@ -130,8 +130,8 @@ test "each name in a body says what it means" {
     expect(db&.bindingKind(file, "f", "total", 0) == "Val")
     expect(db&.meaningOf(file, "f", "limit", 0) == MeansEntity(Entity(db&.itemNamed(file, "limit"), "")))
     expect(db&.meaningOf(file, "f", "double", 0) == MeansEntity(Entity(db&.itemNamed(file, "double"), "")))
-    expect(db&.meaningOf(file, "f", "p.x", 0) == MeansField(db.tables&.typeNumber(NamedOf(db&.itemNamed(file, "Point"), "", "Point", [], false)), 0))
-    expect(db&.meaningOf(file, "f", "q.y", 0) == MeansField(db.tables&.typeNumber(NamedOf(db&.itemNamed(file, "Point"), "", "Point", [], false)), 1))
+    expect(db&.meaningOf(file, "f", "p.x", 0) == MeansField(db.tables&.typeNumber(NamedOf(db&.itemNamed(file, "Point"), "", [], false)), 0))
+    expect(db&.meaningOf(file, "f", "q.y", 0) == MeansField(db.tables&.typeNumber(NamedOf(db&.itemNamed(file, "Point"), "", [], false)), 1))
 }
 
 test "each expression in a body has a type, and a promotion says what it lands as" {
@@ -521,6 +521,33 @@ test "a part of A & B that isn't an interface is reported and held as the unknow
     expect(db&.problems(file) == ["AG0045 4:18"], "{db&.problems(file)}")
     val h = db&.functionHeader(db&.itemNamed(file, "f")) ?? return
     expect(typeText(db, h.params[0].of) == "Shown & Error", typeText(db, h.params[0].of))
+}
+
+test "a type whose name means another in the file is written with its module's name in a message" {
+    mutable val db = newDatabase()
+    db&.setProject(["lang", ""], None)
+    _ = db&.setFileIn("lang.ag", "lang", "lang", "module lang\ntype Interval<T>(low: T, high: T)\n")
+    _ = db&.add("shapes", "module shapes\ntype Point(x: Int)\ntype Line(n: Int)\ntype Kind = Round | Flat\ndef make(): (Point, Line) => (Point(1), Line(1))\n" ~
+        "def flat(): Flat? => None\n")
+    val file = db&.add("a", r"""
+        module a
+        import shapes : make, flat
+        type Interval
+        type Point(y: Int)
+        type Flat
+        def f(): Interval => 0..1
+        def g(): Point => make()
+        def h(): Int => flat()
+        """)
+    mutable val messages: [String] = []
+    for d in db&.diagnostics(file) {
+        messages ~= [d.message]
+    }
+    expect(messages == ["Type `lang.Interval<Int>` is not assignable to type `Interval`",
+        "Type `(shapes.Point, Line)` is not assignable to type `Point`", "Type `shapes.Flat?` is not assignable to type `Int`"], "{messages}")
+    // Where nothing hides it, it's written by its name alone.
+    val other = db&.add("b", "module b\ndef f(): String => 0..1\n")
+    expect(db&.diagnostics(other)[0].message == "Type `Interval<Int>` is not assignable to type `String`")
 }
 
 // ---- What an edit reruns ----

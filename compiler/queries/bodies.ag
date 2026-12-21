@@ -225,7 +225,7 @@ private def addBoundFunctions<X>(mutable db: Db<Tables<X>>, interfaces: [TypeId]
         val t = pending[length(pending) - 1]
         pending = pending[0..length(pending) - 1]
         match typeOf(db, t) {
-            NamedOf(item, _, _, _, _) => {
+            NamedOf(item, _, _, _) => {
                 if seen.contains(item) {
                     continue
                 }
@@ -513,7 +513,7 @@ private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checke
         if db&.memberHasFields(e) || length(shape.typeParams) > 0 {
             return cx.unknown
         }
-        return db.tables&.typeNumber(NamedOf(e.item, "", shape.name, [], false))
+        return db.tables&.typeNumber(NamedOf(e.item, "", [], false))
     }
     match shape.kind {
         ConstantItem => {
@@ -539,7 +539,7 @@ private def valueOf<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checke
             if d.hasMembers || length(shape.typeParams) > 0 || d.origin == Intrinsic {
                 return cx.unknown
             }
-            val own = db.tables&.typeNumber(NamedOf(e.item, "", shape.name, [], false))
+            val own = db.tables&.typeNumber(NamedOf(e.item, "", [], false))
             if !d.hasFields {
                 if d.origin == Native {
                     cx.problem(&c, InvalidOperand, "`{shape.name}` is a native type, which has no constructor; its values only come " ~
@@ -590,7 +590,7 @@ private def memberHasFields<X>(mutable db: Db<Tables<X>>, e: Entity): Bool {
 private def fieldsOf<X>(mutable db: Db<Tables<X>>, t: TypeId): [FieldType]? {
     match typeOf(db, t) {
         BuiltinType(name) => if name == "Never" => None else Some([])
-        NamedOf(item, member, _, args, isInterface) => {
+        NamedOf(item, member, args, isInterface) => {
             if isInterface {
                 return None
             }
@@ -792,7 +792,7 @@ private def landIn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
                     _ => ()
                 }
             }
-            cx.problem(&c, TypeMismatch, "Type `{typeText(db, own)}` is not assignable to type `{typeText(db, x)}`", n)
+            cx.problem(&c, TypeMismatch, "Type `{db&.typeTextIn(cx.file, own)}` is not assignable to type `{db&.typeTextIn(cx.file, x)}`", n)
             cx.unknown
         }
     }
@@ -812,7 +812,7 @@ private def builtMember<X>(mutable db: Db<Tables<X>>, c: Checker, n: NodeId): Ty
         return None
     }
     val shape = db&.shape(e.item) ?? return None
-    if length(shape.typeParams) > 0 => None else Some(db.tables&.typeNumber(NamedOf(e.item, e.member, e.member, [], false)))
+    if length(shape.typeParams) > 0 => None else Some(db.tables&.typeNumber(NamedOf(e.item, e.member, [], false)))
 }
 
 // Whether a value of type `own`, node `n`, fits where `x` is expected, as `landIn` takes it, with
@@ -870,7 +870,7 @@ private def checkNumber<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 
 // A node of type `own` reported where `x` is expected, which then has the unknown type.
 private def misfit<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, own: TypeId, x: TypeId): TypeId {
-    cx.problem(&c, TypeMismatch, "Type `{typeText(db, own)}` is not assignable to type `{typeText(db, x)}`", n)
+    cx.problem(&c, TypeMismatch, "Type `{db&.typeTextIn(cx.file, own)}` is not assignable to type `{db&.typeTextIn(cx.file, x)}`", n)
     db&.unfit(cx, &c, n)
 }
 
@@ -919,7 +919,7 @@ private def literalTarget<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
         if isFloat {
             _ = db&.misfit(cx, &c, n, cx.float, sum)
         } else {
-            cx.problem(&c, TypeMismatch, "An integer isn't a member of `{typeText(db, sum)}`{if optionOfNumber => "; write `Some(...)`" else ""}", n)
+            cx.problem(&c, TypeMismatch, "An integer isn't a member of `{db&.typeTextIn(cx.file, sum)}`{if optionOfNumber => "; write `Some(...)`" else ""}", n)
         }
         return None
     }
@@ -940,17 +940,17 @@ private def literalTarget<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
     }
     mutable val named = ""
     for i in 0..length(chosen) {
-        named ~= "{if i > 0 => " or " else ""}`{typeText(db, chosen[i])}`"
+        named ~= "{if i > 0 => " or " else ""}`{db&.typeTextIn(cx.file, chosen[i])}`"
     }
-    cx.problem(&c, TypeMismatch, "This literal could be {named} in `{typeText(db, sum)}`, and none is its default; convert it to the " ~
-        "one you mean, as in `{typeText(db, chosen[0])}(...)`", n)
+    cx.problem(&c, TypeMismatch, "This literal could be {named} in `{db&.typeTextIn(cx.file, sum)}`, and none is its default; convert it to the " ~
+        "one you mean, as in `{db&.typeTextIn(cx.file, chosen[0])}(...)`", n)
     None
 }
 
 // The types of a sum's members, with its type arguments put in.
 private def sumMembers<X>(mutable db: Db<Tables<X>>, sum: TypeId): [TypeId] {
     match typeOf(db, sum) {
-        NamedOf(item, _, _, args, _) => {
+        NamedOf(item, _, args, _) => {
             val h = db&.typeHeader(item) ?? return []
             mutable val out: [TypeId] = []
             for m in h.members {
@@ -1005,7 +1005,7 @@ private def checkEmpty<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
 }
 
 private def misfitWritten<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, which: String, x: TypeId): TypeId {
-    cx.problem(&c, TypeMismatch, "Type `{which}` is not assignable to type `{typeText(db, x)}`", n)
+    cx.problem(&c, TypeMismatch, "Type `{which}` is not assignable to type `{db&.typeTextIn(cx.file, x)}`", n)
     db&.unfit(cx, &c, n)
 }
 
@@ -1025,7 +1025,7 @@ private def emptyTarget<X>(mutable db: Db<Tables<X>>, x: TypeId, which: String):
     match typeOf(db, x) {
         OptionOf(inner) => db&.emptyTarget(inner, which)
         UnionOf(success, _) => db&.emptyTarget(success, which)
-        NamedOf(_, _, _, _, _) => {
+        NamedOf(_, _, _, _) => {
             if !db&.isSum(x) {
                 return None
             }
@@ -1314,7 +1314,7 @@ private def checkReturn<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
             Wanted(x) => {
                 match db&.fit(cx.unit, x) {
                     DoesNotFit => {
-                        cx.problem(&c, TypeMismatch, "Type `Unit` is not assignable to type `{typeText(db, x)}`", n)
+                        cx.problem(&c, TypeMismatch, "Type `Unit` is not assignable to type `{db&.typeTextIn(cx.file, x)}`", n)
                     }
                     _ => ()
                 }
@@ -1484,7 +1484,7 @@ type Alone = Gives(of: TypeId) | Takes(of: TypeId) | TakesNothing | Opaque | Unf
 // How a form's result is made of the type its parts share: as that type, an array of it, lang's
 // `Interval` of it, one slot of a type made of several (a dictionary's keys or values), or a type that
 // doesn't depend on it, as a comparison's `Bool`. A slot has the type expected there, if any.
-type Made = Itself | ArrayOfIt | IntervalOfIt(item: ItemId, name: String) | SlotOf(expected: [TypeId]) | Unrelated
+type Made = Itself | ArrayOfIt | IntervalOfIt(item: ItemId) | SlotOf(expected: [TypeId]) | Unrelated
 
 // What a type parameter's bound asks of the type: nothing, a built-in number, an integer, or a number
 // that can be negative.
@@ -1632,8 +1632,8 @@ private def expectedFor<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, w
             }
             out
         }
-        IntervalOfIt(item, _) => match typeOf(db, core) {
-            NamedOf(other, "", _, args, false) => if other == item && length(args) == 1 => args else []
+        IntervalOfIt(item) => match typeOf(db, core) {
+            NamedOf(other, "", args, false) => if other == item && length(args) == 1 => args else []
             _ => []
         }
         SlotOf(expected) => expected
@@ -1645,7 +1645,7 @@ private def expectedFor<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, w
 private def resultOf<X>(mutable db: Db<Tables<X>>, cx: Context, made: Made, t: TypeId): TypeId => match made {
     Itself => t
     ArrayOfIt => db.tables&.typeNumber(ArrayOf(t))
-    IntervalOfIt(item, name) => db.tables&.typeNumber(NamedOf(item, "", name, [t], false))
+    IntervalOfIt(item) => db.tables&.typeNumber(NamedOf(item, "", [t], false))
     SlotOf(_) => t
     Unrelated => cx.bool
 }
@@ -1771,19 +1771,19 @@ private def settle<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
         Chosen(t) => db&.finish(cx, &c, parts, alones, t)
         Closest(t) => db&.finish(cx, &c, parts, alones, t)
         Ambiguous(a, b) => {
-            cx.problem(&c, TypeMismatch, "{name} could be `{typeText(db, a)}` or `{typeText(db, b)}` here, and neither fits the other; " ~
+            cx.problem(&c, TypeMismatch, "{name} could be `{db&.typeTextIn(cx.file, a)}` or `{db&.typeTextIn(cx.file, b)}` here, and neither fits the other; " ~
                 "write the type of one", form)
             db&.leaveParts(cx, &c, parts, later(cx))
             Failed
         }
         Unchosen(a, b, sum) => {
-            cx.problem(&c, TypeMismatch, "This literal could be `{typeText(db, a)}` or `{typeText(db, b)}` in `{typeText(db, sum)}`, " ~
+            cx.problem(&c, TypeMismatch, "This literal could be `{db&.typeTextIn(cx.file, a)}` or `{db&.typeTextIn(cx.file, b)}` in `{db&.typeTextIn(cx.file, sum)}`, " ~
                 "and neither is made of its parts' default types; write the type of the one you mean", form)
             db&.leaveParts(cx, &c, parts, later(cx))
             Failed
         }
         Different(a, b) => {
-            cx.problem(&c, TypeMismatch, "{name} have different types `{typeText(db, a)}` and `{typeText(db, b)}`", form)
+            cx.problem(&c, TypeMismatch, "{name} have different types `{db&.typeTextIn(cx.file, a)}` and `{db&.typeTextIn(cx.file, b)}`", form)
             db&.leaveParts(cx, &c, parts, later(cx))
             Failed
         }
@@ -2203,8 +2203,7 @@ private def checkRange<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         return db&.land(cx, &c, n, cx.unknown, want)
     }
     val e = interval ?? return cx.unknown
-    val shape = db&.shape(e.item) ?? return cx.unknown
-    val made = IntervalOfIt(e.item, shape.name)
+    val made = IntervalOfIt(e.item)
     val parts = partsOf([start, end])
     val alones = db&.alonesOf(cx, &c, parts)
     val bounds = db&.row(cx, &c, n, parts, alones, made, Integers, want, "a..b")
@@ -2336,7 +2335,7 @@ private def row<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n
     match free {
         Chosen(t) => {
             if !db.within(limit, t) {
-                cx.problem(&c, InvalidOperand, limitText(db, symbol, t), n)
+                cx.problem(&c, InvalidOperand, db&.limitText(cx, symbol, t), n)
                 db&.leaveParts(cx, &c, parts, later(cx))
                 return Failed
             }
@@ -2363,7 +2362,7 @@ private def row<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n
                 _ => (cx.unknown, cx.unknown)
             }
             val verb = if isComparison(symbol) => "compare" else "combine"
-            cx.problem(&c, InvalidOperand, "`{symbol}` can't {verb} `{typeText(db, a)}` and `{typeText(db, b)}`", n)
+            cx.problem(&c, InvalidOperand, "`{symbol}` can't {verb} `{db&.typeTextIn(cx.file, a)}` and `{db&.typeTextIn(cx.file, b)}`", n)
             db&.leaveParts(cx, &c, parts, later(cx))
             Failed
         }
@@ -2387,14 +2386,14 @@ private def refusedOnlyByRange<X>(mutable db: Db<Tables<X>>, cx: Context, mutabl
 }
 
 // What's said of an operand whose type a row's bound refuses.
-private def limitText<X>(db: Db<Tables<X>>, symbol: String, t: TypeId): String {
+private def limitText<X>(mutable db: Db<Tables<X>>, cx: Context, symbol: String, t: TypeId): String {
     if symbol == "a..b" {
-        return "`a..b` needs integer bounds, got `{typeText(db, t)}`"
+        return "`a..b` needs integer bounds, got `{db&.typeTextIn(cx.file, t)}`"
     }
     if symbol == "-" {
-        return "`{typeText(db, t)}` can't be negated"
+        return "`{db&.typeTextIn(cx.file, t)}` can't be negated"
     }
-    "`{symbol}` needs an integer, got `{typeText(db, t)}`"
+    "`{symbol}` needs an integer, got `{db&.typeTextIn(cx.file, t)}`"
 }
 
 // A condition of an `if` or `while`, or a part of one joined by `&&`: what `is` and `if val` bind
@@ -2568,7 +2567,7 @@ private def readField<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
             return fields[i].of
         }
     }
-    cx.problem(&c, UnknownMember, "Type `{typeText(db, of)}` has no member named `{name}`", n)
+    cx.problem(&c, UnknownMember, "Type `{db&.typeTextIn(cx.file, of)}` has no member named `{name}`", n)
     cx.unknown
 }
 
@@ -2587,7 +2586,7 @@ private def checkCall<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
         CallsTyped(of, name) => db&.callValue(cx, &c, n, of, name, args)
         CallsConversion(to) => {
             if length(args) != 1 {
-                cx.problem(&c, WrongArgumentCount, "`{typeText(db, to)}` converts one value, and this call gives " ~
+                cx.problem(&c, WrongArgumentCount, "`{db&.typeTextIn(cx.file, to)}` converts one value, and this call gives " ~
                     "{length(args)}", n)
             }
             c.choices[n.n] = Converts(to)
@@ -2775,7 +2774,7 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
                 db&.giveFields(cx, &c, n, e.member, m.fields, args)
                 // A member a sum declares is built as the sum.
                 return if length(shape.typeParams) > 0 => cx.unknown
-                    else db.tables&.typeNumber(NamedOf(e.item, "", shape.name, [], false))
+                    else db.tables&.typeNumber(NamedOf(e.item, "", [], false))
             }
         }
         return db&.unknownCall(cx, &c, args)
@@ -2786,7 +2785,7 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             c.choices[n.n] = CallsFunction(e, [])
             val generic = isGeneric(db, h)
             if length(args) != length(h.params) {
-                cx.problem(&c, WrongArgumentCount, db.countMessage(shown, h.params, length(args)), n)
+                cx.problem(&c, WrongArgumentCount, db&.countMessage(cx, shown, h.params, length(args)), n)
                 db&.freeArguments(cx, &c, args)
             } else {
                 for i in 0..length(args) {
@@ -2816,7 +2815,7 @@ private def callEntity<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
             val h = db&.typeHeader(e.item) ?? return db&.unknownCall(cx, &c, args)
             c.choices[n.n] = Constructs(e, [])
             db&.giveFields(cx, &c, n, shown, h.fields, args)
-            if length(shape.typeParams) > 0 => cx.unknown else db.tables&.typeNumber(NamedOf(e.item, "", shape.name, [], false))
+            if length(shape.typeParams) > 0 => cx.unknown else db.tables&.typeNumber(NamedOf(e.item, "", [], false))
         }
         ConstantItem => {
             val h = db&.constantHeader(e.item) ?? return db&.unknownCall(cx, &c, args)
@@ -2840,7 +2839,7 @@ private def giveFields<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         for f in fields {
             params ~= [Parameter(f.name, f.of, false)]
         }
-        cx.problem(&c, WrongArgumentCount, db.countMessage(shown, params, length(args)), n)
+        cx.problem(&c, WrongArgumentCount, db&.countMessage(cx, shown, params, length(args)), n)
         db&.freeArguments(cx, &c, args)
         return
     }
@@ -2862,7 +2861,7 @@ private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
                 for p in params {
                     ps ~= [Parameter("", p, false)]
                 }
-                cx.problem(&c, WrongArgumentCount, db.countMessage(if name == "" => "This function" else name, ps,
+                cx.problem(&c, WrongArgumentCount, db&.countMessage(cx, if name == "" => "This function" else name, ps,
                     length(args)), n)
                 return db&.unknownCall(cx, &c, args)
             }
@@ -2879,7 +2878,7 @@ private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
             db&.notCallable(cx, &c, n, of, name, args)
         }
         OptionOf(_) | ArrayOf(_) | DictionaryOf(_, _) | TupleOf(_) | UnionOf(_, _) => db&.notCallable(cx, &c, n, of, name, args)
-        NamedOf(_, _, _, _, isInterface) => if isInterface => db&.unknownCall(cx, &c, args)
+        NamedOf(_, _, _, isInterface) => if isInterface => db&.unknownCall(cx, &c, args)
             else db&.notCallable(cx, &c, n, of, name, args)
         _ => db&.unknownCall(cx, &c, args)
     }
@@ -2887,21 +2886,21 @@ private def callValue<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 
 private def notCallable<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, of: TypeId, name: String,
     args: [NodeId]): TypeId {
-    val message = if name == "" => "Expression of type `{typeText(db, of)}` is not function-like and cannot be called"
+    val message = if name == "" => "Expression of type `{db&.typeTextIn(cx.file, of)}` is not function-like and cannot be called"
         else "`{name}` is a value, not a function, so it can't be called"
     cx.problem(&c, NotCallable, message, n)
     db&.unknownCall(cx, &c, args)
 }
 
 // `f` takes 2 arguments (a: Int, b: Int), but this call gives 3 arguments
-private def countMessage<X>(db: Db<Tables<X>>, shown: String, params: [Parameter], given: Int): String {
+private def countMessage<X>(mutable db: Db<Tables<X>>, cx: Context, shown: String, params: [Parameter], given: Int): String {
     mutable val written = ""
     for i in 0..length(params) {
         if i > 0 {
             written ~= ", "
         }
         val p = params[i]
-        val of = "{if p.isMutable => "mutable " else ""}{typeText(db, p.of)}"
+        val of = "{if p.isMutable => "mutable " else ""}{db&.typeTextIn(cx.file, p.of)}"
         written ~= if p.name == "" => of else "{p.name}: {of}"
     }
     val taken = if length(params) == 0 => "no arguments" else "{arguments(length(params))} ({written})"
@@ -2930,7 +2929,7 @@ private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
                 val known = db&.fieldsOf(at) ?? []
                 for f in known {
                     if f.name == tokenText(cx.t, name) {
-                        cx.problem(&c, UnknownMember, "`{f.name}` is a shared field of `{typeText(db, at)}`, whose values " ~
+                        cx.problem(&c, UnknownMember, "`{f.name}` is a shared field of `{db&.typeTextIn(cx.file, at)}`, whose values " ~
                             "belong to its members, so `with` can't change it", update)
                         at = cx.unknown
                     }
@@ -2952,7 +2951,7 @@ private def checkWith<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
                 }
             }
             if next == None {
-                cx.problemAt(&c, UnknownMember, "Type `{typeText(db, at)}` has no member named `{tokenText(cx.t, name)}`",
+                cx.problemAt(&c, UnknownMember, "Type `{db&.typeTextIn(cx.file, at)}` has no member named `{tokenText(cx.t, name)}`",
                     tokenStart(cx.t, name), tokenEnd(cx.t, name))
                 at = cx.unknown
                 break
@@ -2975,6 +2974,7 @@ private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem] 
     if length(errors(t)) > 0 {
         return []
     }
+    val file = itemFile(db, item)
     val unit = db&.builtinType("Unit")
     val never = db&.builtinType("Never")
     mutable val found: [Problem] = []
@@ -2984,9 +2984,9 @@ private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem] 
             continue
         }
         val message = match typeOf(db, of) {
-            UnionOf(_, _) => "This `{typeText(db, of)}` could be an error, which would be lost here; pass it on with `?`, " ~
+            UnionOf(_, _) => "This `{db&.typeTextIn(file, of)}` could be an error, which would be lost here; pass it on with `?`, " ~
                 "assert that it worked with `!`, or drop it with `_ = ...`"
-            _ => "This value of type `{typeText(db, of)}` is unused; bind it with `val`, or drop it with `_ = ...`"
+            _ => "This value of type `{db&.typeTextIn(file, of)}` is unused; bind it with `val`, or drop it with `_ = ...`"
         }
         found ~= [Problem(UnusedValue, message, InItem(item, nodeStart(t, n), nodeEnd(t, n)))]
     }

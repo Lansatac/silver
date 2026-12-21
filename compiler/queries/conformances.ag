@@ -171,7 +171,7 @@ def placedIn<X>(db: Db<Tables<X>>, p: Problem): FileId? => match p.at {
 // The head of a type, which a conformance's type has to share with a type for it to apply.
 def headOf<X>(db: Db<Tables<X>>, t: TypeId): Head => match typeOf(db, t) {
     BuiltinType(name) => BuiltinHead(name)
-    NamedOf(item, member, _, _, _) => NamedHead(item, member)
+    NamedOf(item, member, _, _) => NamedHead(item, member)
     ParamOf(_, _, _) => ParamHead
     SelfOf(_) => SelfHead
     OptionOf(_) => OptionHead
@@ -264,7 +264,7 @@ private def computeScopeConformances<X>(mutable db: Db<Tables<X>>, key: Int): Sc
             val h = db&.conformHeader(item) ?? continue
             for k in 0..length(h.interfaces) {
                 match typeOf(db, h.interfaces[k]) {
-                    NamedOf(iface, _, _, _, _) => {
+                    NamedOf(iface, _, _, _) => {
                         found ~= [ConformEntry(ConformAt(item, k), iface, headOf(db, h.conforming))]
                     }
                     _ => ()
@@ -357,7 +357,7 @@ private def solve<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface: Ty
 private def solveOnce<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface: TypeId, budget: Int,
         mutable asked: [Question: Asked]): Solved {
     val (ifaceItem, wanted) = match typeOf(db, iface) {
-        NamedOf(item, _, _, args, true) => (item, args)
+        NamedOf(item, _, args, true) => (item, args)
         _ => return Solved(NoConformance, 0)
     }
     if mentionsUnknown(db, t) {
@@ -413,7 +413,7 @@ private def solveOnce<X>(mutable db: Db<Tables<X>>, view: View, t: TypeId, iface
 // leaves open.
 private def chooses<X>(mutable db: Db<Tables<X>>, given: TypeId, ifaceItem: ItemId, wanted: [TypeId], only: [Bool]): Bool {
     val args = match typeOf(db, given) {
-        NamedOf(item, _, _, args, _) => if item == ifaceItem => args else return false
+        NamedOf(item, _, args, _) => if item == ifaceItem => args else return false
         _ => return false
     }
     val unknown = db&.errorType()
@@ -458,7 +458,7 @@ def boundsOf<X>(mutable db: Db<Tables<X>>, owner: ItemId, index: Int): [TypeId] 
         }
         found ~= [b]
         match typeOf(db, b) {
-            NamedOf(iface, _, _, args, _) => {
+            NamedOf(iface, _, args, _) => {
                 val ih = db&.interfaceHeader(iface) ?? continue
                 for r in ih.requires {
                     queue ~= [db&.substitute(r, iface, args)]
@@ -512,7 +512,7 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: Ty
             done[i] = true
             progress = true
             val (boundItem, boundArgs) = match typeOf(db, bounds[i]) {
-                NamedOf(item, _, _, args, _) => (item, args)
+                NamedOf(item, _, args, _) => (item, args)
                 _ => return DoesNotApply(height)
             }
             val question = db&.withBindings(bounds[i], at.item, bindings)
@@ -528,7 +528,7 @@ private def apply<X>(mutable db: Db<Tables<X>>, view: View, at: ConformAt, t: Ty
             match solved.answer {
                 OneConformance(_, given) => {
                     val givenArgs = match typeOf(db, given) {
-                        NamedOf(item, _, _, args, _) => if item == boundItem => args else return DoesNotApply(height)
+                        NamedOf(item, _, args, _) => if item == boundItem => args else return DoesNotApply(height)
                         _ => return DoesNotApply(height)
                     }
                     for j in 0..length(boundArgs) {
@@ -599,7 +599,7 @@ private def matches<X>(db: Db<Tables<X>>, pattern: TypeId, t: TypeId, owner: Ite
 // Whether two types are the same but for their parts, which `partsOf` then gives in the same order.
 private def sameShape(a: TypeData, b: TypeData): Bool => match (a, b) {
     (BuiltinType(x), BuiltinType(y)) => x == y
-    (NamedOf(i, m, _, xs, _), NamedOf(j, n, _, ys, _)) => i == j && m == n && length(xs) == length(ys)
+    (NamedOf(i, m, xs, _), NamedOf(j, n, ys, _)) => i == j && m == n && length(xs) == length(ys)
     (SelfOf(x), SelfOf(y)) => x == y
     (OptionOf(_), OptionOf(_)) => true
     (ArrayOf(_), ArrayOf(_)) => true
@@ -623,7 +623,8 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Pr
     if mentionsUnknown(db, h.conforming) {
         return []
     }
-    val view = db&.viewOf(itemFile(db, item))
+    val file = itemFile(db, item)
+    val view = db&.viewOf(file)
     mutable val found: [Problem] = []
     for k in 0..length(h.interfaces) {
         val iface = h.interfaces[k]
@@ -631,7 +632,7 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Pr
             continue
         }
         val (ifaceItem, args) = match typeOf(db, iface) {
-            NamedOf(i, _, _, args, _) => (i, args)
+            NamedOf(i, _, args, _) => (i, args)
             _ => continue
         }
         val ih = db&.interfaceHeader(ifaceItem) ?? continue
@@ -641,19 +642,19 @@ private def computeConformanceCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Pr
                 continue
             }
             val name = match typeOf(db, required) {
-                NamedOf(_, _, name, _, _) => name
+                NamedOf(needed, _, _, _) => declaredName(db, needed, "")
                 _ => continue
             }
             val w = d.interfaces[k]
             match db&.conforms(view, h.conforming, required) {
                 NoConformance => {
-                    found ~= [Problem(MissingRequiredConformance, "`{typeText(db, iface)}` requires a `{name}`, and no conformance " ~
-                        "makes `{typeText(db, h.conforming)}` one; declare it too, on this line or another", InItem(item, w.start, w.end))]
+                    found ~= [Problem(MissingRequiredConformance, "`{db&.typeTextIn(file, iface)}` requires a `{name}`, and no conformance " ~
+                        "makes `{db&.typeTextIn(file, h.conforming)}` one; declare it too, on this line or another", InItem(item, w.start, w.end))]
                 }
                 OneConformance(_, given) => {
                     if given != required {
-                        found ~= [Problem(MissingRequiredConformance, "`{typeText(db, iface)}` requires a `{typeText(db, required)}`, " ~
-                            "and `{typeText(db, h.conforming)}` is a `{typeText(db, given)}` instead", InItem(item, w.start, w.end))]
+                        found ~= [Problem(MissingRequiredConformance, "`{db&.typeTextIn(file, iface)}` requires a `{db&.typeTextIn(file, required)}`, " ~
+                            "and `{db&.typeTextIn(file, h.conforming)}` is a `{db&.typeTextIn(file, given)}` instead", InItem(item, w.start, w.end))]
                     }
                 }
                 _ => ()
@@ -832,11 +833,11 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
         return None
     }
     val argsA = match typeOf(db, ia) {
-        NamedOf(_, _, _, args, _) => args
+        NamedOf(_, _, args, _) => args
         _ => []
     }
     val argsB = match typeOf(db, ib) {
-        NamedOf(_, _, _, args, _) => args
+        NamedOf(_, _, args, _) => args
         _ => []
     }
     for k in 0..length(argsA) {
@@ -851,10 +852,8 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
     // The one reported is the viewpoint's own, or the later of two.
     val reported = if second.scope == view || first.scope != view => second else first
     val other = if reported.entry.at == first.entry.at => second else first
-    val name = match typeOf(db, ia) {
-        NamedOf(_, _, name, _, _) => name
-        _ => ""
-    }
+    val file = itemFile(db, reported.entry.at.item)
+    val name = declaredName(db, ifaceItem, "")
     mutable val message = ""
     val aBlanket = a.entry.head == ParamHead
     if aBlanket != (b.entry.head == ParamHead) {
@@ -872,7 +871,7 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
             }
             for bound in w.bounds {
                 match typeOf(db, bound) {
-                    NamedOf(boundItem, _, _, _, _) => {
+                    NamedOf(boundItem, _, _, _) => {
                         if !db&.couldMeet(view, boundItem, hs.conforming, specific.entry.at.item) {
                             return None
                         }
@@ -882,7 +881,7 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
             }
         }
         val every = db&.everyOf(hblanket)
-        val shown = typeText(db, hs.conforming)
+        val shown = db&.typeTextIn(file, hs.conforming)
         message = if reported.entry.at == specific.entry.at =>
             "`{shown}` conforms to `{name}` already, as {every} does; a type has one conformance to an interface"
         else "this conformance makes {every} a `{name}`, and `{shown}` is one and conforms to `{name}` already; a type has one " ~
@@ -890,8 +889,8 @@ private def overlap<X>(mutable db: Db<Tables<X>>, view: View, a: Seen, b: Seen):
     } else {
         val ho = db&.conformHeader(other.entry.at.item) ?? return None
         val instance = db&.resolved(ha.conforming, owners, s)
-        message = "`{typeText(db, ho.conforming)}` already conforms to `{name}`, and this conformance would apply to " ~
-            "`{typeText(db, instance)}` too; a type has one conformance to an interface"
+        message = "`{db&.typeTextIn(file, ho.conforming)}` already conforms to `{name}`, and this conformance would apply to " ~
+            "`{db&.typeTextIn(file, instance)}` too; a type has one conformance to an interface"
     }
     if reported.scope != view && other.scope != view {
         message ~= ". {db&.scopeName(view)} sees both, from {db&.scopeName(reported.scope)} and {db&.scopeName(other.scope)}"
@@ -933,8 +932,8 @@ private def everyOf<X>(mutable db: Db<Tables<X>>, h: ConformHeader): String {
     for w in h.when {
         for b in w.bounds {
             match typeOf(db, b) {
-                NamedOf(_, _, name, _, _) => {
-                    names ~= ["`{name}`"]
+                NamedOf(bound, _, _, _) => {
+                    names ~= ["`{declaredName(db, bound, "")}`"]
                 }
                 _ => ()
             }
@@ -1059,7 +1058,7 @@ private def resolved<X>(mutable db: Db<Tables<X>>, t: TypeId, owners: [ItemId], 
 
 // A type with its parts, in `partsOf`'s order, replaced.
 private def rebuilt(data: TypeData, parts: [TypeId]): TypeData => match data {
-    NamedOf(item, member, name, _, isInterface) => NamedOf(item, member, name, parts, isInterface)
+    NamedOf(item, member, _, isInterface) => NamedOf(item, member, parts, isInterface)
     OptionOf(_) => OptionOf(parts[0])
     ArrayOf(_) => ArrayOf(parts[0])
     DictionaryOf(_, _) => DictionaryOf(parts[0], parts[1])
