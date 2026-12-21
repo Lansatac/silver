@@ -1,0 +1,4 @@
+// A conversion's integer literal is read as the type converted to, so its value has to fit it.
+def main(): Unit {
+    printl(Int8(300))
+}

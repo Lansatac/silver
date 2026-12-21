@@ -165,7 +165,7 @@ An integer operation produces the right answer or stops the program. This is the
 
 A conversion is written as a call to the target type: `UInt8(x)`, `Float(n)`, `Int(f)`.
 
-A conversion to an integer type panics when the value doesn't fit, or is NaN. A `Float` or `Float32` is truncated toward zero first. A literal argument is range-checked at compile time. A conversion never reinterprets bits, so `UInt64(-1)` panics.
+A conversion to an integer type panics when the value doesn't fit, or is NaN. A `Float` or `Float32` is truncated toward zero first. A literal argument is range-checked at compile time. A conversion never reinterprets bits, so `UInt64(n)` panics when `n` is `-1`.
 
 A conversion to a float type never panics, since float arithmetic doesn't:
 

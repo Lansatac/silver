@@ -372,7 +372,13 @@ private def resolve<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allo
         }
         WJoined => {
             val parts = db&.resolveAll(scope, w.parts, InResult, &found)
+            // A part that isn't an interface is reported, and held as the unknown type.
+            mutable val held: [TypeId] = []
             for i in 0..length(parts) {
+                held ~= [match typeOf(db, parts[i]) {
+                    NamedOf(_, _, _, _, true) => parts[i]
+                    _ => db&.errorType()
+                }]
                 match typeOf(db, parts[i]) {
                     NamedOf(_, _, _, _, isInterface) => {
                         if !isInterface {
@@ -396,7 +402,7 @@ private def resolve<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allo
                         "interface once", w.parts[i].start, w.parts[i].end)
                 }
             }
-            val joined = db.tables&.typeNumber(JoinedOf(parts))
+            val joined = db.tables&.typeNumber(JoinedOf(held))
             if allowed == NoInterface {
                 problem(&found, scope, InterfaceIsNotAType, "`{typeText(db, joined)}` joins interfaces, which only a `def`'s " ~
                     "result type or the whole type of a module-level `def`'s parameter can; use a type parameter with the bounds",

@@ -1,0 +1,7 @@
+// `[1]` could be either member, and neither is made of the literal's default type.
+type C = :[Int8] | :[Int16]
+
+def main(): Unit {
+    val c: C = [1]
+    printl(c)
+}

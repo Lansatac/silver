@@ -1,0 +1,4 @@
+// A conversion never reinterprets bits, and a literal's value is checked where it's written.
+def main(): Unit {
+    printl(UInt64(-1))
+}

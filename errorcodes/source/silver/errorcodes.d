@@ -184,9 +184,6 @@ enum DiagnosticCode : string
     InvalidOperatorFunction = "AG0100",
     /// Two natives that bind one C symbol with signatures C passes differently.
     NativeSymbolMismatch = "AG0101",
-    /// Things that have to share a type, as the arguments for one type parameter do, when two
-    /// types would do and neither fits the other.
-    NoSharedType = "AG0102",
     /// The value of a compound assignment through a path that writes the local the path starts at.
     CompoundValueWritesPlace = "AG0103",
     /// `n == None` or `n != None` where `n` isn't an option, so it's always false or always true.
