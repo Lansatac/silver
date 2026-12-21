@@ -414,6 +414,54 @@ val shared: String = r"""
     }
     """
 
+test "[], [:] and None in a sum are the one member they could be, and an error where there are two" {
+    val text = r"""
+        module a
+        type Point(x: Int)
+        type Line(y: Int)
+        type Arrays = :[Point] | :[Line]
+        type Maps = :[Int: Int] | :[String: Int]
+        type Options = :Point? | :Line?
+        type Numbers = :[Int] | :[UInt8]
+        type Inner = :[Int] | :Bool
+        type Outer = :Inner | :[Line]
+        type Deep = :Inner | :String
+        type Held = :[Point]? | :String
+        type Json = :[Json] | :[String: Json] | :Int
+        type Round = :Back | :Int
+        type Back = :Round | :String
+        def f1(): Json => []
+        def f2(): Json => [:]
+        def f3(): Held => None
+        def f4(): Outer => []
+        def f5(): Deep => []
+        def f6(): Options? => None
+        def f7(c: Bool): Arrays => if c => [] else [Line(1)]
+        def g1(): Arrays => []
+        def g2(): Maps => [:]
+        def g3(): Options => None
+        def g4(): Numbers => []
+        def g5(): Arrays? => []
+        def g6(): Unit { val x: Arrays? = Some([]) }
+        def g7(): Held => []
+        def g8(): Round => []
+        """
+    val which = "and nothing in it says which; write the type of the one you mean"
+    val found = said(text)
+    expect(found == ["22: This literal could be `[Point]` or `[Line]` in `Arrays`, {which}",
+        "23: This literal could be `[Int: Int]` or `[String: Int]` in `Maps`, {which}",
+        "24: This literal could be `Point?` or `Line?` in `Options`, {which}",
+        "25: This literal could be `[Int]` or `[UInt8]` in `Numbers`, {which}",
+        "26: This literal could be `[Point]` or `[Line]` in `Arrays`, {which}",
+        "27: This literal could be `[Point]` or `[Line]` in `Arrays`, {which}",
+        "28: Type `[]` is not assignable to type `Held`", "29: Type `[]` is not assignable to type `Round`"], "{found}")
+    mutable val db = newDatabase()
+    val file = db&.add("a", text)
+    expect(db&.hover(file, "f1", "[]", 0) == "[Json] as Json")
+    expect(db&.hover(file, "f4", "[]", 0) == "[Line] as Outer")
+    expect(db&.hover(file, "f5", "[]", 0) == "[Int] as Deep")
+}
+
 test "the parts of a form share a type, from what they are, what's expected and what they are alone" {
     mutable val db = newDatabase()
     val file = db&.add("a", shared)

@@ -1,0 +1,7 @@
+// Two members would each take the empty dictionary, and nothing says which.
+type S = :[Int: Int] | :[String: Int]
+
+def main(): Unit {
+    val x: S = [:]
+    printl(x == x)
+}

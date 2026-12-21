@@ -1,0 +1,7 @@
+// Two members would each take the empty array, and nothing says which.
+type S = :[Int] | :[String]
+
+def main(): Unit {
+    val x: S = []
+    printl(x == x)
+}

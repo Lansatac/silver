@@ -1094,7 +1094,15 @@ private def checkEmpty<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         }
         _ => ()
     }
-    val target = db&.emptyTarget(x, which) ?? return db&.misfitWritten(cx, &c, n, which, x)
+    val targets = db&.emptyTargets(x, which)
+    if length(targets) == 0 {
+        return db&.misfitWritten(cx, &c, n, which, x)
+    }
+    if length(targets) > 1 {
+        _ = db&.settle(cx, &c, n, [], [], Unchosen(targets[0], targets[1], db.peeled(x)), "")
+        return db&.unfit(cx, &c, n)
+    }
+    val target = targets[0]
     c.types[n.n] = target
     if target != x {
         c.landsAs[n.n] = x
@@ -1107,36 +1115,54 @@ private def misfitWritten<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: 
     db&.unfit(cx, &c, n)
 }
 
-// What `None`, `[]` or `[:]` is where `x` is expected: `x` when it's an option, array or dictionary,
-// else the one inside its option and error-union layers or among a sum's members. Where a sum has
-// several, the sum, which a later layer works out.
-private def emptyTarget<X>(mutable db: Db<Tables<X>>, x: TypeId, which: String): TypeId? {
-    val takes = match typeOf(db, x) {
-        OptionOf(_) => which == "None"
-        ArrayOf(_) => which == "[]"
-        DictionaryOf(_, _) => which == "[:]"
-        _ => false
-    }
-    if takes {
-        return Some(x)
+// What `None`, `[]` or `[:]` could be where `x` is expected: `x` when it's an option, array or
+// dictionary, else what's inside its option and error-union layers, or of a sum the members it could be,
+// which are those it reaches in the fewest steps, as overloaded functions taking each would be chosen.
+private def emptyTargets<X>(mutable db: Db<Tables<X>>, x: TypeId, which: String): [TypeId] {
+    if takesEmpty(db, x, which) {
+        return [x]
     }
     match typeOf(db, x) {
-        OptionOf(inner) => db&.emptyTarget(inner, which)
-        UnionOf(success, _) => db&.emptyTarget(success, which)
-        NamedOf(_, _, _, _) => {
-            if !db&.isSum(x) {
-                return None
+        OptionOf(inner) => return db&.emptyTargets(inner, which)
+        UnionOf(success, _) => return db&.emptyTargets(success, which)
+        _ => ()
+    }
+    // Only a member is promoted into its sum, so an array isn't made a member that's an option of one,
+    // and a member that's a sum itself is a step further.
+    mutable val level = [x]
+    mutable val seen = [x]
+    while length(level) > 0 {
+        mutable val found: [TypeId] = []
+        mutable val next: [TypeId] = []
+        for sum in level {
+            if !db&.isSum(sum) {
+                continue
             }
-            mutable val found: [TypeId] = []
-            for m in db&.sumMembers(x) {
-                if db&.emptyTarget(m, which) != None {
-                    found ~= [m]
+            for m in db&.sumMembers(sum) {
+                if takesEmpty(db, m, which) {
+                    found = adding(found, m)
+                } else if !contains(seen, m) && length(seen) < emptyReach {
+                    seen ~= [m]
+                    next ~= [m]
                 }
             }
-            if length(found) == 0 => None else if length(found) == 1 => Some(found[0]) else Some(x)
         }
-        _ => None
+        if length(found) > 0 {
+            return found
+        }
+        level = next
     }
+    []
+}
+
+// How many types a sum is followed into, which a generic one could name without end.
+private val emptyReach: Int = 256
+
+private def takesEmpty<X>(db: Db<Tables<X>>, t: TypeId, which: String): Bool => match typeOf(db, t) {
+    OptionOf(_) => which == "None"
+    ArrayOf(_) => which == "[]"
+    DictionaryOf(_, _) => which == "[:]"
+    _ => false
 }
 
 // The type of an expression whose type doesn't depend on what's expected of it, or that this layer
@@ -1935,7 +1961,7 @@ private def settle<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
         }
         Unchosen(a, b, sum) => {
             cx.problem(&c, TypeMismatch, "This literal could be `{db&.typeTextIn(cx.file, a)}` or `{db&.typeTextIn(cx.file, b)}` in `{db&.typeTextIn(cx.file, sum)}`, " ~
-                "and neither is made of its parts' default types; write the type of the one you mean", form)
+                "and nothing in it says which; write the type of the one you mean", form)
             db&.leaveParts(cx, &c, parts, later(cx))
             Failed
         }
