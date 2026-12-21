@@ -113,11 +113,16 @@ def check<X>(mutable db: Db<Tables<X>>, file: FileId): [Problem] => db&.ask(chec
 def program<X>(mutable db: Db<Tables<X>>, home: PackageId): MainOf? => db&.ask(programQ(), home.n)
 
 // What `modulePath.name` means in a file, or None when the file reaches no module by that name: one
-// it imports in any form, `lang` and the prelude where it sees them, or itself.
+// it imports in any form, `lang` and the prelude where it sees them, or itself. A companion that
+// imports its own module reaches what it forwards too, as any importer does.
 def lookupIn<X>(mutable db: Db<Tables<X>>, file: FileId, modulePath: String, name: String): Names? {
     val info = db&.fileInfo(file)
     if info.modulePath == modulePath {
-        return Some(Names(db&.own(file, info, name), []))
+        val declared = db&.own(file, info, name)
+        val imported = if info.companionOf != None => db&.reachedModule(file, modulePath) else None
+        val target = imported ?? return Some(Names(declared, []))
+        val offered = all(db&.exports(target, name))
+        return Some(db.byLevel(declared, offered))
     }
     val target = db&.reachedModule(file, modulePath) ?? return None
     Some(db&.exports(target, name))
