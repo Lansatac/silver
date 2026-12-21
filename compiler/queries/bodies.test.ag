@@ -623,6 +623,28 @@ test "?? is reported where a isn't an option as it stands, and where b is neithe
         "11: Type `String` is not assignable to type `Int`"], "{found}")
 }
 
+// An exact operand isn't converted to an option to make one, whether or not it has a type of its own:
+// `[]` is an array wherever it goes, so each of these lines is an error.
+test "an operand with no type of its own that isn't an option is reported, and not made one" {
+    val found = said(r"""
+        module a
+        def f1(): [Int] => [] ?? [1]
+        def f2(c: Bool): [Int] => (if c => [] else []) ?? [1]
+        def f3(xs: [Int]?): [Int] => xs ?? [] ?? [1]
+        def f4(): Unit { val x: [Int] = []! }
+        def f5(): [Int]? => []?
+        def f6(): [[Int]] => [[] ?? [1]]
+        """)
+    for line in 2..8 {
+        mutable val reported = false
+        for message in found {
+            reported = reported || startsWith(message, "{line}: ")
+        }
+        expect(reported, "nothing is reported on line {line}: {found}")
+    }
+    expect(length(found) == 6, "{found}")
+}
+
 test "x! and x? need an option, and x? a function that returns one" {
     val found = said(r"""
         module a
