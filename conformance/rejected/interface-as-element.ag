@@ -4,5 +4,5 @@ interface Json { def toJson(value: Self): String }
 def all(items: [Json]): Int => length(items)
 
 def main(): Unit {
-    printl(all([1]))
+    print(all([1]))
 }

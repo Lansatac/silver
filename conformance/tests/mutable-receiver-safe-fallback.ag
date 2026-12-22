@@ -14,29 +14,29 @@ def inParam(mutable c: Counter?): Unit { c?&.added(5) }
 def main(): Unit {
     mutable val alone: Counter? = Counter(1, [5])
     alone?&.added(3)
-    printl(alone)
+    print(alone)
 
     mutable val c: Counter? = Counter(1, [])
     val kept = c
     c?&.added(3)
-    printl(c)
-    printl(kept)
+    print(c)
+    print(kept)
 
     inParam(&c)
-    printl(c)
+    print(c)
 
     mutable val g = Game(Counter(1, [1]))
     g.c?&.added(2)
-    printl(g)
+    print(g)
 
     c?&.addedSeen(c)
-    printl(c)
+    print(c)
 
     mutable val none: Counter? = None
     none?&.added(1)
     inParam(&none)
-    printl(none)
+    print(none)
 
     for i in 0..3 { c?&.added(i) }
-    printl(c)
+    print(c)
 }

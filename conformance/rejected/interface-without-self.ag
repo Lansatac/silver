@@ -2,5 +2,5 @@
 interface Zero { def zero(): Self }
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

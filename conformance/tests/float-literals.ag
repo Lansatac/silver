@@ -13,39 +13,39 @@ def twice(f: (Float) -> Float, x: Float): Float => f(f(x))
 
 def main(): Unit {
     // An integer literal is a Float wherever a Float is expected, and divides like one.
-    printl(half(3))
-    printl(half(-3))
-    printl(three() / 2)
-    printl(viaBlock() / 2)
-    printl(blockBody() / 2)
-    printl(twice(half, 3))
+    print(half(3))
+    print(half(-3))
+    print(three() / 2)
+    print(viaBlock() / 2)
+    print(blockBody() / 2)
+    print(twice(half, 3))
 
     val annotated: Float = 3
-    printl(annotated / 2)
+    print(annotated / 2)
     val negative: Float = -3
-    printl(negative / 2)
+    print(negative / 2)
 
     mutable val typed: Float = 7
-    printl(typed / 2)
+    print(typed / 2)
     typed = 3
-    printl(typed / 2)
+    print(typed / 2)
     val chosen: Float = if n() > 0 => 1 else 2
-    printl(chosen / 2)
+    print(chosen / 2)
     val blockValue: Float = {
         val unused = 1
         5
     }
-    printl(blockValue / 2)
+    print(blockValue / 2)
 
-    printl(Point(3, 5).x / 2)
-    printl(Point(3, 5) == Point(3.0, 5.0))
+    print(Point(3, 5).x / 2)
+    print(Point(3, 5) == Point(3.0, 5.0))
 
-    printl((1.5 + 1) / 2)
-    printl(3.0 * 1)
+    print((1.5 + 1) / 2)
+    print(3.0 * 1)
 
     // Everywhere else it stays an Int.
-    printl(7 / 2)
+    print(7 / 2)
     val int = 7
-    printl(int / 2)
-    printl(-7 % 3)
+    print(int / 2)
+    print(-7 % 3)
 }

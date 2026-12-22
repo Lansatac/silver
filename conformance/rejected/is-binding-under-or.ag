@@ -3,5 +3,5 @@ type Shape = Circle(radius: Float) | Square(side: Float)
 
 def main(): Unit {
     val s: Shape = Circle(1.0)
-    if s is Circle(r) || s is Square { printl("round or square") }
+    if s is Circle(r) || s is Square { print("round or square") }
 }

@@ -10,5 +10,5 @@ conform<T> [T]: Indexed<T>
 native def measure(items: Range<Int> & Indexed<Int>): Int
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

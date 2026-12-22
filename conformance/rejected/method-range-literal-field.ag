@@ -3,5 +3,5 @@
 def from(i: Interval<Int>): Int => 42
 
 def main(): Unit {
-    printl((0..3).from())
+    print((0..3).from())
 }

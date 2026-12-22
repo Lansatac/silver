@@ -18,50 +18,50 @@ def tell(m: Mixed): String => match m {
 
 def main(): Unit {
     val v = Vec(0.5, 0.1)
-    printl(v)
-    printl(v.y)
-    printl(v == Vec(0.5, 0.1))
-    printl(v == Vec(0.5, 0.2))
-    printl(compare(v, Vec(0.5, 0.2)))
-    printl(compare(Vec(1.0, 0.0), v))
+    print(v)
+    print(v.y)
+    print(v == Vec(0.5, 0.1))
+    print(v == Vec(0.5, 0.2))
+    print(compare(v, Vec(0.5, 0.2)))
+    print(compare(Vec(1.0, 0.0), v))
 
     mutable val xs: [Float32] = [0.1, 0.2]
     xs ~= [0.3]
     xs ~= [Float32(0.4)]
     xs[0] = 1.5
-    printl(xs)
-    printl(xs == [1.5, 0.2, 0.3, 0.4])
-    printl(length(xs))
+    print(xs)
+    print(xs == [1.5, 0.2, 0.3, 0.4])
+    print(length(xs))
 
     val scores: [Float32: String] = [0.5: "half", 0.1: "tenth", -0.0: "zero"]
-    printl(scores[0.5])
-    printl(scores[0.1])
-    printl(scores[0.0])
-    printl(scores[-0.0])
-    printl(scores[0.25])
-    printl(scores)
+    print(scores[0.5])
+    print(scores[0.1])
+    print(scores[0.0])
+    print(scores[-0.0])
+    print(scores[0.25])
+    print(scores)
     mutable val more = scores
     more[0.5] = "changed"
     more[0.75] = "three quarters"
-    printl(more[0.5])
-    printl(more)
+    print(more[0.5])
+    print(more)
 
     val a: Number = 2.5
     val b: Number = 7
-    printl(describe(a))
-    printl(describe(b))
-    printl(a == 2.5)
-    printl(a == b)
+    print(describe(a))
+    print(describe(b))
+    print(a == 2.5)
+    print(a == b)
     val m: Mixed = 0.1
     val n: Mixed = Float32(0.1)
-    printl(tell(m))
-    printl(tell(n))
+    print(tell(m))
+    print(tell(n))
 
-    printl(String(Float32(0.1)))
-    printl("{Float32(0.1)}")
-    printl(Float32(0.1) == Float32(0.1))
+    print(String(Float32(0.1)))
+    print("{Float32(0.1)}")
+    print(Float32(0.1) == Float32(0.1))
     val none: Float32? = None
-    printl(none)
-    printl(Some(Float32(0.5)) == Some(Float32(0.5)))
-    printl((Float32(1.0), "a") == (Float32(1.0), "a"))
+    print(none)
+    print(Some(Float32(0.5)) == Some(Float32(0.5)))
+    print((Float32(1.0), "a") == (Float32(1.0), "a"))
 }

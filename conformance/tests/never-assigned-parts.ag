@@ -14,12 +14,12 @@ def values(c: Bool): Int { if c { return 7 }; mutable val a = 0; mutable val b =
 def appended(c: Bool): Int { if c { return 8 }; mutable val xs = [1]; xs ~= [todo()]; xs[0] }
 
 def main(): Unit {
-    printl(element(true))
-    printl(added(true))
-    printl(addedAt(true))
-    printl(field(true))
-    printl(nested(true))
-    printl(targets(true))
-    printl(values(true))
-    printl(appended(true))
+    print(element(true))
+    print(added(true))
+    print(addedAt(true))
+    print(field(true))
+    print(nested(true))
+    print(targets(true))
+    print(values(true))
+    print(appended(true))
 }

@@ -1,4 +1,4 @@
 def main(): Unit {
-    printl(r"""
+    print(r"""
     never closed
 }

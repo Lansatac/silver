@@ -5,5 +5,5 @@ val a: Point = Point(b.x, 0)
 val b: Point = Point(a.y, 1)
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

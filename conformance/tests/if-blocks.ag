@@ -18,7 +18,7 @@ def main(): Unit {
     } else {
         0
     }
-    printl(a)
+    print(a)
 
     // `else` may start a new line
     val b = if false {
@@ -27,18 +27,18 @@ def main(): Unit {
     else {
         2
     }
-    printl(b)
+    print(b)
 
     // Brace-less and braced branches can be mixed
     val c = if false => 1 else {
         val y = 4
         y + 1
     }
-    printl(c)
+    print(c)
     val d = if true { 7 } else 8
-    printl(d)
+    print(d)
 
-    printl(grade(95))
-    printl(grade(85))
-    printl(grade(10))
+    print(grade(95))
+    print(grade(85))
+    print(grade(10))
 }

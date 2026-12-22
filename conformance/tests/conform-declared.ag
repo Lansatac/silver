@@ -38,9 +38,9 @@ def last<R: Indexed<T>, T>(r: R): T => at(r, size(r) - 1)
 def twice<T: Add<T>>(x: T): T => add(x, x)
 
 def main(): Unit {
-    printl(encode(Box(Point(1, 2))))
-    printl(encode(Some(3)))
-    printl(last(Grid(5)))
-    printl(last(Box(Grid(3))))
-    printl(twice(Vec(1.5)).x == 3.0)
+    print(encode(Box(Point(1, 2))))
+    print(encode(Some(3)))
+    print(last(Grid(5)))
+    print(last(Box(Grid(3))))
+    print(twice(Vec(1.5)).x == 3.0)
 }

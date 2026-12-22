@@ -10,5 +10,5 @@ conform<T> [T]: Indexed<T>
 def twice(xs: [Int]): Range<Int> & Range<Int> => xs
 
 def main(): Unit {
-    printl(twice([1]))
+    print(twice([1]))
 }

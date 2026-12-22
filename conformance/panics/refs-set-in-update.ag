@@ -4,10 +4,10 @@ import lang.ref
 def main(): Unit {
     val r = Ref(1)
     r.update(n => n + 1)
-    printl(r.get())
+    print(r.get())
     r.update(n => {
         r.set(5)
         n
     })
-    printl(r.get())
+    print(r.get())
 }

@@ -17,9 +17,9 @@ def size(h: Held): Int => match h {
 def main(): Unit {
     val a: Held = Box(7)
     val b: Held = Box("seven")
-    printl(describe(a))
-    printl(describe(b))
-    printl(size(a))
-    printl(size(b))
-    printl(a == b)
+    print(describe(a))
+    print(describe(b))
+    print(size(a))
+    print(size(b))
+    print(a == b)
 }

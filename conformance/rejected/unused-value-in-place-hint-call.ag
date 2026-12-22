@@ -6,5 +6,5 @@ def added(c: Counter, by: Int): Counter => Counter(c.value + by)
 def main(): Unit {
     mutable val counter = Counter(0)
     added(counter, 5)
-    printl(counter)
+    print(counter)
 }

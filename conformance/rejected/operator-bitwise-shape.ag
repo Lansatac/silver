@@ -4,5 +4,5 @@ def opNot(a: Flags, b: Flags): Flags => Flags(~a.bits)
 
 def main(): Unit {
     val f = Flags(1)
-    printl((~f).bits)
+    print((~f).bits)
 }

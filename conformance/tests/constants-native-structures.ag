@@ -7,10 +7,10 @@ val area: Rectangle = Rectangle(diagonal.from.x, diagonal.from.y, 3.0, 4.0)
 val flags: Flags = Flags(true, false, 41)
 
 def main(): Unit {
-    printl(packColor(rayWhite))
-    printl(brighter(rayWhite, 10))
-    printl(reverseLine(diagonal))
-    printl(lineWeight(diagonal))
-    printl(weighRectangle(area))
-    printl(flipFlags(flags))
+    print(packColor(rayWhite))
+    print(brighter(rayWhite, 10))
+    print(reverseLine(diagonal))
+    print(lineWeight(diagonal))
+    print(weighRectangle(area))
+    print(flipFlags(flags))
 }

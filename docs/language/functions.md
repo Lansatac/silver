@@ -15,7 +15,7 @@ def describe(value: Int): String {
 
 ```silver
 def main() {                    // a block and no result type: the result is Unit
-    printl("hi")
+    print("hi")
 }
 
 def greeting() => "bar"         // => and no result type: the result is a String
@@ -349,7 +349,7 @@ def length(value: Json): Int {
 }
 ```
 
-So an import, or a new overload in a library, changes which of the current module's own functions a call means only for a call that reached its function by promoting or injecting an argument, and only by taking that argument in fewer steps. A call whose arguments are exactly its function's parameters never moves. Among imported functions, a new overload that fits a call better than the one it reached takes the call, as it would if one module declared both, and one that fits equally well makes the call ambiguous. It also means a module can declare its own `printl(p: Point)` and still call `lang`'s `printl` with anything else.
+So an import, or a new overload in a library, changes which of the current module's own functions a call means only for a call that reached its function by promoting or injecting an argument, and only by taking that argument in fewer steps. A call whose arguments are exactly its function's parameters never moves. Among imported functions, a new overload that fits a call better than the one it reached takes the call, as it would if one module declared both, and one that fits equally well makes the call ambiguous. It also means a module can declare its own `print(p: Point)` and still call `lang`'s `print` with anything else.
 
 An overloaded function used as a value is the one whose type is exactly the expected type, so it needs one:
 
@@ -504,8 +504,8 @@ def opHash<K, V>(d: Dictionary<K, V>): UInt => ...    // combines the entries in
   type Coin = Heads(year: Int) | Tails(year: Int)
   def opString(coin: Coin): String => ...        // "heads" or "tails"
 
-  printl([Heads(1990)])                          // [heads]: building a member a sum owns gives the sum
-  printl([1990].map(Heads).array())              // [Heads(1990)]: the constructor as a function gives a `Heads`
+  print([Heads(1990)])                          // [heads]: building a member a sum owns gives the sum
+  print([1990].map(Heads).array())              // [Heads(1990)]: the constructor as a function gives a `Heads`
   ```
 - A [pattern](user-types.md) takes a value apart by its members and fields, whatever its `opEquals` says.
 - `hash(x)`, from `std.hash`, is the hash of any value, through its type's `opHash` when it has one. A type's `opHash` calls it for the parts it hashes, and several parts are hashed together as a tuple:
@@ -529,7 +529,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - The fields `lang`'s own types are built from, as an `Interval`'s `from` and a dictionary's, are fields like any other, so they win over a function of the same name called as a method. Whether a type can keep its fields to its module is with [private construction](user-types.md#checking-a-condition).
 - Whether a nested `def` can be called as `x.f()`.
 - Whether a generic or overloaded function's name can take the parameter types from a function type whose result isn't known yet, as a lambda does, so that `map(xs, dbl)` chooses `dbl(Int)` and its result decides the rest.
-- Whether written type arguments can choose among overloads when the name is used as a value, as `printl<Int>`.
+- Whether written type arguments can choose among overloads when the name is used as a value, as `print<Int>`.
 - Whether a call that no nested overload fits falls through to the module's functions of the name, as module-level overloading falls through to imports. Today the nested defs hide them:
 
   ```silver

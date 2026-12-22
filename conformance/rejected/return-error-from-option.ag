@@ -6,5 +6,5 @@ def option(n: Int): Int? {
 }
 
 def main(): Unit {
-    printl(option(1))
+    print(option(1))
 }

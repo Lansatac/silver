@@ -16,44 +16,44 @@ def show(x: Int): String => "int"
 def show(x: String): String => "string"
 
 def main(): Unit {
-    printl(increment)
-    printl(Point)
-    printl(sqrt)
-    printl(area)
+    print(increment)
+    print(Point)
+    print(sqrt)
+    print(area)
 
     // A generic instance, with its type arguments as written.
     val same: (Int) -> Int = identity
-    printl(same)
-    printl(identity<[String]>)
-    printl(identity<(Int, String)>)
-    printl(identity<(Int) -> Bool>)
-    printl(identity<Int?>)
-    printl(identity<Box<Float>>)
-    printl(identity<Square>)
+    print(same)
+    print(identity<[String]>)
+    print(identity<(Int, String)>)
+    print(identity<(Int) -> Bool>)
+    print(identity<Int?>)
+    print(identity<Box<Float>>)
+    print(identity<Square>)
     val count: ([Int]) -> Int = length
-    printl(count)
+    print(count)
     val boxed: (Int) -> Box<Int> = Box
-    printl(boxed)
+    print(boxed)
 
     // Every overload prints the same name.
     val showInt: (Int) -> String = show
     val showString: (String) -> String = show
-    printl(showInt)
-    printl(showString)
+    print(showInt)
+    print(showString)
 
     // Lambdas and nested defs, with or without captures.
-    printl(adder(1))
-    printl((x: Int) => x * 2)
+    print(adder(1))
+    print((x: Int) => x * 2)
     def nested(x: Int): Int => x + 3
-    printl(nested)
+    print(nested)
 
     // Wherever a value is formatted.
-    printl(String(increment))
-    printl("calls {increment} and {adder(5)}")
-    printl([increment, adder(2), nested])
-    printl((increment, 1))
-    printl(Handler("bump", increment))
+    print(String(increment))
+    print("calls {increment} and {adder(5)}")
+    print([increment, adder(2), nested])
+    print((increment, 1))
+    print(Handler("bump", increment))
     val maybe: ((Int) -> Int)? = increment
-    printl(maybe)
-    printl(Box(increment))
+    print(maybe)
+    print(Box(increment))
 }

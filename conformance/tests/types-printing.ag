@@ -7,16 +7,16 @@ type Wrapper(inner: Red)
 def origin(): Point => Point(0, 0)
 
 def main(): Unit {
-    printl(Point(1, 2))
-    print(Point(-3, 4))
-    printl("")
-    printl(Line(origin(), Point(1, 1)))
-    printl(Red)
-    printl(Named("bob", 200, 1.5, true, (), Red))
-    printl(Wrapper(Red))
-    printl("{Point(1, 2)} and {Line(origin(), origin())} and {Red}")
+    print(Point(1, 2))
+    write(Point(-3, 4))
+    print("")
+    print(Line(origin(), Point(1, 1)))
+    print(Red)
+    print(Named("bob", 200, 1.5, true, (), Red))
+    print(Wrapper(Red))
+    print("{Point(1, 2)} and {Line(origin(), origin())} and {Red}")
 
     mutable val p = Point(1, 2)
     p.x = 9
-    printl("{p}")
+    print("{p}")
 }

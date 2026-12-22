@@ -4,7 +4,7 @@ interface Sized { def size(value: Self): Int }
 def twice<S: Sized>(s: S): Int => size(s) * 2
 
 def f<T>(x: T): Int {
-    if type T: Sized { printl("sized") }
+    if type T: Sized { print("sized") }
     twice(x)
 }
 

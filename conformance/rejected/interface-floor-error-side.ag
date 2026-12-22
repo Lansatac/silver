@@ -10,5 +10,5 @@ conform<T> [T]: Indexed<T>
 def load(xs: [Int]): [Int] ! Range<Int> => xs
 
 def main(): Unit {
-    printl(load([1]))
+    print(load([1]))
 }

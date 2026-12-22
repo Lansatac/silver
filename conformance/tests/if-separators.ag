@@ -16,7 +16,7 @@ def main(): Unit {
 
     val a = if true => 1 else 2
     val b = 3
-    printl(a + b)
+    print(a + b)
 
     val c = if true {
         1
@@ -24,10 +24,10 @@ def main(): Unit {
         2
     }
     val d = c + 1
-    printl(d)
+    print(d)
 
-    printl(f())
+    print(f())
 
-    printl(g(1))
-    printl(g(3))
+    print(g(1))
+    print(g(3))
 }

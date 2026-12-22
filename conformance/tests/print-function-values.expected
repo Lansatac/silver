@@ -9,9 +9,9 @@ cd
 0.5
 99
 Point(3, 4)
-Printer(lines, printl<Point>)
+Printer(lines, print<Point>)
 1
-print<Int>
+write<Int>
 true
-print<String>
-printl<Bool>
+write<String>
+print<Bool>

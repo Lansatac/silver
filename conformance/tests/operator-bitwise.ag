@@ -22,15 +22,15 @@ def opAnd(b: UInt32, a: Flags): Flags => Flags(b & a.bits)
 // Each operand is evaluated once, left then right.
 type Tick(n: Int)
 def opXor(a: Tick, b: Tick): Tick {
-    printl("xor {a.n} {b.n}")
+    print("xor {a.n} {b.n}")
     Tick(a.n ^ b.n)
 }
 def opNot(a: Tick): Tick {
-    printl("not {a.n}")
+    print("not {a.n}")
     Tick(~a.n)
 }
 def make(n: Int): Tick {
-    printl("make {n}")
+    print("make {n}")
     Tick(n)
 }
 
@@ -46,58 +46,58 @@ def main(): Unit {
     val fullscreen = Flags(4)
 
     val window = resizable | vsync
-    printl(window.bits)
-    printl(window & vsync == vsync)
-    printl((window & fullscreen).bits)
-    printl((window ^ vsync).bits)
-    printl((~resizable).bits)
-    printl((~resizable & window).bits)
+    print(window.bits)
+    print(window & vsync == vsync)
+    print((window & fullscreen).bits)
+    print((window ^ vsync).bits)
+    print((~resizable).bits)
+    print((~resizable & window).bits)
     // Usual precedence: & binds tighter than ^, which binds tighter than |.
-    printl((resizable | vsync & fullscreen ^ vsync).bits)
-    printl((vsync << 2).bits)
-    printl((fullscreen >> 1).bits)
+    print((resizable | vsync & fullscreen ^ vsync).bits)
+    print((vsync << 2).bits)
+    print((fullscreen >> 1).bits)
     val amount: UInt8 = 1
-    printl((vsync << amount).bits)
-    printl((vsync << Count(3)).bits)
-    printl((3 << Count(2)).n)
+    print((vsync << amount).bits)
+    print((vsync << Count(3)).bits)
+    print((3 << Count(2)).n)
     // A literal beside a user type takes the parameter's type.
-    printl((resizable | 8).bits)
-    printl((6 & vsync).bits)
-    printl((resizable | vsync) << 1 >> 1 == window)
+    print((resizable | 8).bits)
+    print((6 & vsync).bits)
+    print((resizable | vsync) << 1 >> 1 == window)
 
     mutable val f = resizable
     f |= vsync
-    printl(f.bits)
+    print(f.bits)
     f &= ~resizable
-    printl(f.bits)
+    print(f.bits)
     f ^= fullscreen
-    printl(f.bits)
+    print(f.bits)
     f <<= 1
-    printl(f.bits)
+    print(f.bits)
     f >>= 2
-    printl(f.bits)
+    print(f.bits)
     f <<= Count(2)
-    printl(f.bits)
+    print(f.bits)
     f |= 1
-    printl(f.bits)
+    print(f.bits)
 
     mutable val h = Holder(resizable, [vsync, fullscreen])
     h.f |= vsync
     h.list[0] |= resizable
     h.list[1] <<= 1
-    printl(h.f.bits)
-    printl(h.list[0].bits)
-    printl(h.list[1].bits)
+    print(h.f.bits)
+    print(h.list[0].bits)
+    print(h.list[1].bits)
 
-    printl((make(6) ^ make(3)).n)
-    printl((~make(5)).n)
-    printl((Pair(1, 2) & Pair(3, 4)).second)
+    print((make(6) ^ make(3)).n)
+    print((~make(5)).n)
+    print((Pair(1, 2) & Pair(3, 4)).second)
     // Built-in integers keep working whatever is in scope.
-    printl(6 & 3)
-    printl(6 | 3)
-    printl(6 ^ 3)
-    printl(~6)
-    printl(1 << 4)
-    printl(256 >> 4)
-    printl("a" ~ "b")
+    print(6 & 3)
+    print(6 | 3)
+    print(6 ^ 3)
+    print(~6)
+    print(1 << 4)
+    print(256 >> 4)
+    print("a" ~ "b")
 }

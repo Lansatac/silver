@@ -3,6 +3,6 @@
 import forward_support.togetherown
 
 def main(): Unit {
-    printl(firsts())
-    printl(first("y"))
+    print(firsts())
+    print(first("y"))
 }

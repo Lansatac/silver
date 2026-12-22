@@ -1,5 +1,5 @@
 module tool.frontend.main
 
 def main(): Unit {
-    printl("the front end")
+    print("the front end")
 }

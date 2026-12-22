@@ -2,5 +2,5 @@
 val pair: (Int, (Int) -> Int)? = None
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

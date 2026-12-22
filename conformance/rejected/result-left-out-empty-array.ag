@@ -2,5 +2,5 @@
 def none() => []
 
 def main() {
-    printl(none())
+    print(none())
 }

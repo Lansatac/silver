@@ -5,14 +5,14 @@ def ap<T>(x: T, f: (T) -> T): T => f(x)
 def some<T>(x: T, f: (T) -> Bool): T? => if f(x) => Some(x) else None
 
 def main(): Unit {
-    printl(ap(1, y => y) + 2.5)
-    printl(ap(1, y => y) + ap(2.5, z => z))
-    printl(2.5 + ap(1, y => y))
-    printl(-ap(1, y => y) + 2.5)
-    printl(ap(1, y => y) == 2.5)
-    printl(ap(1, y => y) < 2.5)
-    printl([ap(1, y => y)] ~ [2.5])
-    printl(some(1, y => y > 0) ?? 2.5)
+    print(ap(1, y => y) + 2.5)
+    print(ap(1, y => y) + ap(2.5, z => z))
+    print(2.5 + ap(1, y => y))
+    print(-ap(1, y => y) + 2.5)
+    print(ap(1, y => y) == 2.5)
+    print(ap(1, y => y) < 2.5)
+    print([ap(1, y => y)] ~ [2.5])
+    print(some(1, y => y > 0) ?? 2.5)
     val f: Float = ap(1, y => y) + 0
-    printl(f)
+    print(f)
 }

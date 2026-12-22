@@ -23,30 +23,30 @@ def main(): Unit {
     val tail = Node(items, None)
     val list = Node(items, Some(tail))
     items[0] = 10
-    printl("{items} {list} {elementCopies() - start}")
+    print("{items} {list} {elementCopies() - start}")
     if val second = list.next {
         mutable val held = second.items
         held[1] = 20
         held[0] = 21
-        printl("{held} {list} {elementCopies() - start}")
+        print("{held} {list} {elementCopies() - start}")
     }
     mutable val changing = list
     changing.items[0] = 30
-    printl("{changing.items} {list.items} {elementCopies() - start}")
+    print("{changing.items} {list.items} {elementCopies() - start}")
 
     // A sum's payload.
     mutable val points = [1, 2, 3]
     val shape: Shape = Dots(points)
     points[0] = 100
-    printl("{points} {shape} {elementCopies() - start}")
+    print("{points} {shape} {elementCopies() - start}")
     match shape {
         Dots(inside) => {
             mutable val mine = inside
             mine[1] = 200
             mine[2] = 300
-            printl("{mine} {shape} {elementCopies() - start}")
+            print("{mine} {shape} {elementCopies() - start}")
         }
-        Line(_, _) => printl("a line")
+        Line(_, _) => print("a line")
     }
 
     // A capture: a closure holds what it captured.
@@ -55,37 +55,37 @@ def main(): Unit {
     val sum = () => total(captured)
     seen[0] = 50
     seen[1] = 60
-    printl("{seen} {sum()} {elementCopies() - start}")
+    print("{seen} {sum()} {elementCopies() - start}")
     val grow = (n: Int) => {
         mutable val more = captured
         more[0] = n
         more[1] = n
         more
     }
-    printl("{grow(7)} {grow(8)} {captured} {elementCopies() - start}")
+    print("{grow(7)} {grow(8)} {captured} {elementCopies() - start}")
 
     // A Ref: what `get` gives is its own, `set` stores one more holder, and `update` hands the
     // contents to its function, which borrows them.
     mutable val kept = [1, 2]
     val cell = Ref(kept)
     kept[0] = 9
-    printl("{kept} {cell.get()} {elementCopies() - start}")
+    print("{kept} {cell.get()} {elementCopies() - start}")
     mutable val out = cell.get()
     out[1] = 8
     out[0] = 7
-    printl("{out} {cell.get()} {elementCopies() - start}")
+    print("{out} {cell.get()} {elementCopies() - start}")
     cell.set(out)
     out[0] = 6
-    printl("{out} {cell.get()} {elementCopies() - start}")
+    print("{out} {cell.get()} {elementCopies() - start}")
     cell.update(held => {
         mutable val changed = held
         changed[1] = 5
         changed
     })
     cell.update(held => held ~ [4])
-    printl("{out} {cell.get()} {elementCopies() - start}")
+    print("{out} {cell.get()} {elementCopies() - start}")
     val cells = [Ref([1]), Ref([2])]
     mutable val one = cells[0].get()
     one[0] = 11
-    printl("{one} {cells[0].get()} {cells[1].get()} {elementCopies() - start}")
+    print("{one} {cells[0].get()} {cells[1].get()} {elementCopies() - start}")
 }

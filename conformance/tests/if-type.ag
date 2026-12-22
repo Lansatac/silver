@@ -59,30 +59,30 @@ def pair<T, U>(x: T, y: U): String =>
     else "neither"
 
 def report<T>(x: T): () {
-    if type T: Sized { printl("sized {size(x)}") }
-    printl("done")
+    if type T: Sized { print("sized {size(x)}") }
+    print("done")
 }
 
 def main(): () {
-    printl(measure(Bag([1, 2, 3])))
-    printl(measure(Box(Bag([1]))))
-    printl(measure(Box(5)))
-    printl(measure(Countdown(3)))
-    printl(middle(Bag([4, 5, 6]), 0))
-    printl(middle(Bag([4, 5, 6]), "none"))
-    printl(middle(Countdown(2), 9))
-    printl(through(Box(Box(Bag([1, 2])))))
-    printl(first([7, 8], 0))
-    printl(first("hi", 'x'))
-    printl(first(Countdown(1), 'x'))
-    printl(plus(Bag([1, 2]), 10))
-    printl(plus(7, 10))
-    printl(last(Bag([4, 5, 6])))
-    printl(last(Box(Bag([4, 5]))))
-    printl(pair(Bag([]), Box(Bag([]))))
-    printl(pair(Bag([]), 1))
-    printl(pair(1, Bag([])))
-    printl(pair(1, 1))
+    print(measure(Bag([1, 2, 3])))
+    print(measure(Box(Bag([1]))))
+    print(measure(Box(5)))
+    print(measure(Countdown(3)))
+    print(middle(Bag([4, 5, 6]), 0))
+    print(middle(Bag([4, 5, 6]), "none"))
+    print(middle(Countdown(2), 9))
+    print(through(Box(Box(Bag([1, 2])))))
+    print(first([7, 8], 0))
+    print(first("hi", 'x'))
+    print(first(Countdown(1), 'x'))
+    print(plus(Bag([1, 2]), 10))
+    print(plus(7, 10))
+    print(last(Bag([4, 5, 6])))
+    print(last(Box(Bag([4, 5]))))
+    print(pair(Bag([]), Box(Bag([]))))
+    print(pair(Bag([]), 1))
+    print(pair(1, Bag([])))
+    print(pair(1, 1))
     report(Bag([1]))
     report("text")
 }

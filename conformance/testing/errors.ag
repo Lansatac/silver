@@ -8,9 +8,9 @@ test "? passes the value on" {
 }
 
 test "? on an error stops the test and reports it" {
-    printl("before")
+    print("before")
     val n = parse("1x")?
-    printl("not reached {n}")
+    print("not reached {n}")
 }
 
 test "an error is a value to compare" {
@@ -21,5 +21,5 @@ test "an error is a value to compare" {
 
 test "! panics in a test" {
     val n = parse("1x")!
-    printl("not reached {n}")
+    print("not reached {n}")
 }

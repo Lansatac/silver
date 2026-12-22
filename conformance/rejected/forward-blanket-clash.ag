@@ -2,5 +2,5 @@
 import forward_support.blanket
 
 def main(): Unit {
-    printl(limit)
+    print(limit)
 }

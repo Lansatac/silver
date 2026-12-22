@@ -4,5 +4,5 @@ native type File
 native def open(): File
 
 def main(): Unit {
-    printl(open() < open())
+    print(open() < open())
 }

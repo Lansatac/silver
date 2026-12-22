@@ -25,50 +25,50 @@ def addTwice(mutable c: Counter, by: Int): Unit {
 }
 
 def log(s: String): Int {
-    printl(s)
+    print(s)
     0
 }
 
 def main(): Unit {
     mutable val counter = Counter(1)
     counter&.added(2)
-    printl(counter.value)
+    print(counter.value)
     counter&.added(3)
-    printl(counter.value)
+    print(counter.value)
     counter&.doubled()
-    printl(counter.value)
+    print(counter.value)
 
     mutable val game = Game(Counter(10), "solo")
     game.score&.added(5)
     game.score&.added(1)
-    printl(game)
+    print(game)
 
     addTwice(&counter, 10)
-    printl(counter.value)
+    print(counter.value)
 
     counter&.scaled(2)
-    printl(counter.value)
-    printl(counter&.scaled(true))
-    printl(counter.value)
+    print(counter.value)
+    print(counter&.scaled(true))
+    print(counter.value)
 
     mutable val n = 5
     n&.orZero()
-    printl(n)
+    print(n)
 
     mutable val xs = [1]
     xs&.plus(2)
     xs&.plus(3)
-    printl(xs)
+    print(xs)
 
     // The receiver is read before the other arguments, and written after the call.
     xs&.plus(log("argument") + length(xs))
-    printl(xs)
+    print(xs)
 
     val unit = counter&.doubled()
-    printl(unit)
-    printl(counter.value)
+    print(unit)
+    print(counter.value)
 
     // In a loop, each call sees what the one before left.
     for i in 1..4 { xs&.plus(i * 10) }
-    printl(xs)
+    print(xs)
 }

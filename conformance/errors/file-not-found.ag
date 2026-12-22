@@ -3,7 +3,7 @@ import lang.file
 
 def main(): Unit ! IoError {
     val text = readFile("notes.txt") ?? "defaults"
-    printl(text)
+    print(text)
     writeFile("notes.bak", readFile("settings.conf")?)?
-    printl("not reached")
+    print("not reached")
 }

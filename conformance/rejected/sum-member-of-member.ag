@@ -6,5 +6,5 @@ def main(): Unit {
     val i: Inner = true
     val a: Deep = i
     val b: Deep = true
-    printl(a == b)
+    print(a == b)
 }

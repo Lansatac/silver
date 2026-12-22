@@ -3,5 +3,5 @@ def even(n: Int) => if n == 0 => true else odd(n - 1)
 def odd(n: Int) => if n == 0 => false else even(n - 1)
 
 def main() {
-    printl(even(4))
+    print(even(4))
 }

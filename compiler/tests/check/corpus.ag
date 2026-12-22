@@ -88,8 +88,8 @@ def checkCorpus(list: String, manifest: String): Int ! IoError {
         found ~= db&.diagnostics(db.fileOf(path)!)
     }
     for d in found {
-        printl("{shown(d)}")
+        print("{shown(d)}")
     }
-    printl("{length(paths)} valid files in {length(homes)} packages and {length(scripts)} scripts: {length(found)} errors reported")
+    print("{length(paths)} valid files in {length(homes)} packages and {length(scripts)} scripts: {length(found)} errors reported")
     if length(paths) == 0 => 1 else length(found)
 }

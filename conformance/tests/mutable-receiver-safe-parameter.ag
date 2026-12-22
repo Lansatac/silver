@@ -15,19 +15,19 @@ def pushOk(mutable xs: [Int] ! String, item: Int): Unit { _ = xs?&.push(item) }
 def main(): Unit {
     mutable val c: Counter? = Counter(1)
     bumpIn(&c)
-    printl(c)
+    print(c)
 
     mutable val xs: [Int]? = [1]
     val kept = xs
     for i in 2..5 { pushIn(&xs, i) }
-    printl(xs)
-    printl(kept)
+    print(xs)
+    print(kept)
 
     mutable val none: [Int]? = None
     pushIn(&none, 1)
-    printl(none)
+    print(none)
 
     mutable val ok: [Int] ! String = [1]
     pushOk(&ok, 2)
-    printl(ok)
+    print(ok)
 }

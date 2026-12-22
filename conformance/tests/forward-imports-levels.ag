@@ -3,13 +3,13 @@ import levels_support.kit
 import levels_support.counting
 
 def main(): Unit {
-    printl(origin)
-    printl(describe(1))
-    printl(describe("s"))
-    printl(onlyFar())
-    printl(total(Tally(2)))
-    printl(total(Bin(3)))
-    printl(Square(4).width)
+    print(origin)
+    print(describe(1))
+    print(describe("s"))
+    print(onlyFar())
+    print(total(Tally(2)))
+    print(total(Bin(3)))
+    print(Square(4).width)
     val shape: Shape = Circle(5)
-    printl(describe(shape))
+    print(describe(shape))
 }

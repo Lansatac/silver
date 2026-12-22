@@ -1,8 +1,8 @@
 import lang.process
 
 def main(): Unit {
-    printl("before")
-    print("no newline")
+    print("before")
+    write("no newline")
     exit(3)
-    printl("never")
+    print("never")
 }

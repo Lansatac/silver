@@ -14,5 +14,5 @@ conform Steps: Range<Int>
 def pair(from: Int): (Int, Range<Int>)? => (from, Steps(from))
 
 def main(): Unit {
-    printl(pair(2))
+    print(pair(2))
 }

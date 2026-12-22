@@ -22,15 +22,15 @@ def opSub(a: Int, b: Money): Money => Money(a - b.cents)
 // Each operand is evaluated once, left then right, and what the function does shows when.
 type Tick(n: Int)
 def opAdd(a: Tick, b: Tick): Tick {
-    printl("add {a.n} {b.n}")
+    print("add {a.n} {b.n}")
     Tick(a.n * 10 + b.n)
 }
 def opMul(a: Tick, b: Tick): Tick {
-    printl("mul {a.n} {b.n}")
+    print("mul {a.n} {b.n}")
     Tick(a.n * b.n)
 }
 def make(n: Int): Tick {
-    printl("make {n}")
+    print("make {n}")
     Tick(n)
 }
 
@@ -42,71 +42,71 @@ type Holder(v: Vec2, list: [Vec2])
 
 def main(): Unit {
     val p = Vec2(1.0, 2.0) + Vec2(3.0, 4.0)
-    printl(show(p))
-    printl(show(p - Vec2(1.0, 1.0)))
-    printl(show(p * 2.0))
-    printl(show(2.0 * p))
+    print(show(p))
+    print(show(p - Vec2(1.0, 1.0)))
+    print(show(p * 2.0))
+    print(show(2.0 * p))
     // A literal beside a user type takes the parameter's type, as a call's argument does.
-    printl(show(p * 2))
-    printl(show(3 * p))
-    printl(p * p)
-    printl(show(p / 2.0))
-    printl(show(p % 3.0))
-    printl(show(-p))
-    printl(show(p - p * 0.5))
-    printl(show(-p * 2.0))
+    print(show(p * 2))
+    print(show(3 * p))
+    print(p * p)
+    print(show(p / 2.0))
+    print(show(p % 3.0))
+    print(show(-p))
+    print(show(p - p * 0.5))
+    print(show(-p * 2.0))
 
-    printl(Money(5) + 3)
-    printl(10 - Money(4))
+    print(Money(5) + 3)
+    print(10 - Money(4))
 
     // Operators called by name, as a method and as a value.
-    printl(show(opAdd(p, p)))
-    printl(show(p.opAdd(p)))
+    print(show(opAdd(p, p)))
+    print(show(p.opAdd(p)))
     val add: (Vec2, Vec2) -> Vec2 = opAdd
-    printl(show(add(p, p)))
+    print(show(add(p, p)))
 
     // `*` binds tighter than `+`: the products are made, then added, each operand once.
     val ticks = make(1) + make(2) * make(3)
-    printl(ticks)
+    print(ticks)
 
     mutable val q = p
     q += p
-    printl(show(q))
+    print(show(q))
     q -= Vec2(1.0, 1.0)
-    printl(show(q))
+    print(show(q))
     q *= 0.5
-    printl(show(q))
+    print(show(q))
     q /= 2.0
-    printl(show(q))
+    print(show(q))
     q = q % 1.0
-    printl(show(q))
+    print(show(q))
 
     mutable val ps = [p, p]
     ps[0] += p
-    printl(show(ps[0]) ~ " " ~ show(ps[1]))
+    print(show(ps[0]) ~ " " ~ show(ps[1]))
     val last = 1
     ps[last] -= p
-    printl(show(ps[0]) ~ " " ~ show(ps[1]))
+    print(show(ps[0]) ~ " " ~ show(ps[1]))
 
     mutable val h = Holder(p, [p, p])
     h.v += p
     h.list[1] += h.v
-    printl(show(h.v) ~ " " ~ show(h.list[0]) ~ " " ~ show(h.list[1]))
+    print(show(h.v) ~ " " ~ show(h.list[0]) ~ " " ~ show(h.list[1]))
 
     h.v *= 2.0
     h.list[0] /= 2.0
     ps[0] *= 0.5
-    printl(show(h.v) ~ " " ~ show(h.list[0]) ~ " " ~ show(ps[0]))
+    print(show(h.v) ~ " " ~ show(h.list[0]) ~ " " ~ show(ps[0]))
 
     // The element and its index are read once.
     mutable val ts = [Tick(1), Tick(2)]
     ts[make(1).n] += Tick(5)
-    printl(ts)
+    print(ts)
 
     val pairs = Pair(1, 2) + Pair(3, 4)
-    printl(pairs)
-    printl(Pair("a", "b") + Pair("c", "d"))
+    print(pairs)
+    print(Pair("a", "b") + Pair("c", "d"))
     // Built-in arithmetic is as it was.
-    printl(1 + 2 * 3 - 4 / 2 % 5)
-    printl(1.5 * 2.0 - -1.0)
+    print(1 + 2 * 3 - 4 / 2 % 5)
+    print(1.5 * 2.0 - -1.0)
 }

@@ -66,7 +66,7 @@ Rule 6 lets a function take a parameter named after the module that defines its 
 import cards
 
 def show(cards: [Card]): Unit {
-    printl(cards.describe())             // describe(cards)
+    print(cards.describe())             // describe(cards)
     val first: cards.Card = cards[0]     // the module's type
 }
 ```

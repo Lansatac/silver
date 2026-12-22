@@ -3,5 +3,5 @@
 import forward_support.inside
 
 def main(): Unit {
-    printl(call())
+    print(call())
 }

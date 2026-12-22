@@ -18,8 +18,8 @@ conform<T> Box<T>: Json when T: Json
 def encode<J: Json>(item: J): String => toJson(item)
 
 def main(): Unit {
-    printl(encode(Box(1)))
-    printl(encode(Box(Box(2))))
-    printl(encode(T("a")))
-    printl(encode(Box(T("b"))))
+    print(encode(Box(1)))
+    print(encode(Box(Box(2))))
+    print(encode(T("a")))
+    print(encode(Box(T("b"))))
 }

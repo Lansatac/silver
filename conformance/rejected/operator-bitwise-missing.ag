@@ -4,5 +4,5 @@ def opOr(a: Flags, b: Flags): Flags => Flags(a.bits | b.bits)
 
 def main(): Unit {
     val f = Flags(1)
-    printl((f & f).bits)
+    print((f & f).bits)
 }

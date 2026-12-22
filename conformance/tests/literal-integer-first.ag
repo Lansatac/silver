@@ -31,41 +31,41 @@ def show(n: N): String => match n {
 }
 
 def main(): Unit {
-    printl(f(1))
-    printl(h(1))
-    printl(h(-1))
-    printl(k(1))
-    printl(k(-1))
-    printl(o(1))
-    printl(e(1))
-    printl(a([1, 2]))
+    print(f(1))
+    print(h(1))
+    print(h(-1))
+    print(k(1))
+    print(k(-1))
+    print(o(1))
+    print(e(1))
+    print(a([1, 2]))
     // Fewer steps still come first: the option is a step more than the Float.
-    printl(m(1))
+    print(m(1))
 
     val s: N = 1
     val t: N? = -2
-    printl(show(s))
-    printl(show(t!))
+    print(show(s))
+    print(show(t!))
 
     val zero: Float = 0
-    printl(zero)
+    print(zero)
     val v: Float = 1.5
     val w: Float32 = 2.5
-    printl(v * 2)
-    printl(w * 2)
-    printl((2 * V(1.0)).x)
+    print(v * 2)
+    print(w * 2)
+    print((2 * V(1.0)).x)
 
     // A literal doesn't fix a type parameter; with nothing else, it's an Int.
     val i = id(3)
-    printl(i + 1)
+    print(i + 1)
     val g: Float32 = id(3)
-    printl(g / 2)
+    print(g / 2)
 
     // Too large for any integer type where only a float fits, it's the float literal of its value.
     val big: Float = 99999999999999999999
     val bigger: Float32 = -0x10000000000000000
-    printl(big)
-    printl(bigger)
-    printl(k(100000000000000000000001))
-    printl(hugeConstant)
+    print(big)
+    print(bigger)
+    print(k(100000000000000000000001))
+    print(hugeConstant)
 }

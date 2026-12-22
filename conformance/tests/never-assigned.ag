@@ -18,6 +18,6 @@ def takenApart(c: Bool): Int {
 }
 
 def main(): Unit {
-    printl(atIndex(true))
-    printl(takenApart(true))
+    print(atIndex(true))
+    print(takenApart(true))
 }

@@ -8,40 +8,40 @@ def next(p: Pairs): ((Int, String), Pairs)? =>
 
 def main(): Unit {
     for (street, count) in [("Flop", 3), ("Turn", 1), ("River", 1)] {
-        printl("{street}: {count}")
+        print("{street}: {count}")
     }
 
     // Nested, with a discard and an annotation.
     for (name, (_, second: Int)) in [("a", (1, 2)), ("b", (3, 4))] {
-        printl("{name} {second}")
+        print("{name} {second}")
     }
 
     // Each loop's element is its own, so loops nest, and a later loop can reuse the names.
     for (a, b) in [(1, [(10, 20)])] {
         for (c, d) in b {
-            printl(c + d)
+            print(c + d)
         }
-        printl(a)
+        print(a)
     }
     for (a, b) in [(5, 6)] {
-        printl(a * b)
+        print(a * b)
     }
 
     // By stepping with `next`, and inside a lambda.
     for (n, label) in Pairs(2) {
-        printl("{n} {label}")
+        print("{n} {label}")
     }
     val total = (pairs: [(Int, Int)]) => {
         mutable val sum = 0
         for (x, y) in pairs { sum += x * y }
         sum
     }
-    printl(total([(1, 2), (3, 4)]))
+    print(total([(1, 2), (3, 4)]))
 
     // `break` and `continue` work as in any `for`.
     for (i, word) in [(0, "zero"), (1, "one"), (2, "two"), (3, "three")] {
         if i == 1 { continue }
         if i == 3 { break }
-        printl(word)
+        print(word)
     }
 }

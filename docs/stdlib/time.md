@@ -18,12 +18,12 @@
 import std.time
 
 val d = date(2026, 11, 23)!
-printl(d.addDays(10))                 // 2026-12-03
-printl(weekday(d))                    // Monday
+print(d.addDays(10))                 // 2026-12-03
+print(weekday(d))                    // Monday
 val due = DateTime(d, time(17, 0, 0)!)
 val meeting = parseOffsetDateTime("2026-11-23T14:05:00-08:00")!
-printl(toInstant(meeting))            // 2026-11-23T22:05:00Z
-printl(since(now(), toInstant(meeting)))   // 1h12m3.25s, say
+print(toInstant(meeting))            // 2026-11-23T22:05:00Z
+print(since(now(), toInstant(meeting)))   // 1h12m3.25s, say
 ```
 
 A `DateTime` says nothing about where: 9:00 on a day, wherever it's read. Only an `OffsetDateTime` or an `Instant` is one moment. There are no named time zones, such as `America/Los_Angeles`, only offsets.
@@ -87,7 +87,7 @@ The system's clock can be set back or forward while a program runs, so the time 
 ```silver
 val watch = stopwatch()
 work()
-printl(elapsed(watch))    // 1.25s
+print(elapsed(watch))    // 1.25s
 ```
 
 ## Equality, ordering and printing

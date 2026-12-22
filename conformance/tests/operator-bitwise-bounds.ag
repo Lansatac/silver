@@ -26,9 +26,9 @@ def widened<T: Shift>(a: T, n: Int): T => a << n >> 1
 def viaMethod<T: Bits>(a: T, b: T): T => a.opOr(b)
 
 def main(): Unit {
-    printl(union(Flags(1), Flags(2)).bits)
-    printl(without(Flags(7), Flags(2)).bits)
-    printl(toggled(Flags(5), Flags(1)).bits)
-    printl(widened(Flags(3), 4).bits)
-    printl(viaMethod(Flags(8), Flags(1)).bits)
+    print(union(Flags(1), Flags(2)).bits)
+    print(without(Flags(7), Flags(2)).bits)
+    print(toggled(Flags(5), Flags(1)).bits)
+    print(widened(Flags(3), 4).bits)
+    print(viaMethod(Flags(8), Flags(1)).bits)
 }

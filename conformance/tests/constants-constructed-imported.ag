@@ -7,9 +7,9 @@ val homeName: String = constants_support.places.home.name
 val kinds: (Kind, Kind) = (town, capital)
 
 def main(): Unit {
-    printl(home)
-    printl(away)
-    printl(homeName)
-    printl(kinds)
-    printl(capital == City(9))
+    print(home)
+    print(away)
+    print(homeName)
+    print(kinds)
+    print(capital == City(9))
 }

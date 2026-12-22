@@ -3,5 +3,5 @@ native type File
 
 def main(): Unit {
     val file = File
-    printl(file == file)
+    print(file == file)
 }

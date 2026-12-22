@@ -34,8 +34,8 @@ def main(): Unit ! BadInput {
 
     val total = shapes.map(area).fold(0.0, (a, b) => a + b)
     val big = shapes.filter(s => area(s) > 1.0).array()
-    printl("{length(shapes)} shapes, {length(big)} bigger than 1, total area {total}")
-    printl(big)
+    print("{length(shapes)} shapes, {length(big)} bigger than 1, total area {total}")
+    print(big)
 }
 ```
 
@@ -72,7 +72,7 @@ Here's a program to try it out with:
 
 ```silver
 def main() {
-    printl("Hello, world!")
+    print("Hello, world!")
 }
 ```
 

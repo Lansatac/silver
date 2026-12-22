@@ -30,8 +30,8 @@ def alternate<A: Steps<Int>, B: Steps<Int>>(a: A, b: B): [Int] => match step(a) 
 }
 
 def main(): Unit {
-    printl(total([1, 2, 3], 0))
-    printl(total(Countdown(4), 0))
-    printl(count(Countdown(5)))
-    printl(alternate([1, 2, 3], Countdown(3)))
+    print(total([1, 2, 3], 0))
+    print(total(Countdown(4), 0))
+    print(count(Countdown(5)))
+    print(alternate([1, 2, 3], Countdown(3)))
 }

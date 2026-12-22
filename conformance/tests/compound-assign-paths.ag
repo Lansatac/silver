@@ -4,11 +4,11 @@ type Player(name: String, hole: [Int])
 type Board(rows: [[Int]], turn: Int)
 type G(rows: [[Int]])
 def opIndex(g: G, row: Int): [Int] {
-    printl("read {row}")
+    print("read {row}")
     g.rows[row]
 }
 def opIndexAssign(g: G, row: Int, value: [Int]): G {
-    printl("write {row}")
+    print("write {row}")
     mutable val rows = g.rows
     rows[row] = value
     G(rows)
@@ -21,32 +21,32 @@ def main(): Unit {
     grid[0] ~= grid[1]
     grid[0][0] += { other[0][0] = 1; 2 }
     grid[1] ~= [grid[1][0], other[0][0]]
-    printl("{grid} {other}")
+    print("{grid} {other}")
 
     mutable val players = [Player("a", [1, 2]), Player("b", [3])]
     players[0].hole[1] += players[1].hole[0]
     players[1].hole ~= players[0].hole
     players[0].name ~= players[1].name
     players[0].hole[0] -= players[1].hole[0]
-    printl(players)
+    print(players)
 
     mutable val board = Board([[1], [2]], 0)
     board.rows[1][0] += board.turn + 3
     board.rows[0] ~= [board.turn]
     board.rows[0][1] += board.rows[1][0]
     board.turn += length(board.rows)
-    printl(board)
+    print(board)
 
     mutable val g = G([[1, 2], [3, 4]])
     g[1][0] += 10
-    printl(g)
+    print(g)
     mutable val gs = [G([[1]]), G([[2]])]
     gs[1][0][0] += 5
     gs[0][0] ~= [9]
-    printl(gs)
+    print(gs)
 
     mutable val deep = [[[1, 2]], [[3, 4]]]
     deep[1][0][1] += deep[0][0][0]
     deep[0][0] ~= deep[1][0]
-    printl(deep)
+    print(deep)
 }

@@ -4,5 +4,5 @@ import forward_support.some
 import forward_support.two
 
 def main(): Unit {
-    printl(same(1))
+    print(same(1))
 }

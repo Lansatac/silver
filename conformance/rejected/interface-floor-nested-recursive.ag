@@ -12,5 +12,5 @@ def main(): Unit {
         val again = () => walk(n - 1)
         [n]
     }
-    printl(walk(2))
+    print(walk(2))
 }

@@ -102,7 +102,7 @@ next("")              // None
 nextBack("café")      // Some(('é', "caf"))
 
 for c in "café" {
-    printl(c)
+    print(c)
 }
 ```
 
@@ -134,7 +134,7 @@ Operations that can fail return an option under their own names, and aren't spel
 ```silver
 def main(): Unit ! IoError {
     while val line = read()? {
-        printl("[{line}]")
+        print("[{line}]")
     }
 }
 ```

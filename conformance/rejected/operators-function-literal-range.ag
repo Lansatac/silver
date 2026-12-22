@@ -3,5 +3,5 @@ type V(x: Int8)
 def opSub(a: V, b: Int8): V => V(a.x - b)
 
 def main(): Unit {
-    printl(V(1) - 200)
+    print(V(1) - 200)
 }

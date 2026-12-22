@@ -6,9 +6,9 @@ def main(): Unit ! IoError {
     val data: [UInt8] = [0x0D, 0x0A, 0x0A, 0x0D, 0x00, 0xFF, 0xFE, 0x80, 0x41, 0xC3]
     writeBytes("data.bin", data)?
     val back = readBytes("data.bin")?
-    printl(back == data)
-    printl(back)
-    printl(readFile("data.bin"))
+    print(back == data)
+    print(back)
+    print(readFile("data.bin"))
 
     mutable val every: [UInt8] = []
     mutable val i = 0
@@ -17,14 +17,14 @@ def main(): Unit ! IoError {
         i += 1
     }
     writeBytes("every.bin", every)?
-    printl(readBytes("every.bin")? == every)
+    print(readBytes("every.bin")? == every)
 
     writeFile("text.txt", "\u{e9}\r\n")?
-    printl(readBytes("text.txt")?)
+    print(readBytes("text.txt")?)
 
     writeBytes("text.txt", bytes("caf\u{e9}"))?
-    printl(readFile("text.txt")?)
+    print(readFile("text.txt")?)
 
     writeBytes("empty.bin", [])?
-    printl(readBytes("empty.bin")?)
+    print(readBytes("empty.bin")?)
 }

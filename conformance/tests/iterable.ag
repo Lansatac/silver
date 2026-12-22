@@ -9,7 +9,7 @@ def next(b: Books): (String, Books)? =>
 conform Books: Range<String>
 
 def iterate(shelf: Shelf): Books {
-    printl("iterate")
+    print("iterate")
     Books(shelf.books)
 }
 conform Shelf: Iterable<Books>
@@ -52,50 +52,50 @@ def names<C: Iterable<R>, R: Range<(String, V)>, V>(items: C): [String] {
 def main(): Unit {
     val shelf = Shelf(["a", "b", "c"])
     for book in shelf {
-        print(book)
+        write(book)
     }
-    printl("")
+    print("")
     for book in shelf {
         if book == "b" { continue }
         if book == "c" { break }
-        printl(book)
+        print(book)
     }
     for _ in Shelf([]) {
-        printl("never")
+        print("never")
     }
 
     for cell in Row([1, 2, 3]) {
-        print(cell)
+        write(cell)
     }
-    printl("")
+    print("")
 
     val table = Table(["x", "y"], [10, 20])
     for (key, value) in table {
-        printl("{key}={value}")
+        print("{key}={value}")
     }
-    printl(table.iterate().map(entry => {
+    print(table.iterate().map(entry => {
         val (_, value) = entry
         value + 1
     }).array())
 
     for n in Countdown(3) {
-        print(n)
+        write(n)
     }
-    printl("")
-    printl(total(Countdown(4)))
-    printl(total([1, 2, 3]))
-    printl(total(1..4))
-    printl(names([("a", 1), ("b", 2)]))
+    print("")
+    print(total(Countdown(4)))
+    print(total([1, 2, 3]))
+    print(total(1..4))
+    print(names([("a", 1), ("b", 2)]))
 
     // So a function over ranges takes a collection as it takes a range.
-    printl(table.map(((key, value)) => "{key}{value}").array())
-    printl(table.filter(((_, value)) => value > 10).count())
-    printl(Shelf(["a", "b", "c"]).drop(1).array())
-    printl(Row([3, 1, 2]).sorted())
-    printl(Row([3, 1, 2]).zip(Shelf(["x", "y"])).array())
-    printl(Row([]).isEmpty())
-    printl(Row([5, 6]).fold(0, (a, b) => a + b))
+    print(table.map(((key, value)) => "{key}{value}").array())
+    print(table.filter(((_, value)) => value > 10).count())
+    print(Shelf(["a", "b", "c"]).drop(1).array())
+    print(Row([3, 1, 2]).sorted())
+    print(Row([3, 1, 2]).zip(Shelf(["x", "y"])).array())
+    print(Row([]).isEmpty())
+    print(Row([5, 6]).fold(0, (a, b) => a + b))
 
-    printl(total(Row([4, 5, 6])))
-    printl(names(table))
+    print(total(Row([4, 5, 6])))
+    print(names(table))
 }

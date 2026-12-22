@@ -12,9 +12,9 @@ def clamp(n: Int): Int {
 }
 
 def main(): Unit {
-    printl(firstPositive(1, 2))
-    printl(firstPositive(-1, 2))
-    printl(firstPositive(-1, -2))
-    printl(clamp(50))
-    printl(clamp(5))
+    print(firstPositive(1, 2))
+    print(firstPositive(-1, 2))
+    print(firstPositive(-1, -2))
+    print(clamp(50))
+    print(clamp(5))
 }

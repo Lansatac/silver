@@ -6,7 +6,7 @@ type Countdown(from: Int)
 
 conform Countdown: Range<Int>
 def next(c: Countdown): (Int, Countdown)? {
-    printl("next {c.from}")
+    print("next {c.from}")
     if c.from == 0 { return None }
     return (c.from, Countdown(c.from - 1))
 }
@@ -43,34 +43,34 @@ def firstOver(s: Seq<Int>, limit: Int): Int? {
 }
 
 def noisy(): Countdown {
-    printl("evaluated")
+    print("evaluated")
     return Countdown(1)
 }
 
 def main(): Unit {
     // `next` is called before each iteration, including the one that ends the loop.
     for n in Countdown(2) {
-        printl(n)
+        print(n)
     }
 
     // What's looped over is evaluated once.
     for n in noisy() {
-        printl(n)
+        print(n)
     }
 
     // Generic sources, and a range used twice gives the same elements.
     val words = upTo(1, 4).map(i => "w{i}")
     for w in words {
-        print(w)
+        write(w)
     }
-    printl("")
+    print("")
     for w in words {
-        print(w)
+        write(w)
     }
-    printl("")
-    printl(sum(upTo(0, 5), (i: Int) => i * i))
-    printl(firstOver(upTo(0, 100), 41))
-    printl(firstOver(upTo(0, 3), 41))
+    print("")
+    print(sum(upTo(0, 5), (i: Int) => i * i))
+    print(firstOver(upTo(0, 100), 41))
+    print(firstOver(upTo(0, 3), 41))
 
     // `continue` and `break` act on the stepped loop.
     for i in upTo(0, 10) {
@@ -80,7 +80,7 @@ def main(): Unit {
         if i > 6 {
             break
         }
-        printl(i)
+        print(i)
     }
 
     // Nested, with `_`.
@@ -90,16 +90,16 @@ def main(): Unit {
             pairs += 1
         }
     }
-    printl(pairs)
+    print(pairs)
 
     // The conformance of a type from another module, with its `next` there.
     for line in Lines(["one", "two"], 0) {
-        printl(line)
+        print(line)
     }
     for line in Lines([], 0) {
-        printl("unreachable")
+        print("unreachable")
     }
 
     val unit = for i in upTo(0, 1) { _ = i }
-    printl(unit)
+    print(unit)
 }

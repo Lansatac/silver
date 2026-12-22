@@ -4,5 +4,5 @@ def toJson(x: Int): String => "{x}"
 
 def main(): Unit {
     val f = (item: Json) => toJson(item)
-    printl(f(1))
+    print(f(1))
 }

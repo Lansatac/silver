@@ -1,12 +1,12 @@
 def greet(name: String): String => name
 
 def main(): Unit {
-    printl("Hello, world!")
-    printl("tab:\there")
-    printl("quote: \"silver\"")
-    printl("backslash: \\")
-    printl("")
-    printl(greet("Silver") == "Silver")
-    print("no newline, ")
-    printl("then one")
+    print("Hello, world!")
+    print("tab:\there")
+    print("quote: \"silver\"")
+    print("backslash: \\")
+    print("")
+    print(greet("Silver") == "Silver")
+    write("no newline, ")
+    print("then one")
 }

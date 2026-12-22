@@ -40,46 +40,46 @@ def unfold<S, T>(state: S, step: (S) -> (T, S)?): [T] {
 def lift<T>(x: Int, f: (Int) -> T?): T? => f(x)
 
 def main(): Unit {
-    printl(twice(1))
-    printl(twice(()))
-    printl(twice(Some("a")))
-    printl(twice([1, 2]))
-    printl(twice((1, true)))
-    printl(length(twice((n: Int) => n + 1)))
-    printl(twice((n: Int) => n + 1)[1](41))
-    printl(twice(Box(Box(3))))
+    print(twice(1))
+    print(twice(()))
+    print(twice(Some("a")))
+    print(twice([1, 2]))
+    print(twice((1, true)))
+    print(length(twice((n: Int) => n + 1)))
+    print(twice((n: Int) => n + 1)[1](41))
+    print(twice(Box(Box(3))))
     val none: Int? = None
-    printl(twice(none))
+    print(twice(none))
 
     // Typed arguments come first, so the literal adapts to the UInt8.
     val small: UInt8 = 3
-    printl(larger(1, small, (a, b) => a < b))
-    printl(larger("pear", "apple", (a, b) => a < b))
+    print(larger(1, small, (a, b) => a < b))
+    print(larger("pear", "apple", (a, b) => a < b))
 
-    printl(countDown("x", 3))
-    printl(constant(7)())
-    printl(repeat(Box(0), 2))
+    print(countDown("x", 3))
+    print(constant(7)())
+    print(repeat(Box(0), 2))
 
     mutable val held = "first"
-    printl(exchange(&held, "second"))
-    printl(held)
+    print(exchange(&held, "second"))
+    print(held)
     mutable val box = Box(1)
-    printl(exchange(&box, Box(2)))
-    printl(box)
+    print(exchange(&box, Box(2)))
+    print(box)
 
-    printl(apply(4, n => n * 2))
-    printl(apply(Box(4), b => b.value > 3))
-    printl(apply("a", identity<String>))
+    print(apply(4, n => n * 2))
+    print(apply(Box(4), b => b.value > 3))
+    print(apply("a", identity<String>))
 
     // A lambda's result is promoted to the option its parameter returns, once inference knows it.
-    printl(unfold(0, n => if n == 4 => None else (n * n, n + 1)))
-    printl(unfold((0, 1), (s: (Int, Int)) => {
+    print(unfold(0, n => if n == 4 => None else (n * n, n + 1)))
+    print(unfold((0, 1), (s: (Int, Int)) => {
         val (a, b) = s
         if a > 20 {
             return None
         }
         (a, (b, a + b))
     }))
-    printl(lift(3, x => "x{x}"))
-    printl(lift(3, x => Some(x)))
+    print(lift(3, x => "x{x}"))
+    print(lift(3, x => Some(x)))
 }

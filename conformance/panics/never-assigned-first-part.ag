@@ -1,7 +1,7 @@
 // An assignment given a part that can't finish runs its parts in order as far as that one: the
 // index, once, then the value.
 def note<T>(s: String, v: T): T {
-    printl(s)
+    print(s)
     v
 }
 
@@ -12,6 +12,6 @@ def bumped(): Int {
 }
 
 def main(): Unit {
-    printl("before")
-    printl(bumped())
+    print("before")
+    print(bumped())
 }

@@ -75,38 +75,38 @@ conform<T> Box<T>: Zero when T: Zero
 
 def main(): Unit {
     // The element type is read off the `next` that is found.
-    printl(collect([1, 2, 3]))
-    printl(collect(["a", "b"]))
-    printl(collect(Countdown(3)))
-    printl(firstOf(Countdown(5)))
-    printl(firstOf(collect<[Bool], Bool>([])))
+    print(collect([1, 2, 3]))
+    print(collect(["a", "b"]))
+    print(collect(Countdown(3)))
+    print(firstOf(Countdown(5)))
+    print(firstOf(collect<[Bool], Bool>([])))
 
     // The bound says what `x` is before the lambda is typed.
-    printl(collect([1, 2, 3].map(x => x * 2)))
-    printl(collect(Countdown(3).map(x => "n{x}").map(s => s ~ "!")))
+    print(collect([1, 2, 3].map(x => x * 2)))
+    print(collect(Countdown(3).map(x => "n{x}").map(s => s ~ "!")))
 
     // Capabilities follow the type: a Map of an array has a length and an index, and a Map of a
     // Countdown is only a range. `for` steps both.
     val twice = [1, 2, 3].map(x => x * 2)
-    printl(size(twice))
-    printl(twice[1])
-    printl(last(twice))
-    printl(size([1.5]))
-    for x in twice { print(x) }
-    printl("")
-    for x in Countdown(3).map(x => x * 10) { print(x) }
-    printl("")
+    print(size(twice))
+    print(twice[1])
+    print(last(twice))
+    print(size([1.5]))
+    for x in twice { write(x) }
+    print("")
+    for x in Countdown(3).map(x => x * 10) { write(x) }
+    print("")
 
-    printl(plus(Vec(1.0), Vec(2.0)).x)
-    printl(plus(Vec(1.0), 2.5).x)
-    printl(doubled(Vec(4.0)).x)
-    printl(scaled(Shift(1), s => s.by + 1).by)
+    print(plus(Vec(1.0), Vec(2.0)).x)
+    print(plus(Vec(1.0), 2.5).x)
+    print(doubled(Vec(4.0)).x)
+    print(scaled(Shift(1), s => s.by + 1).by)
 
-    printl(fromText<Point>("origin"))
-    printl(fromText<Point>("elsewhere"))
+    print(fromText<Point>("origin"))
+    print(fromText<Point>("elsewhere"))
     val one: Int? = fromText("one")
-    printl(one)
-    printl(zero<Box<Box<Int>>>())
+    print(one)
+    print(zero<Box<Box<Int>>>())
     val empty: String = zero()
-    printl(length([empty]))
+    print(length([empty]))
 }

@@ -28,49 +28,49 @@ def main(): Unit {
 
     some?&.bump()
     none?&.bump()
-    printl(total(some))
-    printl(total(none))
+    print(total(some))
+    print(total(none))
 
     // Typed by the `?.` rule: an option of the call's result.
     val a: Int? = some?&.add(10)
     val b: Int? = none?&.add(10)
-    printl(a)
-    printl(b)
-    printl(total(some))
-    printl(total(none))
+    print(a)
+    print(b)
+    print(total(some))
+    print(total(none))
 
     mutable val game = Game([1], Counter(5), "g")
     game.cache?&.push(2)
     game.cache?&.push(3)
     game.score?&.bump()
-    printl(game)
+    print(game)
 
     mutable val empty = Game(None, None, "e")
     empty.cache?&.push(2)
     empty.score?&.bump()
-    printl(empty)
+    print(empty)
 
     // No function changing the receiver fits, so it means `x = added(x, 4)` on the value inside.
     some?&.added(4)
     none?&.added(4)
-    printl(total(some))
-    printl(total(none))
+    print(total(some))
+    print(total(none))
 
     mutable val ok: Counter ! String = Counter(0)
     val r = ok?&.fallible(false)
-    printl(r)
+    print(r)
     val s = ok?&.fallible(true)
-    printl(s)
-    printl(ok?.value)
+    print(s)
+    print(ok?.value)
 
     mutable val failed: Counter ! String = Error("bad")
     val t = failed?&.add(1)
-    printl(t)
-    printl(failed?.value)
+    print(t)
+    print(failed?.value)
 
     mutable val numbers: [Int]? = [1, 2]
     for i in 0..3 {
         numbers?&.push(i)
     }
-    printl(numbers)
+    print(numbers)
 }

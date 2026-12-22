@@ -10,11 +10,11 @@ def two(a: Inner, b: Inner): Int => a.a * 100 + b.a
 
 def main(): Unit {
     val fixed = db(1)
-    printl("1 {see((fixed with (revision = 4)).more, 0)}")
-    printl("2 {see({ val t = db(5); t }.tables, 0)}")
-    printl("3 {two({ val t = db(5); t }.tables, { val u = db(7); u }.tables)}")
+    print("1 {see((fixed with (revision = 4)).more, 0)}")
+    print("2 {see({ val t = db(5); t }.tables, 0)}")
+    print("3 {two({ val t = db(5); t }.tables, { val u = db(7); u }.tables)}")
     mutable val m = db(10)
-    printl("4 {two((m with (x = 1)).tables, { m.tables.a = 99; m }.tables)} {m.tables.a}")
-    printl("5 {two({ val t = m; t }.tables, { m = db(50); m.tables })} {m.revision}")
-    printl("6 {see((m with (tables = inner(3))).tables, { m.tables.a = 8; 0 })} {m.tables.a}")
+    print("4 {two((m with (x = 1)).tables, { m.tables.a = 99; m }.tables)} {m.tables.a}")
+    print("5 {two({ val t = m; t }.tables, { m = db(50); m.tables })} {m.revision}")
+    print("6 {see((m with (tables = inner(3))).tables, { m.tables.a = 8; 0 })} {m.tables.a}")
 }

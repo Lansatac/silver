@@ -19,18 +19,18 @@ def parsed(xs: [Int]): Range<Int> ! Parse {
 
 def main(): Unit {
     match ratio([]) {
-        Ok(items) => printl(items)
-        Error(part) => printl(part / 2)
+        Ok(items) => print(items)
+        Error(part) => print(part / 2)
     }
-    printl(ratio([1]))
-    printl(parsed([]))
-    printl(parsed([-1]))
+    print(ratio([1]))
+    print(parsed([]))
+    print(parsed([-1]))
     val tens = parsed([2])!
-    printl(tens.array())
+    print(tens.array())
 
     val counted = (xs: [Int]): Range<Int> ! UInt8 => if length(xs) > 1 => Error(200) else Ok(xs)
-    printl(counted([1, 2]))
-    printl(counted([3]))
+    print(counted([1, 2]))
+    print(counted([3]))
     val held: [Int] ! Parse = if length(tens.array()) == 0 => Error(BadDigit(7)) else Ok([4])
-    printl(held)
+    print(held)
 }

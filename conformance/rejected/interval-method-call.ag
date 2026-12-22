@@ -8,5 +8,5 @@ def squared(r: Interval<Int>): [Int] {
 }
 
 def main(): Unit {
-    printl(0..10.squared())
+    print(0..10.squared())
 }

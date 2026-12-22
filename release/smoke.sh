@@ -64,7 +64,7 @@ chmod -R a-w "$dir" 2>/dev/null || true
 cd "$work/project"
 cat > hello.ag <<'SRC'
 def main(): Unit {
-    printl("hello, silver")
+    print("hello, silver")
 }
 SRC
 check "silver run (interpreter)" "hello, silver" silver$exe run hello.ag

@@ -4,5 +4,5 @@ def c(): (String?)? { return "x" }
 def d(): Unit? { return () }
 def e(): Unit? { return }
 def main(): Unit {
-    printl(a()); printl(b()); printl(c()); printl(d()); printl(e())
+    print(a()); print(b()); print(c()); print(d()); print(e())
 }

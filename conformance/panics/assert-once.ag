@@ -1,5 +1,5 @@
 def loud(x: Int): Int {
-    printl("evaluated {x}")
+    print("evaluated {x}")
     x
 }
 

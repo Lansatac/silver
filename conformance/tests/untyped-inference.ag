@@ -38,7 +38,7 @@ def wide(x: Int): String => "wide(Int)"
 def wide(x: UInt8): String => "wide(UInt8)"
 
 def describe<T>(x: T): T {
-    printl("saw {x}")
+    print("saw {x}")
     x
 }
 
@@ -50,45 +50,45 @@ def main(): Unit {
     val t: Int ! String = Ok(1)
 
     // Beside an argument with a type, which decides first.
-    printl(same(Error("x"), t))
-    printl(same(Box([]), Box([1])))
-    printl(two(opt(n, None), n))
-    printl(two(opt(1, None), 2))
-    printl(two(opt(1, None), Some(n)))
+    print(same(Error("x"), t))
+    print(same(Box([]), Box([1])))
+    print(two(opt(n, None), n))
+    print(two(opt(1, None), 2))
+    print(two(opt(1, None), Some(n)))
 
     // A call whose result only a lambda decides.
     val bytes: [UInt8] = mp(xs, x => 1)
-    printl(wide(bytes[0]))
-    printl(mp(xs, x => x + 1))
-    printl(ov(mp(xs, x => x + 1)))
+    print(wide(bytes[0]))
+    print(mp(xs, x => x + 1))
+    print(ov(mp(xs, x => x + 1)))
 
     // Through a generic call, to a range literal and a bare `Error`.
     val d: Interval<UInt8> = id(1..5)
-    printl(wide(d.from))
+    print(wide(d.from))
     val failed: Int ! String = id(Error("x"))
     val failedTwice: Int ! String = id(id(Error("x")))
-    printl(failed)
-    printl(failedTwice)
+    print(failed)
+    print(failedTwice)
 
     // Tried against each of several functions.
-    printl(o8(id(1)))
-    printl(o8(if c => 1 else 2))
-    printl(ob(Box([])))
-    printl(h([]))
-    printl(show(dbl(1.0)))
+    print(o8(id(1)))
+    print(o8(if c => 1 else 2))
+    print(ob(Box([])))
+    print(h([]))
+    print(show(dbl(1.0)))
 
     // As a receiver.
-    printl(["a": 1].m8())
-    printl((if c => 1 else 2).u())
-    printl(Box([]).ob())
-    printl(none().k())
-    printl(dbl.ap(4))
+    print(["a": 1].m8())
+    print((if c => 1 else 2).u())
+    print(Box([]).ob())
+    print(none().k())
+    print(dbl.ap(4))
 
     // With nothing expected, the part with a type of its own decides.
     val branch = if c => 1 else small
     val elements = [1, small]
-    printl(wide(branch))
-    printl(wide(elements[0]))
+    print(wide(branch))
+    print(wide(elements[0]))
 
     // A literal is what's expected without its option, as a value is, and the result is promoted.
     val a: Int? = describe(5)

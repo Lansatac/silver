@@ -21,30 +21,30 @@ def total(values: [Int]): Int {
 }
 
 def main(): Unit {
-    printl(nextBack([10, 20, 30]))
-    printl(nextBack([7]))
+    print(nextBack([10, 20, 30]))
+    print(nextBack([7]))
     val none: [Int] = []
-    printl(nextBack(none))
-    printl(nextBack(["a", "b"]))
-    printl(nextBack([[1], [2, 3]]))
-    printl(nextBack([1, 2, 3, 4, 5][1..4]))
-    printl(total([1, 2, 3]))
-    printl(total(none))
+    print(nextBack(none))
+    print(nextBack(["a", "b"]))
+    print(nextBack([[1], [2, 3]]))
+    print(nextBack([1, 2, 3, 4, 5][1..4]))
+    print(total([1, 2, 3]))
+    print(total(none))
 
     val kept = [1, 2, 3]
     val (last, before) = nextBack(kept) ?? (0, none)
-    printl(last)
-    printl(before)
-    printl(kept)
+    print(last)
+    print(before)
+    print(kept)
 
-    printl(nextBack("café"))
-    printl(nextBack("é"))
-    printl(nextBack(""))
-    printl(nextBack("!😀"))
-    printl(nextBack("a€"))
-    printl(backwards("a€😀é!"))
-    printl(backwards(""))
-    printl(backwards("silver") == "revlis")
+    print(nextBack("café"))
+    print(nextBack("é"))
+    print(nextBack(""))
+    print(nextBack("!😀"))
+    print(nextBack("a€"))
+    print(backwards("a€😀é!"))
+    print(backwards(""))
+    print(backwards("silver") == "revlis")
 
-    printl(nextBack(2..5))
+    print(nextBack(2..5))
 }

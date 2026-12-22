@@ -20,5 +20,5 @@ def first<S: Source<R>, R: Range<Int>>(s: S): Int {
 }
 
 def main(): Unit {
-    printl(first(Bag(5)))
+    print(first(Bag(5)))
 }

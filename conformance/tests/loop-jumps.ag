@@ -20,7 +20,7 @@ def main(): Unit {
         if x == 4 {
             break
         }
-        printl(x)
+        print(x)
     }
     for i in 0..10 {
         if i % 2 == 0 {
@@ -29,10 +29,10 @@ def main(): Unit {
         if i > 5 {
             break
         }
-        printl(i)
+        print(i)
     }
-    printl(indexOf([5, 6, 7], 6))
-    printl(indexOf([5, 6, 7], 8))
+    print(indexOf([5, 6, 7], 6))
+    print(indexOf([5, 6, 7], 8))
 
     // `continue` in `for` still moves on, so this ends.
     mutable val visits = 0
@@ -40,7 +40,7 @@ def main(): Unit {
         visits += 1
         continue
     }
-    printl(visits)
+    print(visits)
 
     // In `while`, `continue` goes back to the condition.
     mutable val i = 0
@@ -52,7 +52,7 @@ def main(): Unit {
         if i == 4 {
             break
         }
-        printl(i)
+        print(i)
     }
     while true {
         break
@@ -68,9 +68,9 @@ def main(): Unit {
         if n == 1 {
             break
         }
-        printl(n)
+        print(n)
     }
-    printl(next)
+    print(next)
 
     // Only the innermost loop is affected.
     for a in 0..3 {
@@ -78,7 +78,7 @@ def main(): Unit {
             if b == 1 {
                 break
             }
-            printl("{a} {b}")
+            print("{a} {b}")
         }
         mutable val c = 0
         while true {
@@ -90,17 +90,17 @@ def main(): Unit {
         if a == 1 {
             continue
         }
-        printl("after {a}")
+        print("after {a}")
     }
 
     // A jump has type Never, so it fits where a value is wanted.
     for x in [1, 0, 2] {
         val y: Int = if x == 0 { continue } else { x * 10 }
-        printl(y)
+        print(y)
     }
     for o in [Some(1), None, Some(2)] {
         val v = o ?? { break }
-        printl(v)
+        print(v)
     }
 
     // The jump belongs to the loop whose body holds it, not one whose condition or array holds it.
@@ -113,7 +113,7 @@ def main(): Unit {
             }
             [outer]
         } {
-            printl(x)
+            print(x)
         }
         while {
             if outer == 3 {
@@ -125,7 +125,7 @@ def main(): Unit {
             false
         } {
         }
-        printl("end of {outer}")
+        print("end of {outer}")
     }
 
     // Code after a jump is never run, and the loop's slots still work next time round.
@@ -133,9 +133,9 @@ def main(): Unit {
         val before = x * 2
         if before > 0 {
             continue
-            printl("skipped")
+            print("skipped")
         }
-        printl("skipped too")
+        print("skipped too")
     }
-    printl("done")
+    print("done")
 }

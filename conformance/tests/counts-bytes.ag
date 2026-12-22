@@ -12,7 +12,7 @@ def main(): Unit {
     mutable val raw = bytes(hello)
     raw[0] = 72
     raw[1] = 69
-    printl("{hello} {raw} {elementCopies() - start}")
+    print("{hello} {raw} {elementCopies() - start}")
 
     // A String made while the program runs.
     val built = "ab" ~ "cd" ~ "{length(raw)}"
@@ -20,24 +20,24 @@ def main(): Unit {
     val also = bytes(built)
     seen[0] = 65
     seen[1] = 66
-    printl("{built} {seen} {also} {elementCopies() - start}")
+    print("{built} {seen} {also} {elementCopies() - start}")
 
     // Bytes that become a String are that String's from then on.
     mutable val data: [UInt8] = [104, 105]
     data[0] = 72
-    printl("{data} {elementCopies() - start}")
+    print("{data} {elementCopies() - start}")
     val text = decode(data) ?? "not text"
     data[1] = 73
     data[0] = 104
-    printl("{text} {data} {elementCopies() - start}")
+    print("{text} {data} {elementCopies() - start}")
 
     // A slice of a String's bytes, and bytes appended to.
     mutable val part = bytes("abcdef")[1..4]
     part[0] = 66
-    printl("{part} {elementCopies() - start}")
+    print("{part} {elementCopies() - start}")
     mutable val more = bytes(built)
     more ~= [33]
-    printl("{built} {more} {elementCopies() - start}")
+    print("{built} {more} {elementCopies() - start}")
 
     // Bytes of their own are written in place like any array.
     mutable val own: [UInt8] = [1, 2, 3]
@@ -47,5 +47,5 @@ def main(): Unit {
     val held = own
     own[1] = 20
     own[2] = 30
-    printl("{own} {held} {elementCopies() - start}")
+    print("{own} {held} {elementCopies() - start}")
 }

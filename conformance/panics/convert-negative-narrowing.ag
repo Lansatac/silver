@@ -1,4 +1,4 @@
 def main(): Unit {
     val n = -129
-    printl(Int8(n))
+    print(Int8(n))
 }

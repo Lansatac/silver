@@ -5,6 +5,6 @@ import shapes.render.text
 
 def main(): Unit {
     val c = Circle(2)
-    printl(area(c))
-    printl(describe(c))
+    print(area(c))
+    print(describe(c))
 }

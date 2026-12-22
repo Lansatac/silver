@@ -11,16 +11,16 @@ def opString(c: Celsius): String => "{c.degrees}C"
 def increment(x: Int): Int => x + 1
 
 def show<T>(value: T): Unit {
+    write(value)
+    write(" | ")
     print(value)
-    print(" | ")
-    printl(value)
 }
 
 def both<T>(value: T): Unit {
     show(value)
+    write(value)
+    write(" | ")
     print(value)
-    print(" | ")
-    printl(value)
 }
 
 def failing(fails: Bool): Int ! String => if fails => Error("bad") else Ok(1)

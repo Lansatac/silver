@@ -20,9 +20,9 @@ def total(o: Outcome<Int>): Int => match o {
 }
 
 def main(): Unit {
-    printl(describe(IntBox(1)))
-    printl(describe(StrBox("s")))
-    printl(describe(Box<Int>(2)))
-    printl(total(IntDone(3)))
-    match IntBox(4) { IntBox(n) => printl(n * 2) }
+    print(describe(IntBox(1)))
+    print(describe(StrBox("s")))
+    print(describe(Box<Int>(2)))
+    print(total(IntDone(3)))
+    match IntBox(4) { IntBox(n) => print(n * 2) }
 }

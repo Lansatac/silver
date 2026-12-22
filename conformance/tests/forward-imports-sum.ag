@@ -2,10 +2,10 @@
 import forward_support.shapes
 
 def main(): Unit {
-    printl(describe(unit()))
-    printl(describe(Circle(2)))
+    print(describe(unit()))
+    print(describe(Circle(2)))
     val shape: Shape = forward_support.shapes.Square(3)
-    printl(match shape {
+    print(match shape {
         Circle(r) => r
         Square(s) => s
     })

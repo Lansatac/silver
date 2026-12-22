@@ -3,5 +3,5 @@ type Earth
 
 def main(): Unit {
     val e = Earth
-    printl(e is Earth)
+    print(e is Earth)
 }

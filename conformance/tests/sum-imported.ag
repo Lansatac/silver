@@ -8,13 +8,13 @@ def describe(s: Shape): Int => match s {
 }
 
 def main(): Unit {
-    printl(describe(Circle(3)))
-    printl(describe(sums_support.shapes.Dot))
+    print(describe(Circle(3)))
+    print(describe(sums_support.shapes.Dot))
     val l: Local = Square(2)
-    printl(l)
-    printl(match l {
+    print(l)
+    print(match l {
         Square(s) => s
         Other => -1
     })
-    printl(Other)
+    print(Other)
 }

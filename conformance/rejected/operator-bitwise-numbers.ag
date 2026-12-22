@@ -2,5 +2,5 @@
 def opShl(a: Int, b: UInt8): Int => a
 
 def main(): Unit {
-    printl(1 << 2)
+    print(1 << 2)
 }

@@ -3,8 +3,8 @@ import forward_support.blankets
 import forward_support.other
 
 def main(): Unit {
-    printl(greet())
-    printl(first([2, 3]))
-    printl(forward_support.other.limit)
-    printl(forward_support.other.unlisted())
+    print(greet())
+    print(first([2, 3]))
+    print(forward_support.other.limit)
+    print(forward_support.other.unlisted())
 }

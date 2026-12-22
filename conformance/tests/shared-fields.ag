@@ -44,79 +44,79 @@ def volume(r: Float): Float => 4.0 / 3.0 * 3.0 * r * r * r
 def density(p: Planet): Float => p.mass / volume(p.radius)
 
 def pick(): Earth {
-    printl("picking")
+    print("picking")
     Earth
 }
 
 def main(): Unit {
     val p: Planet = Earth
-    printl(p.mass)
-    printl(Mercury.radius)
-    printl(density(Mercury) > density(Earth))
+    print(p.mass)
+    print(Mercury.radius)
+    print(density(Mercury) > density(Earth))
     val e: Earth = Earth
-    printl(e.radius)
-    printl(pick().mass)
-    printl(KeyRight.code)
-    printl(code)
-    printl(Clubs.letter ~ Diamonds.letter ~ Hearts.letter ~ Spades.letter)
-    for s in [Spades, Hearts] { printl(s.letter) }
+    print(e.radius)
+    print(pick().mass)
+    print(KeyRight.code)
+    print(code)
+    print(Clubs.letter ~ Diamonds.letter ~ Hearts.letter ~ Spades.letter)
+    for s in [Spades, Hearts] { print(s.letter) }
 
-    printl(mercuryRadius)
-    printl(doubled)
-    printl(corner)
+    print(mercuryRadius)
+    print(doubled)
+    print(corner)
 
     // Through an alias of the sum and of a marker.
     val w: World = Mercury
-    printl(w.mass)
-    printl(Home.radius)
+    print(w.mass)
+    print(Home.radius)
     val h: Home = Earth
-    printl(h.mass)
+    print(h.mass)
 
     // Constructed fields, and values given by other constants and fields.
-    printl(Luna.radius)
-    printl(Phobos.radius)
-    printl(Luna.of.radius)
-    printl(Luna.ratio)
-    printl(Phobos.ratio)
-    printl(Luna.initial)
-    printl(Luna.small)
-    printl(Ring.at)
-    printl(Spot.at)
-    printl(Ring.outline)
-    printl(Spot.next)
-    printl(Ring.next)
-    printl(Ring.pair)
+    print(Luna.radius)
+    print(Phobos.radius)
+    print(Luna.of.radius)
+    print(Luna.ratio)
+    print(Phobos.ratio)
+    print(Luna.initial)
+    print(Luna.small)
+    print(Ring.at)
+    print(Spot.at)
+    print(Ring.outline)
+    print(Spot.next)
+    print(Ring.next)
+    print(Ring.pair)
     val g: Glyph = Spot
-    printl(g.pair)
-    printl(Low.n)
-    printl(High.n)
-    printl(level(true)?.n)
-    printl(level(false)?.n)
+    print(g.pair)
+    print(Low.n)
+    print(High.n)
+    print(level(true)?.n)
+    print(level(false)?.n)
     mutable val total = 0
     for l in [Low, Mid, High] { total += l.n }
-    printl("{total} from {Mid.n}")
-    printl(Ceres.mass)
-    printl(Vesta.radius)
+    print("{total} from {Mid.n}")
+    print(Ceres.mass)
+    print(Vesta.radius)
 
     // Through an option, and with a `mutable val` rebound.
     val maybe: Planet? = Some(Mercury)
-    printl(maybe?.radius)
+    print(maybe?.radius)
     val none: Planet? = None
-    printl(none?.radius)
+    print(none?.radius)
     mutable val current: Planet = Mercury
-    printl(current.mass)
+    print(current.mass)
     current = Earth
-    printl(current.mass)
+    print(current.mass)
 
     // Matching, equality and printing are as for any sum.
     val name = match p {
         Mercury => "first"
         Earth => "third"
     }
-    printl(name)
-    printl(p == Earth)
-    printl(p == Mercury)
-    printl(p)
-    printl([Clubs, Hearts])
-    printl(KeyDown)
+    print(name)
+    print(p == Earth)
+    print(p == Mercury)
+    print(p)
+    print([Clubs, Hearts])
+    print(KeyDown)
 }

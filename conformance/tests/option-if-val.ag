@@ -13,18 +13,18 @@ def sum(a: Int?, b: Int?): Int {
 }
 
 def main(): Unit {
-    printl(describe(1))
-    printl(describe(None))
-    printl(sum(1, 2))
-    printl(sum(1, None))
-    printl(sum(None, 2))
+    print(describe(1))
+    print(describe(None))
+    print(sum(1, 2))
+    print(sum(1, None))
+    print(sum(None, 2))
 
     // No else
     val maybe: String? = "text"
     if val s = maybe {
-        printl(s)
+        print(s)
     }
-    if val s = maybe ?? None => printl(s ~ "!")
+    if val s = maybe ?? None => print(s ~ "!")
 
     // An if val in an else-if chain, and the same name in sibling branches
     val none: Int? = None
@@ -35,19 +35,19 @@ def main(): Unit {
     } else {
         0
     }
-    printl(value)
+    print(value)
 
     // A user type, a nested option, and the kinds without an operand
     val point: Point? = Point(1, 2)
-    if val p = point => printl(p.x + p.y)
+    if val p = point => print(p.x + p.y)
     val nested: (Int?)? = Some(None)
     if val inner = nested {
-        printl(inner)
-        printl(inner ?? 9)
+        print(inner)
+        print(inner ?? 9)
     }
     val nothing: Unit? = ()
     if val u = nothing {
-        printl(u)
+        print(u)
     }
 
     // Runs once per evaluation, in a loop
@@ -55,14 +55,14 @@ def main(): Unit {
     while i < 3 {
         val current: Int? = if i == 1 => None else i
         if val c = current {
-            printl(c)
+            print(c)
         } else {
-            printl("skipped")
+            print("skipped")
         }
         i += 1
     }
 
     // Its value is promoted like any other if's
     val joined = if val n = none => n else None
-    printl(joined)
+    print(joined)
 }

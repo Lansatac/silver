@@ -7,6 +7,6 @@ native def free(address: UInt64): Unit
 
 def main(): Unit {
     val address = malloc(16)
-    printl(address != 0)
+    print(address != 0)
     free(address)
 }

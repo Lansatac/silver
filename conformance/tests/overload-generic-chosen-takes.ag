@@ -19,5 +19,5 @@ def main(): Unit {
         wrap(1)
     }
     val none: Box<Int?> = id(wrap(None))
-    printl("{direct.v} {through.v} {method.v} {inArray[0].v} {inIf.v} {inBlock.v} {none.v}")
+    print("{direct.v} {through.v} {method.v} {inArray[0].v} {inIf.v} {inBlock.v} {none.v}")
 }

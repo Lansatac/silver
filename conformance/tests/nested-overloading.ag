@@ -28,51 +28,51 @@ def main(): Unit {
     }
     def f(xs: [Int]): String => "{length(xs)} ints"
     def f(x: Int?): String => if val v = x => "some {v}" else "none"
-    printl(f(1))
-    printl(f("a"))
-    printl(f(1, 2))
-    printl(f(true))
-    printl(f([1, 2, 3]))
-    printl(f(Some(4)))
-    printl(f(None))
+    print(f(1))
+    print(f("a"))
+    print(f(1, 2))
+    print(f(true))
+    print(f([1, 2, 3]))
+    print(f(Some(4)))
+    print(f(None))
 
     // As a value, an overloaded def is the one whose type is the expected one.
     val h: (String) -> String = f
-    printl(h("v"))
-    printl(apply(f, 7))
-    printl(apply(f, "w"))
+    print(h("v"))
+    print(apply(f, 7))
+    print(apply(f, "w"))
     val both: [(Int) -> String] = [f, f]
-    printl(both[0](9))
+    print(both[0](9))
 
     // A lambda uses the set too, and chooses at its own calls.
     val twice = (n: Int) => f(n) ~ " " ~ f("again")
-    printl(twice(1))
+    print(twice(1))
 
     // The closures outlive the function that made them, each with what it captured.
     val a = counters(10, "a")
     val b = counters(20, "b")
-    printl(a(1))
-    printl(b(2))
-    printl(pick(true)("p"))
-    printl(pick(false)("q"))
+    print(a(1))
+    print(b(2))
+    print(pick(true)("p"))
+    print(pick(false)("q"))
 
     // Sibling blocks have sets of their own.
     {
         def g(x: Int): Int => x + 1
         def g(x: Float): Float => x * 2.0
-        printl(g(1))
-        printl(g(1.5))
+        print(g(1))
+        print(g(1.5))
     }
     {
         def g(x: String): String => x ~ "!"
-        printl(g("hi"))
+        print(g("hi"))
     }
 
     // A literal takes the type of the one parameter it can.
     def small(x: UInt8): String => "UInt8 {x}"
     def small(x: Bool): String => "Bool {x}"
-    printl(small(200))
-    printl(small(true))
+    print(small(200))
+    print(small(true))
 
     // Nested inside another nested def, and recursive through its own name.
     def outer(n: Int): String {
@@ -80,11 +80,11 @@ def main(): Unit {
         def count(x: String): Int => 99
         "{count(n)} {count("abc")}"
     }
-    printl(outer(4))
+    print(outer(4))
 
     // Overloads that take a function.
     def run(g: (Int) -> Int): Int => g(3)
     def run(g: (Int, Int) -> Int): Int => g(3, 4)
-    printl(run((x: Int) => x * 2))
-    printl(run((x: Int, y: Int) => x + y))
+    print(run((x: Int) => x * 2))
+    print(run((x: Int, y: Int) => x + y))
 }

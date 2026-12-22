@@ -35,11 +35,11 @@ def opIndexAssign(c: Counts, name: String, count: Int): Counts {
 type Grid(rows: [[Int]])
 
 def opIndex(g: Grid, row: Int): [Int] {
-    printl("read row {row}")
+    print("read row {row}")
     g.rows[row]
 }
 def opIndexAssign(g: Grid, row: Int, value: [Int]): Grid {
-    printl("write row {row}")
+    print("write row {row}")
     mutable val rows = g.rows
     rows[row] = value
     Grid(rows)
@@ -48,54 +48,54 @@ def opIndexAssign(g: Grid, row: Int, value: [Int]): Grid {
 type Game(board: Window<Int>, turn: Int)
 
 def at(name: String, value: Int): Int {
-    printl("index {name}")
+    print("index {name}")
     value
 }
 
 def main(): Unit {
     mutable val w = Window([1, 2, 3, 4, 5], 1, 4)
-    printl(w[0])
+    print(w[0])
     w[1] = 30
     w[2] += 10
-    printl(w.items)
-    printl(w[1..3][0])
-    printl(length(w[1..]))
-    printl(w[..2][1])
+    print(w.items)
+    print(w[1..3][0])
+    print(length(w[1..]))
+    print(w[..2][1])
     (w[0], w[1]) = (w[1], w[0])
-    printl(w.items)
+    print(w.items)
 
     mutable val c = Counts([], [])
     c["a"] = 1
     c["b"] = 2
     c["a"] = 3
-    printl(c["a"])
-    printl(c["z"])
+    print(c["a"])
+    print(c["z"])
 
     // `g[y][x] = v` is `g = opIndexAssign(g, y, opIndexAssign(g[y], x, v))`.
     mutable val g = Grid([[1, 2], [3, 4]])
     g[at("y", 1)][at("x", 0)] = 30
-    printl(g.rows)
+    print(g.rows)
     g[at("y", 0)][at("x", 1)] += 5
-    printl(g.rows)
+    print(g.rows)
 
     // Fields and elements can be mixed along the path.
     mutable val game = Game(Window([0, 0, 0], 0, 3), 1)
     game.board[1] = 7
-    printl(game.board.items)
+    print(game.board.items)
     mutable val games = [game]
     games[0].board[2] = 9
     games[0].turn += 1
-    printl(games[0].board.items)
-    printl(games[0].turn)
+    print(games[0].board.items)
+    print(games[0].turn)
     mutable val nested = [[1, 2], [3]]
     nested[0][1] = 20
     nested[1] ~= [4]
-    printl(nested)
+    print(nested)
 
     // An array's versions, for where a function is wanted.
     val xs = [5, 6, 7]
-    printl(opIndex(xs, 1))
-    printl(xs.opIndex(1..3))
-    printl(xs.opIndexAssign(0, 50))
-    printl(xs)
+    print(opIndex(xs, 1))
+    print(xs.opIndex(1..3))
+    print(xs.opIndexAssign(0, 50))
+    print(xs)
 }

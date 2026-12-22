@@ -44,27 +44,27 @@ def bumpTwice(mutable c: Counter): Unit {
 def main(): Unit {
     mutable val counter = Counter(0)
     counter&.bump()
-    printl(counter.value)
-    printl(counter&.add(5))
-    printl(counter.value)
+    print(counter.value)
+    print(counter&.add(5))
+    print(counter.value)
 
     bumpTwice(&counter)
-    printl(counter.value)
+    print(counter.value)
 
     mutable val game = Game(Counter(10), "g")
     game.score&.bump()
-    printl(game.score&.add(2))
-    printl(game)
+    print(game.score&.add(2))
+    print(game)
 
     mutable val other = Counter(1)
     counter&.pour(&other)
-    printl(counter)
-    printl(other)
+    print(counter)
+    print(other)
 
     mutable val names = ["a"]
     names&.push("b")
-    printl(names)
+    print(names)
 
-    printl(tickTwice(&other))
-    printl(other)
+    print(tickTwice(&other))
+    print(other)
 }

@@ -23,7 +23,7 @@ def describe(x: Int?): String => match x {
 
 def show(x: Int?): Unit {
     val n = x ?? return
-    printl(n)
+    print(n)
 }
 
 def add(a: Int, b: Int): Int => a + b
@@ -40,17 +40,17 @@ def countdown(from: Int): Int {
 }
 
 def main(): Unit {
-    printl(choose([1, 2, 3], 2))
-    printl(total(["a", "", "bb", "cccc", "d"]))
-    printl(describe(None))
-    printl(describe(5))
+    print(choose([1, 2, 3], 2))
+    print(total(["a", "", "bb", "cccc", "d"]))
+    print(describe(None))
+    print(describe(5))
     show(None)
     show(7)
-    printl(nested(None, None))
-    printl(nested(None, 4))
-    printl(nested(2, None))
-    printl(countdown(3))
+    print(nested(None, None))
+    print(nested(None, 4))
+    print(nested(2, None))
+    print(countdown(3))
     val orNine = (x: Int?) => x ?? return 9
-    printl(orNine(None))
-    printl(orNine(2))
+    print(orNine(None))
+    print(orNine(2))
 }

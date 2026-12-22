@@ -5,5 +5,5 @@ val origin: Point = Point(0, 0)
 val moved: Point = origin with (x = 1)
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

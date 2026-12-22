@@ -6,6 +6,6 @@ type Loop(next: Ref<Loop?>)
 def main(): Unit {
     val start = Loop(Ref(None))
     start.next.set(Some(start))
-    printl("before")
-    printl(start)
+    print("before")
+    print(start)
 }

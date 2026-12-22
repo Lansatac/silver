@@ -26,7 +26,7 @@ def walk(w: Wide, n: Int): Int {
 }
 
 def main(): Unit {
-    printl(walk(zero(), 38000))
+    print(walk(zero(), 38000))
 
     // A local read in a loop it was declared outside outlives the locals declared after its
     // last read in the body.
@@ -39,7 +39,7 @@ def main(): Unit {
         sum += fresh.a1
         i += 1
     }
-    printl(sum)
+    print(sum)
 
     // Locals in the two arms of an `if`, and in blocks one after another, are never live together.
     mutable val j = 0
@@ -59,7 +59,7 @@ def main(): Unit {
             val inner = picked with (a5 = first * 2)
             inner.a5 + picked.a4
         }
-        printl("{first} {second}")
+        print("{first} {second}")
         j += 1
     }
 }

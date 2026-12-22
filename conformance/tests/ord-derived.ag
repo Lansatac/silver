@@ -53,16 +53,16 @@ type Trio(a: Int, b: Int, c: Fuse)
 def compare(a: Trio, b: Trio): Ordering => derivedCompare(a, b)
 conform Trio: Ord
 
-def show(a: Shape, b: Shape): Unit => printl("{compare(a, b)} {compare(b, a)}")
+def show(a: Shape, b: Shape): Unit => print("{compare(a, b)} {compare(b, a)}")
 def tree(value: Int): Tree => Node(Leaf, value, Leaf)
 
 def main(): Unit {
-    printl(Jack < Ace)
-    printl(Two >= Three)
-    printl(compare(Ace, Ace))
-    printl(Card(Jack, Heart) < Card(Ace, Club))
-    printl(Card(Jack, Heart) > Card(Jack, Club))
-    printl([Jack, Two] < [Jack, Three])
+    print(Jack < Ace)
+    print(Two >= Three)
+    print(compare(Ace, Ace))
+    print(Card(Jack, Heart) < Card(Ace, Club))
+    print(Card(Jack, Heart) > Card(Jack, Club))
+    print([Jack, Two] < [Jack, Three])
 
     show(Dot, Dot)
     show(Dot, Circle(1))
@@ -73,26 +73,26 @@ def main(): Unit {
     show(Card(Ace, Heart), Backwards(0))
     show(Backwards(1), Backwards(2))
 
-    printl(tree(1) < Node(Leaf, 1, tree(0)))
-    printl(compare(tree(2), tree(1)))
-    printl(compare(Node(tree(1), 5, Leaf), Node(tree(1), 5, Leaf)))
-    printl(Leaf < tree(0))
+    print(tree(1) < Node(Leaf, 1, tree(0)))
+    print(compare(tree(2), tree(1)))
+    print(compare(Node(tree(1), 5, Leaf), Node(tree(1), 5, Leaf)))
+    print(Leaf < tree(0))
 
-    printl(Pair(1, "b") < Pair(1, "c"))
-    printl(compare(Pair(Ace, 2.0), Pair(Jack, 9.0)))
-    printl(compare(Pair(Pair(1, 2), [Two]), Pair(Pair(1, 2), [Two, Two])))
-    printl(compare(Nothing, Nothing))
-    printl(Versioned(2, "x") < Versioned(10, ""))
-    printl(compare(Versioned(1, "ab"), Versioned(1, "c")))
+    print(Pair(1, "b") < Pair(1, "c"))
+    print(compare(Pair(Ace, 2.0), Pair(Jack, 9.0)))
+    print(compare(Pair(Pair(1, 2), [Two]), Pair(Pair(1, 2), [Two, Two])))
+    print(compare(Nothing, Nothing))
+    print(Versioned(2, "x") < Versioned(10, ""))
+    print(compare(Versioned(1, "ab"), Versioned(1, "c")))
 
     // The first field that differs decides, and the fields after it aren't compared.
-    printl(compare(Trio(1, 2, Fuse(3)), Trio(1, 9, Fuse(0))))
+    print(compare(Trio(1, 2, Fuse(3)), Trio(1, 9, Fuse(0))))
     // Each side is evaluated once.
     val made: Ref<Int> = Ref(0)
     def make(n: Int): Int {
         made.set(made.get() + 1)
         n
     }
-    printl(derivedCompare(Trio(make(1), make(1), Fuse(0)), Trio(make(1), make(2), Fuse(0))))
-    printl(made.get())
+    print(derivedCompare(Trio(make(1), make(1), Fuse(0)), Trio(make(1), make(2), Fuse(0))))
+    print(made.get())
 }

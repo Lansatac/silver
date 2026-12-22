@@ -38,7 +38,7 @@ def main(): Unit {
     val bytes: [UInt8] = [b1, b2, c1, c2, w1, w2]
     val singles: [Float32] = [d1, d2]
     val ints: [Int] = [e1, e2, g1, g2]
-    printl("{floats} {bytes} {singles} {ints}")
+    print("{floats} {bytes} {singles} {ints}")
 
     val h1 = shl(small, 2)
     val h2 = small << 2
@@ -46,10 +46,10 @@ def main(): Unit {
     val k2 = 1 >> small
     val shifted: [UInt8] = [h1, h2]
     val counted: [Int] = [k1, k2]
-    printl("{shifted} {counted}")
+    print("{shifted} {counted}")
 
-    printl("{eq(m, 2)} {m == 2} {eq(n, m)} {n == m} {eq(Some(1), None)} {Some(1) == None} {eq(small, 3)} {small != 3}")
-    printl("{lt(small, 2)} {small < 2} {lt(1, 2.5)} {1 < 2.5} {lt(f32, 2)} {f32 >= 2}")
+    print("{eq(m, 2)} {m == 2} {eq(n, m)} {n == m} {eq(Some(1), None)} {Some(1) == None} {eq(small, 3)} {small != 3}")
+    print("{lt(small, 2)} {small < 2} {lt(1, 2.5)} {1 < 2.5} {lt(f32, 2)} {f32 >= 2}")
 
     val l1 = concat([1], [2.5])
     val l2 = [1] ~ [2.5]
@@ -60,7 +60,7 @@ def main(): Unit {
     val floatArrays: [[Float]] = [l1, l2]
     val byteArrays: [[UInt8]] = [l3, l4]
     val strings: [String] = [s1, s2]
-    printl("{floatArrays} {byteArrays} {strings}")
+    print("{floatArrays} {byteArrays} {strings}")
 
     val o1 = orValue(Some(1), small)
     val o2 = Some(1) ?? small
@@ -76,5 +76,5 @@ def main(): Unit {
     val options: [Int?] = [p1, p2, r1, r2]
     val values: [Int] = [q1, q2]
     val mixed: [Float] = [t1, t2]
-    printl("{fallbacks} {options} {values} {mixed}")
+    print("{fallbacks} {options} {values} {mixed}")
 }

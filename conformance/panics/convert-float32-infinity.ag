@@ -2,6 +2,6 @@
 // conversion of that infinity that does.
 def main(): Unit {
     val big = Float32(1e300)
-    printl(big)
-    printl(UInt64(big))
+    print(big)
+    print(UInt64(big))
 }

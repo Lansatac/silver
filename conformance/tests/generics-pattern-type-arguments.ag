@@ -27,17 +27,17 @@ def both(p: Pair<Held, Outcome<UInt8>>): String => match p {
 def pair(h: Held, o: Outcome<UInt8>): Pair<Held, Outcome<UInt8>> => Pair(h, o)
 
 def main(): Unit {
-    printl(describe(Box(1)))
-    printl(describe(Box("s")))
-    printl(describe(Box<[Int]>([2, 3])))
-    printl(total(Done(4)))
-    printl(total(Failed("no")))
-    printl(both(pair(Box(5), Done(255))))
-    printl(both(pair(Box("t"), Done(6))))
-    printl(both(pair(Box(7), Failed("failed"))))
-    printl(both(pair(Box(8), Done(9))))
-    match Box<UInt8>(200) { Box<UInt8>(n) => printl(n + 50) }
+    print(describe(Box(1)))
+    print(describe(Box("s")))
+    print(describe(Box<[Int]>([2, 3])))
+    print(total(Done(4)))
+    print(total(Failed("no")))
+    print(both(pair(Box(5), Done(255))))
+    print(both(pair(Box("t"), Done(6))))
+    print(both(pair(Box(7), Failed("failed"))))
+    print(both(pair(Box(8), Done(9))))
+    match Box<UInt8>(200) { Box<UInt8>(n) => print(n + 50) }
     val held: Held = Box("u")
-    if held is Box<String>(s) => printl(s) else printl("not a string")
-    if held is Box<Int>(n) => printl(n) else printl("not an int")
+    if held is Box<String>(s) => print(s) else print("not a string")
+    if held is Box<Int>(n) => print(n) else print("not an int")
 }

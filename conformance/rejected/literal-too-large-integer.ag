@@ -2,5 +2,5 @@
 def h(x: Int8): String => "Int8"
 
 def main(): Unit {
-    printl(h(99999999999999999999))
+    print(h(99999999999999999999))
 }

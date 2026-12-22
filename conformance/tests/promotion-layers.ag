@@ -7,8 +7,8 @@ def main(): Unit {
     val a: (Int?)? = 1
     val b: Int? ! Oops = 1
     val c: (Int?)? ! Oops = 3
-    printl(a)
-    printl(b)
-    printl(wrapped())
-    printl(c)
+    print(a)
+    print(b)
+    print(wrapped())
+    print(c)
 }

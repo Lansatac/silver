@@ -4,5 +4,5 @@ def compare(a: Action, b: Action): Ordering => derivedCompare(a, b)
 conform Action: Ord
 
 def main(): Unit {
-    printl("unreached")
+    print("unreached")
 }

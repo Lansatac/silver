@@ -40,30 +40,30 @@ def m(x: M): String => match x {
 }
 
 def main(): Unit {
-    printl(h(300))
-    printl(h(-129))
-    printl(g(300))
-    printl(u(200))
-    printl(u(-1))
-    printl(u(300))
-    printl(k(1e40))
-    printl(h(99999999999999999999))
-    printl(w(1))
-    printl(w(300))
+    print(h(300))
+    print(h(-129))
+    print(g(300))
+    print(u(200))
+    print(u(-1))
+    print(u(300))
+    print(k(1e40))
+    print(h(99999999999999999999))
+    print(w(1))
+    print(w(300))
 
     // Wrapping a literal doesn't change the function it chooses.
     val c = true
-    printl(h(id(1)))
-    printl(h(if c => 1 else 2))
-    printl(h({ 1 }))
-    printl(h((1)))
-    printl(h(id(300)))
+    print(h(id(1)))
+    print(h(if c => 1 else 2))
+    print(h({ 1 }))
+    print(h((1)))
+    print(h(id(300)))
     // Only the literals that are its value are read, not one in a condition or an inner call.
     val fl = 2.0
-    printl(h(if fl == 1 => 1 else 2))
-    printl(h(pick(big(1), 2)))
-    printl(h(pickf(1, 2)))
-    printl(h(pick8(1, 300)))
+    print(h(if fl == 1 => 1 else 2))
+    print(h(pick(big(1), 2)))
+    print(h(pickf(1, 2)))
+    print(h(pick8(1, 300)))
 
     val a: S = 1
     val b: S? = 2
@@ -71,16 +71,16 @@ def main(): Unit {
     val p: M = 1
     val q: M = 300
     val r: M = -129
-    printl(s(a))
-    printl(s(b!))
-    printl(n(t))
-    printl(m(p))
-    printl(m(q))
-    printl(m(r))
+    print(s(a))
+    print(s(b!))
+    print(n(t))
+    print(m(p))
+    print(m(q))
+    print(m(r))
 
     // A float literal goes into a sum's float member inside an option or error union too.
     val f: F? = 1.5
     val e: F ! E = 2.5
-    printl(f!)
-    printl(e!)
+    print(f!)
+    print(e!)
 }

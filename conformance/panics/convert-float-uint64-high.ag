@@ -1,1 +1,1 @@
-def main(): Unit => printl(UInt64(18446744073709551616.0))
+def main(): Unit => print(UInt64(18446744073709551616.0))

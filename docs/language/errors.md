@@ -186,9 +186,9 @@ These work on an error union as they do on an option, and drop the error:
 
 ```silver
 match factorial(n) {
-    Ok(value) => printl(value)
-    Error(Negative) => printl("not defined below zero")
-    Error(Overflow) => printl("too large for an Int")
+    Ok(value) => print(value)
+    Error(Negative) => print("not defined below zero")
+    Error(Overflow) => print("too large for an Int")
 }
 ```
 
@@ -199,10 +199,10 @@ A pattern inside `Error(...)` can name a member of a declared sum that the list 
 ```silver
 match port(path) {
     Ok(number) => listen(number)
-    Error(Empty) => printl("the setting is empty")
-    Error(BadDigit(at)) => printl("not a digit at {at}")
-    Error(TooLarge) => printl("too large")
-    Error(Missing(key)) => printl("no {key}")
+    Error(Empty) => print("the setting is empty")
+    Error(BadDigit(at)) => print("not a digit at {at}")
+    Error(TooLarge) => print("too large")
+    Error(Missing(key)) => print("no {key}")
 }
 ```
 
@@ -260,7 +260,7 @@ Each member prints as a message, so an `IoError` that reaches `main` reads as a 
 
 ```silver
 def main(): Unit ! IoError {
-    printl(readFile("settings.conf")?)
+    print(readFile("settings.conf")?)
 }
 ```
 
@@ -274,10 +274,10 @@ A function returns only the members it can produce, so a `match` on its result l
 def read(): String? ! NotUtf8 | InputFailed
 
 match read() {
-    Ok(Some(line)) => printl(line)
-    Ok(None) => printl("the end")
-    Error(NotUtf8) => printl("that line wasn't text")
-    Error(InputFailed(reason)) => printl("can't read input: {reason}")
+    Ok(Some(line)) => print(line)
+    Ok(None) => print("the end")
+    Error(NotUtf8) => print("that line wasn't text")
+    Error(InputFailed(reason)) => print("can't read input: {reason}")
 }
 ```
 

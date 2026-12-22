@@ -29,73 +29,73 @@ def counter(start: Int): ((Int) -> Int, (Int) -> Int) {
 }
 
 def main(): Unit {
-    printl("named functions")
-    printl(increment == increment)
-    printl(increment != increment)
+    print("named functions")
+    print(increment == increment)
+    print(increment != increment)
     val inc: (Int) -> Int = increment
-    printl(inc == increment)
+    print(inc == increment)
     val ident: (Int) -> Int = identity
     val ident2: (Int) -> Int = identity
     val identString: (String) -> String = identity
-    printl(ident == ident2)
-    printl(identString == identity<String>)
+    print(ident == ident2)
+    print(identString == identity<String>)
     val showInt: (Int) -> String = show
     val showInt2: (Int) -> String = show
-    printl(showInt == showInt2)
-    printl(Point == Point)
-    printl(sqrt == sqrt)
-    printl(area == areaFunction())
+    print(showInt == showInt2)
+    print(Point == Point)
+    print(sqrt == sqrt)
+    print(area == areaFunction())
 
-    printl("lambdas")
+    print("lambdas")
     val f = adder(1)
-    printl(f == f)
-    printl(adder(1) == adder(1))
-    printl(adder(1) == adder(2))
-    printl(adder(1) != adder(2))
-    printl(twice(increment) == twice(increment))
-    printl(twice(twice(inc)) == twice(twice(inc)))
-    printl(twice(inc) == twice(f))
-    printl(constant(1) == constant(1))
-    printl(constant("a") == constant("b"))
-    printl(scaled(2) == scaled(2))
-    printl(scaled(2) == scaled(3))
+    print(f == f)
+    print(adder(1) == adder(1))
+    print(adder(1) == adder(2))
+    print(adder(1) != adder(2))
+    print(twice(increment) == twice(increment))
+    print(twice(twice(inc)) == twice(twice(inc)))
+    print(twice(inc) == twice(f))
+    print(constant(1) == constant(1))
+    print(constant("a") == constant("b"))
+    print(scaled(2) == scaled(2))
+    print(scaled(2) == scaled(3))
     val noCaptures = (x: Int) => x
     val noCaptures2 = (x: Int) => x
-    printl(noCaptures == noCaptures)
-    printl(noCaptures == noCaptures2)
-    printl(inc == noCaptures)
+    print(noCaptures == noCaptures)
+    print(noCaptures == noCaptures2)
+    print(inc == noCaptures)
 
-    printl("nested defs")
+    print("nested defs")
     val (a, b) = counter(3)
     val (c, _) = counter(4)
     val (d, _) = counter(3)
-    printl(a == b)
-    printl(a == c)
-    printl(a == d)
+    print(a == b)
+    print(a == c)
+    print(a == d)
 
-    printl("one lambda in a loop")
+    print("one lambda in a loop")
     mutable val made: [() -> Int] = []
     for i in 0..3 { made ~= [() => i] }
-    printl(made[0] == made[1])
-    printl(made[2] == made[2])
+    print(made[0] == made[1])
+    print(made[2] == made[2])
 
-    printl("captures that are compared their own way")
+    print("captures that are compared their own way")
     val cell = Ref(0)
     val reads = () => get(cell)
     val readsOther = { val other = Ref(0); () => get(other) }
-    printl(reads == reads)
-    printl(reads == readsOther)
+    print(reads == reads)
+    print(reads == readsOther)
     val nan = 0.0 / 0.0
     val withNan = () => nan
-    printl(withNan == withNan)
+    print(withNan == withNan)
 
-    printl("inside other values")
-    printl(Click(inc) == Click(inc))
-    printl(Click(inc) == Click(f))
-    printl(Click(inc) == Ignore)
-    printl(Listener("a", adder(1)) == Listener("a", adder(1)))
-    printl(Listener("a", adder(1)) == Listener("a", adder(2)))
-    printl([inc, f] == [inc, f])
-    printl(Some(inc) == None)
-    printl((inc, 1) == (inc, 1))
+    print("inside other values")
+    print(Click(inc) == Click(inc))
+    print(Click(inc) == Click(f))
+    print(Click(inc) == Ignore)
+    print(Listener("a", adder(1)) == Listener("a", adder(1)))
+    print(Listener("a", adder(1)) == Listener("a", adder(2)))
+    print([inc, f] == [inc, f])
+    print(Some(inc) == None)
+    print((inc, 1) == (inc, 1))
 }

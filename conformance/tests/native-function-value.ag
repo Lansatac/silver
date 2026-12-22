@@ -4,6 +4,6 @@ def apply(f: (Float) -> Float, x: Float): Float => f(x)
 
 def main(): Unit {
     val f: (Float) -> Float = sqrt
-    printl(f(16.0))
-    printl(apply(sqrt, 9.0))
+    print(f(16.0))
+    print(apply(sqrt, 9.0))
 }

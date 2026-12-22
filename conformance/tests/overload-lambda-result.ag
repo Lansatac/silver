@@ -31,23 +31,23 @@ def main(): Unit {
     val bytes: [UInt8] = [4, 5]
 
     // Chosen by what the lambda makes the call.
-    printl(wide(mp(xs, x => x + 1)))
-    printl(wide(mp(bytes, x => x)))
-    printl(wide(app(n, x => x)))
-    printl(wide(app2(x => same(id(1), x), 300)))
-    printl(show(one(1, x => x + 1)))
-    printl(show(one(1, x => "a")))
-    printl(xs.mp(x => x * 2).wide())
+    print(wide(mp(xs, x => x + 1)))
+    print(wide(mp(bytes, x => x)))
+    print(wide(app(n, x => x)))
+    print(wide(app2(x => same(id(1), x), 300)))
+    print(show(one(1, x => x + 1)))
+    print(show(one(1, x => "a")))
+    print(xs.mp(x => x * 2).wide())
 
     // Where a type is expected, it's passed in as before.
     val small: [UInt8] = mp(xs, x => 1)
-    printl(wide(small))
-    printl(u8(mp(xs, x => 1)))
+    print(wide(small))
+    print(u8(mp(xs, x => 1)))
 
     // A literal's steps count through a generic call.
-    printl(wide(1))
-    printl(wide(id(1)))
-    printl(wide(id(id(1))))
-    printl(wide(id([1])))
-    printl(wide(two(1, 2)))
+    print(wide(1))
+    print(wide(id(1)))
+    print(wide(id(id(1))))
+    print(wide(id([1])))
+    print(wide(two(1, 2)))
 }

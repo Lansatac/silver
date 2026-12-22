@@ -7,5 +7,5 @@ def double(x: Int): Int => x * 2
 def main(): Unit {
     mutable val xs = [1, 2]
     xs&.map(double)
-    printl(xs)
+    print(xs)
 }

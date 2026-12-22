@@ -30,5 +30,5 @@ def main(): Unit {
         val got = pick(one(i, 3), i, 30000)
         if total(got[0].left) != 3 * i + 3 || total(got[0].right) != 9 + 9 * i { wrong += 1 }
     }
-    printl(wrong)
+    print(wrong)
 }

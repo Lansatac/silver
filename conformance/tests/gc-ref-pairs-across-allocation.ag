@@ -24,5 +24,5 @@ def main(): Unit {
         val got = pick(one(i), i, 40000)
         if got[0].a.get() != i || got[0].b.get() != i + 1 { wrong += 1 }
     }
-    printl(wrong)
+    print(wrong)
 }

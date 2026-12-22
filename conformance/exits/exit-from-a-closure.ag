@@ -2,7 +2,7 @@ import lang.process
 
 def main(): Unit {
     val stop = (code: UInt8) => exit(code)
-    printl("one")
+    print("one")
     stop(42)
-    printl("never")
+    print("never")
 }

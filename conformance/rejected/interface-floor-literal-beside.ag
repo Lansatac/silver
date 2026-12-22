@@ -10,5 +10,5 @@ conform<T> [T]: Indexed<T>
 def weighted(xs: [Int]): (Float, Range<Int>) => (1, xs)
 
 def main(): Unit {
-    printl(weighted([1]))
+    print(weighted([1]))
 }

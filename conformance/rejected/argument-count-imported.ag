@@ -1,5 +1,5 @@
 import range_support
 
 def main(): Unit {
-    printl("a".repeat(1, 2))
+    print("a".repeat(1, 2))
 }

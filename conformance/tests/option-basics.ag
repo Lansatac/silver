@@ -8,8 +8,8 @@ def wrapped(x: Int): Int? => x
 def nothing(): Int? { return None }
 def nested(): (Int?)? => None
 def takes(x: Int?, y: Float?): Unit {
-    printl(x)
-    printl(y)
+    print(x)
+    print(y)
 }
 
 def main(): Unit {
@@ -21,46 +21,46 @@ def main(): Unit {
     val e: Bool? = true
     val f: String? = "text"
     val g: Unit? = ()
-    printl(a)
-    printl(b)
-    printl(c)
-    printl(d)
-    printl(e)
-    printl(f)
-    printl(g)
+    print(a)
+    print(b)
+    print(c)
+    print(d)
+    print(e)
+    print(f)
+    print(g)
 
     // No collapsing
     val none1: (Int?)? = None
     val none2: (Int?)? = Some(None)
     val some2: (Int?)? = Some(Some(1))
-    printl(none1)
-    printl(none2)
-    printl(some2)
-    printl(Some(Some(1)))
-    printl(nested())
+    print(none1)
+    print(none2)
+    print(some2)
+    print(Some(Some(1)))
+    print(nested())
 
     // Arguments, returns, fields and assignment all promote
     takes(1, 2)
     takes(None, None)
-    printl(pick(true))
-    printl(pick(false))
-    printl(wrapped(3))
-    printl(nothing())
-    printl(Box(1, "one"))
-    printl(Box(None, None))
-    printl(Link(1, Link(2, None)))
+    print(pick(true))
+    print(pick(false))
+    print(wrapped(3))
+    print(nothing())
+    print(Box(1, "one"))
+    print(Box(None, None))
+    print(Link(1, Link(2, None)))
 
     mutable val m: Int? = 1
     m = None
-    printl(m)
+    print(m)
     m = 2
-    printl(m)
+    print(m)
     m = Some(3)
-    printl(m)
+    print(m)
 
     mutable val box = Box(None, None)
     box.value = 4
-    printl(box)
+    print(box)
 
     // Arms and block values, with and without an annotation
     val arm1 = if a == None => Some(1) else None
@@ -70,21 +70,21 @@ def main(): Unit {
     val arm5: UInt8? = { val unused = 1; 9 }
     val arm6: Unit? = { val unused = 1 }
     val arm7: Unit? = if a == None { val unused = 1 }
-    printl(arm1)
-    printl(arm2)
-    printl(arm3)
-    printl(arm4)
-    printl(arm5)
-    printl(arm6)
-    printl(arm7)
+    print(arm1)
+    print(arm2)
+    print(arm3)
+    print(arm4)
+    print(arm5)
+    print(arm6)
+    print(arm7)
 
     // Strings and holes format the same way
-    printl("{a} and {none1} and {Box(1, None)}")
-    printl(String(Some("x")))
-    printl(String(m))
-    print(m)
-    printl("")
-    printl(Some(()))
-    printl(Some(limit))
-    printl(Some(1.5))
+    print("{a} and {none1} and {Box(1, None)}")
+    print(String(Some("x")))
+    print(String(m))
+    write(m)
+    print("")
+    print(Some(()))
+    print(Some(limit))
+    print(Some(1.5))
 }

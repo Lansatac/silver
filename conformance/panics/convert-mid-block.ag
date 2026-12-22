@@ -1,4 +1,4 @@
-def note(x: Int): Unit => printl(x)
+def note(x: Int): Unit => print(x)
 
 def main(): Unit {
     val big = 300

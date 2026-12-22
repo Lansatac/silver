@@ -38,10 +38,10 @@ def tested(c: Bool): Int {
 }
 
 def main(): Unit {
-    printl(field(true))
-    printl(forced(true))
-    printl(propagated(true))
-    printl(indexed(true))
-    printl(destructured(true))
-    printl(tested(true))
+    print(field(true))
+    print(forced(true))
+    print(propagated(true))
+    print(indexed(true))
+    print(destructured(true))
+    print(tested(true))
 }

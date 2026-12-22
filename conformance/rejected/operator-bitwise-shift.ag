@@ -5,5 +5,5 @@ def opShl(a: Flags, b: Flags): Flags => Flags(a.bits << b.bits)
 def main(): Unit {
     val f = Flags(1)
     val n = 2
-    printl((f << n).bits)
+    print((f << n).bits)
 }

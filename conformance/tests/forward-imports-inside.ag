@@ -2,7 +2,7 @@
 import forward_support.together
 
 def main(): Unit {
-    printl(firsts())
-    printl(first([1, 2]))
-    printl(front(Bag(6)))
+    print(firsts())
+    print(first([1, 2]))
+    print(front(Bag(6)))
 }

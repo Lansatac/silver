@@ -15,7 +15,7 @@ A file can start with a shebang line, which is skipped, so a script can be made 
 
 ```silver
 #!/usr/bin/env silver
-def main(): Unit => printl("hi")
+def main(): Unit => print("hi")
 ```
 
 Only the very start of the file counts: `#!` anywhere else is an error.

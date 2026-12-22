@@ -1,5 +1,5 @@
 def noisy(name: String): Int {
-    printl(name)
+    print(name)
     return 1
 }
 
@@ -11,7 +11,7 @@ def firstTwo(): String? {
 
 def stopsEarly(x: Int?): Unit? {
     _ = x?
-    printl("present")
+    print("present")
     ()
 }
 
@@ -31,18 +31,18 @@ def main(): Unit {
     _ = if true => None else None
     val _: UInt8 = 255
 
-    printl(firstTwo())
-    printl(stopsEarly(1))
-    printl(stopsEarly(None))
+    print(firstTwo())
+    print(stopsEarly(1))
+    print(stopsEarly(None))
 
     // In an option binding, only the tag matters.
     val some: Int? = 1
     val none: Int? = None
-    printl(if val _ = some => "some" else "none")
-    printl(if val _ = none => "some" else "none")
+    print(if val _ = some => "some" else "none")
+    print(if val _ = none => "some" else "none")
     mutable val lines = 0
     while val _ = read()! {
         lines += 1
     }
-    printl(lines)
+    print(lines)
 }

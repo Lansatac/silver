@@ -13,5 +13,5 @@ def reset(mutable c: Counter): Int {
 def main(): Unit {
     mutable val game = Game(Counter(1), Counter(2))
     game.best&.added(game.score&.reset())
-    printl(game)
+    print(game)
 }

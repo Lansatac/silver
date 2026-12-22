@@ -12,5 +12,5 @@ type Missing
 def found(xs: [Int]): Range<Int> ! Missing => Error(Missing)
 
 def main(): Unit {
-    printl(found([1]))
+    print(found([1]))
 }

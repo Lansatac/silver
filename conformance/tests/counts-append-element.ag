@@ -14,7 +14,7 @@ def main(): Unit {
         lists[n % 2] ~= [n]
         lists[n % 2][0] += n
     }
-    printl("{lists} {elementCopies() - start}")
+    print("{lists} {elementCopies() - start}")
 
     mutable val game = Game([[0], [0]], [Player([0], "a"), Player([0], "b")])
     for n in 1..6 {
@@ -23,5 +23,5 @@ def main(): Unit {
         game.players[n % 2].hole ~= [n]
         game.players[n % 2].hole[0] += n
     }
-    printl("{game} {elementCopies() - start}")
+    print("{game} {elementCopies() - start}")
 }

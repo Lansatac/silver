@@ -4,6 +4,6 @@ type Oops(n: Int)
 def opString(o: Oops): String => "oops {o.n}"
 
 def main(): Unit ! Oops {
-    printl("before")
+    print("before")
     fail Oops(1)
 }

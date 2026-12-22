@@ -1,6 +1,6 @@
 def main(args: [String]): Unit {
-    printl(length(args))
+    print(length(args))
     for argument in args {
-        printl("[{argument}]")
+        print("[{argument}]")
     }
 }

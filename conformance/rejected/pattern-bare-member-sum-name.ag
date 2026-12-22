@@ -6,5 +6,5 @@ def describe(s: Shape): String => match s {
 }
 
 def main(): Unit {
-    printl(describe(Dot))
+    print(describe(Dot))
 }

@@ -19,16 +19,16 @@ def first(present: Bool): Int? {
 def main(): Unit {
     val b = true
     val c: Int = (if b => found(3, true) else none())!
-    printl(c)
+    print(c)
     val m: [Int] = (match b {
         true => { found([5], true) }
         false => none()
     })!
-    printl(m)
-    printl(doubled(true))
-    printl(doubled(false))
-    printl(first(true))
-    printl(first(false))
+    print(m)
+    print(doubled(true))
+    print(doubled(false))
+    print(first(true))
+    print(first(false))
     val inner: Int? = zero()!
-    printl(inner)
+    print(inner)
 }

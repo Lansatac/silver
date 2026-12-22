@@ -31,5 +31,5 @@ def main(): Unit {
     for round in 0..4 {
         if walk(15, 3000000000) != 32768 * 97 { wrong += 1 }
     }
-    printl(wrong)
+    print(wrong)
 }

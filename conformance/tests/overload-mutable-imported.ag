@@ -6,10 +6,10 @@ import mutable_overload_support.inplace : step
 
 def main(): Unit {
     mutable val c = Counter(0)
-    printl(c.step())
-    printl(c&.step())
-    printl(step(&c))
-    printl(step(c))
-    printl(mutable_overload_support.both.step(c))
-    printl(c)
+    print(c.step())
+    print(c&.step())
+    print(step(&c))
+    print(step(c))
+    print(mutable_overload_support.both.step(c))
+    print(c)
 }

@@ -4,5 +4,5 @@ import forward_support.kit : measure, Parcel, Sized
 conform Parcel: Sized
 
 def main(): Unit {
-    printl(measure(Parcel(2)))
+    print(measure(Parcel(2)))
 }

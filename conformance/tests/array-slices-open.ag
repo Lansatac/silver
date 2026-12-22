@@ -1,38 +1,38 @@
 // A slice can leave out a bound: `xs[a..]` runs to the end, and `xs[..b]` starts at 0.
 
 def made(): [Int] {
-    printl("made once")
+    print("made once")
     [1, 2, 3, 4]
 }
 
 def main(): Unit {
     val xs = [10, 20, 30, 40]
-    printl(xs[1..])
-    printl(xs[..2])
-    printl(xs[0..])
-    printl(xs[4..])
-    printl(xs[..0])
-    printl(xs[..4])
-    printl(xs[length(xs) - 1..])
-    printl(xs[..length(xs) - 1])
+    print(xs[1..])
+    print(xs[..2])
+    print(xs[0..])
+    print(xs[4..])
+    print(xs[..0])
+    print(xs[..4])
+    print(xs[length(xs) - 1..])
+    print(xs[..length(xs) - 1])
 
     // A bound of another integer type is converted first.
     val i: UInt8 = 2
-    printl(xs[Int(i)..])
-    printl(xs[..Int(i)])
+    print(xs[Int(i)..])
+    print(xs[..Int(i)])
 
     // The array is evaluated once, even though the end is its length.
-    printl(made()[2..])
+    print(made()[2..])
 
     // Chained, and on a literal.
-    printl(xs[1..][..2])
-    printl([1, 2, 3][1..])
+    print(xs[1..][..2])
+    print([1, 2, 3][1..])
 
     // Dropping the first element until nothing is left.
     mutable val rest = xs
     while length(rest) > 0 {
-        print(rest[0])
+        write(rest[0])
         rest = rest[1..]
     }
-    printl("")
+    print("")
 }

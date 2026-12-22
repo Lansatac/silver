@@ -2,5 +2,5 @@
 type Planet(mass: Float, radius: Float) = Earth(5.97e24, 6.37e6) | Comet(mass: Float, tail: Float)
 
 def main(): Unit {
-    printl(Earth.mass)
+    print(Earth.mass)
 }

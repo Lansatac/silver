@@ -5,9 +5,9 @@ native def pow(base: Float, exponent: Float): Float
 def apply(f: (Float) -> Float, x: Float): Float => f(x)
 
 def main(): Unit {
-    printl(apply(sqrt, 16.0))
+    print(apply(sqrt, 16.0))
     val raise = pow
-    printl(raise(2.0, 10.0))
+    print(raise(2.0, 10.0))
     val roots = [sqrt, exp]
-    printl(roots[0](81.0))
+    print(roots[0](81.0))
 }

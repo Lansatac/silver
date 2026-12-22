@@ -2,5 +2,5 @@
 type Row(cells: [Int]) = Top([1, 2]) | Bottom([3])
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

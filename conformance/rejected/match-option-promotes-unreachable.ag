@@ -8,5 +8,5 @@ def name(s: Suit?): String => match s {
 }
 
 def main(): Unit {
-    printl(name(Heart))
+    print(name(Heart))
 }

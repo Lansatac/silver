@@ -26,7 +26,7 @@ def next(c: Countdown): (Int, Countdown)? =>
 
 conform Countdown: Range<Int>
 
-for n in Countdown(3) { printl(n) }     // 3 2 1
+for n in Countdown(3) { print(n) }     // 3 2 1
 ```
 
 - Stepping never changes a range value. A range that keeps its state in a field gives the same item when the same value is stepped again. One whose state is outside it, as a range over input is, gives a new item each time, and can be consumed once.

@@ -9,13 +9,13 @@ type Missing(path: String)
 
 def port(text: String): Int ! JsonError | Missing {
     val config = parse(text)?
-    printl(config["server"]["name"].asString() ?? "unnamed")
+    print(config["server"]["name"].asString() ?? "unnamed")
     config["server"]["port"].asInt() ?? fail Missing("server.port")
 }
 
 val doc: [String: Json] = ["name": "x", "sizes": [1, 2.5]]
-printl(write(doc)!)          // {"name":"x","sizes":[1,2.5]}
-printl(pretty(doc)!)
+print(write(doc)!)          // {"name":"x","sizes":[1,2.5]}
+print(pretty(doc)!)
 ```
 
 ## The value

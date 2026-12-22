@@ -3,5 +3,5 @@ def g(x: Int8): String => "Int8"
 def g(x: Int16): String => "Int16"
 
 def main(): Unit {
-    printl(g(1))
+    print(g(1))
 }

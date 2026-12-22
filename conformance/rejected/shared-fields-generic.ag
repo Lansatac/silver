@@ -2,5 +2,5 @@
 type Tagged<T>(tag: Int) = First(1) | Second(2)
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

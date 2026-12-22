@@ -14,7 +14,7 @@ A type carries at most one `?`. A nested option is written with parentheses, `(I
 
 `T` promotes to `T?`, never the reverse. When a literal is checked against `T?`, it adapts to `T` first, so `val limit: UInt8? = 255` works, and `Some(255)` checks its argument against `UInt8`.
 
-`None` needs a type from context. It works with `if` arms, so `if c => Some(1) else None` is an `Int?`, and `if c => 1 else None` is too. `val x = None`, `printl(None)` and `None == None` are errors because nothing supplies a type.
+`None` needs a type from context. It works with `if` arms, so `if c => Some(1) else None` is an `Int?`, and `if c => 1 else None` is too. `val x = None`, `print(None)` and `None == None` are errors because nothing supplies a type.
 
 Nothing collapses. `Some(None)` is distinct from `None`, and `(Int?)?` is distinct from `Int?`.
 
@@ -92,7 +92,7 @@ It's how a caller says that a missing value here would be a bug. It follows its 
 ```silver
 def twice(x: Int): Int => x * 2
 def positive(x: Int): Int? => if x > 0 => x else None
-def say(x: Int): Unit => printl(x)
+def say(x: Int): Unit => print(x)
 
 val some: Int? = 3
 val none: Int? = None

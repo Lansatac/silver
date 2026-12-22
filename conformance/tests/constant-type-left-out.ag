@@ -19,18 +19,18 @@ type Point(x: Int, y: Int)
 type Color = Red | Green
 
 def main() {
-    printl(limit)
-    printl(twice)
-    printl(ratio)
-    printl(name)
-    printl(origin)
-    printl(corner)
-    printl(found)
-    printl(nothing)
-    printl(inverted)
-    printl(first)
-    printl(color)
-    printl(bigger(limit))
+    print(limit)
+    print(twice)
+    print(ratio)
+    print(name)
+    print(origin)
+    print(corner)
+    print(found)
+    print(nothing)
+    print(inverted)
+    print(first)
+    print(color)
+    print(bigger(limit))
 }
 
 def bigger(x: Int) => x + twice

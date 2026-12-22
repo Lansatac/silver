@@ -297,7 +297,7 @@ geometry/benchmark.ag         another
 // geometry/demo.ag, with no module line
 import geometry.area
 
-def main(): Unit { printl(area(Circle(2.0))) }
+def main(): Unit { print(area(Circle(2.0))) }
 ```
 
 And a program can keep scripts under it that never import it, as a test harness keeps the programs it runs. Those see the packages the harness uses and not the harness.

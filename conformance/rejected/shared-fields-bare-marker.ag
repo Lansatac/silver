@@ -2,5 +2,5 @@
 type Planet(mass: Float) = Mercury(3.3e23) | Venus
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

@@ -3,4 +3,4 @@ type Missing
 
 def next(n: Int?): Int ! Missing => n? + 1
 
-def main(): Unit => printl(next(1))
+def main(): Unit => print(next(1))

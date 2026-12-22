@@ -2,5 +2,5 @@
 def main(): Unit {
     val n = 10
     val r: Interval<UInt8> = 0..n
-    printl(r)
+    print(r)
 }

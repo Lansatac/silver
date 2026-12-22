@@ -10,5 +10,5 @@ conform<T> [T]: Indexed<T>
 native def numbers(count: Int): Range<Int>
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

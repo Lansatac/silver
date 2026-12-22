@@ -9,7 +9,7 @@ type Missing(key: String)
 
 def port(text: String): Int ! TomlError | Missing {
     val config = parse(text)?
-    printl(config["server"]["name"].asString() ?? "unnamed")
+    print(config["server"]["name"].asString() ?? "unnamed")
     config["server"]["port"].asInt() ?? fail Missing("server.port")
 }
 ```

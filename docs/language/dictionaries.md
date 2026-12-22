@@ -7,8 +7,8 @@ val ages = ["ana": 31, "bo": 27]
 mutable val older = ages
 older["cy"] = 40
 
-printl(ages)     // [ana: 31, bo: 27]
-printl(older)    // [ana: 31, bo: 27, cy: 40]
+print(ages)     // [ana: 31, bo: 27]
+print(older)    // [ana: 31, bo: 27, cy: 40]
 ```
 
 ## Literals and the type
@@ -36,7 +36,7 @@ val rounds = [["ana": 3], [:]]                       // [[String: Int]]
 
 ```silver
 if val age = ages["bo"] {
-    printl("bo is {age}")
+    print("bo is {age}")
 }
 val total = (ages["dee"] ?? 0) + 1
 ```
@@ -90,10 +90,10 @@ A dictionary keeps its entries in the order their keys were first added. Replaci
 mutable val d = ["b": 2, "a": 1]
 d["c"] = 3
 d["b"] = 20
-printl(d)          // [b: 20, a: 1, c: 3]
+print(d)          // [b: 20, a: 1, c: 3]
 
 for (k, v) in d {
-    printl("{k}={v}")
+    print("{k}={v}")
 }
 ```
 

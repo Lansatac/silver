@@ -4,6 +4,6 @@ def build(make: (Int, Int) -> Point): Point => make(1, 2)
 
 def main(): Unit {
     val make = Point
-    printl(make(3, 4).y)
-    printl(build(Point).x)
+    print(make(3, 4).y)
+    print(build(Point).x)
 }

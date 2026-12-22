@@ -1,6 +1,6 @@
 import range_support
 
 def main(arguments: [String]): Unit {
-    printl(arguments)
-    printl(isEmpty(arguments))
+    print(arguments)
+    print(isEmpty(arguments))
 }

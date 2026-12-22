@@ -12,46 +12,46 @@ def open(n: Int): Int ! NotFound | Denied => if n == 0 => Error(NotFound) else i
 def main(): Unit {
     val s: Shape = Square(2.0)
     val red = s is Circle
-    printl(red)
-    printl(s is Square | Nothing)
-    printl(s is Square(2.0))
-    printl(s is Square(1.0) | Circle(_))
-    printl(both(s is Square, s is Nothing))
-    printl(!(s is Circle) && s is Square)
-    printl(s is Circle || s is Nothing || s is Square)
-    printl((s is Square) == true)
+    print(red)
+    print(s is Square | Nothing)
+    print(s is Square(2.0))
+    print(s is Square(1.0) | Circle(_))
+    print(both(s is Square, s is Nothing))
+    print(!(s is Circle) && s is Square)
+    print(s is Circle || s is Nothing || s is Square)
+    print((s is Square) == true)
 
     val suit = Spade
-    printl(suit is Heart | Diamond)
-    printl(suit is Spade | Club)
+    print(suit is Heart | Diamond)
+    print(suit is Spade | Club)
 
     val o: Int? = 7
     val none: Int? = None
-    printl(o is None)
-    printl(none is None)
-    printl(o is Some)
-    printl(o is Some(7))
-    printl(o is Some(1 | 2 | 7))
-    printl([o is Some(8), none is Some(_)])
+    print(o is None)
+    print(none is None)
+    print(o is Some)
+    print(o is Some(7))
+    print(o is Some(1 | 2 | 7))
+    print([o is Some(8), none is Some(_)])
 
     val n = 6
-    printl(n is 6)
-    printl(n is 1 | 2 | 3)
-    printl(n | 1 is 7)
-    printl("a" is "a" | "b")
+    print(n is 6)
+    print(n is 1 | 2 | 3)
+    print(n | 1 is 7)
+    print("a" is "a" | "b")
 
     val pair = (1, "x")
-    printl(pair is (1, _))
-    printl(pair is (_, "y"))
+    print(pair is (1, _))
+    print(pair is (_, "y"))
 
     val values: [Json] = [1, "two", true, Null]
     for v in values {
-        printl("{v is Int} {v is _: String} {v is Bool | Null}")
+        print("{v is Int} {v is _: String} {v is Bool | Null}")
     }
 
-    printl(open(1) is Ok(1))
-    printl(open(0) is Error(NotFound))
-    printl(open(-1) is Error(NotFound))
-    printl(open(-1) is Error)
-    printl(open(5) is Ok)
+    print(open(1) is Ok(1))
+    print(open(0) is Error(NotFound))
+    print(open(-1) is Error(NotFound))
+    print(open(-1) is Error)
+    print(open(5) is Ok)
 }

@@ -16,43 +16,43 @@ def area(shape: Shape): Size => match shape {
 
 def main(): Unit {
     // The array's `first`, the facade's own and the prelude's are ranked together; the array's fits best.
-    printl(first([1, 2, 3]))
-    printl(front(Tally(4)))
-    printl(first("text"))
+    print(first([1, 2, 3]))
+    print(front(Tally(4)))
+    print(first("text"))
     val empty: [Int] = []
-    printl(first(empty))
+    print(first(empty))
 
     // Through the facade, as if it declared them.
-    printl(forward_support.facade.first([7]))
-    printl(forward_support.facade.front(Pile(2)))
-    printl(forward_support.facade.limit + limit)
+    print(forward_support.facade.first([7]))
+    print(forward_support.facade.front(Pile(2)))
+    print(forward_support.facade.limit + limit)
     val pile: forward_support.facade.Pile = Pile(5)
-    printl(total(pile))
-    printl(tallest())
+    print(total(pile))
+    print(tallest())
 
     // Types, a sum's members, an alias and a constant.
     val shapes: [Shape] = [Circle(1), forward_support.facade.Square(2)]
     for shape in shapes {
-        printl("{describe(shape)} has area {area(shape)}")
+        print("{describe(shape)} has area {area(shape)}")
     }
     val size: Size = limit
-    printl(size)
+    print(size)
 
     // The functions that give a forwarded type its syntax, and a method call.
     val stack = Stack([1, 2])
     for item in stack {
-        printl(item)
+        print(item)
     }
-    printl(stack[1])
-    printl(stack.length())
+    print(stack[1])
+    print(stack.length())
 
-    printl(twice(Tally(3)))
-    printl(counted(Pile(6)))
+    print(twice(Tally(3)))
+    print(counted(Pile(6)))
 
     val pick: ([Int]) -> Int? = first
-    printl(pick([9]))
+    print(pick([9]))
 
     // `forward` is a name like any other here.
     val forward = 1
-    printl(forward)
+    print(forward)
 }

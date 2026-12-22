@@ -3,7 +3,7 @@ import lang.file
 
 def main(): Unit ! IoError {
     writeFile("out.txt", "kept")?
-    printl(readFile("out.txt")?)
+    print(readFile("out.txt")?)
     writeFile(".", "lost")?
-    printl("not reached")
+    print("not reached")
 }

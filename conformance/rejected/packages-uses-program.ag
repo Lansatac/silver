@@ -2,5 +2,5 @@
 import tool.util
 
 def main(): Unit {
-    printl(twice(2))
+    print(twice(2))
 }

@@ -1,9 +1,9 @@
 import lang.process
 
 test "exit fails the test, and the run goes on" {
-    printl("before")
+    print("before")
     exit(3)
-    printl("never")
+    print("never")
 }
 
 test "after it, tests still run" => expect(1 + 1 == 2)

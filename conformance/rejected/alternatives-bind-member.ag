@@ -6,5 +6,5 @@ def size(s: Shape): Float => match s {
 }
 
 def main(): Unit {
-    printl(size(Circle(1.0)))
+    print(size(Circle(1.0)))
 }

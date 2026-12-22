@@ -8,11 +8,11 @@ def toJson(mine: Mine): String => "mine {mine.label}"
 conform Mine: Json
 
 def main(): Unit {
-    printl(report(1))
-    printl(report(Thing(2)))
-    printl(report([Thing(3), Thing(4)]))
-    printl(report(Mine("five")))
-    printl(encode([1, 2]))
+    print(report(1))
+    print(report(Thing(2)))
+    print(report([Thing(3), Thing(4)]))
+    print(report(Mine("five")))
+    print(encode([1, 2]))
     val json = Thing(6)
-    printl(toJson(json))
+    print(toJson(json))
 }

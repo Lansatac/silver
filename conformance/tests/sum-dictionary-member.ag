@@ -20,15 +20,15 @@ def main(): Unit {
     val o: J? = ["a": 1]
     mutable val m: J = 1
     m = ["z": 1]
-    printl(show(a))
-    printl(show(b))
-    printl(show(c["c"] ?? "none"))
-    printl(show(e))
-    printl(show(make(1)))
-    printl(show(pick(true)))
-    printl(show(pick(false)))
-    for x in n { printl(show(x)) }
-    printl(show(o ?? 1))
-    printl(show(m))
-    printl(c)
+    print(show(a))
+    print(show(b))
+    print(show(c["c"] ?? "none"))
+    print(show(e))
+    print(show(make(1)))
+    print(show(pick(true)))
+    print(show(pick(false)))
+    for x in n { print(show(x)) }
+    print(show(o ?? 1))
+    print(show(m))
+    print(c)
 }

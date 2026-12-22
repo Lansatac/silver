@@ -3,5 +3,5 @@ def fa(): Int ! String => 1
 def fb(): Int ! String => 2
 
 def main(): Unit {
-    printl(fa() ?? fb())
+    print(fa() ?? fb())
 }

@@ -4,6 +4,6 @@ import kit.words.split
 import kit.count.tally
 
 def main(): Unit {
-    printl(words("a root with no code"))
-    printl(tally("a root with no code"))
+    print(words("a root with no code"))
+    print(tally("a root with no code"))
 }

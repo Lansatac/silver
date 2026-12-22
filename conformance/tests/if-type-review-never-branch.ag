@@ -16,8 +16,8 @@ def guard<T>(x: T): Int {
 }
 
 def main(): () {
-    printl(early(Bag([1])))
-    printl(early(1))
-    printl(guard(Bag([1, 2])))
-    printl(guard(1))
+    print(early(Bag([1])))
+    print(early(1))
+    print(guard(Bag([1, 2])))
+    print(guard(1))
 }

@@ -13,17 +13,17 @@ def opMul(w: W, k: Float): String => "Float"
 
 def main(): Unit {
     val p = V(1.5, 2.0) + V(0.1, 4.0)
-    printl(p.x)
-    printl((p * 2.5).x)
-    printl((2 * p).y)
-    printl((-p).x)
+    print(p.x)
+    print((p * 2.5).x)
+    print((2 * p).y)
+    print((-p).x)
     val f: Float32 = 0.1
-    printl((p * f).x)
+    print((p * f).x)
     mutable val m = p
     m += p
     m *= 0.5
-    printl(m.y)
+    print(m.y)
 
-    printl(W(2.0) * 1.5)
-    printl(W(2.0) * f)
+    print(W(2.0) * 1.5)
+    print(W(2.0) * f)
 }

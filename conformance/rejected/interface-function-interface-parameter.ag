@@ -12,5 +12,5 @@ interface Zip {
 }
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

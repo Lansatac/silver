@@ -9,5 +9,5 @@ def any(shapes: [Shape], test: (Shape) -> Bool): Bool {
 }
 
 def main(): Unit {
-    if any([Square(1.0)], s => s is Circle(r)) { printl("a circle") }
+    if any([Square(1.0)], s => s is Circle(r)) { print("a circle") }
 }

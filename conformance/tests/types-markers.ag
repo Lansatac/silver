@@ -6,9 +6,9 @@ def gives(): Origin => Origin
 
 def main(): Unit {
     val o = Origin
-    printl(takes(o))
-    printl(takes(Origin))
-    printl(takes(gives()))
-    printl(Tagged(o, 2).n)
-    printl(takes(Tagged(Origin, 3).tag))
+    print(takes(o))
+    print(takes(Origin))
+    print(takes(gives()))
+    print(Tagged(o, 2).n)
+    print(takes(Tagged(Origin, 3).tag))
 }

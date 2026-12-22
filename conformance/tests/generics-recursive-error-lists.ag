@@ -33,23 +33,23 @@ def h<A, B>(a: Int ! A, b: Int ! B, n: Int): Int ! A | B {
 def main(): Unit {
     val start: Int ! Other = 5
     match tries(start, 3) {
-        Ok(v) => printl(v)
-        Error(_) => printl("error")
+        Ok(v) => print(v)
+        Error(_) => print("error")
     }
     val failed: Int ! Other = Error(Other(1))
     match tries(failed, 2) {
-        Ok(v) => printl(v)
-        Error(Other(code)) => printl("other {code}")
-        Error(Oops(code)) => printl("oops {code}")
+        Ok(v) => print(v)
+        Error(Other(code)) => print("other {code}")
+        Error(Oops(code)) => print("oops {code}")
     }
     val other: Int ! Other = 7
     val oops: Int ! Oops = 8
     match f(other, 3) {
-        Ok(v) => printl(v)
-        Error(_) => printl("error")
+        Ok(v) => print(v)
+        Error(_) => print("error")
     }
     match h(other, oops, 3) {
-        Ok(v) => printl(v)
-        Error(_) => printl("error")
+        Ok(v) => print(v)
+        Error(_) => print("error")
     }
 }

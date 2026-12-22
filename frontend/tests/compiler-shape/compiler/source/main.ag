@@ -4,5 +4,5 @@ import geometry.area
 import tool.syntax.parse
 
 def main(): Unit {
-    printl(parse(square(3)))
+    print(parse(square(3)))
 }

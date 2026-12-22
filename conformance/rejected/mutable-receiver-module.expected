@@ -1,1 +1,1 @@
-AG0068: `printl` is named through its module, so it's called with `.`: `&.` marks a receiver that a function changes
+AG0068: `print` is named through its module, so it's called with `.`: `&.` marks a receiver that a function changes

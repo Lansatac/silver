@@ -269,7 +269,7 @@ A pattern compares by structure: a member pattern looks at the value's fields, a
 ```silver
 val sign = kind is Plus | Minus
 val missing = found is None
-if shape is Circle { printl("round") }
+if shape is Circle { print("round") }
 ```
 
 It binds as tightly as `==`, and like `==` it doesn't chain. What follows `is` is the pattern, as far as a pattern runs: it ends at what can't continue one, such as `&&`, `||`, `=>`, `{`, `)`, `,` or `]`, so a `|` after `is` separates alternatives, and `a | b is P` tests `a | b`. A prefix `!` binds tighter, so `!shape is Circle` is `(!shape) is Circle`, an error unless `shape` is a `Bool`, which says to write `!(shape is Circle)`. A pattern has no grouping parentheses: `(` starts a tuple pattern, so `o is (Some(1) | Some(2))` is an error, and `o is Some(1) | Some(2)` is how it's written. `is` can't be used in a [top-level constant](bindings.md#top-level-constants).
@@ -280,7 +280,7 @@ In the condition of an `if` or a `while`, the pattern can bind names. They are i
 val r = if shape is Circle(radius) => radius else 0.0
 
 if value is n: Int {
-    printl(n + 1)
+    print(n + 1)
 }
 
 while pending(queue) is Some(job) {
@@ -292,7 +292,7 @@ Conditions joined by `&&` run left to right and stop at the first that fails, so
 
 ```silver
 if shape is Circle(radius) && radius > 1.0 {
-    printl("a big circle of {radius}")
+    print("a big circle of {radius}")
 }
 
 if token is Word(text) && lookup(text) is Some(entry) && entry.arity == 2 {

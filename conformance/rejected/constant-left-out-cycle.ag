@@ -3,5 +3,5 @@ val a = b
 val b = a
 
 def main() {
-    printl(a)
+    print(a)
 }

@@ -5,6 +5,6 @@ def iterate(shelf: Shelf): [String] => shelf.books
 
 def main(): Unit {
     for book in Shelf(["a"]) {
-        printl(book)
+        print(book)
     }
 }

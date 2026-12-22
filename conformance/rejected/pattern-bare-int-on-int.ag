@@ -4,5 +4,5 @@ def describe(n: Int): String => match n {
 }
 
 def main(): Unit {
-    printl(describe(5))
+    print(describe(5))
 }

@@ -12,11 +12,11 @@ def m(x: Mine?): String => "mine"
 def m(x: Int?): String => "int"
 
 def main(): Unit {
-    printl(g(Box(1)))
-    printl(g(Box("s")))
+    print(g(Box(1)))
+    print(g(Box("s")))
     val i = 1
-    printl(n(i))
-    printl(n(2))
-    printl(m(i))
-    printl(m("t"))
+    print(n(i))
+    print(n(2))
+    print(m(i))
+    print(m("t"))
 }

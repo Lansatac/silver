@@ -10,6 +10,6 @@ def halved(n: Int): Int ! Oops {
 }
 
 def main(): Unit {
-    printl(halved(8))
-    printl(halved(3))
+    print(halved(8))
+    print(halved(3))
 }

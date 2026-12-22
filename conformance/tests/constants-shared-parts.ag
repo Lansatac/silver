@@ -36,10 +36,10 @@ def rightmost(t: Tree): Int => match t {
 }
 
 def main(): Unit {
-    printl(depth(t20))
-    printl(rightmost(t20))
-    printl(t2)
+    print(depth(t20))
+    print(rightmost(t20))
+    print(t2)
     val (first, second) = pair
-    printl(depth(first))
-    printl(second != None)
+    print(depth(first))
+    print(second != None)
 }

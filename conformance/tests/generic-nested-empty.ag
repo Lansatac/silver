@@ -30,10 +30,10 @@ def main(): Unit {
     // Nothing expected: another argument decides.
     val g = Table(Branch(0, [], ["a": 1]), 4)
     val h = Pair(branch(0, [Leaf(1, 2)]), 1)
-    printl(a.count + b.count + c.count + g.count)
-    printl(size(a.root) + size(b.root) + size(c.root))
-    printl(f.count())
-    printl(size(e.first))
-    printl(size(h.first))
-    printl(d.many.count())
+    print(a.count + b.count + c.count + g.count)
+    print(size(a.root) + size(b.root) + size(c.root))
+    print(f.count())
+    print(size(e.first))
+    print(size(h.first))
+    print(d.many.count())
 }

@@ -22,119 +22,119 @@ def checkAgainst(d: Dictionary<Int, Int>, expected: [Int]): Bool {
 def main(): Unit {
     val pairs: [(String, Int)] = []
     val nothing = dictionary(pairs)
-    printl(nothing)
-    printl(isEmpty(nothing))
-    printl(nothing["a"])
+    print(nothing)
+    print(isEmpty(nothing))
+    print(nothing["a"])
 
     // Reading, writing and order.
     mutable val ages = dictionary([("ana", 31), ("bo", 27)])
     val before = ages
     ages["cy"] = 40
     ages["bo"] = 28
-    printl(before)
-    printl(ages)
-    printl(ages["bo"])
-    printl(ages["dee"])
-    printl((ages["dee"] ?? 0) + 1)
-    if val age = ages["ana"] { printl("ana is {age}") }
-    printl(contains(ages, "cy"))
-    printl(ages.contains("dee"))
-    printl(length(ages))
-    printl(isEmpty(ages))
+    print(before)
+    print(ages)
+    print(ages["bo"])
+    print(ages["dee"])
+    print((ages["dee"] ?? 0) + 1)
+    if val age = ages["ana"] { print("ana is {age}") }
+    print(contains(ages, "cy"))
+    print(ages.contains("dee"))
+    print(length(ages))
+    print(isEmpty(ages))
 
     // Removing, and adding again at the end.
     ages = ages.remove("ana")
-    printl(ages)
-    printl(ages.remove("nobody") == ages)
+    print(ages)
+    print(ages.remove("nobody") == ages)
     ages["ana"] = 32
-    printl(ages)
+    print(ages)
     val without = ages.remove("ana")
-    printl(length(without) == length(ages) - 1)
+    print(length(without) == length(ages) - 1)
     ages&.remove("ana")
-    printl(ages == without)
+    print(ages == without)
     ages["ana"] = 32
-    printl(dictionary([("a", 1), ("b", 2), ("a", 3)]))
+    print(dictionary([("a", 1), ("b", 2), ("a", 3)]))
 
     // Counting.
     mutable val counts = dictionary(pairs)
     for word in ["to", "be", "or", "not", "to", "be"] {
         counts[word] = (counts[word] ?? 0) + 1
     }
-    printl(counts)
+    print(counts)
     counts = counts.update("be", 0, n => n * 10).update("that", 5, n => n + 1)
-    printl(counts)
+    print(counts)
 
     // Looping, keys and values.
     for (word, count) in counts {
-        print("{word}={count} ")
+        write("{word}={count} ")
     }
-    printl("")
-    printl(keys(counts).array())
-    printl(values(counts).array())
-    printl(values(counts).fold(0, (a, b) => a + b))
-    printl(counts.iterate().count())
-    printl(keys(counts).map(word => word.count()).array())
+    print("")
+    print(keys(counts).array())
+    print(values(counts).array())
+    print(values(counts).fold(0, (a, b) => a + b))
+    print(counts.iterate().count())
+    print(keys(counts).map(word => word.count()).array())
 
     // A path that ends in a dictionary, and one inside another.
     mutable val game = Game(counts, 1)
     game.scores["to"] = 100
-    printl(game.scores["to"])
-    printl(counts["to"])
+    print(game.scores["to"])
+    print(counts["to"])
     val inner: [(String, Int)] = []
     val rows: [(String, Dictionary<String, Int>)] = []
     mutable val graph = dictionary(rows)
     mutable val edges = graph["a"] ?? dictionary(inner)
     edges["b"] = 1
     graph["a"] = edges
-    printl(graph)
+    print(graph)
 
     // Equality ignores order, and printing shows it.
     val forward = dictionary([("a", 1), ("b", 2)])
     val backward = dictionary([("b", 2), ("a", 1)])
-    printl(forward == backward)
-    printl(hash(forward) == hash(backward))
-    printl(forward)
-    printl(backward)
-    printl(forward == dictionary([("a", 1), ("b", 3)]))
-    printl(forward == dictionary([("a", 1)]))
-    printl([forward] == [backward])
-    printl(Some(forward) == Some(backward))
+    print(forward == backward)
+    print(hash(forward) == hash(backward))
+    print(forward)
+    print(backward)
+    print(forward == dictionary([("a", 1), ("b", 3)]))
+    print(forward == dictionary([("a", 1)]))
+    print([forward] == [backward])
+    print(Some(forward) == Some(backward))
 
     // Keys of any type.
     mutable val grid = dictionary([((0, 0), "start"), ((3, 4), "end")])
     grid[(1, 1)] = "middle"
-    printl(grid[(3, 4)])
-    printl(grid)
+    print(grid[(3, 4)])
+    print(grid)
     val places = dictionary([(Point(1, 2), "a"), (Point(3, 4), "b")])
-    printl(places[Point(3, 4)])
+    print(places[Point(3, 4)])
     val noInts: [Int] = []
     val byList = dictionary([([1, 2], "pair"), (noInts, "none")])
-    printl(byList[[1, 2]])
-    printl(byList[noInts])
+    print(byList[[1, 2]])
+    print(byList[noInts])
     val options: [(Int?, String)] = [(Some(1), "one"), (None, "none")]
     val byOption = dictionary(options)
-    printl(byOption[None])
-    printl(byOption[Some(1)])
+    print(byOption[None])
+    print(byOption[Some(1)])
     val byDictionary = dictionary([(forward, "letters")])
-    printl(byDictionary[backward])
+    print(byDictionary[backward])
     val zeros = dictionary([(0.0, "zero")])
-    printl(zeros[-0.0])
+    print(zeros[-0.0])
     val double = (x: Int) => x * 2
     val byFunction = dictionary([(double, "double")])
-    printl(byFunction[double])
+    print(byFunction[double])
 
     // Keys whose hashes are all the same.
     mutable val clashes = dictionary([(Clash("a"), 1), (Clash("b"), 2), (Clash("c"), 3)])
     clashes[Clash("b")] = 20
-    printl(clashes)
-    printl(clashes[Clash("c")])
-    printl(clashes[Clash("z")])
+    print(clashes)
+    print(clashes[Clash("c")])
+    print(clashes[Clash("z")])
     clashes = clashes.remove(Clash("a"))
-    printl(clashes)
+    print(clashes)
     clashes = clashes.remove(Clash("c")).remove(Clash("b"))
-    printl(clashes)
+    print(clashes)
     clashes[Clash("d")] = 4
-    printl(clashes)
+    print(clashes)
 
     // Many keys, removed and added, checked against an array kept beside them.
     val ints: [(Int, Int)] = []
@@ -144,7 +144,7 @@ def main(): Unit {
         big[i * 7] = i * 21
         expected ~= [i * 7]
     }
-    printl(checkAgainst(big, expected))
+    print(checkAgainst(big, expected))
     val whole = big
     mutable val kept: [Int] = []
     for key in expected {
@@ -154,33 +154,33 @@ def main(): Unit {
             kept ~= [key]
         }
     }
-    printl(checkAgainst(big, kept))
-    printl(checkAgainst(whole, expected))
+    print(checkAgainst(big, kept))
+    print(checkAgainst(whole, expected))
     for i in 0..200 {
         big[i * 21] = i * 63
         kept ~= [i * 21]
     }
-    printl(checkAgainst(big, kept))
-    printl(length(big))
+    print(checkAgainst(big, kept))
+    print(length(big))
     for key in kept {
         big = big.remove(key)
     }
-    printl(big)
+    print(big)
     big[5] = 15
-    printl(big)
+    print(big)
 
     // Two dictionaries made from one each keep their own changes.
     mutable val left = whole
     mutable val right = whole
     left[-1] = -3
     right[-2] = -6
-    printl(length(left) == length(right))
-    printl(left[-2])
-    printl(right[-2])
-    printl(length(whole))
+    print(length(left) == length(right))
+    print(left[-2])
+    print(right[-2])
+    print(length(whole))
 
     // Bulk construction across order trie boundaries, branching, and hash-collision duplicates.
-    printl(dictionary([(1, "one")]))
+    print(dictionary([(1, "one")]))
     for size in [32, 33, 1025] {
         mutable val bulkPairs: [(Int, Int)] = []
         mutable val bulkKeys: [Int] = []
@@ -193,7 +193,7 @@ def main(): Unit {
         mutable val branchB = built
         branchA[-1] = -3
         branchB[-2] = -6
-        printl(checkAgainst(built, bulkKeys) && length(branchA) == size + 1 && branchA[-2] == None && branchB[-2] == Some(-6) && keys(branchA).array() == bulkKeys ~ [-1])
+        print(checkAgainst(built, bulkKeys) && length(branchA) == size + 1 && branchA[-2] == None && branchB[-2] == Some(-6) && keys(branchA).array() == bulkKeys ~ [-1])
     }
-    printl(dictionary([(Clash("a"), 1), (Clash("b"), 2), (Clash("a"), 3)]))
+    print(dictionary([(Clash("a"), 1), (Clash("b"), 2), (Clash("a"), 3)]))
 }

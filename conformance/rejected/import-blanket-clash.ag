@@ -3,6 +3,6 @@ import levels_support.far
 import levels_support.near
 
 def main(): Unit {
-    printl(onlyFar())
-    printl(origin)
+    print(onlyFar())
+    print(origin)
 }

@@ -39,12 +39,12 @@ def main(args: [String]): Unit ! IoError {
                 parses += count
             }
             Error(_) => {
-                printl("{path}: unreadable")
+                print("{path}: unreadable")
                 failures += 1
             }
         }
     }
-    printl("{parses} parses, {failures} wrong")
+    print("{parses} parses, {failures} wrong")
     if failures > 0 {
         exit(1)
     }
@@ -158,7 +158,7 @@ private def check(path: String, what: String, text: String, t: Tree): Int {
     if isEmpty(problem) {
         return 0
     }
-    printl("{path}, {what}: {problem}")
+    print("{path}, {what}: {problem}")
     1
 }
 

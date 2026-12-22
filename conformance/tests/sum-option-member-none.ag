@@ -6,7 +6,7 @@ def main(): Unit {
     val x: Int? = None
     val v: V? = x
     val w: V? = None
-    printl(v)
-    printl(w)
-    printl(v == w)
+    print(v)
+    print(w)
+    print(v == w)
 }

@@ -70,56 +70,56 @@ def main(): Unit {
     val ys: [Int?] = [Some(1)]
 
     // What the parts with a type of their own give, which the others take.
-    printl(kind([small, 1, 2]))
-    printl(kind(if c => 1 else small))
-    printl(kind([small: None, 1: Some(n)]))
-    printl(kind((small, lookup(n))))
+    print(kind([small, 1, 2]))
+    print(kind(if c => 1 else small))
+    print(kind([small: None, 1: Some(n)]))
+    print(kind((small, lookup(n))))
 
     // What's expected.
     val xs: [Int?] = [n, n]
-    printl("{kind(xs)} {xs}")
+    print("{kind(xs)} {xs}")
     val w: (Int?)? = (None)
     val v: (Int?)? = if c => None else n
     val b: (Int?)? = { None }
     val s: (Int?)? = Some(None)
-    printl("{w} {v} {b} {s}")
+    print("{w} {v} {b} {s}")
     val q: UInt8? = Some(1)
     val t: (UInt8, Int?) = (1, 2)
     val held: Held = [1, 2]
     val word: W? = if c => "w" else 2
-    printl("{kind(q)} {kind(t)} {held} {word}")
+    print("{kind(q)} {kind(t)} {held} {word}")
     val ok: Int? ! String = Ok(n)
     val oks: [Int? ! String] = [Ok(1), n, None, Error("e")]
     val inside: (Int ! String)? = Ok(1)
-    printl("{ok} {oks} {inside}")
+    print("{ok} {oks} {inside}")
 
     // What every part is by itself, as an option or with the errors together where needed.
-    printl(kind([n, Some(n)]))
-    printl(kind([Some(n), n]))
-    printl(kind([small, Some(1)]))
-    printl(kind([1, 2.5]))
-    printl(kind(if c => 1 else 2.5))
-    printl(kind(["a": 1, "b": 2.5]))
-    printl(kind([[1], [2.5]]))
-    printl(kind([1, 2.5, None]))
-    printl(kind([("a", 1), ("b", 2.5)]))
-    printl(kind([(1, 2), (2.5, 3)]))
-    printl(kind([[n], ys]))
-    printl(kind((1, 2.5)))
-    printl(kind(if c => fa() else fb()))
-    printl(kind(if c => fa() else Error(B1)))
-    printl(kind(if n == 0 => None else if n < 0 => Error("neg") else n))
-    printl(kind(if n < 0 => Error("neg") else if n == 0 => None else n))
-    printl(kind([n, Error("x")]))
-    printl(kind([n, None, Error("x")]))
-    printl(kind([Error("x"), None, n]))
-    printl("{classify(0)} {classify(-1)} {classify(2)} {classified(0)} {classified(-1)} {classified(2)}")
+    print(kind([n, Some(n)]))
+    print(kind([Some(n), n]))
+    print(kind([small, Some(1)]))
+    print(kind([1, 2.5]))
+    print(kind(if c => 1 else 2.5))
+    print(kind(["a": 1, "b": 2.5]))
+    print(kind([[1], [2.5]]))
+    print(kind([1, 2.5, None]))
+    print(kind([("a", 1), ("b", 2.5)]))
+    print(kind([(1, 2), (2.5, 3)]))
+    print(kind([[n], ys]))
+    print(kind((1, 2.5)))
+    print(kind(if c => fa() else fb()))
+    print(kind(if c => fa() else Error(B1)))
+    print(kind(if n == 0 => None else if n < 0 => Error("neg") else n))
+    print(kind(if n < 0 => Error("neg") else if n == 0 => None else n))
+    print(kind([n, Error("x")]))
+    print(kind([n, None, Error("x")]))
+    print(kind([Error("x"), None, n]))
+    print("{classify(0)} {classify(-1)} {classify(2)} {classified(0)} {classified(-1)} {classified(2)}")
     val m = match n {
         0 => None
         1 => 1
         _ => 2.5
     }
-    printl(m)
+    print(m)
 
     // What a lambda returns: its value and its `return`s, with a `?` counting as a bare `None`
     // or `Error`.
@@ -127,20 +127,20 @@ def main(): Unit {
     val g = (x: Int) => { if x > 2 { return None }; x }
     val h = (x: Int) => { val y = half(x)?; if y > 5 { return None }; y }
     val j = (x: Int) => { val y = lookup(x)?; y + 1 }
-    printl("{kind(f(1))} {f(3)} {kind(g(1))} {g(3)} {kind(h(4))} {h(3)} {h(20)} {kind(j(1))} {j(1)} {j(5)}")
+    print("{kind(f(1))} {f(3)} {kind(g(1))} {g(3)} {kind(h(4))} {h(3)} {h(20)} {kind(j(1))} {j(1)} {j(5)}")
 
     // A range's bounds are one integer type.
-    printl(kind(1..small))
-    printl(kind(1..2))
+    print(kind(1..small))
+    print(kind(1..2))
     val r: Interval<UInt8>? = 1..2
-    printl(r)
+    print(r)
 
     // `x!` and `x?` pass what's expected into `x`.
     val u: UInt8 = mk2(1)!
-    printl("{kind(u)} {unwrapped()}")
+    print("{kind(u)} {unwrapped()}")
 
     // A form takes its type where functions of one name are chosen between, too.
-    printl(ov([n, n]))
-    printl(leaving(true))
-    printl(leaving(false))
+    print(ov([n, n]))
+    print(leaving(true))
+    print(leaving(false))
 }

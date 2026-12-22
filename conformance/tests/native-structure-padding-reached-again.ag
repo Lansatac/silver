@@ -3,5 +3,5 @@
 import native_structures_support.silverstructs
 
 def main(): Unit {
-    for i in 0..3 { printl(sixBytesThenScribble(Six(1, 2, 3))) }
+    for i in 0..3 { print(sixBytesThenScribble(Six(1, 2, 3))) }
 }

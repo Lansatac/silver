@@ -2,4 +2,4 @@ import lang.math
 
 def side(lang: Float): Float => lang.math.sqrt(lang)
 
-def main(): Unit => printl(side(4.0))
+def main(): Unit => print(side(4.0))

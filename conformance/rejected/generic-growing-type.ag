@@ -3,5 +3,5 @@ type Grow<T> = More(rest: Grow<(T, T)>, head: T) | Stop
 
 def main(): Unit {
     val g: Grow<Int> = Stop
-    printl(g)
+    print(g)
 }

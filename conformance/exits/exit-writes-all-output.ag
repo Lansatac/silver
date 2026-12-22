@@ -2,8 +2,8 @@ import lang.process
 
 def main(): Unit {
     for i in 0..3000 {
-        printl(i)
+        print(i)
     }
-    print("last")
+    write("last")
     exit(9)
 }

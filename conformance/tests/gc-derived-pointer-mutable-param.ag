@@ -32,5 +32,5 @@ def main(): Unit {
     for round in 0..4 {
         if run(20000, 300000000) != 20000 * 19999 / 2 { wrong += 1 }
     }
-    printl(wrong)
+    print(wrong)
 }

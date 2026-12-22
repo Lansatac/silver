@@ -3,5 +3,5 @@ import levels_support.far : describe
 import levels_support.near : describe
 
 def main(): Unit {
-    printl(describe("s"))
+    print(describe("s"))
 }

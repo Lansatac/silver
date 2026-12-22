@@ -3,8 +3,8 @@ def narrow(): Interval<UInt8>? => 0..3
 
 def main(): Unit {
     val n: UInt8? = 5
-    printl(n)
+    print(n)
     val r: Interval<UInt8>? = 0..10
-    printl(r)
-    printl(narrow())
+    print(r)
+    print(narrow())
 }

@@ -1,7 +1,7 @@
 import group.lib.words
 
 def main(): Unit {
-    printl(greeting())
+    print(greeting())
 }
 
 test "the greeting" => expect(greeting() == "hello")

@@ -17,10 +17,10 @@ def describe(r: Int ! S1 | S2): String => match r {
 def failing(e: S2): Int ! S1 | S2 => Error(e)
 
 def main(): Unit {
-    printl(describe(Ok(1)))
-    printl(describe(failing(Box("s"))))
+    print(describe(Ok(1)))
+    print(describe(failing(Box("s"))))
     val s1: S1 = Box(2)
     val r: Int ! S1 | S2 = Error(s1)
-    printl(describe(r))
-    printl(describe(failing(B)))
+    print(describe(r))
+    print(describe(failing(B)))
 }

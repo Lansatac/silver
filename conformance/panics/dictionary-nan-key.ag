@@ -3,9 +3,9 @@ def main(): Unit {
     val zero = 0.0
     val nan = zero / zero
     mutable val seen = dictionary([(1.5, "a")])
-    printl(seen[nan])
+    print(seen[nan])
     seen[2.5] = "b"
-    printl(length(seen))
+    print(length(seen))
     seen[nan] = "c"
-    printl("never")
+    print("never")
 }

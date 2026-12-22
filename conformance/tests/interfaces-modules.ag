@@ -15,19 +15,19 @@ def report<T: Json>(label: String, item: T): String => label ~ " " ~ encode(item
 
 def main(): Unit {
     val foo = Foo(7)
-    printl(foo.toJson())
-    printl(encode(foo))
+    print(foo.toJson())
+    print(encode(foo))
     // Another module with a `toJson` of its own for Foo still encodes it by the conformance.
-    printl(pretty(foo))
+    print(pretty(foo))
 
     // A conformance with a `when` holds for the types its `when` does.
-    printl(encode([foo, Foo(8)]))
-    printl(prettyAll([foo]))
+    print(encode([foo, Foo(8)]))
+    print(prettyAll([foo]))
     val maybe: Foo? = foo
-    printl(encode(maybe))
+    print(encode(maybe))
 
-    printl(encode(Bar(1)))
-    printl(encode([1, 2]))
-    printl(report("got", foo))
-    printl(report("got", [Bar(2)]))
+    print(encode(Bar(1)))
+    print(encode([1, 2]))
+    print(report("got", foo))
+    print(report("got", [Bar(2)]))
 }

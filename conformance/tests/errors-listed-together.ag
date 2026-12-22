@@ -8,41 +8,41 @@ def count(ok: Bool): Int ! Oops => if ok => 8 else Error(Oops(1))
 def half(x: Int): Int ! Odd => if x % 2 == 0 => x / 2 else Error(Odd(x))
 def parsed(ok: Bool): Int ! Parse => if ok => 6 else Error(Blank)
 
-def report(r: Int ! Oops | Odd): Unit => printl("listed {r}")
-def report(s: String): Unit => printl(s)
+def report(r: Int ! Oops | Odd): Unit => print("listed {r}")
+def report(s: String): Unit => print(s)
 
 def main(): Unit {
     // Through `?.`.
     val n = count(true)?.half()
-    printl(n)
-    printl(count(false)?.half())
-    printl(count(true)?.half()?.half()?.half())
-    printl(count(true)?.half()!)
-    printl(count(false)?.half() ?? 0)
+    print(n)
+    print(count(false)?.half())
+    print(count(true)?.half()?.half()?.half())
+    print(count(true)?.half()!)
+    print(count(false)?.half() ?? 0)
     if val m = count(true)?.half() {
-        printl(m)
+        print(m)
     }
     val expected: Int ! Oops | Odd = 4
-    printl(count(true)?.half() == expected)
+    print(count(true)?.half() == expected)
     report(count(true)?.half())
 
     // A lambda's `?`s.
     val both = (ok: Bool) => half(count(ok)?)?
-    printl(both(true))
-    printl(both(false))
+    print(both(true))
+    print(both(false))
 
     // Branches.
     val chosen = if n == expected => count(false) else half(3)
-    printl(chosen)
+    print(chosen)
     val failed = if n == expected => Error(Oops(2)) else half(5)
-    printl(failed)
+    print(failed)
 
     // A sum takes in its own member rather than being listed beside it.
     val absorbed = parsed(true)?.half()
-    printl(absorbed)
+    print(absorbed)
     match parsed(false)?.half() {
-        Ok(value) => printl(value)
-        Error(Odd(k)) => printl("odd {k}")
-        Error(Blank) => printl("blank")
+        Ok(value) => print(value)
+        Error(Odd(k)) => print("odd {k}")
+        Error(Blank) => print("blank")
     }
 }

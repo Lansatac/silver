@@ -3,5 +3,5 @@ type Planet(mass: Float) = Mercury(3.3e23) | Earth(5.97e24)
 
 def main(): Unit {
     val p: Planet = Earth
-    printl(p.radius)
+    print(p.radius)
 }

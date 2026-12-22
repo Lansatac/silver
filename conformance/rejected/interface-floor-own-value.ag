@@ -16,5 +16,5 @@ def cards(d: Deck): Range<Int> {
 def cards(xs: [Int]): Range<Int> => xs
 
 def main(): Unit {
-    printl(cards(Deck([1])))
+    print(cards(Deck([1])))
 }

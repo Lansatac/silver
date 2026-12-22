@@ -23,5 +23,5 @@ def main(): Unit {
         val got = pick(one(i), i, 60000)
         if got[0].first.value != i || got[0].last.value != i + 1 { wrong += 1 }
     }
-    printl(wrong)
+    print(wrong)
 }

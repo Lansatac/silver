@@ -6,5 +6,5 @@ def describe(e: IoError): String => match e {
 }
 
 def main(): Unit {
-    printl(describe(NotUtf8))
+    print(describe(NotUtf8))
 }

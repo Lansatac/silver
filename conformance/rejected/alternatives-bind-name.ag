@@ -8,5 +8,5 @@ def isQuote(c: String): Bool => match c {
 }
 
 def main(): Unit {
-    printl(isQuote("q"))
+    print(isQuote("q"))
 }

@@ -16,7 +16,7 @@ primes - odds                 // just 2
 mutable val seen = set<String>()
 for word in words {
     if !seen.contains(word) {
-        printl(word)
+        print(word)
     }
     seen&.add(word)
 }
@@ -69,7 +69,7 @@ A set has no order. Stepping through one with `for` or the functions over ranges
 
 ```silver
 for name in names.sort() {
-    printl(name)
+    print(name)
 }
 ```
 

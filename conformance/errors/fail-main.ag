@@ -1,6 +1,6 @@
 type Missing(key: String)
 
 def main(): Unit ! Missing {
-    printl("before")
+    print("before")
     fail Missing("host")
 }

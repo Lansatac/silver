@@ -14,13 +14,13 @@ def roots(): [Float] {
 }
 
 def main(): Unit {
-    printl(area(1.0) == 3.0)
-    printl(roots())
+    print(area(1.0) == 3.0)
+    print(roots())
     val half = (lang: Float) => lang / 2.0
-    printl(half(3.0))
+    print(half(3.0))
     val (lang, n) = (2.0, 3)
-    printl(lang.squared() * Float(n))
-    printl(qualified())
+    print(lang.squared() * Float(n))
+    print(qualified())
 }
 
 def qualified(): Float => lang.math.sqrt(16.0)

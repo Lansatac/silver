@@ -51,32 +51,32 @@ def bump(mutable count: Int): Unit ! Overflow {
 }
 
 def main(): Unit {
-    printl(number("21"))
-    printl(number("x"))
-    printl(half(-1))
-    printl(half(9))
-    printl(checked(8))
-    printl(checked(101))
-    printl(checked(-1))
-    printl(throughSum(-1))
-    printl(firstNegative([1, -2, 3]))
-    printl(firstNegative([1, 2]))
-    printl(described(0))
-    printl(described(4))
+    print(number("21"))
+    print(number("x"))
+    print(half(-1))
+    print(half(9))
+    print(checked(8))
+    print(checked(101))
+    print(checked(-1))
+    print(throughSum(-1))
+    print(firstNegative([1, -2, 3]))
+    print(firstNegative([1, 2]))
+    print(described(0))
+    print(described(4))
 
     val inferred = (n: Int) => if n < 0 => fail Negative else n
-    printl(inferred(-3))
-    printl(inferred(3))
+    print(inferred(-3))
+    print(inferred(3))
     val written = (n: Int): Int ! Negative => {
         if n < 0 { fail Negative }
         n
     }
-    printl(written(-3))
+    print(written(-3))
     val replaced = (n: Int) => half(n) ?? fail Overflow
-    printl(replaced(-2))
-    printl(replaced(8))
+    print(replaced(-2))
+    print(replaced(8))
 
     mutable val count = 1
-    printl(bump(&count))
-    printl(count)
+    print(bump(&count))
+    print(count)
 }

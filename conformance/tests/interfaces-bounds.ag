@@ -63,37 +63,37 @@ def show(item: String): String => "string " ~ item
 def show<T>(item: [T]): String => "{length(item)} values"
 
 def main(): Unit {
-    printl(encode(1))
-    printl(encode(true))
-    printl(encode(Point(1, 2)))
-    printl(encode(Box(Point(3, 4))))
-    printl(encode(Box(Box(5))))
-    printl(encode((1, Point(6, 7))))
+    print(encode(1))
+    print(encode(true))
+    print(encode(Point(1, 2)))
+    print(encode(Box(Point(3, 4))))
+    print(encode(Box(Box(5))))
+    print(encode((1, Point(6, 7))))
 
     val none: Point? = None
-    printl(encode(none))
-    printl(encode(Some(8)))
+    print(encode(none))
+    print(encode(Some(8)))
     val boxed: Box<Int>? = Box(9)
-    printl(encode(boxed))
+    print(encode(boxed))
 
-    printl(twice(Point(10, 11)))
-    printl(viaMethod(12))
-    printl(Point(13, 14).encode())
-    printl(encode<Int>(15))
+    print(twice(Point(10, 11)))
+    print(viaMethod(12))
+    print(Point(13, 14).encode())
+    print(encode<Int>(15))
 
-    printl(measure(Circle(2)))
-    printl(measure(Square(3)))
-    printl(measurer(Square(1))(Square(4)))
+    print(measure(Circle(2)))
+    print(measure(Square(3)))
+    print(measurer(Square(1))(Square(4)))
 
-    printl(described(Point(16, 17)))
-    printl(titled(Point(18, 19)))
+    print(described(Point(16, 17)))
+    print(titled(Point(18, 19)))
 
-    printl(show(20))
-    printl(show("text"))
-    printl(show([1.5, 2.5]))
+    print(show(20))
+    print(show("text"))
+    print(show([1.5, 2.5]))
 
     val asValue: (Point) -> String = encode
-    printl(asValue(Point(21, 22)))
+    print(asValue(Point(21, 22)))
     val written = encode<Box<Bool>>
-    printl(written(Box(false)))
+    print(written(Box(false)))
 }

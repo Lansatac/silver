@@ -6,5 +6,5 @@ alias MaybeFile = File?
 native def open(): MaybeFile?
 
 def main(): Unit {
-    printl(open() == None)
+    print(open() == None)
 }

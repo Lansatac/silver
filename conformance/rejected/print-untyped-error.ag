@@ -1,3 +1,3 @@
 def main(): Unit {
-    printl(Error(1))
+    print(Error(1))
 }

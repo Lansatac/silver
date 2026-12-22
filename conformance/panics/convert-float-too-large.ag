@@ -1,1 +1,1 @@
-def main(): Unit => printl(Int(9223372036854775808.0))
+def main(): Unit => print(Int(9223372036854775808.0))

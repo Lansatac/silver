@@ -4,7 +4,7 @@ def u(x: UInt8): String => "u(UInt8) {x}"
 def u(x: Float): String => "u(Float) {x}"
 
 def main(): Unit {
-    printl(u(200 + 50))
+    print(u(200 + 50))
     val y: UInt8 = 200 + 100
-    printl(y)
+    print(y)
 }

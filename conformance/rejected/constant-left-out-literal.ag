@@ -4,5 +4,5 @@ val small = 100
 def take(x: UInt8) => x
 
 def main() {
-    printl(take(small))
+    print(take(small))
 }

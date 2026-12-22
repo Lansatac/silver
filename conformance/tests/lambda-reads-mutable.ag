@@ -39,28 +39,28 @@ def bumped(mutable c: Counter): Int {
 def main(): Unit {
     // Eager calls see the value as it is.
     mutable val registers = [10, 20, 30]
-    printl([0, 2].map(r => registers[r]).array())
-    printl([5, 20, 30].any(v => registers.fold(false, (found, w) => found || w == v)))
+    print([0, 2].map(r => registers[r]).array())
+    print([5, 20, 30].any(v => registers.fold(false, (found, w) => found || w == v)))
     registers[1] = 25
-    printl([0, 1].map(r => registers[r]).array())
-    printl(sumTo(4))
+    print([0, 1].map(r => registers[r]).array())
+    print(sumTo(4))
 
     // A lazy range kept past a later assignment shows the value at creation.
     mutable val scale = 2
     val scaled = [1, 2, 3].map(x => x * scale)
     scale = 100
-    printl(scaled.array())
-    printl([1, 2, 3].map(x => x * scale).array())
+    print(scaled.array())
+    print([1, 2, 3].map(x => x * scale).array())
 
     // A mutable parameter captured mid-call, then changed.
     mutable val zero = 0
-    printl(midCall(&zero))
+    print(midCall(&zero))
     mutable val arg = 7
-    printl(midCall(&arg))
-    printl(arg)
+    print(midCall(&arg))
+    print(arg)
     mutable val counter = Counter(1)
-    printl(bumped(&counter))
-    printl(counter.value)
+    print(bumped(&counter))
+    print(counter.value)
 
     // A capture in a loop holds each iteration's value.
     mutable val n = 0
@@ -70,7 +70,7 @@ def main(): Unit {
         n += 1
     }
     for reader in readers {
-        printl(reader())
+        print(reader())
     }
     mutable val sums: [() -> Int] = []
     for i in 0..3 {
@@ -80,19 +80,19 @@ def main(): Unit {
         acc += 1000
     }
     for s in sums {
-        printl(s())
+        print(s())
     }
 
     // Nested lambdas.
-    printl(nested())
+    print(nested())
     mutable val depth = 1
     val twoDeep = () => (y: Int) => depth + y
     depth = 2
-    printl(twoDeep()(10))
+    print(twoDeep()(10))
 
     // A nested def reads it too.
     mutable val offset = 3
     def shift(x: Int): Int => x + offset
     offset = 4
-    printl(shift(1))
+    print(shift(1))
 }

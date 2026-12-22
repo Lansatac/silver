@@ -1,20 +1,20 @@
 // Hex and binary literals are ordinary integers, so they have to fit their type.
 def main(): Unit {
-    printl(0x1F)
-    printl(0xff)
-    printl(0b101)
-    printl(0b1010_0101)
-    printl(-0x10)
-    printl(0x7FFFFFFFFFFFFFFF)
-    printl(0x10 + 0b10)
+    print(0x1F)
+    print(0xff)
+    print(0b101)
+    print(0b1010_0101)
+    print(-0x10)
+    print(0x7FFFFFFFFFFFFFFF)
+    print(0x10 + 0b10)
     val high: UInt64 = 0x8000000000000000
-    printl(high)
+    print(high)
     val all: UInt = 0xFFFFFFFFFFFFFFFF
-    printl(all)
+    print(all)
     val golden: UInt64 = 0x9E3779B97F4A7C15
-    printl(golden)
+    print(golden)
     val byte: UInt8 = 0xFF
-    printl(byte)
+    print(byte)
     val negative: Int8 = -0x80
-    printl(negative)
+    print(negative)
 }

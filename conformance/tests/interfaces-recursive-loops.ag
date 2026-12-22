@@ -25,7 +25,7 @@ def count<R: Range<Int>>(r: R): Int {
 def twice<R: Range<Int>>(r: R): Int => count(Doubled(r))
 
 def main(): Unit {
-    printl(count([1, 2]))
-    printl(twice([1, 2, 3]))
-    printl(size(Doubled([4, 5])))
+    print(count([1, 2]))
+    print(twice([1, 2, 3]))
+    print(size(Doubled([4, 5])))
 }

@@ -3,6 +3,6 @@ def main(): Unit {
     def f(x: Int): String => "int"
     {
         def f(x: String): String => "string"
-        printl(f("a"))
+        print(f("a"))
     }
 }

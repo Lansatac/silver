@@ -6,5 +6,5 @@ def show(v: Num): String => match v {
 }
 
 def main(): Unit {
-    printl(show(1))
+    print(show(1))
 }

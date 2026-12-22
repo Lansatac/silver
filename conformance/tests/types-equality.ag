@@ -6,49 +6,49 @@ type Holder(nothing: Unit, n: Int)
 type Measure(value: Float)
 
 def main(): Unit {
-    printl(Point(1, 2) == Point(1, 2))
-    printl(Point(1, 2) == Point(1, 3))
-    printl(Point(1, 2) != Point(1, 2))
-    printl(Point(1, 2) != Point(3, 2))
+    print(Point(1, 2) == Point(1, 2))
+    print(Point(1, 2) == Point(1, 3))
+    print(Point(1, 2) != Point(1, 2))
+    print(Point(1, 2) != Point(3, 2))
 
-    printl(Line(Point(1, 2), Point(3, 4)) == Line(Point(1, 2), Point(3, 4)))
-    printl(Line(Point(1, 2), Point(3, 4)) == Line(Point(1, 2), Point(3, 5)))
+    print(Line(Point(1, 2), Point(3, 4)) == Line(Point(1, 2), Point(3, 4)))
+    print(Line(Point(1, 2), Point(3, 4)) == Line(Point(1, 2), Point(3, 5)))
 
-    printl(Origin == Origin)
-    printl(Origin != Origin)
+    print(Origin == Origin)
+    print(Origin != Origin)
 
     // Strings compare by contents, so these need not be the same string in memory.
-    printl(Named("a", true) == Named("a", true))
-    printl(Named("a", true) == Named("b", true))
-    printl(Named("a", true) == Named("a", false))
+    print(Named("a", true) == Named("a", true))
+    print(Named("a", true) == Named("b", true))
+    print(Named("a", true) == Named("a", false))
 
-    printl(Holder((), 1) == Holder((), 1))
-    printl(Holder((), 1) == Holder((), 2))
+    print(Holder((), 1) == Holder((), 1))
+    print(Holder((), 1) == Holder((), 2))
 
     // A rebuilt value equals one built directly, and an old value stays what it was.
     val before = Point(1, 2)
     mutable val after = before
-    printl(after == before)
+    print(after == before)
     after.x = 5
-    printl(after == before)
-    printl(after == Point(5, 2))
+    print(after == before)
+    print(after == Point(5, 2))
     after.x = 1
-    printl(after == before)
+    print(after == before)
 
     // Float fields follow Float's own `==`.
     val zero: Float = 0.0
     val nan = zero / zero
-    printl(nan == nan)
-    printl(Measure(nan) == Measure(nan))
-    printl(Measure(nan) != Measure(nan))
-    printl(-zero == zero)
-    printl(Measure(-zero) == Measure(zero))
-    printl(Measure(1.5) == Measure(1.5))
-    printl(Measure(1) == Measure(1.0))
+    print(nan == nan)
+    print(Measure(nan) == Measure(nan))
+    print(Measure(nan) != Measure(nan))
+    print(-zero == zero)
+    print(Measure(-zero) == Measure(zero))
+    print(Measure(1.5) == Measure(1.5))
+    print(Measure(1) == Measure(1.0))
 
     val measure = Measure(nan)
-    printl(measure == measure)
+    print(measure == measure)
 
-    printl(() == ())
-    printl(() != ())
+    print(() == ())
+    print(() != ())
 }

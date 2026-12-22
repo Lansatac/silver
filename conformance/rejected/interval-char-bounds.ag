@@ -1,4 +1,4 @@
 def main(): Unit {
     val letters = 'a'..'e'
-    printl(letters)
+    print(letters)
 }

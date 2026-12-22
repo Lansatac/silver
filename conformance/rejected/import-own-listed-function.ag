@@ -5,5 +5,5 @@ import levels_support.far : describe
 def describe(x: Int): String => "own"
 
 def main(): Unit {
-    printl(describe("s"))
+    print(describe("s"))
 }

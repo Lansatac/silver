@@ -4,5 +4,5 @@ interface Json { def toJson(value: Self): String }
 type Document<T: Json>(items: [T])
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

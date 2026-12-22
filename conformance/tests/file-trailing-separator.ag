@@ -9,15 +9,15 @@ def refused(result: Unit ! WriteFailed): Bool => match result {
 
 def main(): Unit ! IoError {
     writeFile("notes.txt", "kept")?
-    printl(readFile("notes.txt/"))
-    printl(readBytes("notes.txt/"))
-    printl(exists("notes.txt/"))
-    printl(refused(writeFile("notes.txt/", "lost")))
-    printl(refused(appendFile("notes.txt/", "lost")))
-    printl(readFile("notes.txt")?)
+    print(readFile("notes.txt/"))
+    print(readBytes("notes.txt/"))
+    print(exists("notes.txt/"))
+    print(refused(writeFile("notes.txt/", "lost")))
+    print(refused(appendFile("notes.txt/", "lost")))
+    print(readFile("notes.txt")?)
 
-    printl(refused(writeFile("new/", "x")))
-    printl(refused(appendFile("new/", "x")))
-    printl(exists("new"))
-    printl(exists("./"))
+    print(refused(writeFile("new/", "x")))
+    print(refused(appendFile("new/", "x")))
+    print(exists("new"))
+    print(exists("./"))
 }

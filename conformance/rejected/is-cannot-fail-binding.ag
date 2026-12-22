@@ -2,6 +2,6 @@
 def main(): Unit {
     val pair = (1, 2)
     if pair is (a, b) && a < b {
-        printl(a)
+        print(a)
     }
 }

@@ -5,5 +5,5 @@ def encode<T: Json>(item: T): String => toJson(item)
 type Plain(n: Int)
 
 def main(): Unit {
-    printl(encode(Plain(1)))
+    print(encode(Plain(1)))
 }

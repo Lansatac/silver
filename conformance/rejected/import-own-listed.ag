@@ -4,5 +4,5 @@ import levels_support.far : origin
 val origin: Int = 3
 
 def main(): Unit {
-    printl(origin)
+    print(origin)
 }

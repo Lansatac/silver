@@ -37,5 +37,5 @@ def main(): Unit {
     eprintl(h)
     val l: (Bool) -> Unit = eprintl
     eprintl(l)
-    printl("standard output")
+    print("standard output")
 }

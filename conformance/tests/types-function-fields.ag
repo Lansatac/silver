@@ -4,5 +4,5 @@ def double(x: Int): Int => x * 2
 
 def main(): Unit {
     val op = Op(double, 3)
-    printl(op.apply(op.n))
+    print(op.apply(op.n))
 }

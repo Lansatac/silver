@@ -34,36 +34,36 @@ def treeSum(t: Tree): Int {
 
 def main(): Unit {
     val xs = [1, 2, 3]
-    printl(xs)
-    printl(length(xs))
-    printl(xs[0] + xs[2])
-    printl(sum(xs))
-    printl(sum(range(5)))
-    printl([[1, 2], [3]][0][1])
+    print(xs)
+    print(length(xs))
+    print(xs[0] + xs[2])
+    print(sum(xs))
+    print(sum(range(5)))
+    print([[1, 2], [3]][0][1])
 
     // Each element is formatted as print would alone.
-    printl(["a", "b"])
-    printl([1.5, 2.5])
-    printl([true, false])
-    printl([Point(1, 2), Point(3, 4)])
-    printl([Some(1), None])
-    printl([[1], [], [2, 3]])
-    printl("holes: {xs} {[Some("x")]}")
-    printl(String(xs))
-    printl(Some([1]))
+    print(["a", "b"])
+    print([1.5, 2.5])
+    print([true, false])
+    print([Point(1, 2), Point(3, 4)])
+    print([Some(1), None])
+    print([[1], [], [2, 3]])
+    print("holes: {xs} {[Some("x")]}")
+    print(String(xs))
+    print(Some([1]))
 
     // Layouts differ, so these exercise element sizes.
     val bytes: [UInt8] = [1, 255]
-    printl(bytes[1])
+    print(bytes[1])
     val shorts: [Int16] = [-1, 300]
-    printl(shorts)
+    print(shorts)
     val floats: [Float] = [1, 2]
-    printl(floats)
+    print(floats)
     val options: [Int?] = [1, None, Some(3)]
-    printl(options[2])
-    printl(options)
+    print(options[2])
+    print(options)
     val nested: [[UInt8]] = [[1], []]
-    printl(nested)
+    print(nested)
 
     // Newlines are whitespace inside brackets.
     val multiline = [
@@ -72,32 +72,32 @@ def main(): Unit {
         /* three */ 3 +
             1,
     ]
-    printl(multiline)
+    print(multiline)
 
     // Arrays go wherever other values do.
     val holder = Holder([1, 2], "h")
-    printl(holder)
-    printl(holder.items[1])
+    print(holder)
+    print(holder.items[1])
     mutable val changing = Holder([1], "c")
     changing.items = changing.items ~ [2]
     changing.items ~= [3]
-    printl(changing)
+    print(changing)
     val maybe: [Int]? = [1, 2]
-    printl(maybe ?? [])
+    print(maybe ?? [])
     val tree = Tree(1, [Tree(2, []), Tree(3, [Tree(4, [])])])
-    printl(treeSum(tree))
-    printl(tree)
+    print(treeSum(tree))
+    print(tree)
     val chosen = if xs[0] == 1 => [1] else []
-    printl(chosen)
-    printl(if xs[0] == 2 => [1] else [])
+    print(chosen)
+    print(if xs[0] == 2 => [1] else [])
 
     // Unit has no operand, but an array of it still has a length.
     val units = [(), ()]
-    printl(length(units))
-    printl(units)
-    printl(units[1])
-    printl(units ~ [()])
-    printl(units[0..1])
-    printl(units == [(), ()])
-    printl(units == [()])
+    print(length(units))
+    print(units)
+    print(units[1])
+    print(units ~ [()])
+    print(units[0..1])
+    print(units == [(), ()])
+    print(units == [()])
 }
