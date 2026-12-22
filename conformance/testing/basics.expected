@@ -11,7 +11,7 @@ FAIL "every failure is recorded and the test carries on" at basics.ag(12,6)
         still running
 FAIL "a panic ends only this test" at basics.ag(19,6)
     basics.ag(21,5): Expectation failed: false
-    panic: basics.ag(23,12): Index is out of range
+    panic: basics.ag(23,11): Index is out of range
     Output:
         before
 FAIL "? on None stops the test" at basics.ag(29,6)

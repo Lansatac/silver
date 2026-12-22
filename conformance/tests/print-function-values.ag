@@ -1,4 +1,4 @@
-// write and print are functions like any other: they can be passed, stored, compared and printed.
+// print and write are functions like any other: they can be passed, stored, compared and printed.
 type Point(x: Int, y: Int)
 type Printer(name: String, write: (Point) -> Unit)
 

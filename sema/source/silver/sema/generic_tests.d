@@ -382,10 +382,10 @@ unittest
     Analyzed inMain(string body) => analyzed("import lang.array\nimport lang.io\ndef main(): Unit {\n" ~ body ~ "\n}");
     inMain("    val qf: ([Int]) -> Int = lang.array.length<Int>").shouldHaveNoDiagnostics();
     inMain("    val qf: ([Bool]) -> Int = lang.array.length").shouldHaveNoDiagnostics();
-    inMain("    val qf: (Int) -> Unit = lang.io.print").shouldHaveNoDiagnostics();
+    inMain("    val qf: (Int) -> Unit = lang.io.write").shouldHaveNoDiagnostics();
     inMain("    val qf: ([Int?]) -> Unit = lang.io.print<[Int?]>").shouldHaveNoDiagnostics();
     inMain("    val qf: (Int) -> Unit = lang.io.print").shouldHaveNoDiagnostics();
-    inMain("    val qf = lang.io.print").shouldReport(DiagnosticCode.CannotInferTypeArgument, At("lang", 3));
+    inMain("    val qf = lang.io.write").shouldReport(DiagnosticCode.CannotInferTypeArgument, At("lang", 3));
 }
 
 @("a constructor pattern sees an instance's fields, and coverage works on instances")

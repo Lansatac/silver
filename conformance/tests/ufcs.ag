@@ -51,8 +51,10 @@ def main(): Unit {
     print(amount)
 
     // Only module-level functions are candidates, so a local doesn't get in the way.
-    val print = 5
-    print.print()
+    {
+        val print = 5
+        print.print()
+    }
 
     val r = Point(1, 1)
         .plus(1)

@@ -137,7 +137,7 @@ unittest
     error.diagnostic.code.should.equal(DiagnosticCode.MissingNativeBinding);
     error.diagnostic.message.should.equal("`silver_no_such_function` can't be called when interpreting: "
         ~ "`silver_no_such_function` is in neither Silver's runtime nor the C library");
-    error.diagnostic.span.start.should.equal(96);
+    error.diagnostic.span.start.should.equal(94);
 
     error = collectException!DiagnosticException(run("native library \"silver_no_such_library\"\nnative def f(): Unit\n"
         ~ "def main(): Unit => f()"));

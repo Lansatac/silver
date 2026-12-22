@@ -149,13 +149,13 @@ unittest
 
 // Assignability
 
-@("print and print take a value of any type")
+@("print and write take a value of any type")
 unittest
 {
     analyzedMain(`print(1)
     print("s")
     print(true)
-    print([Some((1, "a"))])
+    write([Some((1, "a"))])
     print((x: Int) => x + 1 == 2)`).shouldHaveNoDiagnostics();
 }
 

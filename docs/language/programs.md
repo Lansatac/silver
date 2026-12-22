@@ -63,7 +63,7 @@ error: Missing(port)
 
 ## Standard output and error
 
-`print` and `print` write to standard output. `eprint` and `eprintl` take the same values and write to standard error, for what's meant for the person running the program and not for whatever reads its output:
+`print` and `write` write to standard output: `print` ends the line, and `write` doesn't. `eprint` and `eprintl` take the same values and write to standard error, where `eprintl` is the one that ends the line and `eprint` doesn't. They're for what's meant for the person running the program and not for whatever reads its output:
 
 ```silver
 eprintl("warning: {path} is empty")
@@ -100,7 +100,7 @@ A failure to write to standard error is ignored.
 - `silver` and `silverc` give the program what follows the file, options included, with the first `--` dropped by the rule above.
 - An argument that isn't UTF-8 ends the program whether `main` takes the arguments or not. On Windows the arguments are read as UTF-16, so only an unpaired surrogate does, and the message shows it as `\u{D800}`. `silverc` and a compiled program check once the program is compiled. On Windows, where such an argument can't be passed on, `silver run` checks before it calls the compiler, so there that message comes before any about the program's source.
 - A word starting `--DRT-`, which a D program's runtime would take as its own option, is the program's like any other, for `silver`, `silverc` and a compiled program.
-- `eprint` and `eprintl` are in `lang.io` beside `print` and `print`, generic over what they write, and a failed write is ignored. A compiled program writes to C's standard error, which C leaves unbuffered, so it appears at once, without waiting for what standard output holds. Where the two go to one place, as a pipe both are redirected to, the order is therefore not defined: standard output, buffered, may come out after later standard error. When interpreted, standard output is flushed after each write, so the two come out in the order they were written.
+- `eprint` and `eprintl` are in `lang.io` beside `print` and `write`, generic over what they write, and a failed write is ignored. A compiled program writes to C's standard error, which C leaves unbuffered, so it appears at once, without waiting for what standard output holds. Where the two go to one place, as a pipe both are redirected to, the order is therefore not defined: standard output, buffered, may come out after later standard error. When interpreted, standard output is flushed after each write, so the two come out in the order they were written.
 
 [Exit status](#exit-status)'s `exit` and [The environment](#the-environment) are built, as [`std.process`](../stdlib/process.md#current-implementation) says.
 
