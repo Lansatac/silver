@@ -305,8 +305,8 @@ unittest
     auto exePath = executablePath(buildPath(directory, "main"));
     write(irPath, `
         @.str = private unnamed_addr constant [2 x i8] c"hi"
-        declare void @silver_printl(ptr, i64)
         declare void @silver_print(ptr, i64)
+        declare void @silver_write(ptr, i64)
         declare void @silver_format_int(i64, ptr, ptr)
         declare void @silver_format_float(double, ptr, ptr)
         declare ptr @silver_alloc(i64)
@@ -321,13 +321,13 @@ unittest
           call void @silver_format_int(i64 %n, ptr %data, ptr %length)
           %d1 = load ptr, ptr %data
           %l1 = load i64, ptr %length
-          call void @silver_printl(ptr %d1, i64 %l1)
+          call void @silver_print(ptr %d1, i64 %l1)
           call void @silver_format_float(double 2.5, ptr %data, ptr %length)
           %d2 = load ptr, ptr %data
           %l2 = load i64, ptr %length
-          call void @silver_printl(ptr %d2, i64 %l2)
-          call void @silver_print(ptr @.str, i64 2)
-          call void @silver_printl(ptr @.str, i64 0)
+          call void @silver_print(ptr %d2, i64 %l2)
+          call void @silver_write(ptr @.str, i64 2)
+          call void @silver_print(ptr @.str, i64 0)
           ret void
         }
 

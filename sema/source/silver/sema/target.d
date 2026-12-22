@@ -22,8 +22,8 @@ struct Target
 /// trailing `_` where the name is a D keyword.
 enum Intrinsic
 {
+    write,
     print,
-    printl,
     eprint,
     eprintl,
     readLine,
@@ -110,7 +110,7 @@ const(Builtin)* intrinsicAlias(string name, Target target)
 unittest
 {
     assert(*intrinsicNamed("length") == Intrinsic.length);
-    assert(*intrinsicNamed("printl") == Intrinsic.printl);
+    assert(*intrinsicNamed("print") == Intrinsic.print);
     assert(*intrinsicNamed("assert") == Intrinsic.assert_);
     assert(intrinsicNamed("sin") is null);
 }

@@ -1,4 +1,4 @@
-/// The prelude's `print`, `printl`, `eprint` and `eprintl`, the `readLine` under `read`, and `lang.file`'s
+/// The prelude's `write`, `print`, `eprint` and `eprintl`, the `readLine` under `read`, and `lang.file`'s
 /// intrinsics. Lowering formats what the printing ones are given, so they write a String.
 module silver.runtime.io;
 
@@ -14,8 +14,8 @@ import silver.runtime.testing : testing, testOutput;
 
 extern (C) nothrow:
 
-void silver_print(const(char)* data, size_t length) { output(data[0 .. length], false); }
-void silver_printl(const(char)* data, size_t length) { output(data[0 .. length], true); }
+void silver_write(const(char)* data, size_t length) { output(data[0 .. length], false); }
+void silver_print(const(char)* data, size_t length) { output(data[0 .. length], true); }
 void silver_eprint(const(char)* data, size_t length) { errorOutput(data[0 .. length], false); }
 void silver_eprintl(const(char)* data, size_t length) { errorOutput(data[0 .. length], true); }
 

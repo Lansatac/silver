@@ -2985,7 +2985,7 @@ private final class Lowering
         return "%s(%s,%s)".format(span.file, location.line, location.column);
     }
 
-    /// What `intrinsic` does with `args`, which are values. What `print` and `printl` are given is
+    /// What `intrinsic` does with `args`, which are values. What `write` and `print` are given is
     /// formatted to a String first.
     private Expr intrinsicCall(Intrinsic intrinsic, Expr[] args, FunctionData signature, Span span)
     {
@@ -3014,7 +3014,7 @@ private final class Lowering
                 assert(0, "`derivedCompare` is expanded where it's called, and sema rejects it as a value");
             case Intrinsic.exitWithError, Intrinsic.programArguments:
                 assert(0, "only the wrapper lowering makes for `main` calls `exitWithError` and `programArguments`");
-            case Intrinsic.print, Intrinsic.printl, Intrinsic.eprint, Intrinsic.eprintl:
+            case Intrinsic.write, Intrinsic.print, Intrinsic.eprint, Intrinsic.eprintl:
                 return Expr(types.unit, span, ExprKind(IntrinsicCall(intrinsic, [formatted(args[0])])));
             case Intrinsic.exit:
                 // Where it was called, for the failure it is in a test.
