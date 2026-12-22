@@ -160,27 +160,27 @@ test "typed accessors" {
 
 test "write is compact and escapes what JSON needs" {
     val members: [String: Json] = ["b": [1, 2.5, true, Null], "a": "x"]
-    expect(write(members) == Ok("\{\"b\":[1,2.5,true,null],\"a\":\"x\"}"))
-    expect(write("say \"hi\"\\ \n\t\u{1}\u{1f}") == Ok("\"say \\\"hi\\\"\\\\ \\n\\t\\u0001\\u001f\""))
-    expect(write("caf\u{e9} / \u{1f600}") == Ok("\"caf\u{e9} / \u{1f600}\""))
+    expect(std.json.write(members) == Ok("\{\"b\":[1,2.5,true,null],\"a\":\"x\"}"))
+    expect(std.json.write("say \"hi\"\\ \n\t\u{1}\u{1f}") == Ok("\"say \\\"hi\\\"\\\\ \\n\\t\\u0001\\u001f\""))
+    expect(std.json.write("caf\u{e9} / \u{1f600}") == Ok("\"caf\u{e9} / \u{1f600}\""))
     val key: [String: Json] = ["a\"b": 1]
-    expect(write(key) == Ok("\{\"a\\\"b\":1}"))
+    expect(std.json.write(key) == Ok("\{\"a\\\"b\":1}"))
 }
 
 test "a Float is written so that it reads back as the same Float" {
-    expect(write(1.0) == Ok("1.0"))
-    expect(write(0.1 + 0.2) == Ok("0.30000000000000004"))
-    expect(write(1e300) == Ok("1e300"))
-    expect(write(5e-324) == Ok("5e-324"))
-    expect(parse(write(1.0)!) == Ok(1.0))
+    expect(std.json.write(1.0) == Ok("1.0"))
+    expect(std.json.write(0.1 + 0.2) == Ok("0.30000000000000004"))
+    expect(std.json.write(1e300) == Ok("1e300"))
+    expect(std.json.write(5e-324) == Ok("5e-324"))
+    expect(parse(std.json.write(1.0)!) == Ok(1.0))
 }
 
 test "NaN and the infinities aren't JSON, and write says where they are" {
     val zero = 0.0
     val inner: [String: Json] = ["x/y": [1.0, 1.0 / zero]]
     val outer: [String: Json] = ["a": inner]
-    expect(write(1.0 / zero) == Error(NotFinite(1.0 / zero, "")))
-    expect(write(outer) == Error(NotFinite(1.0 / zero, "/a/x~1y/1")))
+    expect(std.json.write(1.0 / zero) == Error(NotFinite(1.0 / zero, "")))
+    expect(std.json.write(outer) == Error(NotFinite(1.0 / zero, "/a/x~1y/1")))
     expect(pretty([-1.0 / zero]) == Error(NotFinite(-1.0 / zero, "/0")))
     val nan: Json = zero / zero
     expect(String(nan) == "nan")
