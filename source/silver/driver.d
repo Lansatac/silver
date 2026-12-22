@@ -544,7 +544,7 @@ unittest
 
     auto directory = testDirectory("scripts-in", [
         "geo/shapes.ag": "module geo.shapes\n\ndef sides(): Int => 4",
-        "geo/demo.ag": "import geo.shapes\n\ndef main(): Unit {\n    printl(sides())\n}",
+        "geo/demo.ag": "import geo.shapes\n\ndef main(): Unit {\n    print(sides())\n}",
         "tool/main.ag": "module tool.main\n\ndef main(): Unit {}",
         "tool/try.ag": "import tool.main\n\ndef main(): Unit {}",
     ]);
@@ -926,7 +926,7 @@ unittest
 
     Toolchain toolchain;
     if (findToolchain(toolchain) !is null) return;
-    auto directory = testDirectory("arguments-too-long", ["show.ag": "def main(args: [String]): Unit {\n    printl(length(args))\n}"]);
+    auto directory = testDirectory("arguments-too-long", ["show.ag": "def main(args: [String]): Unit {\n    print(length(args))\n}"]);
     scope (exit) rmdirRecurse(directory);
     auto savedErr = stderr;
     auto errPath = buildPath(directory, "stderr.txt");
@@ -948,8 +948,8 @@ unittest
     import std.array : replace;
 
     auto directory = testDirectory("arguments", [
-        "show.ag": "def main(args: [String]): Unit {\n    printl(args)\n}",
-        "app/main.ag": "module app.main\n\ndef main(args: [String]): Unit {\n    printl(args)\n}",
+        "show.ag": "def main(args: [String]): Unit {\n    print(args)\n}",
+        "app/main.ag": "module app.main\n\ndef main(args: [String]): Unit {\n    print(args)\n}",
     ]);
     scope (exit) rmdirRecurse(directory);
     auto show = buildPath(directory, "show.ag");

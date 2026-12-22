@@ -35,7 +35,7 @@ unittest
 def name(p: P): String => \"p\"
 def show<T: Named>(x: T): String => name(x)
 def h(p: P, q: selected.P, n: Count): Int => p.x + q.x + n
-def main(): Unit => printl(f() + selected.f() + h(P(limit), selected.P(selected.limit), 1))", library);
+def main(): Unit => print(f() + selected.f() + h(P(limit), selected.P(selected.limit), 1))", library);
     a.shouldHaveNoDiagnostics();
     a.shouldResolve(At("f", 1), At("f", 1, "a"));
     a.shouldResolve(At("f", 2), At("f", 1, "a"));
@@ -45,13 +45,13 @@ def main(): Unit => printl(f() + selected.f() + h(P(limit), selected.P(selected.
 @("a blanket forward passes on every public name, and what its module forwards")
 unittest
 {
-    auto a = analyzed("import outer\ndef main(): Unit => printl(f() + own() + outer.limit + P(1).x)", library);
+    auto a = analyzed("import outer\ndef main(): Unit => print(f() + own() + outer.limit + P(1).x)", library);
     a.shouldHaveNoDiagnostics();
     a.shouldResolve(At("own", 1), At("own", 1, "blanket"));
 
-    analyzed("import outer\ndef main(): Unit => printl(hidden())", library)
+    analyzed("import outer\ndef main(): Unit => print(hidden())", library)
         .shouldReport(DiagnosticCode.UnknownName, At("hidden", 1));
-    analyzed("import outer\ndef main(): Unit => printl(outer.hidden())", library)
+    analyzed("import outer\ndef main(): Unit => print(outer.hidden())", library)
         .shouldReport(DiagnosticCode.UnknownModuleMember, At("outer", 2));
 }
 
@@ -60,11 +60,11 @@ unittest
 {
     auto files = library.dup;
     files["some.ag"] = "module some\nforward import a : f";
-    analyzed("import some\ndef main(): Unit => printl(limit)", files)
+    analyzed("import some\ndef main(): Unit => print(limit)", files)
         .shouldReport(DiagnosticCode.UnknownName, At("limit", 1));
-    analyzed("import some\ndef main(): Unit => printl(some.limit)", files)
+    analyzed("import some\ndef main(): Unit => print(some.limit)", files)
         .shouldReport(DiagnosticCode.UnknownModuleMember, At("some", 2));
-    analyzed("import some\ndef main(): Unit => printl(a.f())", files)
+    analyzed("import some\ndef main(): Unit => print(a.f())", files)
         .shouldReport(DiagnosticCode.UnknownName, At("a", 1));
 }
 
@@ -73,7 +73,7 @@ unittest
 {
     auto files = library.dup;
     files["user.ag"] = "module user\nforward import a : f\ndef twice(): Int => f() + a.limit";
-    analyzed("import user\ndef main(): Unit => printl(twice())", files).shouldHaveNoDiagnostics();
+    analyzed("import user\ndef main(): Unit => print(twice())", files).shouldHaveNoDiagnostics();
 }
 
 @("one declaration reached through two imports isn't ambiguous")
@@ -81,7 +81,7 @@ unittest
 {
     auto a = analyzed("import a\nimport selected\nimport blanket\nimport outer
 def h(p: P, n: Count): Int => p.x + n
-def main(): Unit => printl(f() + limit + pick(1) + h(P(1), 2))", library);
+def main(): Unit => print(f() + limit + pick(1) + h(P(1), 2))", library);
     a.shouldHaveNoDiagnostics();
     a.shouldCall(At("pick", 1), At("pick", 1, "a"));
 }
@@ -89,7 +89,7 @@ def main(): Unit => printl(f() + limit + pick(1) + h(P(1), 2))", library);
 @("different declarations of one name from a forwarding module and another are still ambiguous")
 unittest
 {
-    auto a = analyzed("import selected\nimport b\ndef main(): Unit => printl(limit)", library);
+    auto a = analyzed("import selected\nimport b\ndef main(): Unit => print(limit)", library);
     a.shouldReport(DiagnosticCode.AmbiguousName, At("limit", 1));
     assert(a.collector.errors.front.message.canFind("(selected, b)"));
 }
@@ -99,7 +99,7 @@ unittest
 {
     auto files = library.dup;
     files["both.ag"] = "module both\nforward import a : pick\nforward import b : pick\ndef pick(x: String): Int => 3";
-    auto a = analyzed("import both\ndef main(): Unit => printl(pick(1) + pick(true) + pick(\"s\") + both.pick(2))", files);
+    auto a = analyzed("import both\ndef main(): Unit => print(pick(1) + pick(true) + pick(\"s\") + both.pick(2))", files);
     a.shouldHaveNoDiagnostics();
     a.shouldCall(At("pick", 1), At("pick", 1, "a"));
     a.shouldCall(At("pick", 2), At("pick", 1, "b"));
@@ -107,7 +107,7 @@ unittest
     a.shouldCall(At("pick", 4), At("pick", 1, "a"));
 
     // Importing one of the modules beside it changes nothing.
-    auto beside = analyzed("import b\nimport both\ndef main(): Unit => printl(pick(1))", files);
+    auto beside = analyzed("import b\nimport both\ndef main(): Unit => print(pick(1))", files);
     beside.shouldHaveNoDiagnostics();
     beside.shouldCall(At("pick", 1), At("pick", 1, "a"));
 }
@@ -117,7 +117,7 @@ unittest
 {
     auto files = library.dup;
     files["c.ag"] = "module c\ndef pick(x: Int): Int => 7";
-    auto a = analyzed("import selected\nimport c\ndef main(): Unit => printl(pick(1))", files);
+    auto a = analyzed("import selected\nimport c\ndef main(): Unit => print(pick(1))", files);
     a.shouldReport(DiagnosticCode.AmbiguousName, At("pick", 1));
     assert(a.collector.errors.front.message.canFind("(a, c)"));
     assert(a.collector.errors.front.message.canFind("`a.pick(...)`"));
@@ -131,8 +131,8 @@ unittest
         "things.ag": "module things\ntype Thing(n: Int)\ndef toJson(t: Thing): String => \"thing\"",
         "all.ag": "module all\nforward import json\nforward import things\nconform Thing: Json",
     ];
-    analyzed("import all\ndef main(): Unit => printl(encode(Thing(1)))", files).shouldHaveNoDiagnostics();
-    analyzed("import all\nimport things\nimport json\ndef main(): Unit => printl(encode(Thing(1)))", files)
+    analyzed("import all\ndef main(): Unit => print(encode(Thing(1)))", files).shouldHaveNoDiagnostics();
+    analyzed("import all\nimport things\nimport json\ndef main(): Unit => print(encode(Thing(1)))", files)
         .shouldHaveNoDiagnostics();
 }
 
@@ -170,13 +170,13 @@ unittest
     files["hides.ag"] = "module hides\nforward import a\nprivate val limit: Int = 9";
     files["lists.ag"] = "module lists\nforward import a : limit\nprivate val limit: Int = 9";
     analyzed("import lists\ndef main(): Unit => ()", files).shouldReport(DiagnosticCode.DuplicateDeclaration, At("limit", 1, "lists"));
-    auto hides = analyzed("import hides\ndef main(): Unit => printl(limit)", files);
+    auto hides = analyzed("import hides\ndef main(): Unit => print(limit)", files);
     hides.shouldHaveNoDiagnostics();
     hides.shouldResolve(At("limit", 1), At("limit", 1, "a"));
 
     // A blanket forward brings everything else, so the module's own declaration hides it.
     files["covers.ag"] = "module covers\nforward import a\nval limit: Int = 9\ntype P(y: Int)";
-    auto covers = analyzed("import covers\ndef main(): Unit => printl(limit + covers.limit + P(1).y + f())", files);
+    auto covers = analyzed("import covers\ndef main(): Unit => print(limit + covers.limit + P(1).y + f())", files);
     covers.shouldHaveNoDiagnostics();
     covers.shouldResolve(At("limit", 1), At("limit", 1, "covers"));
     covers.shouldResolve(At("limit", 2), At("limit", 1, "covers"));
@@ -210,10 +210,10 @@ unittest
     // One a blanket forward brings is hidden instead, by the nearer function of the same parameters.
     files["covers.ag"] = "module covers\nforward import a\ndef same(z: Int): Int => 3";
     files["listing.ag"] = "module listing\nforward import a\nforward import b : same";
-    auto covers = analyzed("import covers\ndef main(): Unit => printl(same(1))", files);
+    auto covers = analyzed("import covers\ndef main(): Unit => print(same(1))", files);
     covers.shouldHaveNoDiagnostics();
     covers.shouldCall(At("same", 1), At("same", 1, "covers"));
-    auto listing = analyzed("import listing\ndef main(): Unit => printl(same(1))", files);
+    auto listing = analyzed("import listing\ndef main(): Unit => print(same(1))", files);
     listing.shouldHaveNoDiagnostics();
     listing.shouldCall(At("same", 1), At("same", 1, "b"));
 }
@@ -226,7 +226,7 @@ unittest
             ~ "def next(c: Count): Int => c.n\ndef total<R: Steps>(r: R): Int => next(r)\nconform Count: Steps",
         "fac.ag": "module fac\nforward import steps\ntype Twice(n: Int)\ndef next(t: Twice): Int => t.n * 2\nconform Twice: Steps",
     ];
-    analyzed("import fac\ndef main(): Unit => printl(total(Count(3)) + total(Twice(1)) + next(Count(1)))", files)
+    analyzed("import fac\ndef main(): Unit => print(total(Count(3)) + total(Twice(1)) + next(Count(1)))", files)
         .shouldHaveNoDiagnostics();
 }
 
@@ -256,20 +256,20 @@ unittest
         "two.ag": "module two\nforward import a\nforward import b",
         "mixed.ag": "module mixed\nforward import a : limit\nforward import b",
     ];
-    analyzed("import two\ndef main(): Unit => printl(onlyA())", files).shouldHaveNoDiagnostics();
+    analyzed("import two\ndef main(): Unit => print(onlyA())", files).shouldHaveNoDiagnostics();
     analyzed("import mixed\ndef main(): Unit => ()", files).shouldHaveNoDiagnostics();
 
-    auto value = analyzed("import two\ndef main(): Unit => printl(limit)", files);
+    auto value = analyzed("import two\ndef main(): Unit => print(limit)", files);
     value.shouldReport(DiagnosticCode.AmbiguousName, At("limit", 1));
     assert(value.collector.errors.front.message.canFind("(a through two, b through two)"));
-    analyzed("import two\ndef main(): Unit => printl(two.limit)", files).shouldReport(DiagnosticCode.AmbiguousName, At("two", 2));
-    auto mixed = analyzed("import mixed\ndef main(): Unit => printl(limit)", files);
+    analyzed("import two\ndef main(): Unit => print(two.limit)", files).shouldReport(DiagnosticCode.AmbiguousName, At("two", 2));
+    auto mixed = analyzed("import mixed\ndef main(): Unit => print(limit)", files);
     mixed.shouldHaveNoDiagnostics();
     mixed.shouldResolve(At("limit", 1), At("limit", 1, "a"));
     analyzed("import two\ndef f(t: T): Int => 1\ndef main(): Unit => ()", files)
         .shouldReport(DiagnosticCode.AmbiguousName, At("T", 1));
 
-    auto call = analyzed("import two\ndef main(): Unit => printl(same(1))", files);
+    auto call = analyzed("import two\ndef main(): Unit => print(same(1))", files);
     call.shouldReport(DiagnosticCode.AmbiguousName, At("same", 1));
     assert(call.collector.errors.front.message.canFind("`a.same(Int)` and `b.same(Int)`"));
 }
@@ -284,13 +284,13 @@ unittest
         "both.ag": "module both\nforward import a\nforward import b\ndef pick(x: String): Int => 4\ndef use(): Int => pick(1) + pick(true) + pick(\"s\")",
         "tie.ag": "module tie\nforward import a\nimport c\ndef pick(x: String): Int => 4\ndef use(): Int => pick(1)",
     ];
-    auto a = analyzed("import both\ndef main(): Unit => printl(use())", files);
+    auto a = analyzed("import both\ndef main(): Unit => print(use())", files);
     a.shouldHaveNoDiagnostics();
     a.shouldCall(At("pick", 2, "both"), At("pick", 1, "a"));
     a.shouldCall(At("pick", 3, "both"), At("pick", 1, "b"));
     a.shouldCall(At("pick", 4, "both"), At("pick", 1, "both"));
 
-    auto tie = analyzed("import tie\ndef main(): Unit => printl(use())", files);
+    auto tie = analyzed("import tie\ndef main(): Unit => print(use())", files);
     tie.shouldReport(DiagnosticCode.AmbiguousName, At("pick", 2, "tie"));
     assert(tie.collector.errors.front.message.canFind("(a, c)"));
 }
@@ -304,14 +304,14 @@ unittest
     ];
     analyzed("import f\ndef main(): Unit {\n    val a: Shape = Circle(1)\n    val b: f.Shape = f.Square(2)\n}", files)
         .shouldHaveNoDiagnostics();
-    analyzed("import f\ndef main(): Unit => printl(area(Circle(1)))", files).shouldReport(DiagnosticCode.UnknownName, At("area", 1));
+    analyzed("import f\ndef main(): Unit => print(area(Circle(1)))", files).shouldReport(DiagnosticCode.UnknownName, At("area", 1));
 }
 
 @("`forward` is an ordinary name anywhere but before `import`")
 unittest
 {
-    analyzed("def forward(x: Int): Int => x\ndef main(): Unit => printl(forward(1))").shouldHaveNoDiagnostics();
-    analyzed("val forward: Int = 1\ndef main(): Unit {\nval import_ = forward\nprintl(import_)\n}").shouldHaveNoDiagnostics();
+    analyzed("def forward(x: Int): Int => x\ndef main(): Unit => print(forward(1))").shouldHaveNoDiagnostics();
+    analyzed("val forward: Int = 1\ndef main(): Unit {\nval import_ = forward\nprint(import_)\n}").shouldHaveNoDiagnostics();
 }
 
 @("a forwarding module exposes its target's declarations to importers")

@@ -42,14 +42,14 @@ unittest
     runMain(`
     val a = 1
     val b = a + 2
-    printl(b)
+    print(b)
     {
         val c = 10
-        printl(c)
+        print(c)
     }
     {
         val c = b * 2
-        printl(c)
+        print(c)
     }
 `).should.equal("3\n10\n6\n");
 }
@@ -59,11 +59,11 @@ unittest
 {
     runMain(`
     val big = Float32(16777216.0)
-    printl(big + Float32(1.0) == big)
-    printl(Float32(0.1) + Float32(0.2))
-    printl(Float(Float32(0.1)))
-    printl(Float32(1e300))
-    printl(Int(Float32(2.9)))
+    print(big + Float32(1.0) == big)
+    print(Float32(0.1) + Float32(0.2))
+    print(Float(Float32(0.1)))
+    print(Float32(1e300))
+    print(Int(Float32(2.9)))
 `).should.equal("true\n0.3\n0.10000000149011612\ninf\n2\n");
 }
 
@@ -71,16 +71,16 @@ unittest
 unittest
 {
     run("native def sqrt(x: Float): Float\nnative def pow(base: Float, exponent: Float): Float\n"
-        ~ "native(\"silver_nowNanos\") def nowNanos(): Int\ndef main(): Unit {\n    printl(sqrt(16))\n    printl(pow(2, 10))\n"
-        ~ "    val now = nowNanos()\n    printl(now > 1600000000000000000)\n}").should.equal("4.0\n1024.0\ntrue\n");
+        ~ "native(\"silver_nowNanos\") def nowNanos(): Int\ndef main(): Unit {\n    print(sqrt(16))\n    print(pow(2, 10))\n"
+        ~ "    val now = nowNanos()\n    print(now > 1600000000000000000)\n}").should.equal("4.0\n1024.0\ntrue\n");
 }
 
 @("a native type is the real pointer, and an option of one crosses into C as one that may be null")
 unittest
 {
     run("import lang.c\nnative def strchr(text: CString, c: Int32): CString?\nnative def strlen(text: CString): UInt64\n"
-        ~ "def main(): Unit {\n    val text = toCString(\"abc\")\n    printl(fromCString(strchr(text, 98) ?? text))\n"
-        ~ "    printl(strchr(text, 122))\n    printl(strlen(text))\n    printl(String(text) == String(text))\n}")
+        ~ "def main(): Unit {\n    val text = toCString(\"abc\")\n    print(fromCString(strchr(text, 98) ?? text))\n"
+        ~ "    print(strchr(text, 122))\n    print(strlen(text))\n    print(String(text) == String(text))\n}")
         .should.equal("Some(bc)\nNone\n3\ntrue\n");
 }
 
@@ -96,7 +96,7 @@ unittest
         auto original = stdin;
         stdin = File(tempDir, "rb");
         scope (exit) stdin = original;
-        runMain("printl(read())").should.equal("Error(couldn't read input: Is a directory)\n");
+        runMain("print(read())").should.equal("Error(couldn't read input: Is a directory)\n");
     }
 }
 
@@ -116,7 +116,7 @@ unittest
     auto elsewhere = buildPath(directory, "elsewhere.txt").replace("\\", "/");
     auto source = "import lang.file\ndef main(): Unit ! IoError {\n    writeFile(\"here.txt\", \"near\")?\n"
         ~ "    writeFile(\"" ~ elsewhere ~ "\", \"far\")?\n"
-        ~ "    printl(readFile(\"here.txt\")?)\n    printl(exists(\"here.txt\"))\n}";
+        ~ "    print(readFile(\"here.txt\")?)\n    print(exists(\"here.txt\"))\n}";
     run(source, directory).should.equal("near\ntrue\n");
     readText(buildPath(directory, "here.txt")).should.equal("near");
     readText(elsewhere).should.equal("far");
@@ -132,7 +132,7 @@ unittest
     import silver.interpreter.foreign : sharedLibraryFile;
 
     auto error = collectException!DiagnosticException(run("native def silver_no_such_function(x: Float): Float\n"
-        ~ "def main(): Unit {\n    printl(1)\n    printl(silver_no_such_function(8.0))\n}"));
+        ~ "def main(): Unit {\n    print(1)\n    print(silver_no_such_function(8.0))\n}"));
     assert(error !is null && cast(RuntimeError) error is null);
     error.diagnostic.code.should.equal(DiagnosticCode.MissingNativeBinding);
     error.diagnostic.message.should.equal("`silver_no_such_function` can't be called when interpreting: "
@@ -154,12 +154,12 @@ unittest
     // A 32- or 64-bit integer crosses alike whether it's signed or not.
     run("native(\"llabs\") def a(x: Int64): Int64\nnative(\"llabs\") def b(x: UInt64): UInt64\n"
         ~ "native(\"abs\") def c(x: Int32): Int32\nnative(\"abs\") def d(x: UInt32): UInt32\ndef main(): Unit {\n"
-        ~ "    printl(a(-5))\n    printl(b(5))\n    printl(c(-6))\n    printl(d(6))\n}").should.equal("5\n5\n6\n6\n");
+        ~ "    print(a(-5))\n    print(b(5))\n    print(c(-6))\n    print(d(6))\n}").should.equal("5\n5\n6\n6\n");
 
     // Aliases of one type, and handles of two types, are passed alike.
     run("import lang.c\nnative type A\nnative type B\nnative(\"strchr\") def a(s: CString, c: Int32): A?\n"
         ~ "native(\"strchr\") def b(s: CString, c: Int32): B?\ndef main(): Unit {\n"
-        ~ "    printl(a(toCString(\"x\"), 120) == None)\n    printl(b(toCString(\"x\"), 121) == None)\n}")
+        ~ "    print(a(toCString(\"x\"), 120) == None)\n    print(b(toCString(\"x\"), 121) == None)\n}")
         .should.equal("false\ntrue\n");
 }
 
@@ -171,7 +171,7 @@ unittest
     import silver.interpreter.errors : RuntimeError;
 
     auto error = collectException!RuntimeError(run("native def abs(x: Int8): Int8\ndef main(): Unit {\n"
-        ~ "    printl(abs(-3))\n}"));
+        ~ "    print(abs(-3))\n}"));
     assert(error !is null);
     error.diagnostic.code.should.equal(DiagnosticCode.MissingNativeBinding);
     error.diagnostic.message.should.contain("narrower than C's `int`");
@@ -182,15 +182,15 @@ unittest
 {
     run("import lang.c\nnative def malloc(size: UInt32): UInt64\nnative def free(address: UInt64): Unit\n"
         ~ "native def strcmp(a: CString, b: CString): UInt8\ndef main(): Unit {\n    val address = malloc(8)\n"
-        ~ "    printl(address != 0)\n    free(address)\n    printl(strcmp(toCString(\"a\"), toCString(\"b\")))\n}")
+        ~ "    print(address != 0)\n    free(address)\n    print(strcmp(toCString(\"a\"), toCString(\"b\")))\n}")
         .should.equal("true\n255\n");
 }
 
 @("an instance of a generic function prints with its type arguments")
 unittest
 {
-    run("type Box<T>(value: T)\ndef identity<T>(x: T): T => x\ndef main(): Unit {\n    printl(identity<Int>)\n"
-        ~ "    printl(Box<String>)\n}").should.equal("identity<Int>\nBox<String>\n");
+    run("type Box<T>(value: T)\ndef identity<T>(x: T): T => x\ndef main(): Unit {\n    print(identity<Int>)\n"
+        ~ "    print(Box<String>)\n}").should.equal("identity<Int>\nBox<String>\n");
 }
 
 @("the test helper fails on a module that doesn't load, rather than resolving without it")

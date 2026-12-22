@@ -610,7 +610,7 @@ unittest
 unittest
 {
     auto a = analyzed("import geo.shapes
-def main(): Unit => printl(geo.shapes.area(2, 3))", shapes);
+def main(): Unit => print(geo.shapes.area(2, 3))", shapes);
     a.shouldResolve(At("area", 1), At("area", 1, "geo.shapes"));
     a.shouldResolveToModule(At("shapes", 2), "geo.shapes");
     a.shouldHaveNoDiagnostics();
@@ -619,7 +619,7 @@ def main(): Unit => printl(geo.shapes.area(2, 3))", shapes);
 @("name resolution reports an unknown name")
 unittest
 {
-    auto a = analyzed("def main(): Unit => printl(nope)");
+    auto a = analyzed("def main(): Unit => print(nope)");
     a.shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
 }
 
@@ -631,7 +631,7 @@ unittest
         val inner = 1
         inner
     } else 0
-    printl(inner)
+    print(inner)
 }");
     a.shouldReport(DiagnosticCode.UnknownName, At("inner", 3));
 }
@@ -719,7 +719,7 @@ unittest
     auto local = analyzed("def count(): Int => 1
 def main(): Unit {
     val count = 2
-    printl(count)
+    print(count)
 }");
     local.shouldHaveNoDiagnostics();
     local.shouldResolve("count", 3, 2);
@@ -736,7 +736,7 @@ unittest
 {
     auto a = analyzed("def main(): Unit {
     val read = 1
-    printl(read)
+    print(read)
 }");
     a.shouldResolve("read", 2, 1);
     a.shouldHaveNoDiagnostics();
@@ -749,7 +749,7 @@ unittest
     auto a = analyzed("import deck
 def main(): Unit {
     val deck = 1
-    printl(deck.double())
+    print(deck.double())
 }
 def f(deck: [Int]): Int => length(deck)", files);
     a.shouldHaveNoDiagnostics();
@@ -773,7 +773,7 @@ def f(deck: [Int]): Int => length(deck)", files);
 unittest
 {
     auto a = analyzed("import a
-def main(): Unit => printl(secret())", [
+def main(): Unit => print(secret())", [
         "a.ag": "module a\nimport b\ndef fromA(): Int => 1",
         "b.ag": "module b\ndef secret(): Int => 7",
     ]);
@@ -785,7 +785,7 @@ unittest
 {
     auto a = analyzed("import lib
 def helper(): Int => 2
-def main(): Unit => printl(helper())", [
+def main(): Unit => print(helper())", [
         "lib.ag": "module lib\ndef helper(): Int => 1\ndef viaLib(): Int => helper()",
     ]);
     a.shouldResolve("helper", 2, 1);
@@ -800,10 +800,10 @@ unittest
         "a.ag": "module a\ndef shared(): Int => 1",
         "b.ag": "module b\ndef shared(): Int => 2",
     ];
-    auto bare = analyzed("import a\nimport b\ndef main(): Unit => printl(shared())", files);
+    auto bare = analyzed("import a\nimport b\ndef main(): Unit => print(shared())", files);
     bare.shouldReport(DiagnosticCode.AmbiguousName, At("shared", 1));
 
-    auto qualified = analyzed("import a\nimport b\ndef main(): Unit => printl(b.shared())", files);
+    auto qualified = analyzed("import a\nimport b\ndef main(): Unit => print(b.shared())", files);
     qualified.shouldResolve(At("shared", 1), At("shared", 1, "b"));
     qualified.shouldHaveNoDiagnostics();
 }
@@ -837,12 +837,12 @@ unittest
 @("every module sees lang whatever its prelude, and the prelude's names only through the prelude")
 unittest
 {
-    auto greeting = withGreeting("def main(): Unit {\n    printl(greet(1))\n    lang.printl(2)\n}");
+    auto greeting = withGreeting("def main(): Unit {\n    print(greet(1))\n    lang.print(2)\n}");
     greeting.shouldHaveNoDiagnostics();
-    greeting.shouldResolve(At("printl", 1), At("printl", 1, "lang.io"));
-    greeting.shouldResolve(At("printl", 2), At("printl", 1, "lang.io"));
+    greeting.shouldResolve(At("print", 1), At("print", 1, "lang.io"));
+    greeting.shouldResolve(At("print", 2), At("print", 1, "lang.io"));
 
-    analyzed("def main(): Unit => printl(1)", null, Target.host, false, null).shouldHaveNoDiagnostics();
+    analyzed("def main(): Unit => print(1)", null, Target.host, false, null).shouldHaveNoDiagnostics();
     // `Of` is the standard prelude's, so a program built with another doesn't see it.
     withGreeting("def f(of: Of<Int>): Int => 1\ndef main(): Unit { }").shouldReport(DiagnosticCode.UnknownType, At("Of", 1));
     // A module named `prelude` is an ordinary one, which only an import brings.
@@ -853,17 +853,17 @@ unittest
 @("name resolution reports a module or package used as a value")
 unittest
 {
-    auto mod = analyzed("import geo.shapes\ndef main(): Unit => printl(geo.shapes)", shapes);
+    auto mod = analyzed("import geo.shapes\ndef main(): Unit => print(geo.shapes)", shapes);
     mod.shouldReport(DiagnosticCode.ModuleIsNotAValue, At("geo", 2));
 
-    auto package_ = analyzed("import geo.shapes\ndef main(): Unit => printl(geo)", shapes);
+    auto package_ = analyzed("import geo.shapes\ndef main(): Unit => print(geo)", shapes);
     package_.shouldReport(DiagnosticCode.ModuleIsNotAValue, At("geo", 2));
 }
 
 @("name resolution reports a member a module doesn't have")
 unittest
 {
-    auto a = analyzed("import geo.shapes\ndef main(): Unit => printl(geo.shapes.nope)", shapes);
+    auto a = analyzed("import geo.shapes\ndef main(): Unit => print(geo.shapes.nope)", shapes);
     a.shouldReport(DiagnosticCode.UnknownModuleMember, At("geo", 2));
 }
 
@@ -873,24 +873,24 @@ unittest
     auto files = ["a.ag": "module a\ndef g(): Int => 1", "a/b/c.ag": "module a.b.c\ndef f(): Int => 2"];
     enum imports = "import a\nimport a.b.c\n";
 
-    auto a = analyzed(imports ~ "def main(): Unit => printl(a.b.c.f() + a.g())", files);
+    auto a = analyzed(imports ~ "def main(): Unit => print(a.b.c.f() + a.g())", files);
     a.shouldResolve(At("f", 1), At("f", 1, "a.b.c"));
     a.shouldResolveToModule(At("c", 2), "a.b.c");
     a.shouldResolve(At("g", 1), At("g", 1, "a"));
     a.shouldHaveNoDiagnostics();
 
-    analyzed(imports ~ "def main(): Unit => printl(a.b)", files)
+    analyzed(imports ~ "def main(): Unit => print(a.b)", files)
         .shouldReport(DiagnosticCode.ModuleIsNotAValue, At("a", 3));
-    analyzed(imports ~ "def main(): Unit => printl(a.b.nope)", files)
+    analyzed(imports ~ "def main(): Unit => print(a.b.nope)", files)
         .shouldReport(DiagnosticCode.UnknownName, At("a", 3));
-    analyzed(imports ~ "def main(): Unit => printl(a.x.c.f())", files)
+    analyzed(imports ~ "def main(): Unit => print(a.x.c.f())", files)
         .shouldReport(DiagnosticCode.UnknownModuleMember, At("a", 3));
 }
 
 @("name resolution prefers a module's declaration over a part of an imported module's path")
 unittest
 {
-    auto a = analyzed("import a\nimport a.b.c\ndef main(): Unit => printl(a.b())",
+    auto a = analyzed("import a\nimport a.b.c\ndef main(): Unit => print(a.b())",
         ["a.ag": "module a\ndef b(): Int => 1", "a/b/c.ag": "module a.b.c\ndef f(): Int => 2"]);
     a.shouldResolve(At("b", 2), At("b", 1, "a"));
     a.shouldHaveNoDiagnostics();
@@ -1297,7 +1297,7 @@ unittest
 @("name resolution lets a local or parameter hide a constant in its module")
 unittest
 {
-    auto local = analyzed("val x: Int = 1\ndef main(): Unit {\n    val x = 2\n    printl(x)\n}");
+    auto local = analyzed("val x: Int = 1\ndef main(): Unit {\n    val x = 2\n    print(x)\n}");
     local.shouldHaveNoDiagnostics();
     local.shouldResolve("x", 3, 2);
     auto param = analyzed("val x: Int = 1\ndef f(x: Int): Int => x\ndef main(): Unit => ()");
@@ -1308,7 +1308,7 @@ unittest
 @("name resolution lets a local hide an imported constant")
 unittest
 {
-    auto a = analyzed("import a\ndef main(): Unit {\n    val limit = 2\n    printl(limit)\n}",
+    auto a = analyzed("import a\ndef main(): Unit {\n    val limit = 2\n    print(limit)\n}",
         ["a.ag": "module a\nval limit: Int = 1"]);
     a.shouldHaveNoDiagnostics();
     a.shouldResolve("limit", 2, 1);
@@ -1391,11 +1391,11 @@ unittest
         "a.ag": "module a\ndef shared(x: Int): Int => 1",
         "b.ag": "module b\ndef shared(x: Int): Int => 2",
     ];
-    analyzed("import a\nimport b\ndef main(): Unit {\n    val qq = 1\n    printl(qq.shared())\n}", files)
+    analyzed("import a\nimport b\ndef main(): Unit {\n    val qq = 1\n    print(qq.shared())\n}", files)
         .shouldReport(DiagnosticCode.AmbiguousName, At("qq.shared", 1));
-    analyzed("import a\nimport b\ntype T(shared: (Int) -> Int)\ndef f(x: Int): Int => x\ndef main(): Unit {\n    val qq = T(f)\n    printl(qq.shared(1))\n}", files)
+    analyzed("import a\nimport b\ntype T(shared: (Int) -> Int)\ndef f(x: Int): Int => x\ndef main(): Unit {\n    val qq = T(f)\n    print(qq.shared(1))\n}", files)
         .shouldHaveNoDiagnostics();
-    analyzed("import a\nimport b\ndef shared(x: Int): Int => 3\ndef main(): Unit {\n    val qq = 1\n    printl(qq.shared())\n}", files)
+    analyzed("import a\nimport b\ndef shared(x: Int): Int => 3\ndef main(): Unit {\n    val qq = 1\n    print(qq.shared())\n}", files)
         .shouldHaveNoDiagnostics();
 }
 
@@ -1411,30 +1411,30 @@ def open(): Int => helper() + limit",
 @("a private declaration is usable in its own module")
 unittest
 {
-    analyzed("import lib\ndef main(): Unit => printl(open())", privateLibrary).shouldHaveNoDiagnostics();
+    analyzed("import lib\ndef main(): Unit => print(open())", privateLibrary).shouldHaveNoDiagnostics();
 }
 
 @("a private declaration can't be used unqualified from another module")
 unittest
 {
-    analyzed("import lib\ndef main(): Unit => printl(helper())", privateLibrary)
+    analyzed("import lib\ndef main(): Unit => print(helper())", privateLibrary)
         .shouldReport(DiagnosticCode.UnknownName, At("helper", 1));
-    analyzed("import lib\ndef main(): Unit => printl(limit)", privateLibrary)
+    analyzed("import lib\ndef main(): Unit => print(limit)", privateLibrary)
         .shouldReport(DiagnosticCode.UnknownName, At("limit", 1));
     analyzed("import lib\ndef f(d: Detail): Int => 1\ndef main(): Unit => ()", privateLibrary)
         .shouldReport(DiagnosticCode.UnknownType, At("Detail", 1));
-    analyzed("import lib\ndef main(): Unit => printl(Detail(1))", privateLibrary)
+    analyzed("import lib\ndef main(): Unit => print(Detail(1))", privateLibrary)
         .shouldReport(DiagnosticCode.UnknownName, At("Detail", 1));
-    analyzed("import lib\ndef main(): Unit => printl(Inner(1))", privateLibrary)
+    analyzed("import lib\ndef main(): Unit => print(Inner(1))", privateLibrary)
         .shouldReport(DiagnosticCode.UnknownName, At("Inner", 1));
-    analyzed("import lib\ndef main(): Unit => printl(Bare)", privateLibrary)
+    analyzed("import lib\ndef main(): Unit => print(Bare)", privateLibrary)
         .shouldReport(DiagnosticCode.UnknownName, At("Bare", 1));
 }
 
 @("a private declaration can't be reached qualified, and the error says whose it is")
 unittest
 {
-    auto value = analyzed("import lib\ndef main(): Unit => printl(lib.helper())", privateLibrary);
+    auto value = analyzed("import lib\ndef main(): Unit => print(lib.helper())", privateLibrary);
     value.shouldReport(DiagnosticCode.PrivateMember, At("lib", 2));
     import std.algorithm : canFind;
     assert(value.collector.errors.front.message.canFind("private to 'lib'"));
@@ -1459,7 +1459,7 @@ unittest
 unittest
 {
     auto files = ["a.ag": "module a\nprivate def twice(x: Int): Int => x * 2"];
-    analyzed("import a\ndef main(): Unit {\nval n = 1\nprintl(n.twice())\n}", files)
+    analyzed("import a\ndef main(): Unit {\nval n = 1\nprint(n.twice())\n}", files)
         .shouldReport(DiagnosticCode.UnknownMember, At("n", 2));
 }
 

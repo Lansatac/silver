@@ -165,7 +165,7 @@ unittest
     analyzedModule("def f<T>(a: T, b: T): Bool => a == b").shouldHaveNoDiagnostics();
     analyzedModule("def f<T>(a: [T]): Bool => a != a").shouldHaveNoDiagnostics();
     analyzedModule("type Box<T>(v: T)\ndef f<T>(a: Box<T>): Bool => a == a").shouldHaveNoDiagnostics();
-    analyzedModule("def f<T>(a: T): Unit => printl(a)").shouldHaveNoDiagnostics();
+    analyzedModule("def f<T>(a: T): Unit => print(a)").shouldHaveNoDiagnostics();
     analyzedModule("def f<T>(a: T?): String => String(a)").shouldHaveNoDiagnostics();
     analyzedModule("def f<T>(a: T): String => \"{a}\"").shouldHaveNoDiagnostics();
     analyzedModule("def f<T>(a: T, b: T): Bool => a < b").shouldReport(DiagnosticCode.OpaqueTypeParameter, At("a", 2));
@@ -383,8 +383,8 @@ unittest
     inMain("    val qf: ([Int]) -> Int = lang.array.length<Int>").shouldHaveNoDiagnostics();
     inMain("    val qf: ([Bool]) -> Int = lang.array.length").shouldHaveNoDiagnostics();
     inMain("    val qf: (Int) -> Unit = lang.io.print").shouldHaveNoDiagnostics();
-    inMain("    val qf: ([Int?]) -> Unit = lang.io.printl<[Int?]>").shouldHaveNoDiagnostics();
-    inMain("    val qf: (Int) -> Unit = lang.io.printl").shouldHaveNoDiagnostics();
+    inMain("    val qf: ([Int?]) -> Unit = lang.io.print<[Int?]>").shouldHaveNoDiagnostics();
+    inMain("    val qf: (Int) -> Unit = lang.io.print").shouldHaveNoDiagnostics();
     inMain("    val qf = lang.io.print").shouldReport(DiagnosticCode.CannotInferTypeArgument, At("lang", 3));
 }
 
@@ -423,7 +423,7 @@ unittest
     enum aliases = "type Box<T>(value: T)\nalias IntBox = Box<Int>\nalias Also = IntBox\n";
     analyzed(aliases ~ "def main(): Unit {\n    val n = match Box(\"s\") {\n        Also(v) => 0\n    }\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("Also", 2));
-    analyzed(aliases ~ "def main(): Unit {\n    if Box(\"s\") is IntBox(v) => printl(v)\n}")
+    analyzed(aliases ~ "def main(): Unit {\n    if Box(\"s\") is IntBox(v) => print(v)\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("IntBox", 3));
     auto a = analyzed(aliases ~ "alias StrBox = Box<String>\ntype Held = :IntBox | :StrBox\n"
         ~ "def f(h: Held): String => match h {\n    IntBox(n) => \"int\"\n    StrBox(s) => s\n}\ndef main(): Unit {\n}");
@@ -441,7 +441,7 @@ unittest
         ~ "def g(o: Outcome<Int>): Int => match o {\n    Done<Int>(d) => d\n    Failed(_) => 0\n}\n"
         ~ "def k(p: Pair<Box<UInt8>, Outcome<Int>>): Int => match p {\n"
         ~ "    Pair<Box<UInt8>, Outcome<Int>>(Box<UInt8>(1), Done<Int>(e)) => e\n    _ => 0\n}\n"
-        ~ "def main(): Unit {\n    val held: Held = Box(\"s\")\n    if held is Box<String>(t) => printl(t)\n}");
+        ~ "def main(): Unit {\n    val held: Held = Box(\"s\")\n    if held is Box<String>(t) => print(t)\n}");
     a.shouldHaveNoDiagnostics();
     a.shouldDeclareType(At("n", 1), "Int");
     a.shouldDeclareType(At("s", 1), "String");
@@ -453,7 +453,7 @@ unittest
         .shouldReport(DiagnosticCode.NonExhaustiveMatch, At("match", 1));
     analyzed(types ~ "def f(h: Held): Int => match h {\n    Box<Bool>(n) => 0\n    _ => 1\n}\ndef main(): Unit {\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("Box", 4));
-    analyzed(types ~ "def main(): Unit {\n    if Box(1) is Box<String>(t) => printl(t)\n}")
+    analyzed(types ~ "def main(): Unit {\n    if Box(1) is Box<String>(t) => print(t)\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("Box<String>(t)", 1));
     analyzed(types ~ "def f(o: Outcome<Int>): Int => match o {\n    Done<String>(d) => 0\n    _ => 1\n}\ndef main(): Unit {\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("Done", 2));

@@ -152,11 +152,11 @@ unittest
     run.output.should.equal("");
 }
 
-@("codegen prints an Int with printl")
+@("codegen prints an Int with print")
 unittest
 {
     Run run;
-    if (!compileAndRun("def main(): Unit {\n    printl(42)\n}", run)) return;
+    if (!compileAndRun("def main(): Unit {\n    print(42)\n}", run)) return;
 
     run.status.should.equal(0);
     run.output.should.equal("42\n");
@@ -169,7 +169,7 @@ unittest
     version (Posix)
     {
         Run run;
-        if (!compileAndRun("def main(): Unit {\n    printl(read())\n}", run, Optimization.none, tempDir)) return;
+        if (!compileAndRun("def main(): Unit {\n    print(read())\n}", run, Optimization.none, tempDir)) return;
 
         run.status.should.equal(0);
         run.output.should.equal("Error(couldn't read input: Is a directory)\n");
@@ -180,7 +180,7 @@ unittest
 unittest
 {
     Run run;
-    if (!compileAndRun("def main(): Unit {\n    val a = 7\n    print(a)\n    printl(())\n}", run)) return;
+    if (!compileAndRun("def main(): Unit {\n    val a = 7\n    write(a)\n    print(())\n}", run)) return;
 
     run.output.should.equal("7()\n");
 }
@@ -189,8 +189,8 @@ unittest
 unittest
 {
     auto source = "def main(): Unit {\n    val a: Int8 = -7\n    val b: Int8 = 2\n    val c: UInt8 = 250\n"
-        ~ "    printl(a / b)\n    printl(a % b)\n    printl(a >> 1)\n    printl(c >> 1)\n"
-        ~ "    printl(a < b)\n    printl(c > 3)\n}";
+        ~ "    print(a / b)\n    print(a % b)\n    print(a >> 1)\n    print(c >> 1)\n"
+        ~ "    print(a < b)\n    print(c > 3)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("-3\n-1\n-4\n125\ntrue\ntrue\n");
@@ -199,8 +199,8 @@ unittest
 @("codegen's Float arithmetic negates zero to -0.0, and a NaN isn't equal to itself")
 unittest
 {
-    auto source = "def main(): Unit {\n    val a = 1.5\n    val z = 0.0\n    printl(a * 2.0 - 0.5)\n    printl(-a)\n"
-        ~ "    printl(-z)\n    printl(a != a)\n    printl(z / z != z / z)\n}";
+    auto source = "def main(): Unit {\n    val a = 1.5\n    val z = 0.0\n    print(a * 2.0 - 0.5)\n    print(-a)\n"
+        ~ "    print(-z)\n    print(a != a)\n    print(z / z != z / z)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("2.5\n-1.5\n-0.0\nfalse\ntrue\n");
@@ -209,8 +209,8 @@ unittest
 @("codegen computes a Float32 in single precision, and converts it to and from a Float")
 unittest
 {
-    auto source = "def main(): Unit {\n    val a: Float32 = 0.1\n    val d = Float(a)\n    printl(a * 3 - a)\n"
-        ~ "    printl(Float32(d + 1.0))\n    printl(d)\n    printl(Int(a * 20))\n}";
+    auto source = "def main(): Unit {\n    val a: Float32 = 0.1\n    val d = Float(a)\n    print(a * 3 - a)\n"
+        ~ "    print(Float32(d + 1.0))\n    print(d)\n    print(Int(a * 20))\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("0.20000002\n1.1\n0.10000000149011612\n2\n");
@@ -220,8 +220,8 @@ unittest
 unittest
 {
     auto source = "native def sqrt(x: Float): Float\nnative(\"silver_nowNanos\") def nowNanos(): Int\n"
-        ~ "def main(): Unit {\n    printl(sqrt(16.0))\n    val now = nowNanos()\n"
-        ~ "    printl(now > 1600000000000000000)\n}";
+        ~ "def main(): Unit {\n    print(sqrt(16.0))\n    val now = nowNanos()\n"
+        ~ "    print(now > 1600000000000000000)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("4.0\ntrue\n");
@@ -243,7 +243,7 @@ unittest
 
     // The attribute goes after a parameter's type, or clang refuses the declaration.
     auto source = "native(\"toupper\") def upper(c: UInt8): Int32\nnative(\"srand\") def seed(value: Bool): Unit\n"
-        ~ "def main(): Unit {\n    seed(true)\n    printl(upper(97) > 0)\n}";
+        ~ "def main(): Unit {\n    seed(true)\n    print(upper(97) > 0)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.status.should.equal(0);
@@ -254,7 +254,7 @@ unittest
 {
     auto source = "native type Block\nnative def malloc(size: UInt64): Block?\nnative def free(block: Block?): Unit\n"
         ~ "native def realloc(block: Block, size: UInt64): Block\n"
-        ~ "def main(): Unit {\n    val b = malloc(8)\n    printl(b != None)\n    free(b)\n    free(None)\n}";
+        ~ "def main(): Unit {\n    val b = malloc(8)\n    print(b != None)\n    free(b)\n    free(None)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("true\n");
@@ -264,7 +264,7 @@ unittest
 unittest
 {
     auto source = "native def srand(seed: UInt32): Unit\nnative def exit(status: Int32): Never\n"
-        ~ "def main(): Unit {\n    srand(7)\n    printl(1)\n    exit(3)\n    printl(2)\n}";
+        ~ "def main(): Unit {\n    srand(7)\n    print(1)\n    exit(3)\n    print(2)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.status.should.equal(3);
@@ -275,7 +275,7 @@ unittest
 unittest
 {
     auto source = "def add(a: Int, b: Int): Int => a + b\ndef answer(): Int => 42\n"
-        ~ "def main(): Unit {\n    printl(add(3, 4))\n    printl(answer())\n}";
+        ~ "def main(): Unit {\n    print(add(3, 4))\n    print(answer())\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.status.should.equal(0);
@@ -286,7 +286,7 @@ unittest
 unittest
 {
     auto source = "def second(u: Unit, x: Int): Int => x\n"
-        ~ "def main(): Unit {\n    printl(second(printl(1), 2))\n}";
+        ~ "def main(): Unit {\n    print(second(print(1), 2))\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("1\n2\n");
@@ -295,7 +295,7 @@ unittest
 @("a mutable argument reaches the function it's passed on to")
 unittest
 {
-    auto source = "def show(mutable n: Int): Unit => printl(n)\n"
+    auto source = "def show(mutable n: Int): Unit => print(n)\n"
         ~ "def forward(mutable n: Int): Unit => show(&n)\n"
         ~ "def main(): Unit {\n    mutable val count = 5\n    forward(&count)\n}";
     Run run;
@@ -307,7 +307,7 @@ unittest
 unittest
 {
     auto source = "native def exit(status: Int32): Never\ndef stop(): Never => exit(3)\n"
-        ~ "def main(): Unit {\n    stop()\n    printl(1)\n}";
+        ~ "def main(): Unit {\n    stop()\n    print(1)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.status.should.equal(3);
@@ -320,7 +320,7 @@ unittest
     // Signedness that decides no extension doesn't change what crosses.
     Run run;
     if (!compileAndRun("native(\"llabs\") def a(x: Int64): Int64\nnative(\"llabs\") def b(x: UInt64): UInt64\n"
-        ~ "def main(): Unit {\n    printl(a(-1))\n    printl(b(2))\n}", run)) return;
+        ~ "def main(): Unit {\n    print(a(-1))\n    print(b(2))\n}", run)) return;
     run.output.should.equal("1\n2\n");
 }
 
@@ -330,8 +330,8 @@ unittest
     auto source = "native type Vector2(x: Float32, y: Float32)\nnative type Five(a: Int32, b: Int32, c: Int32, d: Int32, e: Int32)\n"
         ~ "native type Triple(a: Float32, b: Float32, c: Float32)\n"
         ~ "native def add(a: Vector2, b: Vector2): Vector2\nnative def reverse(f: Five): Five\nnative def rotate(t: Triple): Triple\n"
-        ~ "def main(): Unit {\n    printl(add(Vector2(1.0, 2.0), Vector2(3.0, 4.0)))\n"
-        ~ "    printl(reverse(Five(1, 2, 3, 4, 5)))\n    printl(rotate(Triple(1.0, 2.0, 3.0)))\n}";
+        ~ "def main(): Unit {\n    print(add(Vector2(1.0, 2.0), Vector2(3.0, 4.0)))\n"
+        ~ "    print(reverse(Five(1, 2, 3, 4, 5)))\n    print(rotate(Triple(1.0, 2.0, 3.0)))\n}";
     auto ir = generateSource(source);
     version (Windows)
     {
@@ -353,7 +353,7 @@ version (linux)
     unittest
     {
         string[] libraries;
-        auto source = "native library \"m\"\nnative def cbrt(x: Float): Float\ndef main(): Unit {\n    printl(Int(cbrt(27.0) + 0.5))\n}";
+        auto source = "native library \"m\"\nnative def cbrt(x: Float): Float\ndef main(): Unit {\n    print(Int(cbrt(27.0) + 0.5))\n}";
         generateSource(source, libraries);
         libraries.should.equal(["m"]);
 
@@ -366,8 +366,8 @@ version (linux)
 @("locals of one name in sibling blocks, and one in a let's value, keep their own values")
 unittest
 {
-    auto source = "def main(): Unit {\n    {\n        val c = 1\n        printl(c)\n    }\n    {\n        val c = 2\n        printl(c)\n    }\n"
-        ~ "    val a = {\n        val b = 3\n        b\n    }\n    printl(a)\n}";
+    auto source = "def main(): Unit {\n    {\n        val c = 1\n        print(c)\n    }\n    {\n        val c = 2\n        print(c)\n    }\n"
+        ~ "    val a = {\n        val b = 3\n        b\n    }\n    print(a)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("1\n2\n3\n");
@@ -378,7 +378,7 @@ unittest
 {
     auto source = "type Color = Red | Green\ntype Shape = Circle(r: Float) | Empty\n"
         ~ "def main(): Unit {\n    val o: Int? = 1\n    val c = Green\n    val s: Shape = Circle(1.0)\n"
-        ~ "    printl(o)\n    printl(c)\n    printl(s)\n}";
+        ~ "    print(o)\n    print(c)\n    print(s)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("Some(1)\nGreen\nCircle(1.0)\n");
@@ -389,7 +389,7 @@ unittest
 {
     auto source = "def double(x: Int): Int => x * 2\n"
         ~ "def main(): Unit {\n    val n = 10\n    val add: (Int) -> Int = x => x + n\n    val f = double\n"
-        ~ "    printl(add(1))\n    printl(f(4))\n}";
+        ~ "    print(add(1))\n    print(f(4))\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("11\n8\n");
@@ -399,7 +399,7 @@ unittest
 unittest
 {
     auto source = "type Box<T>(value: T)\ndef identity<T>(x: T): T => x\n"
-        ~ "def main(): Unit {\n    printl(identity(1))\n    printl(identity(\"s\"))\n    printl(identity(Box([1.5])))\n}";
+        ~ "def main(): Unit {\n    print(identity(1))\n    print(identity(\"s\"))\n    print(identity(Box([1.5])))\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("1\ns\nBox([1.5])\n");
@@ -410,7 +410,7 @@ unittest
 {
     auto source = "type Pair<A, B>(left: A, right: B)\ntype Result<T, E> = Good(value: T) | Bad(error: E)\ntype Tag<T>\n"
         ~ "def main(): Unit {\n    val p = Pair(1, 2.5)\n    val q = Pair((), true)\n    val r: Result<Int, String> = Good(1)\n"
-        ~ "    val t = Tag<Int>\n    printl(p)\n    printl(q)\n    printl(r)\n    printl(t)\n}";
+        ~ "    val t = Tag<Int>\n    print(p)\n    print(q)\n    print(r)\n    print(t)\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.output.should.equal("Pair(1, 2.5)\nPair((), true)\nGood(1)\nTag\n");
@@ -429,8 +429,8 @@ type Node(value: Int, next: Node?)
     val line = shift(Line(Point(1, 2), Point(3, 4)))
     val node = Node(1, Node(2, None))
 "
-        ~ "    printl(line)
-    printl(node)
+        ~ "    print(line)
+    print(node)
 }";
     auto ir = generateSource(source);
 
@@ -464,11 +464,11 @@ def plainSecond(p: Pair<Int, Int>): Int => p.second
 def main(): Unit {
     val boxed = Pair(Some(Node(1, Node(2, None))), 3)
     val plain = Pair(1, 2)
-    printl(boxedSecond(boxed) + plainSecond(plain))
-    printl(boxed == boxed with (second = 3))
-    printl(hash(boxed) == hash(Pair(Some(Node(1, Node(2, None))), 3)))
-    printl(boxed.first?.next)
-    printl(plain)
+    print(boxedSecond(boxed) + plainSecond(plain))
+    print(boxed == boxed with (second = 3))
+    print(hash(boxed) == hash(Pair(Some(Node(1, Node(2, None))), 3)))
+    print(boxed.first?.next)
+    print(plain)
 }";
     Run run, optimized;
     if (!compileAndRun(source, run) || !compileAndRun(source, optimized, Optimization.full)) return;
@@ -484,7 +484,7 @@ unittest
 
     auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int)\n"
         ~ "def sum(w: Wide): Int => w.a + w.l\n"
-        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n    printl(sum(w with (l = 30)))\n}";
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n    print(sum(w with (l = 30)))\n}";
     auto ir = generateSource(source);
 
     auto wide = structNamed(ir, "{ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }");
@@ -506,7 +506,7 @@ unittest
         ~ "def tagOf(shape: Shape): Int => match shape {\n    Box(_, tag) => tag\n    Nothing => 0\n}\n"
         ~ "def last(maybe: Wide?): Int => if val w = maybe => w.l else 0\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n"
-        ~ "    printl(third([w]))\n    printl(tagOf(Box(w, 13)))\n    printl(last(w))\n    printl(last(None))\n}";
+        ~ "    print(third([w]))\n    print(tagOf(Box(w, 13)))\n    print(last(w))\n    print(last(None))\n}";
     auto ir = generateSource(source);
 
     size_t loads(string name) => functionLines(ir, "define internal i64 @\"main." ~ name ~ "\"").count!(text => text.canFind(" = load "));
@@ -530,7 +530,7 @@ unittest
         ~ "def keep(ws: [Wide], w: Wide): [Wide] {\n    mutable val all = ws\n    all ~= [w]\n    all[0] = w\n    all\n}\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n    val copy = w\n    val box = Box(copy)\n"
         ~ "    val late = () => copy.l\n    val kept = keep([swap(w)], copy)\n"
-        ~ "    printl(swap(w))\n    printl(box)\n    printl(late())\n    printl(kept[1].a + kept[0].l + kept.length())\n}";
+        ~ "    print(swap(w))\n    print(box)\n    print(late())\n    print(kept[1].a + kept[0].l + kept.length())\n}";
     auto ir = generateSource(source);
 
     size_t stores(string[] lines) => lines.count!(text => text.canFind("  store i64"));
@@ -565,9 +565,9 @@ unittest
         ~ "type Holder(s: Small, t: Small, n: Int)\n"
         ~ "def pick(two: Two, which: Bool): Wide? => if which => two.left else None\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    val two = Two(w, w with (j = 20), 3)\n"
-        ~ "    val all = [two, two with (n = 4)]\n    printl(all[1].right.j + all[1].n)\n"
-        ~ "    printl(pick(two, true))\n    printl((two.left, 5))\n    printl([Around(w)][0].inner.c)\n"
-        ~ "    val h = Holder(Small(1, true), Small(2, false), 3)\n    printl([h, h][1])\n}";
+        ~ "    val all = [two, two with (n = 4)]\n    print(all[1].right.j + all[1].n)\n"
+        ~ "    print(pick(two, true))\n    print((two.left, 5))\n    print([Around(w)][0].inner.c)\n"
+        ~ "    val h = Holder(Small(1, true), Small(2, false), 3)\n    print([h, h][1])\n}";
     auto ir = generateSource(source);
 
     // A type with nothing wider is laid out as its scalars one after another, as it always was,
@@ -605,8 +605,8 @@ unittest
         ~ "def first(maybe: Wide?): Int {\n    if val w = maybe => w.a + w.j else 0\n}\n"
         ~ "def swapped(mutable two: Two): Unit {\n    two = two with (left = two.right, right = two.left)\n}\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    mutable val two = Two(w, w with (a = 20), 3)\n"
-        ~ "    twice(&two)\n    printl(two.left.a)\n    printl(mirrored(two).left.a)\n"
-        ~ "    printl(first(two.right))\n    printl(first(None))\n    swapped(&two)\n    printl(two.left.a * 100 + two.right.a)\n}";
+        ~ "    twice(&two)\n    print(two.left.a)\n    print(mirrored(two).left.a)\n"
+        ~ "    print(first(two.right))\n    print(first(None))\n    swapped(&two)\n    print(two.left.a * 100 + two.right.a)\n}";
     auto ir = generateSource(source);
 
     string[] body(string name)
@@ -661,7 +661,7 @@ unittest
         ~ "def deep(mutable outer: Outer): Unit {\n    bump(&outer.second.left)\n}\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n"
         ~ "    mutable val outer = Outer(Two(w, w, 1), Two(w with (a = 20), w with (a = 30), 2), 3)\n"
-        ~ "    deep(&outer)\n    printl(outer.second.left.a)\n    printl(outer.second.right.a + outer.first.left.a)\n}";
+        ~ "    deep(&outer)\n    print(outer.second.left.a)\n    print(outer.second.right.a + outer.first.left.a)\n}";
     auto ir = generateSource(source);
 
     // What lowering writes for the put-back is `outer = outer with second = (outer.second with
@@ -690,8 +690,8 @@ unittest
         ~ "    top.outer.second.right.j = top.outer.first.left.a\n}\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n"
         ~ "    mutable val top = Top(Outer(Two(w, w, 1), Two(w with (a = 20), w with (a = 30), 2), 3), 4)\n"
-        ~ "    deeper(&top)\n    printl(top.outer.first.right.a * 100 + top.outer.second.left.a)\n"
-        ~ "    printl(top.outer.second.right.j * 100 + top.outer.second.right.a)\n    printl(top.outer.first.left)\n}";
+        ~ "    deeper(&top)\n    print(top.outer.first.right.a * 100 + top.outer.second.left.a)\n"
+        ~ "    print(top.outer.second.right.j * 100 + top.outer.second.right.a)\n    print(top.outer.first.left)\n}";
     auto ir = generateSource(source);
 
     // Lowering puts an assigned field's value in a `let` first, and assigns the local in a block
@@ -720,10 +720,10 @@ unittest
         ~ "def sum(n: Narrow): Int => n.a + n.p\n"
         ~ "def change(mutable w: Wide, seen: Wide): Int {\n    w.a = 50\n    seen.a\n}\n"
         ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    val two = Two(w, w with (a = 20), 3)\n"
-        ~ "    printl(total(w) + total(two.right) + onward(w, 3))\n"
-        ~ "    printl(total(make(2)) + total(make(3)) + total(make(4)) + total(make(5)))\n    printl(total(w with (a = 6)))\n"
-        ~ "    printl(sum(Narrow(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)))\n"
-        ~ "    mutable val m = w\n    printl(change(&m, m) * 100 + m.a)\n}";
+        ~ "    print(total(w) + total(two.right) + onward(w, 3))\n"
+        ~ "    print(total(make(2)) + total(make(3)) + total(make(4)) + total(make(5)))\n    print(total(w with (a = 6)))\n"
+        ~ "    print(sum(Narrow(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)))\n"
+        ~ "    mutable val m = w\n    print(change(&m, m) * 100 + m.a)\n}";
     auto ir = generateSource(source);
 
     // The callee reads through the pointer, which no one writes while it runs, and keeps nothing of it.
@@ -769,11 +769,11 @@ unittest
     auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int)\n"
         ~ "def wide(n: Int): Wide => Wide(n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n"
         ~ "def bump(mutable w: Wide): Int {\n    w = wide(w.a + 100)\n    w.a\n}\n"
-        ~ "def main(): Unit {\n    mutable val w = wide(1)\n    val both = [w, {\n        w = wide(2)\n        w\n    }]\n    printl(both[0].a * 10 + both[1].a)\n"
-        ~ "    mutable val all = [wide(0)]\n    all ~= [w, {\n        w = wide(3)\n        w\n    }]\n    printl(all[1].a * 10 + all[2].a)\n"
-        ~ "    w = w with (a = bump(&w), b = w.a)\n    printl(w.a * 1000 + w.b)\n"
-        ~ "    w = w with (a = w.c, c = w.a)\n    printl(w.a * 1000 + w.c)\n"
-        ~ "    all[0] = w\n    w = wide(9)\n    printl(all[0].a)\n}";
+        ~ "def main(): Unit {\n    mutable val w = wide(1)\n    val both = [w, {\n        w = wide(2)\n        w\n    }]\n    print(both[0].a * 10 + both[1].a)\n"
+        ~ "    mutable val all = [wide(0)]\n    all ~= [w, {\n        w = wide(3)\n        w\n    }]\n    print(all[1].a * 10 + all[2].a)\n"
+        ~ "    w = w with (a = bump(&w), b = w.a)\n    print(w.a * 1000 + w.b)\n"
+        ~ "    w = w with (a = w.c, c = w.a)\n    print(w.a * 1000 + w.c)\n"
+        ~ "    all[0] = w\n    w = wide(9)\n    print(all[0].a)\n}";
 
     Run run;
     if (!compileAndRun(source, run)) return;
@@ -786,7 +786,7 @@ unittest
     auto ir = generateSource("def twice(x: Int): Int => x * 2\n"
         ~ "def down(n: Int): Int => if n == 0 => 0 else 1 + down(n - 1)\n"
         ~ "def apply(f: (Int) -> Int, x: Int): Int => f(x)\n"
-        ~ "def main(): Unit {\n    printl(twice(down(3)))\n    printl(apply(x => x + 1, 2))\n    printl(apply(x => twice(x), 2))\n}");
+        ~ "def main(): Unit {\n    print(twice(down(3)))\n    print(apply(x => x + 1, 2))\n    print(apply(x => twice(x), 2))\n}");
     bool checks(string first) => functionLines(ir, first).any!(text => text.canFind("@silver_stack_limit"));
     checks("define internal i64 @\"main.twice\"").should.equal(false);
     checks("define internal i64 @\"main.apply\"").should.equal(false);
@@ -822,7 +822,7 @@ string temporariesChain(size_t count)
 unittest
 {
     // 40 links are 1.3 MB of unchecked frames under the 1 MB margin.
-    auto ir = generateSource(temporariesChain(40) ~ "def main(): Unit {\n    printl(link1(1))\n}");
+    auto ir = generateSource(temporariesChain(40) ~ "def main(): Unit {\n    print(link1(1))\n}");
     bool checks(size_t i) => functionLines(ir, "define internal i64 @\"main.link%s\"".format(i))
         .any!(text => text.canFind("@silver_stack_limit"));
     iota(1, 41).any!(i => checks(i)).should.equal(true);
@@ -833,7 +833,7 @@ unittest
 {
     // depth -> lang.dictionary's update -> the lambda, through a function value -> depth.
     auto ir = generateSource("def depth(n: Int): Int => update([0: n], 0, 0, x => if x <= 0 => 0 else depth(x - 1) + 1)[0] ?? 0\n"
-        ~ "def main(): Unit {\n    printl(depth(3))\n}");
+        ~ "def main(): Unit {\n    print(depth(3))\n}");
     bool checks(string first) => functionLines(ir, first).any!(text => text.canFind("@silver_stack_limit"));
     // depth makes the lambda that calls it, which is a cycle the call graph sees.
     checks("define internal i64 @\"main.depth\"").should.equal(true);
@@ -866,7 +866,7 @@ unittest
             .format(i, i == 40 ? "0" : "link%s(n)".format(i + 1));
     }
     source ~= "def down(n: Int): Int {\n    val here = if n % 16 == 0 => link1(n) else 0\n    here + down(n + 1)\n}\n"
-        ~ "def main(): Unit {\n    printl(\"before\")\n    printl(down(0))\n}";
+        ~ "def main(): Unit {\n    print(\"before\")\n    print(down(0))\n}";
     Run run;
     if (!compileAndRun(source, run)) return;
     run.status.should.equal(101);
@@ -879,7 +879,7 @@ unittest
 {
     auto ir = generateSource("def total(a: [Int], b: [Int], c: [Int], d: [Int], e: [Int], f: [Int], g: [Int]): Int {\n"
         ~ "    mutable val sum = 0\n    for x in a { sum += x + b[0] + c[0] + d[0] + e[0] + f[0] + g[0] }\n    sum\n}\n"
-        ~ "def main(): Unit {\n    val xs = [1]\n    printl(total(xs, xs, xs, xs, xs, xs, xs))\n}");
+        ~ "def main(): Unit {\n    val xs = [1]\n    print(total(xs, xs, xs, xs, xs, xs, xs))\n}");
     // Seven arrays, each a pointer and a length, kept where the loop is left: six, then one.
     auto kept = functionLines(ir, "define internal i64 @\"main.total\"").filter!(text => text.canFind("asm sideeffect"))
         .map!(text => text.findSplitBefore("(")[0]).array;
@@ -899,7 +899,7 @@ unittest
     auto source = "type Db(xs: [Int], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int)\n"
         ~ "def walk(db: Db, n: Int): Int {\n    mutable val sum = 0\n    mutable val ys: [Int] = []\n"
         ~ "    for i in 0..n { sum += db.xs[i % 3]; ys ~= [i] }\n    sum + ys[0] + db.o\n}\n"
-        ~ "def main(): Unit {\n    val db = Db([1, 2, 3], 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)\n    printl(walk(db, 5))\n}";
+        ~ "def main(): Unit {\n    val db = Db([1, 2, 3], 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)\n    print(walk(db, 5))\n}";
     auto ir = generateSource(source);
     auto keep = "  call void asm sideeffect \"\", \"*m\"(ptr readonly nocapture elementtype(%T.";
     auto walk = functionLines(ir, "define internal i64 @\"main.walk\"");
@@ -936,7 +936,7 @@ unittest
 {
     auto source = "type Node(value: Int, next: Node?)\n"
         ~ "def pick(xs: [Int], node: Node): Int => xs[node.value]\n"
-        ~ "def main(): Unit {\n    printl(pick([10, 20, 30], Node(1, Node(0, None))))\n    printl(pick([10, 20, 30], Node(3, None)))\n}";
+        ~ "def main(): Unit {\n    print(pick([10, 20, 30], Node(1, Node(0, None))))\n    print(pick([10, 20, 30], Node(3, None)))\n}";
     auto ir = generateSource(source);
     ir.should.contain("define internal void @\"main.main\"() #0 {");
     ir.should.contain("attributes #0 = { nounwind uwtable }");
@@ -958,8 +958,8 @@ unittest
 
     auto source = "type Wide(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int)\n"
         ~ "def see(t: Wide, n: Int): Int => t.a * 3 + t.e * 5 + t.j * 7 + n\n"
-        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    printl(see(w, 1))\n"
-        ~ "    printl(see(w with (j = 9223372036854775807), 1))\n}";
+        ~ "def main(): Unit {\n    val w = Wide(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)\n    print(see(w, 1))\n"
+        ~ "    print(see(w with (j = 9223372036854775807), 1))\n}";
     auto ir = generateSource(source);
     auto see = functionLines(ir, "define internal i64 @\"main.see\"");
     see.count!(text => text.canFind("@silver_panic(")).should.equal(1);
@@ -988,7 +988,7 @@ unittest
 @("silver_main, which an optimized program's main is inlined into, keeps an unwind table")
 unittest
 {
-    auto ir = generateSource("def main(): Unit {\n    printl(1)\n}");
+    auto ir = generateSource("def main(): Unit {\n    print(1)\n}");
     ir.should.contain("attributes #0 = { nounwind uwtable }");
     ir.should.contain("define void @silver_main() #0 {");
 }
@@ -1003,7 +1003,7 @@ unittest
         ~ "def main(): Unit {\n    val hidden = [2.0, 0.3]\n    mutable val differs = 0\n"
         ~ "    for i in 0..2000 {\n        val x = Float(i) * 0.149 - 150.0\n"
         ~ "        if pow(2.0, x) != pow(hidden[0], x) { differs += 1 }\n    }\n"
-        ~ "    printl(differs)\n    printl(sin(1.0) == sin(hidden[1] + 0.7))\n    printl(exp2(3.0))\n}";
+        ~ "    print(differs)\n    print(sin(1.0) == sin(hidden[1] + 0.7))\n    print(exp2(3.0))\n}";
     auto ir = generateSource(source);
     ir.should.contain("declare ccc double @pow(double, double) nobuiltin");
     ir.should.contain("declare ccc double @exp2(double) nobuiltin");
@@ -1020,9 +1020,9 @@ unittest
 {
     auto source = "import lang.math\n"
         ~ "def main(): Unit {\n    val hidden = [-2.5, 0.1]\n    val h = Float32(hidden[0])\n"
-        ~ "    printl([abs(hidden[0]), copySign(hidden[1], hidden[0]), sqrt(hidden[1]), fma(hidden[1], 10.0, -1.0)])\n"
-        ~ "    printl([floor(hidden[0]), ceil(hidden[0]), trunc(hidden[0]), round(hidden[0]), min(hidden[0], 1.0), max(hidden[0], 1.0)])\n"
-        ~ "    printl([abs(h), copySign(h, h), sqrt(-h), fma(h, h, h), floor(h), ceil(h), trunc(h), round(h), min(h, h), max(h, h)])\n}";
+        ~ "    print([abs(hidden[0]), copySign(hidden[1], hidden[0]), sqrt(hidden[1]), fma(hidden[1], 10.0, -1.0)])\n"
+        ~ "    print([floor(hidden[0]), ceil(hidden[0]), trunc(hidden[0]), round(hidden[0]), min(hidden[0], 1.0), max(hidden[0], 1.0)])\n"
+        ~ "    print([abs(h), copySign(h, h), sqrt(-h), fma(h, h, h), floor(h), ceil(h), trunc(h), round(h), min(h, h), max(h, h)])\n}";
     auto ir = generateSource(source);
     foreach (operation; ["fabs", "sqrt", "floor", "ceil", "trunc", "round"])
     {
@@ -1056,7 +1056,7 @@ unittest
         ~ "    for i in 0..n { xs ~= [if i % 2 == 1 { continue } else { i }, i] }\n    xs\n}\n"
         ~ "def main(): Unit {\n    mutable val xs: [Int] = []\n    mutable val all: [Int?] = []\n"
         ~ "    for i in 0..5 {\n        _ = keepEven(&xs, i)\n        keepAll(&all, i)\n    }\n"
-        ~ "    printl(xs)\n    printl(all)\n    printl(evens(5))\n}";
+        ~ "    print(xs)\n    print(all)\n    print(evens(5))\n}";
     auto ir = generateSource(source);
 
     /// Whether `first` comes before `second` in the function `name`.

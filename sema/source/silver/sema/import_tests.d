@@ -23,7 +23,7 @@ unittest
 {
     auto a = analyzed("import lib : f, P, limit
 def h(p: P): Int => p.x
-def main(): Unit => printl(f() + h(P(limit)))", library);
+def main(): Unit => print(f() + h(P(limit)))", library);
     a.shouldHaveNoDiagnostics();
     a.shouldResolve(At("f", 2), At("f", 1, "lib"));
     a.shouldResolve(At("limit", 2), At("limit", 1, "lib"));
@@ -32,11 +32,11 @@ def main(): Unit => printl(f() + h(P(limit)))", library);
 @("a selective import gives no unqualified access to names it doesn't list")
 unittest
 {
-    analyzed("import lib : f\ndef main(): Unit => printl(g())", library)
+    analyzed("import lib : f\ndef main(): Unit => print(g())", library)
         .shouldReport(DiagnosticCode.UnknownName, At("g", 1));
     analyzed("import lib : f\ndef h(p: P): Int => 1\ndef main(): Unit => ()", library)
         .shouldReport(DiagnosticCode.UnknownType, At("P", 1));
-    analyzed("import lib : f\ndef main(): Unit {\nval n = 1\nprintl(n.twice())\n}", library)
+    analyzed("import lib : f\ndef main(): Unit {\nval n = 1\nprint(n.twice())\n}", library)
         .shouldReport(DiagnosticCode.UnknownMember, At("n", 2));
 }
 
@@ -45,7 +45,7 @@ unittest
 {
     auto a = analyzed("import lib : f
 def h(p: lib.P): Int => p.x
-def main(): Unit => printl(lib.f() + lib.g() + h(lib.P(lib.limit)))", library);
+def main(): Unit => print(lib.f() + lib.g() + h(lib.P(lib.limit)))", library);
     a.shouldHaveNoDiagnostics();
     a.shouldResolve(At("g", 1), At("g", 1, "lib"));
 }
@@ -64,16 +64,16 @@ unittest
 @("a selected function can be called as a method")
 unittest
 {
-    analyzed("import lib : twice\ndef main(): Unit {\nval n = 1\nprintl(n.twice())\n}", library)
+    analyzed("import lib : twice\ndef main(): Unit {\nval n = 1\nprint(n.twice())\n}", library)
         .shouldHaveNoDiagnostics();
 }
 
 @("imports of one module combine")
 unittest
 {
-    analyzed("import lib : f\nimport lib : g\ndef main(): Unit => printl(f() + g())", library)
+    analyzed("import lib : f\nimport lib : g\ndef main(): Unit => print(f() + g())", library)
         .shouldHaveNoDiagnostics();
-    analyzed("import lib : f\nimport lib\ndef main(): Unit => printl(f() + g())", library)
+    analyzed("import lib : f\nimport lib\ndef main(): Unit => print(f() + g())", library)
         .shouldHaveNoDiagnostics();
 }
 
@@ -112,7 +112,7 @@ unittest
         "a.ag": "module a\ndef show(x: Int): Int => 1",
         "b.ag": "module b\ndef show(x: String): Int => 2",
     ];
-    auto a = analyzed("import a : show\nimport b : show\ndef main(): Unit => printl(show(1) + show(\"x\"))", files);
+    auto a = analyzed("import a : show\nimport b : show\ndef main(): Unit => print(show(1) + show(\"x\"))", files);
     a.shouldHaveNoDiagnostics();
     a.shouldCall(At("show", 3), At("show", 1, "a"));
     a.shouldCall(At("show", 4), At("show", 1, "b"));
@@ -121,9 +121,9 @@ unittest
 @("a module's own declaration and an import listing its name are a duplicate")
 unittest
 {
-    analyzed("import lib : limit\nval limit: Int = 9\ndef main(): Unit => printl(limit)", library)
+    analyzed("import lib : limit\nval limit: Int = 9\ndef main(): Unit => print(limit)", library)
         .shouldReport(DiagnosticCode.DuplicateDeclaration, At("limit", 1));
-    auto a = analyzed("import lib\nval limit: Int = 9\ndef main(): Unit => printl(limit)", library);
+    auto a = analyzed("import lib\nval limit: Int = 9\ndef main(): Unit => print(limit)", library);
     a.shouldHaveNoDiagnostics();
     a.shouldResolve("limit", 2, 1);
 }

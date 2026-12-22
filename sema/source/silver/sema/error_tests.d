@@ -53,7 +53,7 @@ unittest
 {
     analyzedErrors("val x = Error(Empty)").shouldReport(DiagnosticCode.UntypedErrorUnion, At("Error(Empty)", 1));
     analyzedErrors("val x = Ok(1)").shouldReport(DiagnosticCode.UntypedErrorUnion, At("Ok(1)", 1));
-    analyzedErrors("printl(Error(Empty))").shouldReport(DiagnosticCode.UntypedErrorUnion, At("Error(Empty)", 1));
+    analyzedErrors("print(Error(Empty))").shouldReport(DiagnosticCode.UntypedErrorUnion, At("Error(Empty)", 1));
     analyzedErrors("val f = Error").shouldReport(DiagnosticCode.UnknownName, At("Error", 1));
 }
 
@@ -201,14 +201,14 @@ def main(): Unit {
 @("== compares an error union with a value or an Error, checking the other side against it")
 unittest
 {
-    analyzedErrors(`printl(parse("1") == 1)
-    printl(1 == parse("1"))
-    printl(parse("1") == Error(Blank))
-    printl(Error(BadDigit(1)) == parse("1"))
-    printl(parse("1") == Ok(1))
-    printl(factorial(1) != Error(Overflow))`).shouldHaveNoDiagnostics();
-    analyzedErrors(`printl(parse("1") == "a")`).shouldReport(DiagnosticCode.InvalidOperand, At(`parse("1") == "a"`, 1));
-    analyzedErrors(`printl(parse("1") < 2)`).shouldReport(DiagnosticCode.InvalidOperand, At(`parse("1")`, 1));
+    analyzedErrors(`print(parse("1") == 1)
+    print(1 == parse("1"))
+    print(parse("1") == Error(Blank))
+    print(Error(BadDigit(1)) == parse("1"))
+    print(parse("1") == Ok(1))
+    print(factorial(1) != Error(Overflow))`).shouldHaveNoDiagnostics();
+    analyzedErrors(`print(parse("1") == "a")`).shouldReport(DiagnosticCode.InvalidOperand, At(`parse("1") == "a"`, 1));
+    analyzedErrors(`print(parse("1") < 2)`).shouldReport(DiagnosticCode.InvalidOperand, At(`parse("1")`, 1));
 }
 
 @("match takes Ok and Error, reaching through a sum the error list names, and must cover both")
@@ -346,7 +346,7 @@ def b(): Int ! Bad => Error(Bad(2))
 def c(): Int ! Box<Int> => pick(true, a(), b())
 def main(): Unit {
     val v: Box<Int> = Bad(1)
-    printl(v)
+    print(v)
 }`).shouldHaveNoDiagnostics();
 }
 
@@ -361,7 +361,7 @@ type Holder<T>(v: T)
 type Box<E> = :Bad | :Holder<Int ! Box<E> | Other>
 def main(): Unit {
     val b: Box<Int> = Bad(1)
-    printl(b)
+    print(b)
 }`).shouldHaveNoDiagnostics();
 }
 
@@ -391,7 +391,7 @@ type Box<E> = :Bad | :Holder<Int ! Holder<E> | Box<E>>
 def f(): Int ! Holder<Int> | Box<Int> => 1
 def main(): Unit {
     val b: Box<Int> = Bad(1)
-    printl(b)
+    print(b)
 }`).shouldHaveNoDiagnostics();
 }
 
