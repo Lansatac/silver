@@ -1,0 +1,7 @@
+// Two members would each take `None`, and nothing says which.
+type S = :Int? | :String?
+
+def main(): Unit {
+    val x: S = None
+    printl(x == x)
+}

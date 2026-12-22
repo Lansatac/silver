@@ -115,3 +115,4 @@ Whether the result is wrapped again depends on the types as the code is written,
 ## Current implementation
 
 - `Some` can't be passed as a function value.
+- `None!` and `None?` ask for a type (`AG0062`) even where a value is expected, which says what the `None` is an option of: `val n: Int = None!` is one that panics.

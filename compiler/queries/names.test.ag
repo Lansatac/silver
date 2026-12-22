@@ -920,6 +920,25 @@ test "a companion sees its module's declarations, private ones included, and not
     expect(db&.offers(file, "square") == " | ")
 }
 
+// modules.md, "Forwarding": to a module that imports `kit`, what `kit` forwards is `kit.name` too, and a
+// companion that imports its own module is one that does.
+test "a companion that imports its module reaches what the module forwards by its qualified name" {
+    mutable val db = newDatabase()
+    _ = db&.add("shapes.circle", circle)
+    _ = db&.add("kit", "module kit\nforward import shapes.circle\ndef own(): Int => 1\nprivate def hidden(): Int => 2\n")
+    val importing = db&.setCompanion("kit.test.ag", "kit.ag", "import kit\nval x: Int = kit.unit\n")
+    expect(db&.problems(importing) == [], "{db&.problems(importing)}")
+    expect(db&.qualifiedMeans(importing, "kit", "unit") == " | shapes.circle.unit", db&.qualifiedMeans(importing, "kit", "unit"))
+    expect(db&.qualifiedMeans(importing, "kit", "own") == "kit.own() | ")
+    expect(db&.qualifiedMeans(importing, "kit", "hidden") == "kit.hidden() | ")
+    expect(db&.qualifiedMeans(importing, "kit", "nope") == " | ")
+    // One that doesn't sees its module's own declarations and not its imports.
+    _ = db&.add("other", "module other\nforward import shapes.circle\ndef own(): Int => 1\n")
+    val plain = db&.setCompanion("other.test.ag", "other.ag", "")
+    expect(db&.qualifiedMeans(plain, "other", "own") == "other.own() | ")
+    expect(db&.qualifiedMeans(plain, "other", "unit") == " | ")
+}
+
 test "a companion's declaration with the name of one of its module's is a duplicate, a function whatever its parameters" {
     mutable val db = newDatabase()
     _ = db&.add("geo.shape", tested)

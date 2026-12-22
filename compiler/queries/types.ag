@@ -5,7 +5,10 @@
 module silver.queries.types
 
 import silver.db
+import silver.queries.naming
 import silver.queries.tables
+import silver.queries.database
+import silver.queries.names
 import std.set
 
 // The number of a type, given it the first time, when its facts are worked out from its parts'.
@@ -32,7 +35,7 @@ private def factsOf(known: [TypeFacts], data: TypeData): TypeFacts {
         SelfOf(_) => {
             hasSelf = true
         }
-        NamedOf(_, _, _, _, isInterface) => {
+        NamedOf(_, _, _, isInterface) => {
             hasInterface = isInterface
         }
         JoinedOf(_) => {
@@ -77,47 +80,89 @@ def builtinNamed(name: String): String? => match name {
 def isBuiltinName(name: String): Bool => builtinNamed(name) != None || name == "Self" || name == "Some" || name == "None"
     || name == "Ok" || name == "Error"
 
+// A declared type's or interface's name, or that of the member a sum declares.
+def declaredName<X>(db: Db<Tables<X>>, item: ItemId, member: String): String => if member == "" => itemNameOf(db, item).name else member
+
 // A type as the D compiler writes it in messages: `Int?`, `[Int]`, `[String: Int]`, `(Int, Bool)`,
-// `(mutable Int) -> Int`, `Int ! A | B`, `Box<Int>`, `Range<Int> & Sized`.
-def typeText<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db, t) {
+// `(mutable Int) -> Int`, `Int ! A | B`, `Box<Int>`, `Range<Int> & Sized`, each declared type by its own name.
+def typeText<X>(db: Db<Tables<X>>, t: TypeId): String => textWith(db, t, [:])
+
+// The same for a message about a file, where a declared type whose name means another type there is
+// written with its module's name before it, as `lang.Interval<Int>` in a file that declares an `Interval`.
+def typeTextIn<X>(mutable db: Db<Tables<X>>, file: FileId, t: TypeId): String {
+    mutable val shown: [Entity: String] = [:]
+    db&.qualify(file, t, &shown)
+    textWith(db, t, shown)
+}
+
+private def qualify<X>(mutable db: Db<Tables<X>>, file: FileId, t: TypeId, mutable shown: [Entity: String]): Unit {
+    match typeOf(db, t) {
+        NamedOf(item, member, _, _) => {
+            val e = Entity(item, member)
+            val name = declaredName(db, item, member)
+            for other in all(db&.lookup(file, name)) {
+                if other != e && db&.isType(other) {
+                    shown[e] = "{db&.moduleShown(item)}.{name}"
+                }
+            }
+        }
+        _ => ()
+    }
+    for part in partsOf(db, t) {
+        db&.qualify(file, part, &shown)
+    }
+}
+
+// The module an item's name is qualified with in a message: its own, and `lang` for any of lang's,
+// whose names lang's root module passes on.
+private def moduleShown<X>(mutable db: Db<Tables<X>>, item: ItemId): String {
+    val info = db&.fileInfo(itemFile(db, item))
+    val home = info.home ?? return info.modulePath
+    if packageName(db, home) == "lang" => "lang" else info.modulePath
+}
+
+private def textWith<X>(db: Db<Tables<X>>, t: TypeId, shown: [Entity: String]): String => match typeOf(db, t) {
     BuiltinType(name) => name
-    NamedOf(_, _, name, args, _) => if length(args) == 0 => name else "{name}<{texts(db, args, ", ")}>"
+    NamedOf(item, member, args, _) => {
+        val name = shown[Entity(item, member)] ?? declaredName(db, item, member)
+        if length(args) == 0 => name else "{name}<{texts(db, args, ", ", shown)}>"
+    }
     ParamOf(_, _, name) => name
     SelfOf(_) => "Self"
-    OptionOf(inner) => if needsParensInOption(db, inner) => "({typeText(db, inner)})?" else "{typeText(db, inner)}?"
-    ArrayOf(element) => "[{typeText(db, element)}]"
-    DictionaryOf(key, value) => "[{typeText(db, key)}: {typeText(db, value)}]"
-    TupleOf(elements) => "({texts(db, elements, ", ")})"
+    OptionOf(inner) => if needsParensInOption(db, inner) => "({textWith(db, inner, shown)})?" else "{textWith(db, inner, shown)}?"
+    ArrayOf(element) => "[{textWith(db, element, shown)}]"
+    DictionaryOf(key, value) => "[{textWith(db, key, shown)}: {textWith(db, value, shown)}]"
+    TupleOf(elements) => "({texts(db, elements, ", ", shown)})"
     FunctionOf(params, mutables, result) => {
         mutable val out = ""
         for i in 0..length(params) {
             if i > 0 {
                 out ~= ", "
             }
-            out ~= if mutables[i] => "mutable {typeText(db, params[i])}" else typeText(db, params[i])
+            out ~= if mutables[i] => "mutable {textWith(db, params[i], shown)}" else textWith(db, params[i], shown)
         }
-        "({out}) -> {typeText(db, result)}"
+        "({out}) -> {textWith(db, result, shown)}"
     }
     UnionOf(success, errors) => {
-        mutable val out = grouped(db, success)
+        mutable val out = grouped(db, success, shown)
         mutable val first = true
         for e in errors {
-            out ~= if first => " ! {grouped(db, e)}" else " | {grouped(db, e)}"
+            out ~= if first => " ! {grouped(db, e, shown)}" else " | {grouped(db, e, shown)}"
             first = false
         }
         out
     }
-    JoinedOf(parts) => texts(db, parts, " & ")
+    JoinedOf(parts) => texts(db, parts, " & ", shown)
     UnresolvedType => "Error"
 }
 
-private def texts<X>(db: Db<Tables<X>>, ts: [TypeId], between: String): String {
+private def texts<X>(db: Db<Tables<X>>, ts: [TypeId], between: String, shown: [Entity: String]): String {
     mutable val out = ""
     for i in 0..length(ts) {
         if i > 0 {
             out ~= between
         }
-        out ~= typeText(db, ts[i])
+        out ~= textWith(db, ts[i], shown)
     }
     out
 }
@@ -127,9 +172,9 @@ private def needsParensInOption<X>(db: Db<Tables<X>>, t: TypeId): Bool => match 
     _ => false
 }
 
-private def grouped<X>(db: Db<Tables<X>>, t: TypeId): String => match typeOf(db, t) {
-    UnionOf(_, _) | FunctionOf(_, _, _) => "({typeText(db, t)})"
-    _ => typeText(db, t)
+private def grouped<X>(db: Db<Tables<X>>, t: TypeId, shown: [Entity: String]): String => match typeOf(db, t) {
+    UnionOf(_, _) | FunctionOf(_, _, _) => "({textWith(db, t, shown)})"
+    _ => textWith(db, t, shown)
 }
 
 // A type with the type parameters of `owner` replaced by `args`, the `index`th by `args[index]`.
@@ -141,11 +186,11 @@ def substitute<X>(mutable db: Db<Tables<X>>, t: TypeId, owner: ItemId, args: [Ty
     match data {
         ParamOf(o, index, _) => if o == owner && index < length(args) => args[index] else t
         BuiltinType(_) | SelfOf(_) | UnresolvedType => t
-        NamedOf(item, member, name, inner, isInterface) => {
+        NamedOf(item, member, inner, isInterface) => {
             if length(inner) == 0 {
                 return t
             }
-            db.tables&.typeNumber(NamedOf(item, member, name, db&.substituteAll(inner, owner, args), isInterface))
+            db.tables&.typeNumber(NamedOf(item, member, db&.substituteAll(inner, owner, args), isInterface))
         }
         OptionOf(inner) => db.tables&.typeNumber(OptionOf(db&.substitute(inner, owner, args)))
         ArrayOf(element) => db.tables&.typeNumber(ArrayOf(db&.substitute(element, owner, args)))
@@ -178,7 +223,7 @@ def substituteAll<X>(mutable db: Db<Tables<X>>, ts: [TypeId], owner: ItemId, arg
 def partsOf<X>(db: Db<Tables<X>>, t: TypeId): [TypeId] => partsOfData(typeOf(db, t))
 
 private def partsOfData(data: TypeData): [TypeId] => match data {
-    NamedOf(_, _, _, args, _) => args
+    NamedOf(_, _, args, _) => args
     OptionOf(inner) => [inner]
     ArrayOf(element) => [element]
     DictionaryOf(key, value) => [key, value]

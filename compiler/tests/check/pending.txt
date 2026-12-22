@@ -33,16 +33,16 @@ rejected/shared-fields-value-type
 
 # Errors in bodies that the layer typing them reports in a later slice than the first.
 #
-# Options, error unions and `Never` (silver-ynm4.14): `Some`, `Ok`, `Error`, `fail`, `??`, `?.` and
-# the union of the errors parts share.
-rejected/array-empty-in-some
+# Error unions (silver-ynm4.15): `Ok`, `Error`, `fail` and `x?` against the errors a function lists, `??` on
+# one, and the union of the errors parts share.
+rejected/fail-in-test
+rejected/fail-no-error
 rejected/fail-other-error
+rejected/interface-floor-other-error
+rejected/interface-floor-passes-error
 rejected/operators-coalesce-error-unions
-rejected/operators-coalesce-fallback-type
-rejected/operators-coalesce-not-option
-rejected/safe-call-plain-value
-rejected/safe-call-unit-option-unused
-rejected/safe-call-unknown
+rejected/result-left-out-propagate
+rejected/return-error-from-option
 rejected/shared-type-arm-error-not-listed
 #
 # Generic calls, bounds and lambdas, `derivedCompare`'s among them (silver-ynm4.8).

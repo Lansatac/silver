@@ -32,7 +32,7 @@ def named(mutable db: Database, file: FileId, name: String): ItemId {
 def typeNamed(mutable db: Database, file: FileId, name: String, args: [TypeId]): TypeId {
     val item = db&.named(file, name)
     val shape = db&.shape(item) ?? panic("no {name}")
-    db.tables&.typeNumber(NamedOf(item, "", name, args, shape.kind == InterfaceItem))
+    db.tables&.typeNumber(NamedOf(item, "", args, shape.kind == InterfaceItem))
 }
 
 // The type of a function's parameter.

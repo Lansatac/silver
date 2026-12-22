@@ -1,0 +1,4 @@
+// `?` on an option returns `None` when there's no value, so the function has to return an option.
+def next(n: Int?): Int => n? + 1
+
+def main(): Unit => printl(next(1))

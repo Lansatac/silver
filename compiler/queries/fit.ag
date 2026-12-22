@@ -1,7 +1,8 @@
 // Whether a value fits where a type is expected, as `docs/language/types.md` has it under "Steps":
 // the one relation checking, inference and overload choice ask. A value of type `S` fits `S` in no
 // steps; wrapping in an option, wrapping in an error union, widening an error union and making a
-// member its sum are a step each, and steps add up through layers, outermost last. Containers don't
+// member its sum are a step each, and steps add up through layers, outermost last. Only a sum's own
+// members are promoted into it, not those of a member that's a sum itself. Containers don't
 // promote their contents once they're values, so `[Int]` doesn't fit `[Int?]`.
 module silver.queries.fit
 
@@ -17,11 +18,7 @@ import silver.queries.headers
 type Fit = Fits(steps: Int) | DoesNotFit | Undecided
 
 // Whether a value of type `s` fits where `x` is expected. `Never` fits everything.
-def fit<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId): Fit => db&.fitWithin(s, x, 0)
-
-private val sumDepth: Int = 16
-
-private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth: Int): Fit {
+def fit<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId): Fit {
     if s == x {
         return Fits(0)
     }
@@ -33,7 +30,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
     }
     match typeOf(db, x) {
         OptionOf(inner) => {
-            match db&.fitWithin(s, inner, depth) {
+            match db&.fit(s, inner) {
                 Fits(steps) => {
                     return Fits(steps + 1)
                 }
@@ -41,7 +38,7 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
             }
         }
         UnionOf(success, errors) => {
-            match db&.fitWithin(s, success, depth) {
+            match db&.fit(s, success) {
                 Fits(steps) => {
                     return Fits(steps + 1)
                 }
@@ -56,24 +53,9 @@ private def fitWithin<X>(mutable db: Db<Tables<X>>, s: TypeId, x: TypeId, depth:
                 _ => ()
             }
         }
-        NamedOf(item, member, _, args, isInterface) => {
-            if member == "" && !isInterface && depth < sumDepth {
-                if val h = db&.typeHeader(item) {
-                    for m in h.members {
-                        val of = db&.substitute(m.of, item, args)
-                        if of == s {
-                            return Fits(1)
-                        }
-                        if db&.isSum(of) {
-                            match db&.fitWithin(s, of, depth + 1) {
-                                Fits(steps) => {
-                                    return Fits(steps + 1)
-                                }
-                                _ => ()
-                            }
-                        }
-                    }
-                }
+        NamedOf(_, _, _, _) => {
+            if contains(db&.sumMembers(x), s) {
+                return Fits(1)
             }
         }
         _ => ()
@@ -86,14 +68,7 @@ private def listsAll<X>(mutable db: Db<Tables<X>>, to: [TypeId], from: [TypeId])
     for e in from {
         mutable val found = contains(to, e)
         for t in to {
-            if !found && db&.isSum(t) {
-                match db&.fitWithin(e, t, sumDepth - 1) {
-                    Fits(_) => {
-                        found = true
-                    }
-                    _ => ()
-                }
-            }
+            found = found || contains(db&.sumMembers(t), e)
         }
         if !found {
             return false
@@ -102,9 +77,24 @@ private def listsAll<X>(mutable db: Db<Tables<X>>, to: [TypeId], from: [TypeId])
     true
 }
 
+// The types of a declared sum's members, with its type arguments put in, and none for any other type.
+def sumMembers<X>(mutable db: Db<Tables<X>>, sum: TypeId): [TypeId] {
+    match typeOf(db, sum) {
+        NamedOf(item, "", args, false) => {
+            val h = db&.typeHeader(item) ?? return []
+            mutable val out: [TypeId] = []
+            for m in h.members {
+                out ~= [db&.substitute(m.of, item, args)]
+            }
+            out
+        }
+        _ => []
+    }
+}
+
 // Whether a type is a declared sum.
 def isSum<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool => match typeOf(db, t) {
-    NamedOf(item, member, _, _, isInterface) => {
+    NamedOf(item, member, _, isInterface) => {
         if member != "" || isInterface {
             return false
         }
@@ -130,7 +120,7 @@ private def plainParts<X>(mutable db: Db<Tables<X>>, t: TypeId): Bool {
         FunctionOf(_, _, _) => {
             return false
         }
-        NamedOf(item, member, _, _, _) => {
+        NamedOf(item, member, _, _) => {
             if member == "" {
                 val shape = db&.shape(item) ?? return false
                 if shape.kind == AliasItem {

@@ -1,0 +1,6 @@
+// A function that returns an error union has to say why there's no value, which `?` on an option can't.
+type Missing
+
+def next(n: Int?): Int ! Missing => n? + 1
+
+def main(): Unit => printl(next(1))

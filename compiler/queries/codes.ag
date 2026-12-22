@@ -48,6 +48,7 @@ type Code(number: String) =
     | UnknownMember("AG0057")
     | LiteralOutOfRange("AG0058")
     | UntypedNone("AG0062")
+    | InvalidPropagation("AG0063")
     | UntypedEmptyArray("AG0064")
     | UnusedValue("AG0066")
     | RepeatedKey("AG0099")
@@ -56,4 +57,4 @@ type Code(number: String) =
 // them to: a case the D compiler rejects with one of these has to be rejected here with it.
 def reportedCodes(): [Code] => [ParseError, ModuleNotFound, MissingModuleDeclaration, ModuleDeclarationMismatch, LangImportsOutside, NotInCompanion, ImportOutsideUses, UsesProgram, PackageCycle, DuplicateDeclaration, AmbiguousName, UnknownModuleMember, MainInvalidDefinition, PrivateMember, IntrinsicOutsideLang, ForwardCycle, CompanionOverload, DuplicateOverload, UnknownType, PrivateTypeExposed, RecursiveAlias, InterfaceIsNotAType, NotAnInterface, ConformsTypeParameter, RequiresItself, UnknownWhenParameter, UninhabitedType, WrongTypeArgumentCount, InvalidBound, PolymorphicRecursion, UndecidedConformParameter, MissingRequiredConformance, OverlappingConformance, UnknownName, DuplicateParameter, ShadowedDeclaration,
     JumpOutsideLoop, TypeMismatch, NotCallable, WrongArgumentCount, InvalidOperand, UnknownMember, LiteralOutOfRange, UntypedNone,
-    UntypedEmptyArray, UnusedValue, RepeatedKey]
+    InvalidPropagation, UntypedEmptyArray, UnusedValue, RepeatedKey]

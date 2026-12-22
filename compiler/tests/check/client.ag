@@ -1,0 +1,61 @@
+// What a client does to give files to the database: which module a file is by its package and its
+// path, and which of its files are companions.
+module silver.check.client
+
+import lang.process : exit
+import lang.string : slice
+import std.file
+import std.string
+import silver.db
+import silver.queries
+
+def directoryOf(path: String): String {
+    val data = bytes(path)
+    mutable val end = length(data)
+    while end > 0 && data[end - 1] != 47 {
+        end -= 1
+    }
+    slice(path, 0, if end > 0 => end - 1 else 0)
+}
+
+def baseName(path: String): String {
+    val directory = directoryOf(path)
+    val from = if isEmpty(directory) => 0 else length(bytes(directory)) + 1
+    stripSuffix(slice(path, from, length(bytes(path))), ".ag") ?? slice(path, from, length(bytes(path)))
+}
+
+// The module a file is by its package and its path under the package's directory: the package's
+// name for the directory's own `package.ag`, and otherwise the package's name and the path's parts.
+def moduleOf(home: String, directory: String, path: String): String {
+    val below = stripSuffix(stripPrefix(path, "{directory}/") ?? path, ".ag") ?? path
+    if below == "package" => home else "{home}.{replace(below, "/", ".")}"
+}
+
+// Sets the files of a package: its modules, and their companion test files.
+def setFiles(mutable db: Database, home: String, directory: String, files: [String], mutable texts: [String: String]): Unit {
+    for path in files {
+        val text = texts[path] ?? readOrEmpty(path)
+        texts[path] = text
+        match stripSuffix(path, ".test.ag") {
+            Some(tested) => {
+                _ = db&.setCompanion(path, "{tested}.ag", text)
+            }
+            None => {
+                _ = db&.setFileIn(path, home, moduleOf(home, directory, path), text)
+            }
+        }
+    }
+}
+
+def readOrEmpty(path: String): String => match readFile(path) {
+    Ok(text) => text
+    Error(_) => {
+        eprintl("{path} can't be read")
+        exit(2)
+    }
+}
+
+// The package a file with no `module` line is given, by its module's name, which no package can be named.
+def scriptPackage(name: String): String => "({name})"
+
+def shown(d: Located): String => "{d.code.number} at {d.place.path}({d.place.line},{d.place.column}): {d.message}"

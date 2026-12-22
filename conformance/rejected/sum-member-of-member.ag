@@ -1,0 +1,10 @@
+// Only a member is promoted into its sum: a `Bool` is a member of `Inner`, not of `Deep`.
+type Inner = :[Int] | :Bool
+type Deep = :Inner | :String
+
+def main(): Unit {
+    val i: Inner = true
+    val a: Deep = i
+    val b: Deep = true
+    printl(a == b)
+}
