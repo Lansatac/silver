@@ -14,8 +14,8 @@ def port(text: String): Int ! JsonError | Missing {
 }
 
 val doc: [String: Json] = ["name": "x", "sizes": [1, 2.5]]
-print(std.json.write(doc)!)   // {"name":"x","sizes":[1,2.5]}
-print(pretty(doc)!)
+print(toJson(doc)!)         // {"name":"x","sizes":[1,2.5]}
+print(toJson(doc, Pretty)!)
 ```
 
 ## The value
@@ -46,8 +46,12 @@ type Json = :String | :Int | :Float | :Bool | :Null | :[Json] | :[String: Json]
 
 ## Writing
 
-- `write(value): String ! NotFinite` is compact text, with no spaces. [`lang`'s `write`](../language/types.md#printing) takes a value of any type as it is, so a value that isn't a `Json` yet, as `doc` above, reaches that one unless the call is qualified, as `std.json.write(doc)`.
-- `pretty(value): String ! NotFinite` indents by two spaces, one member or item to a line, except that an array holding no arrays or objects stays on one line.
+```silver
+type Layout = Compact | Pretty
+```
+
+- `toJson(value, layout): String ! NotFinite` is the value's text. `Compact` has no spaces. `Pretty` indents by two spaces, one member or item to a line, except that an array holding no arrays or objects stays on one line.
+- `toJson(value): String ! NotFinite` is the `Compact` text.
 - Strings are escaped where JSON requires it: `"`, `\` and the control characters below U+0020. Everything else is written as it is, in UTF-8.
 - A `Float` is written as Silver [prints it](../language/numbers.md#printing-floats), the shortest text that reads back as the same `Float`, so it keeps its `.0` and reads back as a `Float`.
 - NaN and the infinities aren't JSON. Writing one fails with `NotFinite(value, path)`, where `path` is a JSON Pointer (RFC 6901) to it, as `/scores/2`.

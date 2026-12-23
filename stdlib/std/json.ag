@@ -441,17 +441,16 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Json ! Fa
 
 // ---- Writing ----
 
-// Compact JSON text: no spaces, and object members in their order.
-def write(value: Json): String ! NotFinite {
-    mutable val out = ""
-    emit(value, &out, true, false, 0)?
-    out
-}
+// `Compact` has no spaces. `Pretty` is indented by two spaces, with an array of numbers, strings,
+// booleans and nulls on one line.
+type Layout = Compact | Pretty
 
-// JSON text indented by two spaces, with an array of numbers, strings, booleans and nulls on one line.
-def pretty(value: Json): String ! NotFinite {
+// Compact JSON text, with object members in their order.
+def toJson(value: Json): String ! NotFinite => toJson(value, Compact)
+
+def toJson(value: Json, layout: Layout): String ! NotFinite {
     mutable val out = ""
-    emit(value, &out, true, true, 0)?
+    emit(value, &out, true, layout == Pretty, 0)?
     out
 }
 

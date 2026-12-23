@@ -17,15 +17,15 @@ type PersonRecord(
     address: Address?
 )
 
-conform Address: ToJson & FromJson
-conform PersonRecord: ToJson & FromJson
+conform Address: ToJsonValue & FromJson
+conform PersonRecord: ToJsonValue & FromJson
 
 val person = PersonRecord("Joe", Address(123, "street"))
-val text = person.toJson().write()                       // {"Name":"Joe","address":{"number":123,"street":"street"}}
+val text = toJson(person.toJsonValue())!                 // {"Name":"Joe","address":{"number":123,"street":"street"}}
 val roundTrip = fromJson<PersonRecord>(parse(text)?)?    // equal to person
 ```
 
-`Key` is a type the `json` library declares, and the library is what reads it. Without attributes, renaming one key means writing `toJson` and `fromJson` for the type by hand.
+`Key` is a type the `json` library declares, and the library is what reads it. Without attributes, renaming one key means writing `toJsonValue` and `fromJson` for the type by hand.
 
 ## An attribute is a value of a type
 
@@ -143,31 +143,31 @@ interface JsonFields {
 
 def writeFields(fields: End, names: [String], members: [String: Json]): [String: Json] => members
 
-def writeFields<H: ToJson, R: JsonFields>(fields: Field<H, R>, names: [String], members: [String: Json]): [String: Json] {
+def writeFields<H: ToJsonValue, R: JsonFields>(fields: Field<H, R>, names: [String], members: [String: Json]): [String: Json] {
     mutable val out = members
-    out[names[0]] = toJson(fields.value)
+    out[names[0]] = toJsonValue(fields.value)
     writeFields(fields.rest, names[1..], out)
 }
 
 conform End: JsonFields
-conform Field<H, R>: JsonFields when H: ToJson, R: JsonFields
+conform Field<H, R>: JsonFields when H: ToJsonValue, R: JsonFields
 
-def toJson<T: Record<F>, F: JsonFields>(value: T): Json {
+def toJsonValue<T: Record<F>, F: JsonFields>(value: T): Json {
     val none: [String: Json] = [:]
     writeFields(fields(value), keys(Of<T>), none)
 }
 ```
 
-`conform PersonRecord: ToJson` then finds that `toJson`, as [a conformance finds any function](../language/interfaces.md#conformance). A type that needs what no attribute says writes its own `toJson`, which is chosen first because it isn't generic.
+`conform PersonRecord: ToJsonValue` then finds that `toJsonValue`, as [a conformance finds any function](../language/interfaces.md#conformance). A type that needs what no attribute says writes its own `toJsonValue`, which is chosen first because it isn't generic.
 
 - Each of these is checked once, where it's written.
-- A field the library can't handle is an error at the `conform` line: with a `Float` field and no `conform Float: ToJson`, `conform Mixed: ToJson` is refused.
-- Calling `toJson(person)` needs no `conform` line. Passing a `PersonRecord` where a `ToJson` is wanted does.
+- A field the library can't handle is an error at the `conform` line: with a `Float` field and no `conform Float: ToJsonValue`, `conform Mixed: ToJsonValue` is refused.
+- Calling `toJsonValue(person)` needs no `conform` line. Passing a `PersonRecord` where a `ToJsonValue` is wanted does.
 
 ## What it costs
 
 - An attribute costs nothing where it isn't read. Reading gives an array that's the same every time, which a library can keep.
-- Going through `Record` builds the chain of `Field`s and passes the names along it. Measured on two million round trips of a `PersonRecord` through `toJson` and `fromJson`, compiled with `-O`, it took about 10% longer than functions written by hand for the type. Both build a dictionary, which is most of the time, so a format that writes bytes directly would show more.
+- Going through `Record` builds the chain of `Field`s and passes the names along it. Measured on two million round trips of a `PersonRecord` through `toJsonValue` and `fromJson`, compiled with `-O`, it took about 10% longer than functions written by hand for the type. Both build a dictionary, which is most of the time, so a format that writes bytes directly would show more.
 
 ## Assumed until decided
 
