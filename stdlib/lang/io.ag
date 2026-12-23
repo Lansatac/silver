@@ -26,12 +26,13 @@ def opString(error: InputFailed): String => "couldn't read input: {error.reason}
 // Reads a line from input without its `\n` or `\r\n`, or `None` at the end of input. A line that
 // isn't UTF-8 is consumed, so the next read continues after it.
 def read(): String? ! NotUtf8 | InputFailed {
-    val (status, text) = readLine()
+    val (status, text) = readLine(true)
     if status == 0 => Some(text)
     else if status == 1 => None
     else if status == 2 => Error(NotUtf8)
     else Error(InputFailed(text))
 }
 
-// 0 and the line, 1 at the end of input, 2 for a line that isn't UTF-8, or 3 and the OS's message.
-private intrinsic def readLine(): (Int32, String)
+// 0 and the line, 1 at the end of input, 2 when `text` asks for UTF-8 and the line isn't, or 3 and the
+// system's message. Without `text`, the String is only the line's bytes.
+private intrinsic def readLine(text: Bool): (Int32, String)

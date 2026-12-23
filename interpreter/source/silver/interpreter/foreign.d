@@ -300,6 +300,42 @@ private const(void*)[] cLibrary()
     }
 }
 
+version (Windows)
+{
+    import core.stdc.stdio : FILE;
+
+    /// The stdout natives write to, and its library's `fflush`. The compiler is linked with a C library of its own,
+    /// so this isn't the stream the interpreter writes to.
+    private __gshared FILE* nativeOutput;
+    private __gshared Flush nativeFlush;
+
+    private alias Flush = extern (C) int function(FILE*);
+    private alias StandardStream = extern (C) FILE* function(uint);
+    private alias SetMode = extern (C) int function(int, int);
+}
+
+/// Has what natives write to stdout go out as it's given, as `carryBytes` does for the program.
+void openNativeOutput()
+{
+    version (Windows)
+    {
+        enum _O_BINARY = 0x8000;
+        auto library = loadedFile("ucrtbase.dll");
+        auto stream = cast(StandardStream) symbolIn(library, "__acrt_iob_func");
+        auto setMode = cast(SetMode) symbolIn(library, "_setmode");
+        setMode(1, _O_BINARY);
+        nativeFlush = cast(Flush) symbolIn(library, "fflush");
+        nativeOutput = stream(1);
+    }
+}
+
+/// Writes out what a native has just written, so what the program prints next comes after it. Elsewhere than on
+/// Windows natives and the interpreter share a stream, and there's nothing to do.
+void flushNativeOutput()
+{
+    version (Windows) if (nativeOutput !is null) nativeFlush(nativeOutput);
+}
+
 /// The shared library `library` names, loaded: on Linux the shared libraries its `.so` names instead
 /// when that is a linker script, as glibc's `libm.so` and `libc.so` are, which the linker follows and
 /// the loader doesn't. Empty when it can't be loaded.

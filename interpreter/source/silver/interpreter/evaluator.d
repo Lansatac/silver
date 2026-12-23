@@ -13,11 +13,12 @@ import silver.core.layout : ValueLayout;
 import silver.interpreter.errors;
 import silver.interpreter.frames : FrameStack;
 import silver.interpreter.stack : runOnLargeStack, stackNearlyFull, stackOverflow;
-import silver.interpreter.foreign : addressText, callC, findNative, fromCString, toCString;
+import silver.interpreter.foreign : addressText, callC, findNative, flushNativeOutput, fromCString, openNativeOutput, toCString;
 import silver.interpreter.values;
 import silver.runtime.environment : environmentValue;
 import silver.runtime.files : pathExists, readWhole, writeWhole;
-import silver.runtime.outputerror : systemError;
+import silver.runtime.outputerror : describeOutputError;
+import silver.runtime.streams : carryBytes, Failure, InputStream, LineStatus, OutputStream;
 import silver.runtime.floattext : float32Text, floatText;
 
 private alias IntegerTypes = AliasSeq!(byte, short, int, long, ubyte, ushort, uint, ulong);
@@ -45,6 +46,9 @@ final class Evaluator
     private bool _useStdOut;
     private string _output;
     private string _errorOutput;
+    private InputStream _standardInput;
+    private OutputStream _standardOutput;
+    private OutputStream _standardError;
     /// Whether tests are running, so `read` finds no input; and the failures of the current one.
     private bool _testing;
     private string[] _failures;
@@ -131,7 +135,7 @@ final class Evaluator
         return _output;
     }
 
-    /// Everything the program has written to standard error so far, when it's kept (see `writeError`).
+    /// Everything the program has written to standard error so far, when it's kept (see `openStreams`).
     string errorOutput() const
     {
         return _errorOutput;
@@ -144,7 +148,21 @@ final class Evaluator
     {
         if (auto mistake = argumentsMistake(_arguments)) throw new ProgramFailed(mistake);
         findNatives();
-        runOnLargeStack(&runProgram);
+        openStreams();
+        scope (exit) _standardInput.release();
+        try runOnLargeStack(&runProgram);
+        catch (ProgramExited exited)
+        {
+            flushOutput();
+            throw exited;
+        }
+        catch (Exception failure)
+        {
+            // Its own report is what matters, so a failure to write out what came before it is ignored.
+            if (_useStdOut) _standardOutput.flush();
+            throw failure;
+        }
+        flushOutput();
     }
 
     /// Runs each of the program's tests on its own, so a panic ends only that one.
@@ -154,10 +172,16 @@ final class Evaluator
         findNatives();
         TestRun[] runs;
         _testing = true;
+        openStreams();
         runOnLargeStack(() {
             foreach (test; _program.tests) runs ~= runTest(test);
         });
         return runs;
+    }
+
+    private void flushOutput()
+    {
+        if (_useStdOut) check(_standardOutput.flush());
     }
 
     private TestRun runTest(const TestCase test)
@@ -1342,40 +1366,36 @@ final class Evaluator
         return cast(ulong) value <= cast(ulong) T.max;
     }
 
-    /// A line of input as `readLine` in `lang.io` gives it, matching the runtime's
-    /// `silver_readLine`: 0 and the line without its ending, 1 at the end of input, 2 for a line
-    /// that isn't UTF-8, or 3 and the OS's message.
-    private Value readLine()
+    /// `readLine` in `lang.io`, as the runtime's `silver_readLine` does it: 0 and the line, 1 at the end of input,
+    /// 2 for a line that isn't UTF-8 when `text` asks for it, or 3 and the system's message.
+    private Value readLine(bool text)
     {
-        import std.stdio : readln, StdioException;
         import std.utf : UTFException, validate;
 
-        Value result(long status, string text = "") => Value(Record(0, [Value(status), Value(text)]));
+        if (_testing) return withStatus(1, "");
+        if (_useStdOut) _standardOutput.settleIfTerminal();
+        const(ubyte)[] line;
+        Failure failure;
+        final switch (_standardInput.readLine(line, failure))
+        {
+            case LineStatus.end: return withStatus(1, "");
+            case LineStatus.outOfMemory: throw new OutOfMemoryError();
+            case LineStatus.failed: return withFailure(failure);
+            case LineStatus.line: break;
+        }
+        auto held = cast(string) line.idup;
+        if (text)
+        {
+            try validate(held);
+            catch (UTFException) return withStatus(2, "");
+        }
+        return withStatus(0, held);
+    }
 
-        if (_testing) return result(1);
-        string line;
-        while (true)
-        {
-            try
-            {
-                line = readln();
-                break;
-            }
-            catch (StdioException e)
-            {
-                enum interrupted = 4;
-                if (e.errno != interrupted) return result(3, e.msg.idup);
-            }
-        }
-        if (line.length == 0) return result(1);
-        if (line[$ - 1] == '\n')
-        {
-            line = line[0 .. $ - 1];
-            if (line.length > 0 && line[$ - 1] == '\r') line = line[0 .. $ - 1];
-        }
-        try validate(line);
-        catch (UTFException) return result(2);
-        return result(0, line);
+    /// A failure as the status and message `lang.io`'s intrinsics give one.
+    private static Value withFailure(Failure failure)
+    {
+        return withStatus(3, describeOutputError(failure.error, failure.system).message.idup);
     }
 
     /// `path` as the program means it, relative to the directory it was started in.
@@ -1412,7 +1432,7 @@ final class Evaluator
                 writeError(args[0].as!string, true);
                 return Value(Unit());
             case Intrinsic.readLine:
-                return readLine();
+                return readLine(args[0].as!bool);
             case Intrinsic.readWhole:
                 auto read = readWhole(located(args[0].as!string), args[1].as!bool);
                 return withStatus(read.status, read.text);
@@ -1529,8 +1549,11 @@ final class Evaluator
         {
             resultImage = images[native.resultImageAt .. native.resultImageAt + wordBytes(result.type)];
         }
+        // Natives write to a stream of their own on Windows (`openNativeOutput`).
+        version (Windows) if (_useStdOut) _standardOutput.settle();
         auto returned = callC(native.address, native.description, words,
             result.passing == Passing.hidden ? resultImage.ptr : null);
+        version (Windows) if (_useStdOut) flushNativeOutput();
         keepAlive(held.ptr);
         if (result.passing == Passing.nothing) return Value(Unit());
         if (result.type.kind == CKind.structure)
@@ -1798,54 +1821,39 @@ final class Evaluator
         return Value(Unit());
     }
 
+    /// The program's streams, over C's own as the runtime's are. Without `useStdOut` what's printed is kept, and
+    /// a test's always is, but it writes to the real standard error.
+    private void openStreams()
+    {
+        import std.stdio : stderr, stdin, stdout;
+
+        _standardInput = InputStream(stdin.getFP);
+        _standardError = OutputStream(stderr.getFP);
+        if (_useStdOut || _testing) carryBytes(_standardError.file);
+        if (!_useStdOut) return;
+        _standardOutput = OutputStream(stdout.getFP);
+        carryBytes(_standardInput.file);
+        carryBytes(_standardOutput.file);
+        openNativeOutput();
+    }
+
     /// What the program writes to standard error, for the intrinsics that do. A write that fails is ignored.
-    /// Kept for `errorOutput` unless output goes to standard output or tests are running, which, as a compiled
-    /// program's tests do, write it to the real standard error.
     private void writeError(string text, bool newLine = false)
     {
-        import std.stdio : stderr;
-
-        if (newLine) text ~= "\n";
-        if (_useStdOut || _testing)
-        {
-            try
-            {
-                stderr.write(text);
-                stderr.flush();
-            }
-            catch (Exception) {}
-        }
-        else
-        {
-            _errorOutput ~= text;
-        }
+        if (_useStdOut || _testing) _standardError.writeText(text, newLine);
+        else _errorOutput ~= newLine ? text ~ "\n" : text;
     }
 
     /// What the program prints, for the intrinsics that print.
     private void write(string text, bool newLine = false)
     {
-        import std.exception : ErrnoException;
-        import std.stdio : stdout, StdioException;
+        if (_useStdOut) check(_standardOutput.writeText(text, newLine));
+        else _output ~= newLine ? text ~ "\n" : text;
+    }
 
-        if (newLine)
-        {
-            text ~= "\n";
-        }
-
-        if (_useStdOut)
-        {
-            try
-            {
-                stdout.write(text);
-                stdout.flush();
-            }
-            catch (ErrnoException e) throw OutputFailed.of(e.errno, systemError);
-            catch (StdioException e) throw OutputFailed.of(e.errno, systemError);
-        }
-        else
-        {
-            _output ~= text;
-        }
+    private void check(Failure failure)
+    {
+        if (failure) throw OutputFailed.of(failure.error, failure.system);
     }
 }
 
