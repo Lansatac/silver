@@ -17,6 +17,19 @@ def readLineBytes(source: Counter): [UInt8]? ! Unused => None
 type Unused
 conform Counter: Reader<Unused>
 
+// Gives a whole piece whatever count it's asked for, more than `readAllBytes` asks for at once.
+type Pieces(sizes: [Int], at: Ref<Int>)
+
+def readBytes(source: Pieces, count: Int): [UInt8] ! Unused {
+    val at = get(source.at)
+    if at == length(source.sizes) { return [] }
+    set(source.at, at + 1)
+    Counter(Ref(0), source.sizes[at]).readBytes(source.sizes[at])
+}
+def readLineBytes(source: Pieces): [UInt8]? ! Unused => None
+
+conform Pieces: Reader<Unused>
+
 def isSequence(data: [UInt8]): Bool {
     mutable val i = 0
     while i < length(data) {
@@ -31,5 +44,8 @@ def main(): Unit ! InputFailed | Unused {
         val all = Counter(Ref(0), size).readAllBytes()?
         print("{length(all)} {isSequence(all)}")
     }
+    // More than was asked for isn't the end, and nothing after it is.
+    print(length(Pieces([70000, 65536, 70000, 3], Ref(0)).readAllBytes()?))
+    print(length(Pieces([70000, 70000], Ref(0)).readAllBytes()?))
     print(length(stdin.readBytes(9223372036854775807)?))
 }

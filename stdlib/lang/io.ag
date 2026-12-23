@@ -71,11 +71,11 @@ def readAll<R: Reader<E>, E>(source: R): String ! E | NotUtf8 => decode(source.r
 def readAllBytes<R: Reader<E>, E>(source: R): [UInt8] ! E {
     val size = 65536
     mutable val data = source.readBytes(size)?
-    mutable val more = length(data) == size
+    mutable val more = length(data) >= size
     while more {
         val part = source.readBytes(size)?
         data ~= part
-        more = length(part) == size
+        more = length(part) >= size
     }
     data
 }
