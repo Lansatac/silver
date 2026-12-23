@@ -4,6 +4,6 @@ type Holder(f: (Int) -> Int)
 
 def main(): Unit {
     val h = Holder(x => x + 1)
-    printl((h.f)(1))
-    printl(h.f(2))
+    print((h.f)(1))
+    print(h.f(2))
 }

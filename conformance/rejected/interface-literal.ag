@@ -5,7 +5,7 @@ conform UInt8: Json
 def encode<T: Json>(item: T): String => toJson(item)
 
 def main(): Unit {
-    printl(toJson(1))
-    printl(encode<UInt8>(1))
-    printl(encode(1))
+    print(toJson(1))
+    print(encode<UInt8>(1))
+    print(encode(1))
 }

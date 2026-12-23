@@ -12,27 +12,27 @@ def map<T, U>(values: [T], f: (T) -> U): [U] {
 }
 
 def main(): Unit {
-    printl(Ref(2))
-    printl(Ref([1, 2]))
+    print(Ref(2))
+    print(Ref([1, 2]))
     val maybe: Ref<Int?> = Ref(None)
-    printl(maybe)
+    print(maybe)
     maybe.set(Some(4))
-    printl("now {maybe}")
-    printl(Ref(Ref("nested")))
+    print("now {maybe}")
+    print(Ref(Ref("nested")))
 
     val tail = Node(2, Ref(None))
     val head = Node(1, Ref(Some(tail)))
-    printl(head)
+    print(head)
     tail.next.set(Some(Node(3, Ref(None))))
-    printl(head)
+    print(head)
 
     val cells = [1, 2, 3].map(Ref<Int>)
-    printl(cells)
+    print(cells)
     _ = cells.map((cell: Ref<Int>) => cell.set(cell.get() * 10))
-    printl(cells.map(get<Int>))
+    print(cells.map(get<Int>))
     val setter: (Ref<Int>, Int) -> Unit = set
     setter(cells[0], 0)
     val updater: (Ref<Int>, (Int) -> Int) -> Unit = update
     updater(cells[2], n => n + 1)
-    printl(cells)
+    print(cells)
 }

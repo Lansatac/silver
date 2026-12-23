@@ -2,5 +2,5 @@
 def opAdd(a: Int, b: Int): Int => a - b
 
 def main(): Unit {
-    printl(1 + 2)
+    print(1 + 2)
 }

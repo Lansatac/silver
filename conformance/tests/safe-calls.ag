@@ -18,15 +18,15 @@ def mapped<T>(x: T?, f: (T) -> Int): Int? => x?.applied(f)
 def applied<T>(x: T, f: (T) -> Int): Int => f(x)
 def none<T>(x: Int): [T] => []
 def parsed(ok: Bool): Int ! Parse => if ok => 6 else Error(Oops(3))
-def say(x: Int): Unit => printl("said {x}")
+def say(x: Int): Unit => print("said {x}")
 
 def noisy(x: Int?): Int? {
-    printl("receiver")
+    print("receiver")
     x
 }
 
 def argument(): Int {
-    printl("argument")
+    print("argument")
     1
 }
 
@@ -38,62 +38,62 @@ def quarter(ok: Bool): Int ! Oops | Odd {
 def main(): Unit {
     val some: Int? = 3
     val none: Int? = None
-    printl(some?.twice())
-    printl(none?.twice())
-    printl(some?.plus(4))
+    print(some?.twice())
+    print(none?.twice())
+    print(some?.plus(4))
 
     // An option the call gives isn't wrapped again.
-    printl(some?.positive())
-    printl(none?.positive())
+    print(some?.positive())
+    print(none?.positive())
 
     // The receiver is promoted as any first argument is.
-    printl(some?.shown())
+    print(some?.shown())
 
     // A field holding a function is called.
     val box: Box? = Box(2, x => x * 10)
-    printl(box?.scale(5))
+    print(box?.scale(5))
 
     // Generic functions, and one called from generic code.
     val xs: [Int]? = [7, 8]
-    printl(xs?.head())
-    printl(xs?.length())
-    printl(mapped(Some("abc"), s => 5))
+    print(xs?.head())
+    print(xs?.length())
+    print(mapped(Some("abc"), s => 5))
     val text: String? = None
-    printl(mapped(text, s => 5))
+    print(mapped(text, s => 5))
 
     // What's expected of the result says what's expected of the call.
     val empty: [String]? = some?.none()
-    printl(empty)
+    print(empty)
 
     // On an error union the error is kept.
-    printl(count(true)?.twice())
-    printl(count(false)?.twice())
+    print(count(true)?.twice())
+    print(count(false)?.twice())
 
     // Errors on both sides are listed together, also through a chain.
     val both: Int ! Oops | Odd = count(true)?.half()
-    printl(both)
+    print(both)
     val failed: Int ! Oops | Odd = count(false)?.half()
-    printl(failed)
+    print(failed)
     val chained: Int ! Oops | Odd = count(true)?.half()?.half()?.half()
-    printl(chained)
-    printl(quarter(true))
-    printl(quarter(false))
+    print(chained)
+    print(quarter(true))
+    print(quarter(false))
 
     // Or one takes the other in, as a sum does its member.
-    printl(parsed(true)?.half())
-    printl(parsed(false)?.half())
+    print(parsed(true)?.half())
+    print(parsed(false)?.half())
 
     // A field that's an error union does the same.
     val field: Int ! Oops | Odd = halving(true)?.next
-    printl(field)
+    print(field)
     val missing: Int ! Oops | Odd = halving(false)?.next
-    printl(missing)
+    print(missing)
 
     // A call giving `Unit?` can be a statement.
     some?.say()
     none?.say()
 
     // The receiver is evaluated once, and the arguments only when there's a value.
-    printl(noisy(some)?.plus(argument()))
-    printl(noisy(none)?.plus(argument()))
+    print(noisy(some)?.plus(argument()))
+    print(noisy(none)?.plus(argument()))
 }

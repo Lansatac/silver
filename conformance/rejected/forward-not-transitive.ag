@@ -2,5 +2,5 @@
 import forward_support.some
 
 def main(): Unit {
-    printl(forward_support.one.same(1))
+    print(forward_support.one.same(1))
 }

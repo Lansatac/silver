@@ -216,12 +216,12 @@ private def reportImports(mutable db: Database, files: [FileId]): Unit {
         }
         wrong += length(db&.check(file))
     }
-    printl("{imports} imports, {followed} of them followed, listing {listed} names; {wrong} things wrong with imports and listed names")
+    print("{imports} imports, {followed} of them followed, listing {listed} names; {wrong} things wrong with imports and listed names")
 }
 
 private def report(what: String, mutable db: Database, started: Int, before: Int): Unit {
     val spent = (monotonicNanos() - started) / 1000000
-    printl("{what}: {spent} ms, {executed(db) - before} queries run")
+    print("{what}: {spent} ms, {executed(db) - before} queries run")
 }
 
 // Reports an edit, and says whether it ran as many queries as it should have.
@@ -287,13 +287,13 @@ private def namesHold(mutable db: Database, files: [FileId]): Bool {
             }
             seen&.add(name)
             if itemNameOf(db, item).copy > 0 {
-                printl("    {pathOf(db, file)}: {name}")
+                print("    {pathOf(db, file)}: {name}")
                 numbered += 1
             }
         }
     }
-    printl("every declaration is an item with a name of its own; {numbered} are numbered as exact duplicates")
-    printl("{errorCount} syntax errors, {fileOwned} of them the file's and the rest in items")
+    print("every declaration is an item with a name of its own; {numbered} are numbered as exact duplicates")
+    print("{errorCount} syntax errors, {fileOwned} of them the file's and the rest in items")
     holds
 }
 

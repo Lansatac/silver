@@ -6,5 +6,5 @@ def describe(b: Box<Int>): String => match b {
 }
 
 def main(): Unit {
-    printl(describe(Box(1)))
+    print(describe(Box(1)))
 }

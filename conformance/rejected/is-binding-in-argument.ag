@@ -5,5 +5,5 @@ def same(b: Bool): Bool => b
 
 def main(): Unit {
     val s: Shape = Circle(1.0)
-    if same(s is Circle(r)) { printl("a circle") }
+    if same(s is Circle(r)) { print("a circle") }
 }

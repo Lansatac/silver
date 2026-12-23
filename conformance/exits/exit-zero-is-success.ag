@@ -6,7 +6,7 @@ def finish(found: Bool): Unit {
 
 def main(): Unit {
     finish(false)
-    printl("not found")
+    print("not found")
     finish(true)
-    printl("never")
+    print("never")
 }

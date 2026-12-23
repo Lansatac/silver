@@ -18,22 +18,22 @@ def applyInPlace(f: (mutable Gen) -> UInt64, mutable g: Gen): UInt64 => f(&g)
 
 def main(): Unit {
     val fixed = Gen(1)
-    printl(fixed.next())
-    printl(next(fixed))
+    print(fixed.next())
+    print(next(fixed))
 
     mutable val g = Gen(1)
-    printl(g.next())
-    printl(g.state)
-    printl(g&.next())
-    printl(g.state)
-    printl(next(&g))
-    printl(g.state)
+    print(g.next())
+    print(g.state)
+    print(g&.next())
+    print(g.state)
+    print(next(&g))
+    print(g.state)
 
-    printl(apply(next, g))
-    printl(applyInPlace(next, &g))
+    print(apply(next, g))
+    print(applyInPlace(next, &g))
     val inPlace: (mutable Gen) -> UInt64 = next
-    printl(inPlace(&g))
-    printl(g.state)
+    print(inPlace(&g))
+    print(g.state)
 
     // Nested defs of one name can differ in the same way.
     def describe(n: Int): String => "pure {n}"
@@ -42,7 +42,7 @@ def main(): Unit {
         "in place {n}"
     }
     mutable val n = 1
-    printl(describe(n))
-    printl(describe(&n))
-    printl(n)
+    print(describe(n))
+    print(describe(&n))
+    print(n)
 }

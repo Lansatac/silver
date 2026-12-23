@@ -3,5 +3,5 @@ type V = :Int? | :String
 
 def main(): Unit {
     val v: V = 1
-    printl(v == v)
+    print(v == v)
 }

@@ -2,5 +2,5 @@
 import deck
 
 def main(): Unit {
-    printl(size())
+    print(size())
 }

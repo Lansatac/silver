@@ -37,34 +37,34 @@ def middle(items: Range<Int> & Indexed<Int>): Int => items[length(items) / 2]
 def ends<T>(items: Range<T> & Indexed<T>, more: Range<Int>): (T, [Int]) => (items[0], more.array())
 
 def main(): Unit {
-    printl(loaded([1, 2]))
-    printl(loaded([]))
+    print(loaded([1, 2]))
+    print(loaded([]))
     match checked([1, 2]) {
-        Ok(doubled) => printl(doubled[1])
-        Error(reason) => printl(reason)
+        Ok(doubled) => print(doubled[1])
+        Error(reason) => print(reason)
     }
-    printl(checked([1, 2, 3, 4]))
-    printl(checked([]))
-    printl(maybe([1]))
-    printl(maybe([1, 2]))
-    printl(maybe([]))
-    printl(direct([5]))
+    print(checked([1, 2, 3, 4]))
+    print(checked([]))
+    print(maybe([1]))
+    print(maybe([1, 2]))
+    print(maybe([]))
+    print(direct([5]))
 
     val kept = find([7])
-    printl(kept)
+    print(kept)
     val plain: [Int] ! NotFound = [8]
-    printl(plain)
+    print(plain)
     val later = (xs: [Int]): Range<Int> ! NotFound => (find(xs)?).filter(x => x > 1)
-    printl(later([1, 2]))
-    printl(later([]))
+    print(later([1, 2]))
+    print(later([]))
 
-    printl(rows([8])[1][0])
+    print(rows([8])[1][0])
     val grid = [[1], [2]]
-    printl(length(grid))
+    print(length(grid))
 
-    printl(middle([4, 5, 6]))
-    printl(middle([4, 5, 6].map(x => x + 1)))
-    printl(ends(["a", "b"], Countdown(2)))
+    print(middle([4, 5, 6]))
+    print(middle([4, 5, 6].map(x => x + 1)))
+    print(ends(["a", "b"], Countdown(2)))
 
-    printl(pick([1])[0])
+    print(pick([1])[0])
 }

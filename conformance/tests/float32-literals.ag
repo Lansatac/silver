@@ -14,43 +14,43 @@ def main(): Unit {
     val negative: Float32 = -2.25
     val whole: Float32 = 3
     val negativeWhole: Float32 = -4
-    printl(x)
-    printl(y)
-    printl(negative)
-    printl(whole)
-    printl(negativeWhole)
+    print(x)
+    print(y)
+    print(negative)
+    print(whole)
+    print(negativeWhole)
 
     // Beside a Float32, a literal is a Float32.
-    printl(x + 0.25)
-    printl(0.25 + x)
-    printl(x * 2)
-    printl(x == 1.5)
-    printl(x < 2.0)
-    printl(-x)
+    print(x + 0.25)
+    print(0.25 + x)
+    print(x * 2)
+    print(x == 1.5)
+    print(x < 2.0)
+    print(-x)
 
     // Where one is expected: arguments, results, fields, elements, options, sums.
-    printl(half(5.0))
-    printl(half(5))
-    printl(scale(1.5, 2.0))
-    printl(scale(1.5, -2))
-    printl(ratio())
-    printl(Particle(0.5, -0.5))
+    print(half(5.0))
+    print(half(5))
+    print(scale(1.5, 2.0))
+    print(scale(1.5, -2))
+    print(ratio())
+    print(Particle(0.5, -0.5))
     val points: [Float32] = [0.5, 1, -2.5]
-    printl(points)
+    print(points)
     val maybe: Float32? = 2.5
-    printl(maybe)
+    print(maybe)
     val reading: Reading = 3.25
-    printl(reading)
+    print(reading)
     val pair: (Float32, Float) = (0.5, 0.5)
-    printl(pair)
-    printl(if x > 1.0 => 1.25 else 0.5)
+    print(pair)
+    print(if x > 1.0 => 1.25 else 0.5)
 
     // A Float32 holds only what a Float32 can: 0.1 is not 0.1.
     val tenth: Float32 = 0.1
-    printl(tenth)
-    printl(widen(tenth))
-    printl(widen(tenth) == 0.1)
-    printl(Float(tenth) == Float(Float32(0.1)))
-    printl(0.1 + 0.2)
-    printl(tenth + 0.2)
+    print(tenth)
+    print(widen(tenth))
+    print(widen(tenth) == 0.1)
+    print(Float(tenth) == Float(Float32(0.1)))
+    print(0.1 + 0.2)
+    print(tenth + 0.2)
 }

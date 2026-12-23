@@ -4,5 +4,5 @@ type Rocks = Big(mass: Float) | :Asteroid
 type Planet(mass: Float) = Earth(5.97e24) | :Rocks
 
 def main(): Unit {
-    printl(Earth.mass)
+    print(Earth.mass)
 }

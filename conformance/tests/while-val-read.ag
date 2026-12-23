@@ -7,9 +7,9 @@ def main(): Unit {
         marked ~= "!"
         lines ~= marked
         all ~= [line]
-        printl(marked)
+        print(marked)
     }
-    printl(length(all))
-    printl(lines)
-    printl(all[1])
+    print(length(all))
+    print(lines)
+    print(all[1])
 }

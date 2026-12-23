@@ -7,7 +7,7 @@ def opIndex(b: Bytes, part: Interval<UInt8>): Bytes => Bytes(b.data[Int(part.fro
 def main(): Unit {
     val b = Bytes([1, 2, 3, 4])
     val one: UInt8 = 1
-    printl(b[0..2])
-    printl(b[..one])
-    printl(b[one..])
+    print(b[0..2])
+    print(b[..one])
+    print(b[one..])
 }

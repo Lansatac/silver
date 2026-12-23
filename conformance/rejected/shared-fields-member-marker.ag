@@ -3,5 +3,5 @@ type Pluto
 type Planet(mass: Float) = Earth(5.97e24) | :Pluto
 
 def main(): Unit {
-    printl(Earth.mass)
+    print(Earth.mass)
 }

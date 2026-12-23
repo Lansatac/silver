@@ -23,10 +23,10 @@ def inferred(c: Cell): String => match c {
 }
 
 def main(): Unit {
-    printl(all(Circle(1)))
-    printl(all(3))
-    printl(written(Ref(1)))
-    printl(written("s"))
-    printl(inferred(Ref(1)))
-    printl(inferred("s"))
+    print(all(Circle(1)))
+    print(all(3))
+    print(written(Ref(1)))
+    print(written("s"))
+    print(inferred(Ref(1)))
+    print(inferred("s"))
 }

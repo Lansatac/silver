@@ -13,20 +13,20 @@ def deduplicated<T>(items: [T]): [T] {
 def main(): Unit {
     mutable val xs = [3, 1, 2, 3, 1]
     xs&.deduplicated()
-    printl(xs)
+    print(xs)
     xs&.sorted()
-    printl(xs)
+    print(xs)
 
     // What's expected decides what the call's type parameters are.
     mutable val small: [Int8] = [9, 4]
     small&.sorted()
-    printl(small)
+    print(small)
 
     mutable val words = ["pear", "fig", "apple"]
     words&.sorted()
-    printl(words)
+    print(words)
 
     mutable val ns = [1, 3, 2]
     ns&.sortedBy(n => -n)
-    printl(ns)
+    print(ns)
 }

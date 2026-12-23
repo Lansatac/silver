@@ -11,15 +11,15 @@ def total(shapes: [Shape]): Float {
 }
 
 def main(): Unit {
-    printl(total([Circle(1.0), Square(2.0)]))
-    printl(sides)
+    print(total([Circle(1.0), Square(2.0)]))
+    print(sides)
     // One `describe` from each module, chosen by the argument.
-    printl(describe(1))
-    printl(describe("one"))
-    printl(sides.twice())
+    print(describe(1))
+    print(describe("one"))
+    print(sides.twice())
 
     // Every name is reachable qualified, listed or not.
-    printl(imports_support.labels.area())
-    printl(imports_support.shapes.unused())
-    printl(imports_support.shapes.describe(imports_support.shapes.sides))
+    print(imports_support.labels.area())
+    print(imports_support.shapes.unused())
+    print(imports_support.shapes.describe(imports_support.shapes.sides))
 }

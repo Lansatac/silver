@@ -20,38 +20,38 @@ def textOf(l: Literal): String => l.text
 def main(): Unit {
     val a = Literal("a")
     val tree = Sequence([a, Empty, Sequence([Literal("b")])])
-    printl(describe(a))
-    printl(describe(tree))
-    printl(describe(Empty))
-    printl(size(tree))
-    printl(a)
-    printl(tree)
-    printl("hole: {Empty}")
-    printl(String(a))
+    print(describe(a))
+    print(describe(tree))
+    print(describe(Empty))
+    print(size(tree))
+    print(a)
+    print(tree)
+    print("hole: {Empty}")
+    print(String(a))
 
     // A constructor checked against its member builds the member.
     val l: Literal = Literal("kept")
-    printl(l.text)
-    printl(textOf(Literal("arg")))
-    printl(l)
+    print(l.text)
+    print(textOf(Literal("arg")))
+    print(l)
     val widened: Peg = l
-    printl(widened)
+    print(widened)
     val maybe: Literal? = Literal("opt")
-    printl(maybe?.text)
+    print(maybe?.text)
     val optionalPeg: Peg? = Empty
-    printl(optionalPeg)
+    print(optionalPeg)
 
-    printl(a == Literal("a"))
-    printl(a == Literal("b"))
-    printl(a != Empty)
-    printl(tree == Sequence([Literal("a"), Empty, Sequence([Literal("b")])]))
-    printl(l == Literal("kept"))
+    print(a == Literal("a"))
+    print(a == Literal("b"))
+    print(a != Empty)
+    print(tree == Sequence([Literal("a"), Empty, Sequence([Literal("b")])]))
+    print(l == Literal("kept"))
 
     mutable val current = a
     current = Empty
-    printl(current)
+    print(current)
     val chosen = if size(tree) > 1 => Empty else a
-    printl(chosen)
+    print(chosen)
     val all = [Empty, a]
-    printl(all)
+    print(all)
 }

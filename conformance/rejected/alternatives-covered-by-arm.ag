@@ -8,5 +8,5 @@ def f(s: Suit): Int => match s {
 }
 
 def main(): Unit {
-    printl(f(Heart))
+    print(f(Heart))
 }

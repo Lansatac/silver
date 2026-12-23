@@ -16,13 +16,13 @@ def main(): Unit {
     // Typed on its own by the first argument, though `[]` is among its arguments.
     val y: Box<Float> = Box([], 1.5)
     val a = two(mk(1, []), mk(2, [3]))
-    printl(a.count())
+    print(a.count())
     // A marker inside the nested call.
     val t: Table<String, Int> = wrapAll(wrap(Empty), 5)
-    printl(t.count)
+    print(t.count)
     // A bare empty literal in a tuple or array, decided by the other argument.
     val b = two((1, []), (2, [3]))
     val c = two([[]], [[1]])
-    printl(b.count() + c.count())
-    printl(y.first)
+    print(b.count() + c.count())
+    print(y.first)
 }

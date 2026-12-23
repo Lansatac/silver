@@ -2,5 +2,5 @@
 native type Loop(value: Int32, next: Loop)
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

@@ -14,10 +14,10 @@ def later(xs: [Int]): Range<Int> ! NotFound {
 }
 
 def main(): Unit {
-    printl(whole([1]))
-    printl(later([]))
+    print(whole([1]))
+    print(later([]))
     val mapped = later([1, 2])!
-    printl(mapped.array())
+    print(mapped.array())
     val kept: [Int] ! NotFound = Ok([7])
-    printl(kept)
+    print(kept)
 }

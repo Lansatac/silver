@@ -17,10 +17,10 @@ def main(): Unit {
     // The initializer runs before every iteration, and the loop ends on None.
     mutable val i = 0
     while val v = below(i, 3) {
-        printl(v)
+        print(v)
         i += 1
     }
-    printl(i)
+    print(i)
 
     // The binding is fresh each time, and the same name is free again after the loop.
     mutable val list: Node? = Node(1, Node(2, Node(3, None)))
@@ -29,14 +29,14 @@ def main(): Unit {
         total += node.value
         list = node.next
     }
-    printl(total)
-    while val node = list { printl(node) }
+    print(total)
+    while val node = list { print(node) }
 
     // A nested option unwraps one level.
     mutable val n = 0
     mutable val nested: (Int?)? = Some(Some(1))
     while val inner = nested {
-        printl(inner)
+        print(inner)
         nested = if n == 0 => Some(None) else None
         n += 1
     }
@@ -46,7 +46,7 @@ def main(): Unit {
     while val unit = units(u) {
         u += 1
     }
-    printl(u)
+    print(u)
 
-    printl(firstOver(5))
+    print(firstOver(5))
 }

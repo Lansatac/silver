@@ -5,6 +5,6 @@ native def open(): File
 
 def main(): Unit {
     match open() {
-        File(handle) => printl(handle)
+        File(handle) => print(handle)
     }
 }

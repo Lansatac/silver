@@ -6,6 +6,6 @@ def main(): Unit {
     val negative: Float32 = -1e40
     val fine: Float32 = 3e38
     val float: Float = 1e40
-    printl(big + negative + fine)
-    printl(float)
+    print(big + negative + fine)
+    print(float)
 }

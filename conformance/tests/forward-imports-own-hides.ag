@@ -3,11 +3,11 @@
 import forward_support.covering
 
 def main(): Unit {
-    printl(limit)
-    printl(forward_support.covering.limit)
-    printl(unlisted)
-    printl(Stack(2).depth)
-    printl(first("x"))
-    printl(first([4]))
-    printl(forward_support.covering.first([5]))
+    print(limit)
+    print(forward_support.covering.limit)
+    print(unlisted)
+    print(Stack(2).depth)
+    print(first("x"))
+    print(first([4]))
+    print(forward_support.covering.first([5]))
 }

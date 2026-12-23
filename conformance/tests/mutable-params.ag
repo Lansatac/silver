@@ -64,64 +64,64 @@ def add(mutable n: Int, by: Int): Int {
 
 def main(): Unit {
     mutable val rng = Rng(1)
-    printl(step(&rng, 2))
-    printl(rng)
+    print(step(&rng, 2))
+    print(rng)
 
     mutable val n = 5
     reset(&n)
-    printl(n)
+    print(n)
 
     mutable val big = 200
-    printl(capped(&big))
-    printl(big)
-    printl(capped(&n))
-    printl(n)
+    print(capped(&big))
+    print(big)
+    print(capped(&n))
+    print(n)
 
     mutable val out = 1
-    printl(firstOrZero(&out, None))
-    printl(out)
-    printl(firstOrZero(&out, 3))
-    printl(out)
+    print(firstOrZero(&out, None))
+    print(out)
+    print(firstOrZero(&out, 3))
+    print(out)
 
     mutable val game = Game(Rng(0), 0)
     twice(&game)
-    printl(game)
+    print(game)
 
     mutable val fixture = Match(game, Game(Rng(100), 1))
     _ = step(&fixture.away.rng, 5)
-    printl(fixture)
+    print(fixture)
 
     // Disjoint fields of one value can both be passed.
     mutable val pair = Game(Rng(1), 2)
     swap(&pair.score, &pair.rng.state)
-    printl(pair)
+    print(pair)
 
     // A function value carries its mutability.
     val stepper: (mutable Rng, Int) -> Int = step
-    printl(stepper(&rng, 10))
-    printl(rng)
+    print(stepper(&rng, 10))
+    print(rng)
 
     mutable val u = ()
-    printl(setUnit(&u))
+    print(setUnit(&u))
 
     // A plain argument is a snapshot.
     mutable val s = 1
-    printl(read2(s, &s))
-    printl(s)
+    print(read2(s, &s))
+    print(s)
 
     // A place is read once the other arguments have been evaluated.
     mutable val r = 0
-    printl(add(&r, bumped(&r)))
-    printl(r)
+    print(add(&r, bumped(&r)))
+    print(r)
 
     mutable val f = Game(Rng(0), 1)
-    printl(add(&f.score, bumped(&f.score)))
-    printl(f)
+    print(add(&f.score, bumped(&f.score)))
+    print(f)
 
     // In a loop, the temporary for a field path doesn't pile up.
     mutable val total = Game(Rng(0), 0)
     for i in 0..1000 {
         _ = add(&total.score, i)
     }
-    printl(total.score)
+    print(total.score)
 }

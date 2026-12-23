@@ -35,8 +35,8 @@ Either bound can be left out: `xs[a..]` runs to the end, as `xs[a..length(xs)]` 
 mutable val xs = [1, 2, 3]
 val before = xs
 xs[0] = 9
-printl(xs)        // [9, 2, 3]
-printl(before)    // [1, 2, 3]
+print(xs)        // [9, 2, 3]
+print(before)    // [1, 2, 3]
 ```
 
 An array remains a value: the assignment changes what `xs` holds, and nothing else that held the old array can see it.
@@ -95,7 +95,7 @@ r.contains(5)               // true
 r == 2..6                   // true
 next(r)                     // Some((2, Interval(3, 6)))
 nextBack(r)                 // Some((5, Interval(2, 5)))
-for i in r { print(i) }     // 2345
+for i in r { write(i) }     // 2345
 [10, 20, 30, 40, 50][r]     // [30, 40, 50]
 ```
 

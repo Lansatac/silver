@@ -2,5 +2,5 @@
 def nothing() => None
 
 def main() {
-    printl(nothing())
+    print(nothing())
 }

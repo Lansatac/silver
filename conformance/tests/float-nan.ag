@@ -8,18 +8,18 @@ val hole: String = "{constant}"
 def main(): Unit {
     val zero = 0.0
     val nan = zero / zero
-    printl(nan)
-    printl(-nan)
-    printl(String(nan))
-    printl("{nan}")
-    printl([nan])
-    printl(Some(nan))
-    printl((nan, 1))
-    printl(Holder(nan))
+    print(nan)
+    print(-nan)
+    print(String(nan))
+    print("{nan}")
+    print([nan])
+    print(Some(nan))
+    print((nan, 1))
+    print(Holder(nan))
     val number: Number = nan
-    printl(number)
-    printl(constant)
-    printl(hole)
-    printl(1.0 / zero)
-    printl(-1.0 / zero)
+    print(number)
+    print(constant)
+    print(hole)
+    print(1.0 / zero)
+    print(-1.0 / zero)
 }

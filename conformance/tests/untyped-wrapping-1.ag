@@ -32,10 +32,10 @@ def row1(c: Bool): Unit {
     val besideOnce = same(id({ 1 }), t)
     val chosen = ov1({ 1 })
     val chosenOnce = ov1(id({ 1 }))
-    printl("( 1 ): {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("( 1 ): {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
     val alone = { 1 }
-    printl("  alone {alone}")
+    print("  alone {alone}")
 }
 
 // a generic call of None
@@ -56,8 +56,8 @@ def row2(c: Bool): Unit {
     val besideOnce = same(id(id(None)), t)
     val chosen = ov2(id(None))
     val chosenOnce = ov2(id(id(None)))
-    printl("id(None): {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("id(None): {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 // an array of literals
@@ -78,10 +78,10 @@ def row3(c: Bool): Unit {
     val besideOnce = same(id([1, 2]), t)
     val chosen = ov3([1, 2])
     val chosenOnce = ov3(id([1, 2]))
-    printl("[1, 2]: {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("[1, 2]: {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
     val alone = [1, 2]
-    printl("  alone {alone}")
+    print("  alone {alone}")
 }
 
 // an integer literal
@@ -102,10 +102,10 @@ def row4(c: Bool): Unit {
     val besideOnce = same(id(1), t)
     val chosen = ov4(1)
     val chosenOnce = ov4(id(1))
-    printl("1: {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("1: {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
     val alone = 1
-    printl("  alone {alone}")
+    print("  alone {alone}")
 }
 
 // a float literal
@@ -126,10 +126,10 @@ def row5(c: Bool): Unit {
     val besideOnce = same(id(1.5), t)
     val chosen = ov5(1.5)
     val chosenOnce = ov5(id(1.5))
-    printl("1.5: {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("1.5: {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
     val alone = 1.5
-    printl("  alone {alone}")
+    print("  alone {alone}")
 }
 
 def main(): Unit {

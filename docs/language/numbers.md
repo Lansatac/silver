@@ -186,14 +186,14 @@ Float32(1e300)   // inf
 A `Float` prints as the shortest text that reads back as the same value, and of those the nearest to it. So printing never loses anything, and a Float never prints like an integer:
 
 ```silver
-printl(1.0)           // 1.0
-printl(0.1 + 0.2)     // 0.30000000000000004
-printl(1234567.0)     // 1234567.0
-printl(0.0001)        // 0.0001
-printl(0.00001)       // 1e-5
-printl(1e16)          // 1e16
-printl(-0.0)          // -0.0
-printl(1e300 * 1e300) // inf
+print(1.0)           // 1.0
+print(0.1 + 0.2)     // 0.30000000000000004
+print(1234567.0)     // 1234567.0
+print(0.0001)        // 0.0001
+print(0.00001)       // 1e-5
+print(1e16)          // 1e16
+print(-0.0)          // -0.0
+print(1e300 * 1e300) // inf
 ```
 
 - Values from `1e-4` up to below `1e16` are written out with a `.`, ending in `.0` when there's no fraction.
@@ -203,9 +203,9 @@ printl(1e300 * 1e300) // inf
 A `Float32` prints the same way, as the shortest text that reads back as the same `Float32`. It has fewer digits to show than a `Float` has, so the text can differ from a `Float`'s for the same number:
 
 ```silver
-printl(Float32(0.1))           // 0.1
-printl(Float(Float32(0.1)))    // 0.10000000149011612
-printl(Float32(16777216.0) + Float32(1.0) == Float32(16777216.0))   // true: arithmetic is single precision
+print(Float32(0.1))           // 0.1
+print(Float(Float32(0.1)))    // 0.10000000149011612
+print(Float32(16777216.0) + Float32(1.0) == Float32(16777216.0))   // true: arithmetic is single precision
 ```
 
 Apart from the infinities and NaN, the text is a Float literal in Silver and a number in JSON. `String(x)` and string holes give the same text. Showing a fixed number of places, as for money, is a job for a formatting function.

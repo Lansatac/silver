@@ -11,7 +11,7 @@ def double_(x: Int): Int => x * 2
 def describe(p: Point): String => "({p.x}, {p.y})"
 
 def noisy(label: String, value: Int): Int {
-    printl("evaluating {label}")
+    print("evaluating {label}")
     value
 }
 
@@ -28,24 +28,24 @@ def main(): Unit {
     val negative: Int8 = -5
     val big: UInt = 18446744073709551615
 
-    printl("Hello, {name}!")
-    printl("{name}")
-    printl("{name}{name}")
-    printl("  spaces  {name}  kept  ")
-    printl("{ name }")
-    printl("{small} {negative} {big} {1} {-1}")
-    printl("{1.5} {2.0 / 4.0} {true} {false} {()}")
-    printl("sum: {1 + 2 * 3}, call: {double_(4)}, member: {lang.math.sqrt(16.0) > 3.0}")
-    printl("if: {if small > 100 => "big" else "small"}")
-    printl("block: { { val a = 2; a * 3 } }")
-    printl("nested: {"inner {name} {"deep {1}"}"}")
-    printl("concat: " ~ "{name}" ~ "!")
-    printl("\{literal\} and } alone, \{{name}\}")
-    printl("tab\there, quote \"{name}\", newline next\n{name}")
-    printl("nul: {"a\0b" == "a\0b"}")
-    printl("{answer} {version_} {flags}")
-    printl("{"{name}" == "Silver"} {"b{1}" > "a{2}"}")
-    printl(describe(Point(1, 2)))
+    print("Hello, {name}!")
+    print("{name}")
+    print("{name}{name}")
+    print("  spaces  {name}  kept  ")
+    print("{ name }")
+    print("{small} {negative} {big} {1} {-1}")
+    print("{1.5} {2.0 / 4.0} {true} {false} {()}")
+    print("sum: {1 + 2 * 3}, call: {double_(4)}, member: {lang.math.sqrt(16.0) > 3.0}")
+    print("if: {if small > 100 => "big" else "small"}")
+    print("block: { { val a = 2; a * 3 } }")
+    print("nested: {"inner {name} {"deep {1}"}"}")
+    print("concat: " ~ "{name}" ~ "!")
+    print("\{literal\} and } alone, \{{name}\}")
+    print("tab\there, quote \"{name}\", newline next\n{name}")
+    print("nul: {"a\0b" == "a\0b"}")
+    print("{answer} {version_} {flags}")
+    print("{"{name}" == "Silver"} {"b{1}" > "a{2}"}")
+    print(describe(Point(1, 2)))
 
     mutable val i = 0
     mutable val text = ""
@@ -53,16 +53,16 @@ def main(): Unit {
         text = "{text}{i},"
         i += 1
     }
-    printl(text)
+    print(text)
 
-    printl("order: {noisy("first", 1)} {noisy("second", 2)}")
-    printl(early(false))
-    printl(early(true))
+    print("order: {noisy("first", 1)} {noisy("second", 2)}")
+    print(early(false))
+    print(early(true))
     if false {
-        printl("{spin()}")
-        printl(String(spin()))
-        printl(spin())
+        print("{spin()}")
+        print(String(spin()))
+        print(spin())
     }
     val unused = "{noisy("unused", 3)}"
-    printl(unused)
+    print(unused)
 }

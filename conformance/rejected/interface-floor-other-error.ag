@@ -15,5 +15,5 @@ def find(xs: [Int]): [Int] ! Missing => if length(xs) == 0 => Error(Missing) els
 def found(xs: [Int]): Range<Int> ! Other => find(xs)?
 
 def main(): Unit {
-    printl(found([1]))
+    print(found([1]))
 }

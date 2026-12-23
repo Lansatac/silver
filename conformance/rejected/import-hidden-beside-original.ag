@@ -4,5 +4,5 @@ import levels_support.hider
 import levels_support.far
 
 def main(): Unit {
-    printl(onlyFar())
+    print(onlyFar())
 }

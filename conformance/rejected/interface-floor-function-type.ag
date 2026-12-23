@@ -15,5 +15,5 @@ conform<R, T> Filtered<R, T>: Range<T> when R: Range<T>
 def make(): () -> Range<Int> => () => [1]
 
 def main(): Unit {
-    printl(make()())
+    print(make()())
 }

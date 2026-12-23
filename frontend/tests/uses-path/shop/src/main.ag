@@ -4,6 +4,6 @@ import cards.hand
 import geometry.area
 
 def main(): Unit {
-    printl(square(5))
-    printl(handValue())
+    print(square(5))
+    print(handValue())
 }

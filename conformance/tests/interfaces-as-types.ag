@@ -52,19 +52,19 @@ def joined<T: Json>(items: Range<T>, separator: String): String {
 }
 
 def main(): Unit {
-    printl(toArray(Countdown(3)))
-    printl(Countdown(2).toArray())
-    printl(toArray(["a", "b"]))
+    print(toArray(Countdown(3)))
+    print(Countdown(2).toArray())
+    print(toArray(["a", "b"]))
     // Only `T` is a type argument.
-    printl(toArray<Int>([4, 5]))
-    printl(total([1, 2, 3]))
-    printl(total(Countdown(4)))
-    printl(render(1))
-    printl(render("one"))
-    printl(zip(Countdown(3), ["x", "y"]))
-    printl(joined(Countdown(3), ", "))
-    printl(joined(["a", "b"], "+"))
+    print(toArray<Int>([4, 5]))
+    print(total([1, 2, 3]))
+    print(total(Countdown(4)))
+    print(render(1))
+    print(render("one"))
+    print(zip(Countdown(3), ["x", "y"]))
+    print(joined(Countdown(3), ", "))
+    print(joined(["a", "b"], "+"))
 
     val asValue: (Countdown) -> [Int] = toArray
-    printl(asValue(Countdown(1)))
+    print(asValue(Countdown(1)))
 }

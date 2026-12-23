@@ -12,7 +12,7 @@ import std.process
 def main(args: [String]): Unit ! IoError {
     val found = search(args)?
     if isEmpty(found) { exit(1) }
-    for line in found { printl(line) }
+    for line in found { print(line) }
 }
 ```
 

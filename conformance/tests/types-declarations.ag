@@ -15,7 +15,7 @@ type AlsoNamed(main: String)
 def helper(): Int => 1
 
 def main(): Unit {
-    printl(helper())
-    printl(types_support.geometry.answer())
-    printl(answer())
+    print(helper())
+    print(types_support.geometry.answer())
+    print(answer())
 }

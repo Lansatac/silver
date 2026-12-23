@@ -3,5 +3,5 @@
 import levels_support.collections
 
 def main(): Unit {
-    printl([1, 2, 3].count())
+    print([1, 2, 3].count())
 }

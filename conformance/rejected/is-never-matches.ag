@@ -3,5 +3,5 @@ type Shape = Circle(radius: Float) | Square(side: Float)
 
 def main(): Unit {
     val o: Int? = 3
-    printl(o is Some(Circle))
+    print(o is Some(Circle))
 }

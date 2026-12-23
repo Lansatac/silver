@@ -6,7 +6,7 @@ type Game(scores: [String: Int], round: Int)
 def total(scores: [String: Int]): Int => values(scores).fold(0, (a, b) => a + b)
 def fresh(): [String: Int] => [:]
 def named(name: String): String {
-    print("<{name}>")
+    write("<{name}>")
     name
 }
 def first<K, V>(d: [K: V]): K? => keys(d).first()
@@ -15,67 +15,67 @@ def main(): Unit {
     val ages = ["ana": 31, "bo": 27]
     mutable val older = ages
     older["cy"] = 40
-    printl(ages)
-    printl(older)
+    print(ages)
+    print(older)
 
     // The empty one takes its type from where it's written.
     val empty: [String: Int] = [:]
-    printl(empty)
-    printl(fresh())
-    printl(total([:]))
-    printl(empty == [:])
-    printl(ages == [:])
+    print(empty)
+    print(fresh())
+    print(total([:]))
+    print(empty == [:])
+    print(ages == [:])
     mutable val counts: [String: Int] = [:]
     counts["a"] = (counts["a"] ?? 0) + 1
-    printl(counts)
+    print(counts)
 
     // Keys and values are joined as an array's elements are, and adapt to what's expected.
     val grid = [(0, 0): "start", (3, 4): "end"]
-    printl(grid[(3, 4)])
+    print(grid[(3, 4)])
     val bytes: [UInt8: Int?] = [1: 2, 3: None]
-    printl(bytes)
-    printl([1: Some("a"), 2: None])
-    printl([1: [1.5], 2: []])
+    print(bytes)
+    print([1: Some("a"), 2: None])
+    print([1: [1.5], 2: []])
     val maybe: [String: Int]? = ["k": 1]
-    printl(maybe)
+    print(maybe)
 
     // A literal keeps its order, and a key that comes again takes the later value in the earlier place.
-    printl(["b": 2, "a": 1])
+    print(["b": 2, "a": 1])
     val x = 1
-    printl([x: "one", 2: "two", x: "uno"])
+    print([x: "one", 2: "two", x: "uno"])
 
     // Each key and value is evaluated once, in the order written.
-    printl([named("p"): named("q"), named("r"): named("s")])
+    print([named("p"): named("q"), named("r"): named("s")])
 
     // As an argument, a field, inside another, and in a generic function.
-    printl(total(["a": 1, "b": 2]))
+    print(total(["a": 1, "b": 2]))
     val game = Game(["p": 1], 1)
-    printl(game.scores)
+    print(game.scores)
     mutable val graph: [String: [String: Int]] = [:]
     mutable val inner = graph["a"] ?? [:]
     inner["b"] = 1
     graph["a"] = inner
     graph["c"] = ["d": 2, "e": 3]
-    printl(graph)
-    printl(first(["z": 1, "y": 2]))
-    printl(first(empty))
+    print(graph)
+    print(first(["z": 1, "y": 2]))
+    print(first(empty))
 
-    printl(["a": 1, "b": 2] == ["b": 2, "a": 1])
-    printl(ages == ["bo": 27, "ana": 31])
+    print(["a": 1, "b": 2] == ["b": 2, "a": 1])
+    print(ages == ["bo": 27, "ana": 31])
     for (key, value) in ["x": 1, "y": 2] {
-        print("{key}{value} ")
+        write("{key}{value} ")
     }
-    printl("")
-    printl(dictionary([("a", 1)]) == ["a": 1])
+    print("")
+    print(dictionary([("a", 1)]) == ["a": 1])
 
     // The functions over ranges take a dictionary, which is stepped through its entries.
-    printl(older.filter(((_, age)) => age > 30).array())
-    printl(older.map(((name, _)) => name).array())
-    printl(older.filter(((_, age)) => age > 30).dictionary())
-    printl(older.fold(0, (sum, (_, age)) => sum + age))
-    printl(older.count())
-    printl(older.first())
-    printl(older.sortedBy(((_, age)) => age))
-    printl(older.any(((name, _)) => name == "bo"))
-    printl(older.dictionary() == older)
+    print(older.filter(((_, age)) => age > 30).array())
+    print(older.map(((name, _)) => name).array())
+    print(older.filter(((_, age)) => age > 30).dictionary())
+    print(older.fold(0, (sum, (_, age)) => sum + age))
+    print(older.count())
+    print(older.first())
+    print(older.sortedBy(((_, age)) => age))
+    print(older.any(((name, _)) => name == "bo"))
+    print(older.dictionary() == older)
 }

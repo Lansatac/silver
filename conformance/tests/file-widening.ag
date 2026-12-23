@@ -18,14 +18,14 @@ def describe(result: Unit ! IoError): String => match result {
 
 def main(): Unit ! IoError {
     writeFile("a.txt", "hello")?
-    printl(describe(copy("a.txt", "b.txt")))
-    printl(readFile("b.txt")?)
-    printl(size("b.txt")?)
-    printl(describe(copy("nothing.txt", "c.txt")))
-    printl(exists("c.txt"))
+    print(describe(copy("a.txt", "b.txt")))
+    print(readFile("b.txt")?)
+    print(size("b.txt")?)
+    print(describe(copy("nothing.txt", "c.txt")))
+    print(exists("c.txt"))
     writeBytes("bad.bin", [0xFF])?
-    printl(describe(copy("bad.bin", "d.txt")))
-    printl(describe(copy("a.txt", ".")))
-    printl(describe(copy(".", "e.txt")))
-    printl(size("nothing.txt"))
+    print(describe(copy("bad.bin", "d.txt")))
+    print(describe(copy("a.txt", ".")))
+    print(describe(copy(".", "e.txt")))
+    print(size("nothing.txt"))
 }

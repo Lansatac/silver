@@ -31,14 +31,14 @@ def main(): Unit {
     val start = 0
 
     val function = p&.parseFunction()
-    printl(make(p, start, function))
+    print(make(p, start, function))
 
-    printl(make(p, start, q&.parseFunction()))
-    printl(pair(p.depth, p.lexer&.advance()))
-    printl(p)
-    printl(step(&p, p.depth + 3))
-    printl(p&.step(p.lexer.pos))
-    printl(pair(p&.parseFunction(), p.lexer.pos))
-    printl(later(x => x * 2, p&.parseFunction()))
-    printl(p)
+    print(make(p, start, q&.parseFunction()))
+    print(pair(p.depth, p.lexer&.advance()))
+    print(p)
+    print(step(&p, p.depth + 3))
+    print(p&.step(p.lexer.pos))
+    print(pair(p&.parseFunction(), p.lexer.pos))
+    print(later(x => x * 2, p&.parseFunction()))
+    print(p)
 }

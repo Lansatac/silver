@@ -4,16 +4,16 @@ def small(): UInt8 => UInt8(7)
 
 def main(): Unit {
     val a = (d: Int) => { if d > 5 { return Some(d) } else { None } }
-    printl(a(9))
-    printl(a(0))
+    print(a(9))
+    print(a(0))
     val b = (d: Int) => { if d > 5 { return Error("e") } else { d } }
-    printl(b(9))
-    printl(b(0))
+    print(b(9))
+    print(b(0))
     val c = (d: Int) => { if d > 5 { return small() } else { 3 } }
-    printl(c(9))
-    printl(c(0))
+    print(c(9))
+    print(c(0))
     val e = (d: Int) => { if d > 5 { return 2.5 } else if d > 1 { return 1 } else { 3 } }
-    printl(e(9))
-    printl(e(2))
-    printl(e(0))
+    print(e(9))
+    print(e(2))
+    print(e(0))
 }

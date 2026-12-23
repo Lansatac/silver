@@ -4,9 +4,9 @@
 def main(): Unit {
     mutable val grid = [[1, 2], [3, 4]]
     grid[{ grid = [[5, 6]]; 0 }][1] += 1
-    printl("{grid}")
+    print("{grid}")
     grid[0][{ grid[0] = [7, 8]; 1 }] += 1
-    printl("{grid}")
+    print("{grid}")
     grid[{ grid ~= [[0]]; 1 }] ~= [9]
-    printl("{grid}")
+    print("{grid}")
 }

@@ -5,18 +5,18 @@ def main(): Unit {
     // Brace-less if expressions: `=>` introduces a single expression
 
     val a = if true => 1 else 2
-    printl(a)
+    print(a)
     val b = if false => 1 else 2
-    printl(b)
+    print(b)
 
-    printl(sign(-5))
-    printl(sign(0))
-    printl(sign(7))
+    print(sign(-5))
+    print(sign(0))
+    print(sign(7))
 
     // Dangling else binds to the nearest if
     val c = if true => if false => 1 else 2 else 3
-    printl(c)
+    print(c)
 
     // Function arguments are full expressions, so no parentheses are needed
-    printl(if 1 < 2 => 10 else 20)
+    print(if 1 < 2 => 10 else 20)
 }

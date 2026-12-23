@@ -10,22 +10,22 @@ def main(): Unit {
     mutable val child = Child(None, [4, 5, 6])
     parent.child = child
     child.items[1] = 50
-    printl("{parent} {child}")
+    print("{parent} {child}")
 
     mutable val items = [7, 8, 9]
     parent.child = Child(None, items)
     items[0] = 70
-    printl("{parent} {items}")
+    print("{parent} {items}")
 
     // A field of what the box holds.
     mutable val more = [2, 4, 6]
     parent.child.items = more
     more[1] = 40
-    printl("{parent} {more}")
+    print("{parent} {more}")
 
     mutable val family = Family(parent, 1)
     mutable val other = Child(None, [1, 1, 1])
     family.head.child = other
     other.items[2] = 30
-    printl("{family} {other}")
+    print("{family} {other}")
 }

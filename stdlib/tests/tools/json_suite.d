@@ -68,7 +68,7 @@ import std.string
 // It parses, and what it parses to writes back as text that parses to the same value.
 def accepts(text: String): Bool {
     if val value = parse(text) {
-        if val written = write(value) {
+        if val written = toJson(value) {
             return parse(written) == Ok(value)
         }
     }

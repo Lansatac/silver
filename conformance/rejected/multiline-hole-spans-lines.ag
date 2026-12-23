@@ -1,6 +1,6 @@
 def main(): Unit {
     val x = 1
-    printl("""
+    print("""
     {x
     }
     """)

@@ -26,5 +26,5 @@ def advance(mutable l: Lexer): Int {
 def main(): Unit {
     mutable val p = Parser(Lexer(0), 0)
     val start = 0
-    printl(span(spanFrom(p, start), parse(&p)))
+    print(span(spanFrom(p, start), parse(&p)))
 }

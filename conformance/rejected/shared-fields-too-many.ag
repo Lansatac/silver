@@ -2,5 +2,5 @@
 type Suit(letter: String) = Clubs("C", 1) | Hearts("H")
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

@@ -45,43 +45,43 @@ def present(n: Int?): String => match n {
 def yes(s: String?): Bool => s is "yes" | "y"
 
 def main(): Unit {
-    printl(open(Damaged))
-    printl(open(Horizontal))
-    printl(open(Wire(1)))
-    printl(open(Wire(3)))
-    printl(open(None))
+    print(open(Damaged))
+    print(open(Horizontal))
+    print(open(Wire(1)))
+    print(open(Wire(3)))
+    print(open(None))
 
-    printl(size(0))
-    printl(size(2))
-    printl(size(9))
-    printl(size(None))
+    print(size(0))
+    print(size(2))
+    print(size(9))
+    print(size(None))
 
-    printl(whole(Damaged))
-    printl(whole(Horizontal))
-    printl(whole(Wire(5)))
-    printl(whole(None))
+    print(whole(Damaged))
+    print(whole(Horizontal))
+    print(whole(Wire(5)))
+    print(whole(None))
 
-    printl(deep(7))
-    printl(deep(8))
-    printl(deep(Some(None)))
-    printl(deep(None))
+    print(deep(7))
+    print(deep(8))
+    print(deep(Some(None)))
+    print(deep(None))
 
-    printl(inside((Damaged, 0)))
-    printl(inside((Damaged, 1)))
-    printl(inside((None, 0)))
-    printl(inside((Vertical, None)))
+    print(inside((Damaged, 0)))
+    print(inside((Damaged, 1)))
+    print(inside((None, 0)))
+    print(inside((Vertical, None)))
 
-    printl(yes("y"))
-    printl(yes("no"))
-    printl(yes(None))
+    print(yes("y"))
+    print(yes("no"))
+    print(yes(None))
 
-    printl(present(3))
-    printl(present(None))
+    print(present(3))
+    print(present(None))
 
     val up: Trace? = Wire(4)
-    if up is Wire(n) && n > 3 { printl("long wire " ~ String(n)) }
-    printl(up is Damaged)
-    printl(up is Trace)
+    if up is Wire(n) && n > 3 { print("long wire " ~ String(n)) }
+    print(up is Damaged)
+    print(up is Trace)
     val none: Trace? = None
-    printl(none is Damaged | Vertical | Horizontal | Wire(_))
+    print(none is Damaged | Vertical | Horizontal | Wire(_))
 }

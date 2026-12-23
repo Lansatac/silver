@@ -3,22 +3,22 @@
 import lang.file
 
 def check(go: Bool): Unit {
-    printl("step 0")
-    printl("step 1")
-    printl("step 2")
-    printl("step 3")
-    printl("step 4")
-    printl("step 5")
-    printl("step 6")
-    printl("step 7")
-    printl("step 8")
-    printl("step 9")
-    printl("step 10")
-    printl("step 11")
-    printl("step 12")
-    printl("step 13")
-    printl("step 14")
-    printl("step 15")
+    print("step 0")
+    print("step 1")
+    print("step 2")
+    print("step 3")
+    print("step 4")
+    print("step 5")
+    print("step 6")
+    print("step 7")
+    print("step 8")
+    print("step 9")
+    print("step 10")
+    print("step 11")
+    print("step 12")
+    print("step 13")
+    print("step 14")
+    print("step 15")
     if go && !exists("no-such-file") { panic("boom") }
 }
 

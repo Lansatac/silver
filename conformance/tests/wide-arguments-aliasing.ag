@@ -52,29 +52,29 @@ def keptSee(k: Kept, n: Int): String => "{k.revision} {k.items} {k.tables.a}"
 def main(): Unit {
     val z = inner(0)
     mutable val db = Db(0, z, z, 0)
-    printl("1 {both(db, &db)} {db.revision}")
-    printl("2 {see(db, { db.revision = 20; 0 })} {db.revision}")
-    printl("3 {see(db, { db = Db(1, z, z, 1); 0 })} {db.revision}")
-    printl("4 {changeInner(db, &db.tables)} {db.tables.a}")
-    printl("5 {fieldThenWhole(db.tables, &db)} {db.tables.a}")
+    print("1 {both(db, &db)} {db.revision}")
+    print("2 {see(db, { db.revision = 20; 0 })} {db.revision}")
+    print("3 {see(db, { db = Db(1, z, z, 1); 0 })} {db.revision}")
+    print("4 {changeInner(db, &db.tables)} {db.tables.a}")
+    print("5 {fieldThenWhole(db.tables, &db)} {db.tables.a}")
     mutable val all = [z, z]
-    printl("6 {element(all[0], &all)} {all[0].a}")
-    printl("7 {seeInner(all[1], { all[1] = inner(3); 0 })} {all[1].a}")
-    printl("8 {forward(&db)} {db.revision}")
-    printl("9 {twice(db, db, &db)} {db.revision}")
-    printl("10 {seeInner(db.more, { db.more.a = 6; 0 })} {db.more.a}")
-    printl("11 {appended(all[1], &all)} {all[0].a} {all.length()}")
-    printl("12 {disjoint(db.more, &db.tables)} {db.more.a} {db.tables.a}")
+    print("6 {element(all[0], &all)} {all[0].a}")
+    print("7 {seeInner(all[1], { all[1] = inner(3); 0 })} {all[1].a}")
+    print("8 {forward(&db)} {db.revision}")
+    print("9 {twice(db, db, &db)} {db.revision}")
+    print("10 {seeInner(db.more, { db.more.a = 6; 0 })} {db.more.a}")
+    print("11 {appended(all[1], &all)} {all[0].a} {all.length()}")
+    print("12 {disjoint(db.more, &db.tables)} {db.more.a} {db.tables.a}")
     val fixed = [inner(40), inner(41)]
     mutable val copied = fixed
-    printl("13 {seeInner(fixed[0], { copied[0] = inner(42); 0 })} {fixed[0].a} {copied[0].a}")
-    printl("14 {seeInner(fixed[1], { mutable val taken = fixed; taken[1] = inner(43); taken[1].a })} {fixed[1].a}")
+    print("13 {seeInner(fixed[0], { copied[0] = inner(42); 0 })} {fixed[0].a} {copied[0].a}")
+    print("14 {seeInner(fixed[1], { mutable val taken = fixed; taken[1] = inner(43); taken[1].a })} {fixed[1].a}")
     // The array's last use is the block, which can then take its buffer and write it in place.
     val last = [inner(44)]
-    printl("15 {seeInner(last[0], { mutable val taken = last; taken[0] = inner(45); taken[0].a })}")
+    print("15 {seeInner(last[0], { mutable val taken = last; taken[0] = inner(45); taken[0].a })}")
 
     mutable val kept = Kept(1, [1, 2], z)
-    printl("16 {keptBoth(kept, &kept)} {keptSee(kept, 0)}")
-    printl("17 {keptSee(kept, { kept.items ~= [4]; kept.items[0] = 10; 0 })} {keptSee(kept, 0)}")
-    printl("18 {keptSee(kept, { kept = Kept(2, [], inner(2)); 0 })} {keptSee(kept, 0)}")
+    print("16 {keptBoth(kept, &kept)} {keptSee(kept, 0)}")
+    print("17 {keptSee(kept, { kept.items ~= [4]; kept.items[0] = 10; 0 })} {keptSee(kept, 0)}")
+    print("18 {keptSee(kept, { kept = Kept(2, [], inner(2)); 0 })} {keptSee(kept, 0)}")
 }

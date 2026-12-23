@@ -180,7 +180,7 @@ unittest
     // POSIX copies without the execute bit unless it's asked to keep it.
     foreach (name; ["silver", "silverc"]) copy(built(name), buildPath(install, name ~ exe), PreserveAttributes.yes);
     auto work = makeTree("frontend-install-work", ["hello.ag": "import std.shipped\n\ndef main(): Unit {\n"
-        ~ "    printl(shipped())\n}\n"]);
+        ~ "    print(shipped())\n}\n"]);
     scope (exit) rmdirRecurse(work);
     auto copied = buildPath(install, "silver" ~ exe);
     Ran run(string[] words) => runIn([copied] ~ words, work);
@@ -212,7 +212,7 @@ unittest
 unittest
 {
     auto directory = makeTree("frontend-no-project", ["hello.ag": "import std.math\n\ndef main(): Unit {\n"
-        ~ "    printl(\"hello\")\n}\n"]);
+        ~ "    print(\"hello\")\n}\n"]);
     scope (exit) rmdirRecurse(directory);
     auto p = plan("silverc", request(["hello.ag"]), directory);
     assert(p.projectFile is null && p.arguments == ["silverc", "run", "--from-silver", "hello.ag"]);
@@ -236,7 +236,7 @@ unittest
 unittest
 {
     auto directory = makeTree("frontend-capital-name", ["silver.toml": "name = \"Geo\"\n",
-        "main.ag": "module Geo.main\n\ndef main(): Unit {\n    printl(1)\n}\n"]);
+        "main.ag": "module Geo.main\n\ndef main(): Unit {\n    print(1)\n}\n"]);
     scope (exit) rmdirRecurse(directory);
     expectRan(silver(["main.ag"], directory), "silver.toml(1,8): Error AG0127: \"Geo\" isn't a package name: it's one or "
         ~ "more segments joined by `.`, as \"silver.core\", each a lowercase letter or `_` followed by letters, digits "
@@ -249,7 +249,7 @@ unittest
     auto directory = makeTree("frontend-hints", [
         "silver.toml": "name = \"p\"\n\n[[package]]\nname = \"p.a\"\npath = \"a\"\n\n[[package]]\nname = \"p.b\"\npath = \"b\"\n",
         "a/lib.ag": "module p.a.lib\n\ndef one(): Int => 1\n",
-        "b/main.ag": "module p.b.main\n\nimport p.a.lib\n\ndef main(): Unit {\n    printl(one())\n}\n",
+        "b/main.ag": "module p.b.main\n\nimport p.a.lib\n\ndef main(): Unit {\n    print(one())\n}\n",
     ]);
     scope (exit) rmdirRecurse(directory);
     auto ran = silver([buildPath("b", "main.ag")], directory);
@@ -566,8 +566,8 @@ unittest
 {
     auto directory = makeTree("frontend-root-and-described-programs", [
         "silver.toml": "name = \"par\"\nsource = \"src\"\n\n[[package]]\nname = \"par.tool\"\npath = \"tool\"\n",
-        "src/main.ag": "module par.main\n\ndef main(): Unit {\n    printl(\"par\")\n}\n",
-        "tool/main.ag": "module par.tool.main\n\ndef main(): Unit {\n    printl(\"tool\")\n}\n",
+        "src/main.ag": "module par.main\n\ndef main(): Unit {\n    print(\"par\")\n}\n",
+        "tool/main.ag": "module par.tool.main\n\ndef main(): Unit {\n    print(\"tool\")\n}\n",
     ]);
     scope (exit) rmdirRecurse(directory);
     expectRan(silver(["run"], directory), "Error AG0016: The package 'par' holds more than one program, so which to run "
@@ -1017,7 +1017,7 @@ unittest
             ~ "\"\nload = \"vendor/" ~ loadName ~ "\"\n\n[native.num." ~ other ~ "]\nlink = \"vendor/" ~ other
             ~ "/not-here\"\n",
         "src/num.ag": "module app.num\n\nnative library \"num\"\n\nnative def twice(x: Int64): Int64\n",
-        "src/main.ag": "module app.main\n\nimport app.num\n\ndef main(): Unit {\n    printl(twice(21))\n}\n\n"
+        "src/main.ag": "module app.main\n\nimport app.num\n\ndef main(): Unit {\n    print(twice(21))\n}\n\n"
             ~ "test \"twice\" => expect(twice(2) == 4)\n",
         "out/": "",
         "elsewhere/": "",
@@ -1088,7 +1088,7 @@ unittest
         "b/src/num.ag": "module b.num\n\n" ~ num ~ "\ntest \"by three\" => expect(twice(2) == 6)\n",
         "both/silver.toml": "name = \"both\"\nuses = [\"a\", \"b\"]\n\n[[package]]\npath = \"../a\"\n\n[[package]]\n"
             ~ "path = \"../b\"\n",
-        "both/main.ag": "module both.main\n\nimport a.num\nimport b.num\n\ndef main(): Unit {\n    printl(a.num.twice(1))\n}\n",
+        "both/main.ag": "module both.main\n\nimport a.num\nimport b.num\n\ndef main(): Unit {\n    print(a.num.twice(1))\n}\n",
     ]);
     scope (exit) removeTree(ws);
     buildNumLibrary(buildPath(ws, "a", "vendor"), 2);
@@ -1118,8 +1118,8 @@ unittest
 }
 
 /// A program that writes lines until it can't.
-enum endless = "def main(): Unit {\n    mutable val i = 0\n    while i < 5000000 {\n        printl(\"line {i}\")\n"
-    ~ "        i += 1\n    }\n}\n\ntest \"prints\" => printl(\"in a test\")\n";
+enum endless = "def main(): Unit {\n    mutable val i = 0\n    while i < 5000000 {\n        print(\"line {i}\")\n"
+    ~ "        i += 1\n    }\n}\n\ntest \"prints\" => print(\"in a test\")\n";
 
 /// Runs `arguments` with its standard output a pipe that is read for one line and then closed, as `| head -1` does,
 /// and returns the status and what it wrote to standard error. With `readLine` false the reader closes without reading.
@@ -1195,8 +1195,8 @@ unittest
     // `main`, or in `exit`.
     auto project = makeTree("frontend-unwritable", [
         "main.ag": endless,
-        "short.ag": "def main(): Unit {\n    printl(\"hi\")\n}\n",
-        "exits.ag": "import std.process\n\ndef main(): Unit {\n    printl(\"hi\")\n    exit(3)\n}\n",
+        "short.ag": "def main(): Unit {\n    print(\"hi\")\n}\n",
+        "exits.ag": "import std.process\n\ndef main(): Unit {\n    print(\"hi\")\n    exit(3)\n}\n",
     ]);
     scope (exit) removeTree(project);
     foreach (backend; ["interpreter", "llvm"])
@@ -1215,7 +1215,7 @@ unittest
     import std.algorithm : map;
 
     // Its Core is tens of kilobytes, so the write fails while silverc runs rather than at its final flush.
-    auto big = "def main(): Unit {\n" ~ iota(600).map!(i => "    printl(\"line number " ~ to!string(i)
+    auto big = "def main(): Unit {\n" ~ iota(600).map!(i => "    print(\"line number " ~ to!string(i)
         ~ " of a long program\")\n").join ~ "}\n";
     auto project = makeTree("frontend-unwritable-tool", ["big.ag": big]);
     scope (exit) removeTree(project);

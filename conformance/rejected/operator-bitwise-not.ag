@@ -3,5 +3,5 @@ type Flags(bits: UInt32)
 
 def main(): Unit {
     val f = Flags(1)
-    printl((~f).bits)
+    print((~f).bits)
 }

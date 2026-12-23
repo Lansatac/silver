@@ -20,7 +20,7 @@ def usage(): String {
 }
 
 def show(text: String): Unit {
-    printl("[{text}] {length(bytes(text))}")
+    print("[{text}] {length(bytes(text))}")
 }
 
 def main(): Unit {

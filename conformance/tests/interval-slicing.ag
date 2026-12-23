@@ -17,24 +17,24 @@ def opIndex<K, V>(t: Table<K, V>, key: K): V? {
 }
 
 def row(): Row {
-    printl("row")
+    print("row")
     Row(["a", "b", "c", "d"])
 }
 
 def main(): Unit {
-    printl(row()[1..3])
-    printl(row()[2..])
-    printl(row()[..1])
+    print(row()[1..3])
+    print(row()[2..])
+    print(row()[..1])
 
     // An interval's sub-intervals count from its start.
     val r = 10..20
-    printl(r[2..5])
-    printl(r[3..])
-    printl(r[..0])
+    print(r[2..5])
+    print(r[3..])
+    print(r[..0])
     val low: UInt8 = 250
-    printl((low..255)[1..4])
+    print((low..255)[1..4])
 
     val ages = Table([9..11, 0..3], ["nine", "zero"])
-    printl(ages[9..11])
-    printl(ages[1..2])
+    print(ages[9..11])
+    print(ages[1..2])
 }

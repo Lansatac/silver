@@ -8,5 +8,5 @@ conform Int: Json
 def encode<T: Json>(item: T): String => toJson(item)
 
 def main(): Unit {
-    printl(encode(Box(1)))
+    print(encode(Box(1)))
 }

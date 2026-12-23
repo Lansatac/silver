@@ -2,10 +2,10 @@
 def main(): Unit {
     val low = -9223372036854775807 - 1
     val wide = low..9223372036854775807
-    printl(wide[0..2])
-    printl(wide[1..1])
+    print(wide[0..2])
+    print(wide[1..1])
 
     val zero: UInt = 0
     val all = zero..18446744073709551615
-    printl(all[1..3])
+    print(all[1..3])
 }

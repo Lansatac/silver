@@ -21,15 +21,15 @@ def viaOption(): Unit {
 
 def main(): Unit {
     // The caller sees (), whatever was dropped on purpose
-    printl(viaBlock())
-    printl(viaIf(true))
-    printl(viaIf(false))
-    printl(viaOption())
+    print(viaBlock())
+    print(viaIf(true))
+    print(viaIf(false))
+    print(viaOption())
 
     mutable val i = 0
     while i < 2 {
         i += 1
         _ = number()
     }
-    printl(i)
+    print(i)
 }

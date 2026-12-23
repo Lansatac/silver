@@ -6,5 +6,5 @@ def plain(n: Int): Int {
 }
 
 def main(): Unit {
-    printl(plain(1))
+    print(plain(1))
 }

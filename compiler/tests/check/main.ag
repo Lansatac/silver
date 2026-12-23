@@ -77,10 +77,10 @@ def main(args: [String]): Unit ! IoError {
         val wrong = db&.verdict(c)
         val listed = pending.listed.contains(c.name)
         if wrong == "" && listed {
-            printl("{c.name}: comes out as expected, so it's to be taken off the pending list")
+            print("{c.name}: comes out as expected, so it's to be taken off the pending list")
             failures += 1
         } else if wrong != "" && !listed {
-            printl("{c.name}: {wrong}")
+            print("{c.name}: {wrong}")
             failures += 1
         } else if wrong != "" {
             waiting += 1
@@ -94,11 +94,11 @@ def main(args: [String]): Unit ! IoError {
     }
     for name in pending.names {
         if !named.contains(name) {
-            printl("{name}: is in the pending list, and is no case")
+            print("{name}: is in the pending list, and is no case")
             failures += 1
         }
     }
-    printl("{length(cases)} cases: {accepted} accepted with nothing wrong, {matched} rejected with the same code at the same line, " ~
+    print("{length(cases)} cases: {accepted} accepted with nothing wrong, {matched} rejected with the same code at the same line, " ~
         "{later} rejected by a later layer with nothing wrong here, {waiting} pending, {failures} not as expected")
     if failures > 0 {
         exit(1)
@@ -120,10 +120,10 @@ private def codeMismatches(source: String): Int {
         val name = "{code}"
         val there = numbers[name]
         if there == None {
-            printl("{name}: is a code here and no code of errorcodes.d")
+            print("{name}: is a code here and no code of errorcodes.d")
             bad += 1
         } else if there != Some(code.number) {
-            printl("{name}: is {code.number} here, and {there ?? ""} in errorcodes.d")
+            print("{name}: is {code.number} here, and {there ?? ""} in errorcodes.d")
             bad += 1
         }
     }

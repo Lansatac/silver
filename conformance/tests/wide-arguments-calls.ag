@@ -22,19 +22,19 @@ def main(): Unit {
     val w = wide(2)
     val f: (Wide) -> Int = total
     val g = (x: Wide) => x.b * 2
-    printl("{total(w)} {f(w)} {g(w)} {apply(total, w)} {apply(g, wide(3))}")
+    print("{total(w)} {f(w)} {g(w)} {apply(total, w)} {apply(g, wide(3))}")
     val functions = [total, g, (x: Wide) => x.c]
     mutable val sum = 0
     for h in functions { sum += h(w) }
-    printl(sum)
+    print(sum)
 
     // Two Ints are narrow, two Wides aren't, and one of each is wide.
     val narrow = Pair(1, 2)
     val pairs = Pair(w, wide(5))
     val mixed = Pair(3, w)
-    printl("{firstOf(narrow)} {firstOf(pairs).a} {firstOf(mixed)}")
-    printl("{both(narrow, (x: Int) => x, (y: Int) => y * 10)} {both(pairs, total, total)} {both(mixed, (x: Int) => x, g)}")
+    print("{firstOf(narrow)} {firstOf(pairs).a} {firstOf(mixed)}")
+    print("{both(narrow, (x: Int) => x, (y: Int) => y * 10)} {both(pairs, total, total)} {both(mixed, (x: Int) => x, g)}")
 
     val nest = Nest(wide(1), wide(4), "n")
-    printl("{outer(nest, 5)} {onLeft(nest)} {withChanged(nest, 3)}")
+    print("{outer(nest, 5)} {onLeft(nest)} {withChanged(nest, 3)}")
 }

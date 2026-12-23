@@ -4,5 +4,5 @@ type Box<T>(value: T)
 def opString(b: Box<Int>): String => "box of {b.value}"
 
 def main(): Unit {
-    printl(Box(1))
+    print(Box(1))
 }

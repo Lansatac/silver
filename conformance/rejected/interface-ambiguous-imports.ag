@@ -7,5 +7,5 @@ import interfaces_support.two
 conform Thing: Json
 
 def main(): Unit {
-    printl(encode(Thing(1)))
+    print(encode(Thing(1)))
 }

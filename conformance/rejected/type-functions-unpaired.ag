@@ -4,5 +4,5 @@ type Lonely(x: Int)
 def opEquals(a: Lonely, b: Lonely): Bool => true
 
 def main(): Unit {
-    printl(Lonely(1) == Lonely(2))
+    print(Lonely(1) == Lonely(2))
 }

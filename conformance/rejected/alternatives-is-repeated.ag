@@ -4,5 +4,5 @@ type Suit = Heart | Diamond | Spade | Club
 def isHeart(s: Suit): Bool => if s is Heart | Heart => true else false
 
 def main(): Unit {
-    printl(isHeart(Heart))
+    print(isHeart(Heart))
 }

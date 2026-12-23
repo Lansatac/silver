@@ -5,23 +5,23 @@ def main(): Unit {
     val second = read()! ?? "missing"
     val third = read()! ?? "missing"
 
-    printl(tag ~ first)
-    printl(second ~ tag ~ first)
-    printl(first == "first")
-    printl(first < second)
-    printl(second > "é")
-    printl(second < third)
-    printl("[" ~ third ~ "]")
+    print(tag ~ first)
+    print(second ~ tag ~ first)
+    print(first == "first")
+    print(first < second)
+    print(second > "é")
+    print(second < third)
+    print("[" ~ third ~ "]")
 
     // The input ran out
     val end = read()!
-    printl(end == None)
-    printl(end)
-    printl(end ?? "fallback")
+    print(end == None)
+    print(end)
+    print(end ?? "fallback")
     if val text = end {
-        printl(text)
+        print(text)
     } else {
-        printl("done")
+        print("done")
     }
-    printl(read())
+    print(read())
 }

@@ -2,4 +2,4 @@
 interface Marker {}
 def g<T: Marker>(x: T): Int => 1
 
-def main(): () { printl(g(1)) }
+def main(): () { print(g(1)) }

@@ -1,5 +1,5 @@
 def main(): Unit {
-    printl("""
+    print("""
 	one
     """)
 }

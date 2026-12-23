@@ -2,7 +2,7 @@
 type Fn(call: (Fn, Int) -> Int)
 
 def main(): Unit {
-    printl("before")
+    print("before")
     val f = Fn((self: Fn, n: Int) => if n == 0 => 0 else self.call(self, n - 1) + 1)
-    printl(f.call(f, 100000000))
+    print(f.call(f, 100000000))
 }

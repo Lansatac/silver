@@ -5,11 +5,11 @@ def bump(x: Int): Int => x * 10
 
 def main(): Unit {
     val h = handle(1)
-    printl(h)
-    printl(h == handle(1))
-    printl(h.label)
-    printl(detail())
-    printl(root())
-    printl(shared())
-    printl(bump(1))
+    print(h)
+    print(h == handle(1))
+    print(h.label)
+    print(detail())
+    print(root())
+    print(shared())
+    print(bump(1))
 }

@@ -2,5 +2,5 @@
 import operator_arithmetic_support.vectors : Vec
 
 def main(): Unit {
-    printl(Vec(1, 2) + Vec(3, 4))
+    print(Vec(1, 2) + Vec(3, 4))
 }

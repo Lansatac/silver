@@ -38,12 +38,12 @@ def sum(xs: [Int]): Int {
 def main(): Unit {
     val n = 2000
     val a = fill(n)
-    printl("{length(a)} {sum(a)}")
+    print("{length(a)} {sum(a)}")
     val b = fillContinue(n)
-    printl("{length(b)} {sum(b)}")
+    print("{length(b)} {sum(b)}")
     val c = fillBreak(n)
-    printl("{length(c)} {sum(c)}")
+    print("{length(c)} {sum(c)}")
     val d = fillReturn(n)
-    printl("{length(d)} {sum(d)}")
-    printl(fillContinue(5))
+    print("{length(d)} {sum(d)}")
+    print(fillContinue(5))
 }

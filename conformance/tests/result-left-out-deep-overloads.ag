@@ -5,7 +5,7 @@ type P(q: Q)
 type Q(n: Int)
 
 def main() {
-    printl(f400())
+    print(f400())
 }
 
 def f400() => f399() + 1

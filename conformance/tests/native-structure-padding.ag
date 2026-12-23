@@ -5,11 +5,11 @@ import native_structures_support.silverstructs
 def dirty(depth: Int): Int => if depth == 0 { 0 } else { -1 + dirty(depth - 1) }
 
 def probe(count: Int32): Unit {
-    printl(flagsBytes(Flags(true, false, count)))
-    printl(wideBytes(Wide(1, 5, 2, 6)))
+    print(flagsBytes(Flags(true, false, count)))
+    print(wideBytes(Wide(1, 5, 2, 6)))
 }
 
 def main(): Unit {
-    printl(dirty(200))
+    print(dirty(200))
     probe(7)
 }

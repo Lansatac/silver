@@ -10,7 +10,7 @@ def put<K, V>(d: [K: V], key: K, value: V): [K: V] {
 def later<K, V>(key: K, value: V, d: [K: V]): [K: V] => put(d, key, value)
 def orEmpty<K, V>(keep: Bool, d: [K: V]): [K: V] => if keep { d } else { [:] }
 def nothing<K, V>(first: Bool): [K: V] => if first { [:] } else { [:] }
-def show(d: [String: Int]): Unit { printl(d) }
+def show(d: [String: Int]): Unit { print(d) }
 def checked(fails: Bool): [String: Int] ! String {
     if fails { return Error("failed") }
     if fails { ["a": 1] } else { [:] }
@@ -22,43 +22,43 @@ def main(): Unit {
     val yes = true
 
     // An `if`'s or a `match`'s other arm says what it is.
-    printl(if yes { ["a": 1] } else { [:] })
-    printl(if yes { [:] } else { ["a": 1] })
+    print(if yes { ["a": 1] } else { [:] })
+    print(if yes { [:] } else { ["a": 1] })
     val matched = match 1 {
         1 => [:]
         _ => ["a": 2]
     }
-    printl(matched)
+    print(matched)
     mutable val counts = if yes { [:] } else { ["a": 1] }
     counts["z"] = 26
-    printl(counts)
+    print(counts)
     val choose = (full: Bool) => if full { ["a": 1] } else { [:] }
-    printl(choose(false))
+    print(choose(false))
 
     // So do the other elements of an array, and the other values of a dictionary.
-    printl([[:], ["a": 1]])
-    printl([["a": 1], [:]])
-    printl(["a": [:], "b": ["x": 1]])
+    print([[:], ["a": 1]])
+    print([["a": 1], [:]])
+    print(["a": [:], "b": ["x": 1]])
 
     // Another argument decides a type parameter.
-    printl(put([:], "a", 1))
-    printl(later(1, 1.5, [:]))
-    printl(Box([:], 'k', 2))
-    printl(orEmpty(false, ["a": 1]))
-    printl(orEmpty(true, [1: 'x']))
+    print(put([:], "a", 1))
+    print(later(1, 1.5, [:]))
+    print(Box([:], 'k', 2))
+    print(orEmpty(false, ["a": 1]))
+    print(orEmpty(true, [1: 'x']))
     val chars: [Char: Int] = nothing(true)
-    printl(chars)
+    print(chars)
 
     // A block or an `if` that ends in one still runs.
-    show({ print("block "); [:] })
-    show(if yes { print("arm "); [:] } else { [:] })
+    show({ write("block "); [:] })
+    show(if yes { write("arm "); [:] } else { [:] })
     val maybe: [String: Int]? = if yes { [:] } else { [:] }
-    printl(maybe)
-    printl(checked(false))
+    print(maybe)
+    print(checked(false))
 
     // As a sum's member, and choosing between overloads.
     val setting: Setting = [:]
-    printl(setting)
-    printl(kind([]))
-    printl(kind([:]))
+    print(setting)
+    print(kind([]))
+    print(kind([:]))
 }

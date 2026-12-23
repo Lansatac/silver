@@ -17,4 +17,4 @@ increment|increment
 [a: 1]|[b: 2]
 Ok(1)|Error(bad)
 Ref(7)|Ref(r)
-printl<Int>|print<String>
+print<Int>|write<String>

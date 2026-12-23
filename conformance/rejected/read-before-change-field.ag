@@ -26,5 +26,5 @@ def advance(mutable l: Lexer): Int {
 def main(): Unit {
     mutable val p = Parser(Lexer(0), 0)
     val start = 0
-    printl(make(p, start, p.lexer&.advance()))
+    print(make(p, start, p.lexer&.advance()))
 }

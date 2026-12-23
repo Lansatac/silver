@@ -42,30 +42,30 @@ def main(): Unit {
     val inner: [String: Json] = ["b": 2]
     val members: [String: Json] = ["a": 1, "inner": inner]
     val json: Json = members
-    printl(json["a"])
-    printl(nested(json))
-    printl(json["missing"])
-    printl(members["a"])
+    print(json["a"])
+    print(nested(json))
+    print(json["missing"])
+    print(members["a"])
 
     val items: [Json] = [1, "two", Null]
     val array: Json = items
-    printl(length(array))
-    printl(length(json))
-    printl(length(items))
-    printl(array["a"])
+    print(length(array))
+    print(length(json))
+    print(length(items))
+    print(array["a"])
 
     val store = Store([7, 8])
     val stored: Json = store
-    printl(size(stored))
-    printl(size(store))
-    printl(stored["first"])
-    printl(stored["last"])
-    printl(store["first"])
+    print(size(stored))
+    print(size(store))
+    print(stored["first"])
+    print(stored["last"])
+    print(store["first"])
 
     // The imported `describe(Int)` takes an `Int` as it is.
     val n = 1
-    printl(describe(n))
-    printl(describe(1))
-    printl(describe("a"))
-    printl(describe(json))
+    print(describe(n))
+    print(describe(1))
+    print(describe("a"))
+    print(describe(json))
 }

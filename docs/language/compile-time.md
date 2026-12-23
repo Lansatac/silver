@@ -113,7 +113,7 @@ It's still a value like any other. Copying it into a `mutable val` and changing 
 mutable val mine = primes
 mine[0] = 1
 mine ~= [101]
-printl(primes[0])      // 2
+print(primes[0])      // 2
 ```
 
 The first write to such a copy copies the array, as a write to any array something else holds does.

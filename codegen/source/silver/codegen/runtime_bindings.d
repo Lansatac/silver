@@ -2,8 +2,8 @@ module silver.codegen.runtime_bindings;
 
 struct RuntimeFunction { string returnType; string[] params; string attributes; string returnAttributes; }
 static immutable RuntimeFunction[string] runtime = [
+    "silver_write": RuntimeFunction("void", ["ptr", "i64"]),
     "silver_print": RuntimeFunction("void", ["ptr", "i64"]),
-    "silver_printl": RuntimeFunction("void", ["ptr", "i64"]),
     "silver_eprint": RuntimeFunction("void", ["ptr", "i64"]),
     "silver_eprintl": RuntimeFunction("void", ["ptr", "i64"]),
 

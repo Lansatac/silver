@@ -8,5 +8,5 @@ def main(): Unit {
         0 => n
         _ => "s"
     }
-    printl(a)
+    print(a)
 }

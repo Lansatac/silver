@@ -4,5 +4,5 @@ type Suit(letter: String) = Clubs(name()) | Hearts("H")
 def name(): String => "C"
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

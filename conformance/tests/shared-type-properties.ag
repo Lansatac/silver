@@ -19,7 +19,7 @@ def tuple2<A, B>(a: A, b: B): (A, B) => (a, b)
 def eqb<T>(a: T, b: T): Bool => a == b
 
 def same(what: String, value: String, wrapped: String): Int {
-    if value != wrapped { printl("{what}: {value}, but {wrapped}") }
+    if value != wrapped { print("{what}: {value}, but {wrapped}") }
     1
 }
 
@@ -1579,7 +1579,7 @@ def wrapping29(): Int {
 }
 
 def wrapping(): Unit {
-    printl("wrapped where a type is expected: {wrapping0() + wrapping1() + wrapping2() + wrapping3() + wrapping4() + wrapping5() + wrapping6() + wrapping7() + wrapping8() + wrapping9() + wrapping10() + wrapping11() + wrapping12() + wrapping13() + wrapping14() + wrapping15() + wrapping16() + wrapping17() + wrapping18() + wrapping19() + wrapping20() + wrapping21() + wrapping22() + wrapping23() + wrapping24() + wrapping25() + wrapping26() + wrapping27() + wrapping28() + wrapping29()}")
+    print("wrapped where a type is expected: {wrapping0() + wrapping1() + wrapping2() + wrapping3() + wrapping4() + wrapping5() + wrapping6() + wrapping7() + wrapping8() + wrapping9() + wrapping10() + wrapping11() + wrapping12() + wrapping13() + wrapping14() + wrapping15() + wrapping16() + wrapping17() + wrapping18() + wrapping19() + wrapping20() + wrapping21() + wrapping22() + wrapping23() + wrapping24() + wrapping25() + wrapping26() + wrapping27() + wrapping28() + wrapping29()}")
 }
 
 def alone0(): Int {
@@ -2026,7 +2026,7 @@ def alone8(): Int {
 }
 
 def alone(): Unit {
-    printl("wrapped with nothing expected: {alone0() + alone1() + alone2() + alone3() + alone4() + alone5() + alone6() + alone7() + alone8()}")
+    print("wrapped with nothing expected: {alone0() + alone1() + alone2() + alone3() + alone4() + alone5() + alone6() + alone7() + alone8()}")
 }
 
 def order0(): Int {
@@ -2876,7 +2876,7 @@ def order16(): Int {
 }
 
 def order(): Unit {
-    printl("in either order: {order0() + order1() + order2() + order3() + order4() + order5() + order6() + order7() + order8() + order9() + order10() + order11() + order12() + order13() + order14() + order15() + order16()}")
+    print("in either order: {order0() + order1() + order2() + order3() + order4() + order5() + order6() + order7() + order8() + order9() + order10() + order11() + order12() + order13() + order14() + order15() + order16()}")
 }
 
 def never0(): Int {
@@ -3103,7 +3103,7 @@ def never4(): Int {
 }
 
 def never(): Unit {
-    printl("fits where a type is expected as it does by itself: {never0() + never1() + never2() + never3() + never4()}")
+    print("fits where a type is expected as it does by itself: {never0() + never1() + never2() + never3() + never4()}")
 }
 
 def formed0(): Int {
@@ -5902,7 +5902,7 @@ def formed53(): Int {
 }
 
 def formed(): Unit {
-    printl("a form as its call: {formed0() + formed1() + formed2() + formed3() + formed4() + formed5() + formed6() + formed7() + formed8() + formed9() + formed10() + formed11() + formed12() + formed13() + formed14() + formed15() + formed16() + formed17() + formed18() + formed19() + formed20() + formed21() + formed22() + formed23() + formed24() + formed25() + formed26() + formed27() + formed28() + formed29() + formed30() + formed31() + formed32() + formed33() + formed34() + formed35() + formed36() + formed37() + formed38() + formed39() + formed40() + formed41() + formed42() + formed43() + formed44() + formed45() + formed46() + formed47() + formed48() + formed49() + formed50() + formed51() + formed52() + formed53()}")
+    print("a form as its call: {formed0() + formed1() + formed2() + formed3() + formed4() + formed5() + formed6() + formed7() + formed8() + formed9() + formed10() + formed11() + formed12() + formed13() + formed14() + formed15() + formed16() + formed17() + formed18() + formed19() + formed20() + formed21() + formed22() + formed23() + formed24() + formed25() + formed26() + formed27() + formed28() + formed29() + formed30() + formed31() + formed32() + formed33() + formed34() + formed35() + formed36() + formed37() + formed38() + formed39() + formed40() + formed41() + formed42() + formed43() + formed44() + formed45() + formed46() + formed47() + formed48() + formed49() + formed50() + formed51() + formed52() + formed53()}")
 }
 
 def main(): Unit {

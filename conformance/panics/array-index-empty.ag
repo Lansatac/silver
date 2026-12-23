@@ -1,4 +1,4 @@
 def main(): Unit {
     val xs: [Int] = []
-    printl(xs[0])
+    print(xs[0])
 }

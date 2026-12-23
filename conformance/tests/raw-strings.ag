@@ -5,37 +5,37 @@ val quoted: String = r#"say "hi""#
 val joined: String = r"\d" ~ r"+\." ~ "x"
 
 def main(): Unit {
-    printl(r"\d+\.\d+")
-    printl(r"C:\Users\me")
-    printl(r"{not a hole} \n \{ \}")
-    printl(pattern)
-    printl(quoted)
-    printl(joined)
+    print(r"\d+\.\d+")
+    print(r"C:\Users\me")
+    print(r"{not a hole} \n \{ \}")
+    print(pattern)
+    print(quoted)
+    print(joined)
 
     // Nothing is decoded: `\n` is two bytes, and the empty ones are empty.
-    printl(length(bytes(r"\n")))
-    printl(length(bytes(r"\u{e9}")))
-    printl(r"" == "")
-    printl(r#""# == "")
-    printl(r"\\" == "\\\\")
+    print(length(bytes(r"\n")))
+    print(length(bytes(r"\u{e9}")))
+    print(r"" == "")
+    print(r#""# == "")
+    print(r"\\" == "\\\\")
 
     // A fence of `#`s lets a quote through, and only a quote followed by all of them ends it.
-    printl(r#"a "b" c"#)
-    printl(r##"a "# isn't the end"##)
-    printl(r###"two "## and "# then "###)
-    printl(r#"{x}"#)
-    printl(r#"\"#)
+    print(r#"a "b" c"#)
+    print(r##"a "# isn't the end"##)
+    print(r###"two "## and "# then "###)
+    print(r#"{x}"#)
+    print(r#"\"#)
 
     // A `"""` opens a multi-line string only at the end of its line, so these are one-line strings.
-    printl(r#"""#)
-    printl(r#"""x"#)
-    printl(r##"""# and ""##)
-    printl(length(bytes(r#"""#)))
+    print(r#"""#)
+    print(r#"""x"#)
+    print(r##"""# and ""##)
+    print(length(bytes(r#"""#)))
 
     // A raw string is an ordinary String.
     val name = "pat"
-    printl("<{r"\d"}> {name}")
-    printl(r"é ☃ 日本")
-    printl(r"a" ~ r"b" == "ab")
-    printl(r"a" < r"b")
+    print("<{r"\d"}> {name}")
+    print(r"é ☃ 日本")
+    print(r"a" ~ r"b" == "ab")
+    print(r"a" < r"b")
 }

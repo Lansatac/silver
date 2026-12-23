@@ -1,5 +1,5 @@
 def negate(x: Int): Int => -x
-def note(x: Int): Unit => printl(x)
+def note(x: Int): Unit => print(x)
 
 def main(): Unit {
     val least = -9223372036854775807 - 1

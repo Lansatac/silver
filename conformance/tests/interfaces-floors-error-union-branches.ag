@@ -21,13 +21,13 @@ def either(xs: [Int], first: Bool): Range<Int> ! NotFound | TooLong => if first 
 def mixed(xs: [Int]): Range<Int> ! NotFound | TooLong => if length(xs) == 0 => Error(NotFound(1)) else short(xs)
 
 def main(): Unit {
-    printl(arms([]))
-    printl(arms([1]))
-    printl(arms([1, 2]))
-    printl(either([], true))
-    printl(either([1, 2, 3], false))
-    printl(either([1], false))
-    printl(mixed([]))
-    printl(mixed([1, 2, 3]))
-    printl(mixed([5]))
+    print(arms([]))
+    print(arms([1]))
+    print(arms([1, 2]))
+    print(either([], true))
+    print(either([1, 2, 3], false))
+    print(either([1], false))
+    print(mixed([]))
+    print(mixed([1, 2, 3]))
+    print(mixed([5]))
 }

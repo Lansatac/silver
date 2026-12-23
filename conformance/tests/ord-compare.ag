@@ -1,5 +1,5 @@
 // `compare` on the types `lang` orders.
-def show<T: Ord>(a: T, b: T): Unit => printl("{compare(a, b)} {compare(b, a)} {compare(a, a)}")
+def show<T: Ord>(a: T, b: T): Unit => print("{compare(a, b)} {compare(b, a)} {compare(a, a)}")
 
 def main(): Unit {
     show(1, 2)
@@ -18,7 +18,7 @@ def main(): Unit {
     val infinity = 1.0 / zero
     show(infinity, nan)
     show(-infinity, infinity)
-    printl(compare(nan, nan))
+    print(compare(nan, nan))
 
     show('a', 'b')
     show('Z', 'a')
@@ -49,8 +49,8 @@ def main(): Unit {
 
     // `compare` is an ordinary function, so it's a value too.
     val byInt: (Int, Int) -> Ordering = compare
-    printl(byInt(3, 2))
-    printl(match compare("a", "b") {
+    print(byInt(3, 2))
+    print(match compare("a", "b") {
         Less => "before"
         Equal => "same"
         Greater => "after"

@@ -2,5 +2,5 @@
 def total(range: Range<Int>): Int => 0
 
 def main(): Unit {
-    printl(total(["a", "b"]))
+    print(total(["a", "b"]))
 }

@@ -10,15 +10,15 @@ def main(): Unit {
         val t = 1
         t
     } else 0
-    printl(a)
+    print(a)
 
     val b = if true {
         val t = 2
         t
     } else 0
-    printl(b)
+    print(b)
 
-    printl(g() + g())
+    print(g() + g())
 
     // Assigning to an outer mutable from inside a block updates the outer binding
     mutable val count = 0
@@ -26,6 +26,6 @@ def main(): Unit {
         count = count + 5
         count
     } else 0
-    printl(c)
-    printl(count)
+    print(c)
+    print(count)
 }

@@ -26,9 +26,9 @@ def wrapped(w: Wrapped): String => match w {
 }
 
 def main(): Unit {
-    printl(described(viaAlias(1)))
-    printl(described(viaAlias(0)))
-    printl(described(viaAlias(-2)))
-    printl(wrapped("hi"))
-    printl(wrapped(pick(false, parsed(0), badOnly(3))))
+    print(described(viaAlias(1)))
+    print(described(viaAlias(0)))
+    print(described(viaAlias(-2)))
+    print(wrapped("hi"))
+    print(wrapped(pick(false, parsed(0), badOnly(3))))
 }

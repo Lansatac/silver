@@ -15,5 +15,5 @@ conform<R, T> Filtered<R, T>: Range<T> when R: Range<T>
 def first(pair: (Int, Range<Int>)): Int => pair[0]
 
 def main(): Unit {
-    printl(first((1, [2])))
+    print(first((1, [2])))
 }

@@ -13,7 +13,7 @@ test "a panic's message comes back without its location" {
 
 test "work that returns gives None" {
     expect(panics(() => power(2, 3)) == None)
-    expect(panics(() => printl("ran")) == None)
+    expect(panics(() => print("ran")) == None)
 }
 
 test "a failed expectation shows what happened instead" {
@@ -28,15 +28,15 @@ test "an assert's message has its values" {
 
 test "the test carries on, and a later panic still ends it" {
     val first = panics(() => boom(1))
-    printl(first)
-    printl(boom(2))
-    printl("not reached")
+    print(first)
+    print(boom(2))
+    print("not reached")
 }
 
 test "nested calls catch their own panic" {
     val outer = panics(() => {
         val inner = panics(() => boom(1))
-        printl(inner)
+        print(inner)
         expect(inner == "boom 1")
         boom(2)
     })
@@ -59,7 +59,7 @@ test "expect works inside the work" {
 test "a Ref caught in an update stays in it" {
     val cell = Ref(1)
     expect(panics(() => cell.update(n => boom(n))) == "boom 1")
-    printl(cell.get())
+    print(cell.get())
 }
 
 test "panics as a function value" {

@@ -19,22 +19,22 @@ def loud(text: String): String {
 }
 
 def main(): Unit {
-    printl("a" ~ "b")
-    printl("a" ~ "b" ~ "c")
-    printl("" ~ "")
-    printl("" ~ "x")
-    printl("x" ~ "")
-    printl(("" ~ "") == "")
-    printl(joined)
-    printl(prefix ~ joined)
-    printl(joined ~ prefix)
-    printl("café" ~ " ☕")
+    print("a" ~ "b")
+    print("a" ~ "b" ~ "c")
+    print("" ~ "")
+    print("" ~ "x")
+    print("x" ~ "")
+    print(("" ~ "") == "")
+    print(joined)
+    print(prefix ~ joined)
+    print(joined ~ prefix)
+    print("café" ~ " ☕")
 
-    printl(greet("you"))
-    printl(loud(greet("me")))
-    printl(tag(true, true))
-    printl(tag(true, false))
-    printl(tag(false, true))
+    print(greet("you"))
+    print(loud(greet("me")))
+    print(tag(true, true))
+    print(tag(true, false))
+    print(tag(false, true))
 
     // A concatenation is its own value, unaffected by what it was built from
     mutable val built = ""
@@ -43,16 +43,16 @@ def main(): Unit {
         built = built ~ "ab"
         i = i + 1
     }
-    printl(built)
+    print(built)
     val kept = built
     built = built ~ "c"
-    printl(kept)
-    printl(built)
+    print(kept)
+    print(built)
 
     val box = Box("a" ~ "b", 1)
-    printl(box.label ~ "c")
-    printl(box == Box("ab", 1))
-    printl(box == Box("a" ~ "c", 1))
+    print(box.label ~ "c")
+    print(box == Box("ab", 1))
+    print(box == Box("a" ~ "c", 1))
 
     // Stays alive through collections, on the stack and in a heap object
     val garbage = "the same forty bytes, again and again..."
@@ -61,8 +61,8 @@ def main(): Unit {
         val discarded = garbage ~ garbage
         round = round + 1
     }
-    printl(built)
-    printl(box.label)
+    print(built)
+    print(box.label)
 
     // Doubling past what a small allocation holds
     mutable val long = "0123456789abcdef"
@@ -71,6 +71,6 @@ def main(): Unit {
         long = long ~ long
         doublings = doublings + 1
     }
-    printl(long == long ~ "")
-    printl(long < long ~ "x")
+    print(long == long ~ "")
+    print(long < long ~ "x")
 }

@@ -8,11 +8,11 @@ def kind(x: Int?): String => "Int?"
 def main(): Unit {
     val n = 3
     val a = if n < 0 => n else if n == 0 => None else Error("neg")
-    printl(kind(a))
-    printl(a)
+    print(kind(a))
+    print(a)
     val b = if n > 0 => n else if n == 0 => Error("neg") else None
-    printl(kind(b))
-    printl(b)
+    print(kind(b))
+    print(b)
     val c: (Int? ! String)? = if n > 0 => n else if n == 0 => None else Error("neg")
-    printl(c)
+    print(c)
 }

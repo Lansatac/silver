@@ -2,5 +2,5 @@
 type Ratio(value: Int) = Whole(1) | Broken(1 / 0)
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

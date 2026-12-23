@@ -8,7 +8,7 @@ def put<T: Json>(x: T): String => toJson(x)
 def put<T>(x: T?): String => "option"
 
 def main(): Unit {
-    printl(put(Point(1, 2)))
-    printl(put(Some("text")))
-    printl(put("text"))
+    print(put(Point(1, 2)))
+    print(put(Some("text")))
+    print(put("text"))
 }

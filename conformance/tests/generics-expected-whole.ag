@@ -7,7 +7,7 @@ def id<T>(x: T): T => x
 def wrap<T>(x: T): Box<T> => Box([x])
 
 def describe<T>(x: T): T {
-    printl("saw {x}")
+    print("saw {x}")
     x
 }
 
@@ -34,22 +34,22 @@ def main(): Unit {
     val b: Int? = describe(n)
     val c: Int ! String = describe(6)
     val d: Int ! String = describe(n)
-    printl("{a} {b} {c} {d}")
+    print("{a} {b} {c} {d}")
 
     val v: Int? = id(None)
     val w: (Int?)? = id(None)
     val l: [Int]? = id([])
-    printl("{v} {if w == None => "outer" else "inner"} {l}")
+    print("{v} {if w == None => "outer" else "inner"} {l}")
 
     val boxed: Box<Int>? = wrap(1)
     val held: Box<UInt8> ! String = wrap(2)
-    printl("{boxed} {held}")
+    print("{boxed} {held}")
 
-    printl(firstOr(Some(1)))
-    printl(firstOr(None))
-    printl(nothing())
+    print(firstOr(Some(1)))
+    print(firstOr(None))
+    print(nothing())
 
     // A bound is met by the `Int`, which the option isn't.
     val z: Int? = zeroOf()
-    printl(z)
+    print(z)
 }

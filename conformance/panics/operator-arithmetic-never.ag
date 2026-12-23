@@ -3,6 +3,6 @@ type V(x: Int)
 def opAdd(a: V, b: V): V => V(a.x + b.x)
 
 def main(): Unit {
-    printl(V(1) + V(2))
-    printl(V(1) + panic("never"))
+    print(V(1) + V(2))
+    print(V(1) + panic("never"))
 }

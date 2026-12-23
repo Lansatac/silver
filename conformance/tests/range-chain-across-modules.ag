@@ -4,6 +4,6 @@ import range_support
 import range_support.chains
 
 def main(): () {
-    printl(evensDoubled([1, 2, 3, 4, 5]).array())
-    for y in evensDoubled([2, 3, 4]) { printl(y) }
+    print(evensDoubled([1, 2, 3, 4, 5]).array())
+    for y in evensDoubled([2, 3, 4]) { print(y) }
 }

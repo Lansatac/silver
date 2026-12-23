@@ -21,7 +21,7 @@ def body(t: Tree): NodeId {
 }
 
 test "the text written back from the tree is the source, comments and line breaks included" {
-    for source in ["", "// only a comment", "#!/usr/bin/env silver\r\ndef main(): Unit \{\r\n    printl(1) // one\r\n}\r\n",
+    for source in ["", "// only a comment", "#!/usr/bin/env silver\r\ndef main(): Unit \{\r\n    print(1) // one\r\n}\r\n",
         "module a.b\n\n/* a /* nested */ comment */\nval x: Int = 1 +\n    2\n\ttest \"t\" \{ }\n",
         "def f(): String => \"a\{ x /* in a hole */ }b\\n\\u\{41}\"  \n\n"] {
         val t = parse(source)

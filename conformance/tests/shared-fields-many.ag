@@ -414,7 +414,7 @@ def main(): Unit {
     sum += pick(48).at.x + pick(49).at.y
     total += pick(49).weight
     sum += pick(49).at.x + pick(50).at.y
-    printl(total)
-    printl(sum)
-    printl(names)
+    print(total)
+    print(sum)
+    print(names)
 }

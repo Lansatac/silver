@@ -7,5 +7,5 @@ def pull<S: Source<R>, R>(source: S): R => items(source)
 def items(b: Bag): Range<Int> => pull(b)
 
 def main(): Unit {
-    printl(items(Bag([1])))
+    print(items(Bag([1])))
 }

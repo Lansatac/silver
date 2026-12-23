@@ -9,5 +9,5 @@ def next<S: Range<(T, Int)>, T>(s: Seconds<S>): (Int, Seconds<S>)? {
 conform<S, T> Seconds<S>: Range<Int> when S: Range<(T, Int)>
 
 def main(): Unit {
-    for x in Seconds([(1, "a"), (2, "b")]) { printl(x) }
+    for x in Seconds([(1, "a"), (2, "b")]) { print(x) }
 }

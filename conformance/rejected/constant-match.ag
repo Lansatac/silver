@@ -8,5 +8,5 @@ val red: Bool = match trump {
 }
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

@@ -2,27 +2,27 @@ type Point(x: Int)
 
 def main(): Unit {
     mutable val a: Int?
-    printl(a)
+    print(a)
     a = 1
-    printl(a)
+    print(a)
 
     mutable val b: Point?
-    printl(b?.x)
+    print(b?.x)
     b = Point(2)
-    printl(b?.x)
+    print(b?.x)
 
     mutable val c: (String?)?
-    printl(c)
+    print(c)
     mutable val d: Unit?
-    printl(d == None)
+    print(d == None)
 
     // Each iteration starts over
     mutable val i = 0
     while i < 2 {
         mutable val fresh: Int?
-        printl(fresh)
+        print(fresh)
         fresh = i
-        printl(fresh)
+        print(fresh)
         i += 1
     }
 }

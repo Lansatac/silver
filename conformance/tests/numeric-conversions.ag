@@ -1,46 +1,46 @@
 def main(): Unit {
     val n = 7
-    printl(Float(n) / 2)
-    printl(Float(-3))
+    print(Float(n) / 2)
+    print(Float(-3))
     val small: UInt8 = 200
-    printl(Float(small) / 8)
+    print(Float(small) / 8)
     val huge: UInt64 = 0xFFFFFFFFFFFFFFFF
-    printl(Float(huge) == 18446744073709551616.0)
+    print(Float(huge) == 18446744073709551616.0)
 
     // Float to integer truncates toward zero.
-    printl(Int(2.9))
-    printl(Int(-2.9))
-    printl(Int(5))
-    printl(Int(0.0))
-    printl(Int(7.5) / 2)
-    printl(UInt8(255.9))
-    printl(UInt8(-0.9))
-    printl(Int8(-128.9))
-    printl(Int8(127.9))
+    print(Int(2.9))
+    print(Int(-2.9))
+    print(Int(5))
+    print(Int(0.0))
+    print(Int(7.5) / 2)
+    print(UInt8(255.9))
+    print(UInt8(-0.9))
+    print(Int8(-128.9))
+    print(Int8(127.9))
 
     // Largest and smallest Floats that fit an Int exactly.
-    printl(Int(9223372036854774784.0))
-    printl(Int(-9223372036854775808.0))
-    printl(UInt64(18446744073709549568.0))
-    printl(Int(Float(n)) == n)
+    print(Int(9223372036854774784.0))
+    print(Int(-9223372036854775808.0))
+    print(UInt64(18446744073709549568.0))
+    print(Int(Float(n)) == n)
 
     // Between integers, anything in range converts.
-    printl(UInt8(n))
-    printl(Int64(n) == n)
-    printl(UInt64(n))
-    printl(Int(small))
-    printl(Int8(small - 100))
-    printl(UInt16(small) * 300)
-    printl(Int32(-5))
+    print(UInt8(n))
+    print(Int64(n) == n)
+    print(UInt64(n))
+    print(Int(small))
+    print(Int8(small - 100))
+    print(UInt16(small) * 300)
+    print(Int32(-5))
     val minusOne: Int8 = -1
-    printl(Int(minusOne))
-    printl(Int16(minusOne))
+    print(Int(minusOne))
+    print(Int16(minusOne))
     val top: UInt32 = 4294967295
-    printl(Int(top))
-    printl(UInt(top))
-    printl(Int(UInt64(9223372036854775807)))
+    print(Int(top))
+    print(UInt(top))
+    print(Int(UInt64(9223372036854775807)))
 
     // The conversion's argument adapts when it's a literal, so it can use all of the type.
-    printl(UInt64(18446744073709551615))
-    printl(Int8(-128))
+    print(UInt64(18446744073709551615))
+    print(Int8(-128))
 }

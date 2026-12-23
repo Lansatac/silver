@@ -3,5 +3,5 @@ type C = :[Int8] | :[Int16]
 
 def main(): Unit {
     val c: C = [1]
-    printl(c)
+    print(c)
 }

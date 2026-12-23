@@ -2,49 +2,49 @@
 def main(): Unit {
     val intMax = 9223372036854775807
     val intMin = -9223372036854775807 - 1
-    printl(intMax +% 1)
-    printl(intMin -% 1)
-    printl(intMax *% 2)
+    print(intMax +% 1)
+    print(intMin -% 1)
+    print(intMax *% 2)
 
     val byteMax: UInt8 = 255
     val byteZero: UInt8 = 0
-    printl(byteMax +% 1)
-    printl(byteZero -% 1)
-    printl(byteMax *% byteMax)
+    print(byteMax +% 1)
+    print(byteZero -% 1)
+    print(byteMax *% byteMax)
 
     val i8Max: Int8 = 127
     val i8Min: Int8 = -128
-    printl(i8Max +% 1)
-    printl(i8Min -% 1)
-    printl(i8Max *% 2)
+    print(i8Max +% 1)
+    print(i8Min -% 1)
+    print(i8Max *% 2)
 
     val shortMax: UInt16 = 65535
-    printl(shortMax *% shortMax)
+    print(shortMax *% shortMax)
     val i16Max: Int16 = 32767
-    printl(i16Max +% 1)
+    print(i16Max +% 1)
     val wordMax: UInt32 = 4294967295
-    printl(wordMax +% 1)
-    printl(wordMax *% wordMax)
+    print(wordMax +% 1)
+    print(wordMax *% wordMax)
     val i32Max: Int32 = 2147483647
-    printl(i32Max +% 1)
+    print(i32Max +% 1)
     val longMax: UInt64 = 18446744073709551615
-    printl(longMax +% 1)
-    printl(longMax *% longMax)
+    print(longMax +% 1)
+    print(longMax *% longMax)
 
     // Knuth's MMIX generator, whose values are well known.
     mutable val state: UInt64 = 42
     state = state *% 6364136223846793005 +% 1442695040888963407
-    printl(state)
+    print(state)
     state = state *% 6364136223846793005 +% 1442695040888963407
-    printl(state)
+    print(state)
 
     // The compound forms, which bind like what they wrap.
     mutable val x: UInt8 = 250
     x +%= 10
-    printl(x)
+    print(x)
     x -%= 5
-    printl(x)
+    print(x)
     x *%= 100
-    printl(x)
-    printl(1 +% 2 *% 3)
+    print(x)
+    print(1 +% 2 *% 3)
 }

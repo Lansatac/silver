@@ -4,6 +4,6 @@ def only<T>(values: [T]): T {
 }
 
 def main(): Unit {
-    printl(only([1]))
-    printl(only(["a", "b"]))
+    print(only([1]))
+    print(only(["a", "b"]))
 }

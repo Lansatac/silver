@@ -9,5 +9,5 @@ conform Int: Zero
 
 def main(): Unit {
     val f: () -> Int? = zeroOf
-    printl(f())
+    print(f())
 }

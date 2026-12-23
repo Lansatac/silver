@@ -2,7 +2,7 @@
 type Failed(reason: String)
 
 def run(): Unit ! Failed {
-    printl("running")
+    print("running")
     fail Failed("bad")
 }
 

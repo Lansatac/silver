@@ -16,45 +16,45 @@ def noisy((a, b): (Int, Int)): Int {
 }
 
 def main(): Unit {
-    printl(area((3, 4)))
-    printl(label("> ", ("a", (1, 2))))
-    printl(swap((1, "x")))
-    printl(noisy((5, 2)))
-    printl(noisy((1, 2)))
+    print(area((3, 4)))
+    print(label("> ", ("a", (1, 2))))
+    print(swap((1, "x")))
+    print(noisy((5, 2)))
+    print(noisy((1, 2)))
 
     // A lambda's is typed by where the lambda is used.
     val ages = ["ana": 31, "bo": 17, "cy": 40]
-    printl(ages.iterate().filter(((_, age)) => age >= 18).array())
-    printl(ages.iterate().fold(0, (total, (_, age)) => total + age))
-    printl(ages.iterate().map(((name, age)) => "{name}:{age}").array())
+    print(ages.iterate().filter(((_, age)) => age >= 18).array())
+    print(ages.iterate().fold(0, (total, (_, age)) => total + age))
+    print(ages.iterate().map(((name, age)) => "{name}:{age}").array())
     val pairs = [(1, "one"), (2, "two")]
-    printl(pairs.map(((n, word)) => {
+    print(pairs.map(((n, word)) => {
         val twice = n * 2
         "{twice} {word}"
     }).array())
-    printl([((1, 2), 3), ((4, 5), 6)].map((((a, b), c)) => a + b + c).array())
-    printl([1, 2].zip("ab").enumerate().map(((i, (n, letter))) => "{i}{n}{letter}").array())
+    print([((1, 2), 3), ((4, 5), 6)].map((((a, b), c)) => a + b + c).array())
+    print([1, 2].zip("ab").enumerate().map(((i, (n, letter))) => "{i}{n}{letter}").array())
 
     // Or by a type on the whole of it, or on every part.
     val whole = ((a, b): (Int, String)) => "{b}{a}"
-    printl(whole((1, "x")))
+    print(whole((1, "x")))
     val parts = ((name: String, age: Int)) => "{name} {age}"
-    printl(parts(("dee", 9)))
+    print(parts(("dee", 9)))
     val nested = (((a, b), c): ((Int, Int), Int)): Int => a + b + c
-    printl(nested(((1, 2), 3)))
+    print(nested(((1, 2), 3)))
 
     // A type on one part is checked against that part.
-    printl(pairs.map(((n: Int, word)) => word).array())
+    print(pairs.map(((n: Int, word)) => word).array())
 
     // A nested `def`, a function value, and a closure over what was taken apart.
     def inner((p, q): (Int, Int)): Int => p - q
-    printl(inner((9, 4)))
+    print(inner((9, 4)))
     val f: ((Int, Int)) -> Int = area
-    printl(f((2, 5)))
-    printl(area)
+    print(f((2, 5)))
+    print(area)
     val adders = pairs.map(((n, _)) => (x: Int) => x + n).array()
-    printl(adders[1](10))
+    print(adders[1](10))
 
     // Two parameters are still two parameters.
-    printl([1, 2, 3].fold(0, (a, b) => a + b))
+    print([1, 2, 3].fold(0, (a, b) => a + b))
 }

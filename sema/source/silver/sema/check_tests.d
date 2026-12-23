@@ -107,8 +107,8 @@ unittest
 {
     auto a = analyzedMain(`val plain = 1
     val maybe: Int? = 1
-    printl(plain)
-    printl(maybe)`);
+    print(plain)
+    print(maybe)`);
     a.shouldDeclareType(At("plain", 1), "Int");
     a.shouldDeclareType(At("maybe", 1), "Int?");
     a.shouldHaveType("plain", 2, "Int");
@@ -130,7 +130,7 @@ def main(): Unit => ()`);
 @("type checking finds a function declared after its caller")
 unittest
 {
-    auto a = analyzed(`def main(): Unit => printl(later(1))
+    auto a = analyzed(`def main(): Unit => print(later(1))
 def later(x: Int): Bool => true`);
     a.shouldHaveType("later(1)", "Bool");
     a.shouldHaveNoDiagnostics();
@@ -143,20 +143,20 @@ unittest
         .shouldReport(DiagnosticCode.UnknownType, At("Nope", 1));
     analyzed("def f(): Nope => 1\ndef main(): Unit => ()")
         .shouldReport(DiagnosticCode.UnknownType, At("Nope", 1));
-    analyzedMain("val x: Nope = 1\n    printl(x + 1)")
+    analyzedMain("val x: Nope = 1\n    print(x + 1)")
         .shouldReport(DiagnosticCode.UnknownType, At("Nope", 1));
 }
 
 // Assignability
 
-@("print and printl take a value of any type")
+@("print and write take a value of any type")
 unittest
 {
-    analyzedMain(`printl(1)
-    printl("s")
-    printl(true)
-    print([Some((1, "a"))])
-    printl((x: Int) => x + 1 == 2)`).shouldHaveNoDiagnostics();
+    analyzedMain(`print(1)
+    print("s")
+    print(true)
+    write([Some((1, "a"))])
+    print((x: Int) => x + 1 == 2)`).shouldHaveNoDiagnostics();
 }
 
 @("type checking promotes T to T?, but not T? to T")
@@ -171,7 +171,7 @@ unittest
 unittest
 {
     analyzed(`def f(x: Int): Int => x
-def main(): Unit => printl(f("a"))`)
+def main(): Unit => print(f("a"))`)
         .shouldReport(DiagnosticCode.TypeMismatch, At(`"a"`, 1));
 }
 
@@ -203,7 +203,7 @@ unittest
 @("type checking reports a call with the wrong number of arguments, or of something that isn't a function")
 unittest
 {
-    analyzed("def f(x: Int): Int => x\ndef main(): Unit => printl(f(1, 2))")
+    analyzed("def f(x: Int): Int => x\ndef main(): Unit => print(f(1, 2))")
         .shouldReport(DiagnosticCode.WrongArgumentCount, At("f", 2));
     analyzedMain("val x = 1\n    x()")
         .shouldReport(DiagnosticCode.NotCallable, At("x", 2));
@@ -213,7 +213,7 @@ unittest
 unittest
 {
     auto a = analyzed(`def f(x: Int): Bool => true
-def main(): Unit => printl(f("a"))`);
+def main(): Unit => print(f("a"))`);
     a.shouldHaveType(`f("a")`, "Bool");
     a.shouldHaveType(`"a"`, "String");
 }
@@ -258,9 +258,9 @@ unittest
 {
     analyzedMain("val i = 1\n    val f: Float = i")
         .shouldReport(DiagnosticCode.TypeMismatch, At("i", 2));
-    analyzedMain("val i = 1\n    printl(i + 1.5)")
+    analyzedMain("val i = 1\n    print(i + 1.5)")
         .shouldReport(DiagnosticCode.InvalidOperand, At("i", 2));
-    analyzedMain("val i = 1\n    val f = 1.5\n    printl(i < f)")
+    analyzedMain("val i = 1\n    val f = 1.5\n    print(i < f)")
         .shouldReport(DiagnosticCode.InvalidOperand, At("i", 2));
 }
 
@@ -323,9 +323,9 @@ unittest
 @("type checking keeps Float and Float32 values apart, and Float64 is Float")
 unittest
 {
-    analyzedMain("val x: Float32 = 1.5\n    val d = 2.5\n    printl(x + d)")
+    analyzedMain("val x: Float32 = 1.5\n    val d = 2.5\n    print(x + d)")
         .shouldReport(DiagnosticCode.InvalidOperand, At("x + d", 1));
-    analyzedMain("val x: Float32 = 1.5\n    val d = 2.5\n    printl(x < d)")
+    analyzedMain("val x: Float32 = 1.5\n    val d = 2.5\n    print(x < d)")
         .shouldReport(DiagnosticCode.InvalidOperand, At("x < d", 1));
     analyzedMain("val d = 2.5\n    val x: Float32 = d").shouldReport(DiagnosticCode.TypeMismatch, At("d", 2));
     analyzed("def f(x: Float32): Unit => ()\ndef main(): Unit {\n    val d = 1.5\n    f(d)\n}")
@@ -447,8 +447,8 @@ unittest
 @("a Float32 isn't an operand of a bit operator, and crosses into C as a float")
 unittest
 {
-    analyzedMain("val x: Float32 = 1.5\n    printl(x & 1)").shouldReport(DiagnosticCode.InvalidOperand, At("x", 2));
-    analyzedMain("val x: Float32 = 1.5\n    printl(~x)").shouldReport(DiagnosticCode.InvalidOperand, At("x", 2));
+    analyzedMain("val x: Float32 = 1.5\n    print(x & 1)").shouldReport(DiagnosticCode.InvalidOperand, At("x", 2));
+    analyzedMain("val x: Float32 = 1.5\n    print(~x)").shouldReport(DiagnosticCode.InvalidOperand, At("x", 2));
     analyzed("native def g(x: Float32): Float32\ndef main(): Unit => ()").shouldHaveNoDiagnostics();
 }
 
@@ -469,9 +469,9 @@ unittest
 @("type checking reports arithmetic on something that isn't a number, at that operand")
 unittest
 {
-    analyzedMain(`printl("a" + 1)`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a"`, 1));
-    analyzedMain(`printl(1 * true)`).shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
-    analyzedMain(`printl(-true)`).shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
+    analyzedMain(`print("a" + 1)`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a"`, 1));
+    analyzedMain(`print(1 * true)`).shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
+    analyzedMain(`print(-true)`).shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
 }
 
 @("type checking gives comparisons, equality and logic the type Bool")
@@ -505,52 +505,52 @@ unittest
 @("type checking reports `~` on anything but Strings, blaming the wrong operand")
 unittest
 {
-    analyzedMain(`printl(1 ~ 2)`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
-    analyzedMain(`printl("a" ~ 1)`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
-    analyzedMain(`printl(1 ~ "a")`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
-    analyzedMain(`printl(true ~ "a")`).shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
-    analyzedMain(`printl("a" ~ ())`).shouldReport(DiagnosticCode.InvalidOperand, At("()", 1));
+    analyzedMain(`print(1 ~ 2)`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
+    analyzedMain(`print("a" ~ 1)`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
+    analyzedMain(`print(1 ~ "a")`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
+    analyzedMain(`print(true ~ "a")`).shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
+    analyzedMain(`print("a" ~ ())`).shouldReport(DiagnosticCode.InvalidOperand, At("()", 1));
 }
 
 @("type checking only orders two values of one type")
 unittest
 {
-    analyzedMain(`printl("a" < 1)`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a"`, 1));
-    analyzedMain(`printl(1 >= "a")`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
-    analyzedMain(`printl("a" < true)`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a" < true`, 1));
-    analyzedMain(`printl(true < "a")`).shouldReport(DiagnosticCode.InvalidOperand, At(`true < "a"`, 1));
+    analyzedMain(`print("a" < 1)`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a"`, 1));
+    analyzedMain(`print(1 >= "a")`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
+    analyzedMain(`print("a" < true)`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a" < true`, 1));
+    analyzedMain(`print(true < "a")`).shouldReport(DiagnosticCode.InvalidOperand, At(`true < "a"`, 1));
 }
 
 @("a type that isn't a number, a String or a Char is ordered through its conformance to Ord")
 unittest
 {
-    analyzedMain(`printl(false < true)
-    printl((1, "a") <= (1, "b"))
-    printl([1] > [2])
+    analyzedMain(`print(false < true)
+    print((1, "a") <= (1, "b"))
+    print([1] > [2])
     val x: UInt8? = 1
-    printl(x < Some(2))
-    printl(None >= x)
+    print(x < Some(2))
+    print(None >= x)
     val t: (UInt8, Int8) = (1, 2)
-    printl(t < (1, 3))`).shouldHaveNoDiagnostics();
+    print(t < (1, 3))`).shouldHaveNoDiagnostics();
     analyzed("type Point(x: Int)\ndef compare(a: Point, b: Point): Ordering => compare(a.x, b.x)\nconform Point: Ord\n"
-        ~ "def main(): Unit => printl(Point(1) < Point(2))").shouldHaveNoDiagnostics();
-    analyzed("def smaller<T: Ord>(a: T, b: T): T => if a < b => a else b\ndef main(): Unit => printl(smaller(2.5, 1.5))")
+        ~ "def main(): Unit => print(Point(1) < Point(2))").shouldHaveNoDiagnostics();
+    analyzed("def smaller<T: Ord>(a: T, b: T): T => if a < b => a else b\ndef main(): Unit => print(smaller(2.5, 1.5))")
         .shouldHaveNoDiagnostics();
 
     static string messageOf(const Analyzed a) => a.collector.diagnostics[0].message;
-    auto unordered = analyzed("type Point(x: Int)\ndef main(): Unit => printl(Point(1) < Point(2))");
+    auto unordered = analyzed("type Point(x: Int)\ndef main(): Unit => print(Point(1) < Point(2))");
     unordered.shouldReport(DiagnosticCode.InvalidOperand, At("Point(1)", 1));
     messageOf(unordered).should.equal("`<` compares two values of an `Ord`, and `Point` isn't one: no conformance says so");
     analyzed("def f(): Unit => ()
-def main(): Unit => printl((1, f) < (1, f))").shouldReport(DiagnosticCode.InvalidOperand, At("(1, f)", 1));
+def main(): Unit => print((1, f) < (1, f))").shouldReport(DiagnosticCode.InvalidOperand, At("(1, f)", 1));
     // A value isn't wrapped to meet an option, as it is for `==`.
     auto wrapped = analyzedMain(`val x: Int? = 1
-    printl(x < 2)`);
+    print(x < 2)`);
     wrapped.shouldReport(DiagnosticCode.InvalidOperand, At("x < 2", 1));
     messageOf(wrapped).should.equal("`<` can't compare `Int?` and `Int`; `None` is before every `Some`, so write the "
         ~ "`Some(...)` out, or take the value out of the option first");
     analyzedMain(`val x: Int? = 1
-    printl(2 >= x)`).shouldReport(DiagnosticCode.InvalidOperand, At("2 >= x", 1));
+    print(2 >= x)`).shouldReport(DiagnosticCode.InvalidOperand, At("2 >= x", 1));
     auto opaque = analyzed("def f<T>(a: T, b: T): Bool => a < b\ndef main(): Unit => ()");
     opaque.shouldReport(DiagnosticCode.OpaqueTypeParameter, At("a", 2));
     messageOf(opaque).should.equal(
@@ -583,8 +583,8 @@ unittest
     auto generic = analyzed("type Box<T>(value: T)\ndef compare<T>(a: Box<T>, b: Box<T>): Ordering => derivedCompare(a, b)" ~ main);
     generic.shouldReport(DiagnosticCode.InvalidOperand, At("derivedCompare(a, b)", 1));
 
-    analyzedMain(`printl(derivedCompare(1, 2))`).shouldReport(DiagnosticCode.InvalidOperand, At("derivedCompare(1, 2)", 1));
-    analyzedMain(`printl(derivedCompare((1, 2), (1, 3)))`).shouldReport(DiagnosticCode.InvalidOperand, At("derivedCompare((1, 2), (1, 3))", 1));
+    analyzedMain(`print(derivedCompare(1, 2))`).shouldReport(DiagnosticCode.InvalidOperand, At("derivedCompare(1, 2)", 1));
+    analyzedMain(`print(derivedCompare((1, 2), (1, 3)))`).shouldReport(DiagnosticCode.InvalidOperand, At("derivedCompare((1, 2), (1, 3))", 1));
     analyzedMain(`val f = derivedCompare`).shouldReport(DiagnosticCode.NotSupportedYet, At("derivedCompare", 1));
 }
 
@@ -592,17 +592,17 @@ unittest
 unittest
 {
     static string messageOf(const Analyzed a) => a.collector.diagnostics[0].message;
-    assert(messageOf(analyzedMain(`printl(1 ~ 2)`)) == "`~` needs a String or an array, got `Int`");
-    assert(messageOf(analyzedMain(`printl("a" <= true)`)) == "`<=` can't compare `String` and `Bool`");
-    assert(messageOf(analyzedMain(`printl("a" < 1.5)`)) == "`<` can't compare `String` and `Float`");
+    assert(messageOf(analyzedMain(`print(1 ~ 2)`)) == "`~` needs a String or an array, got `Int`");
+    assert(messageOf(analyzedMain(`print("a" <= true)`)) == "`<=` can't compare `String` and `Bool`");
+    assert(messageOf(analyzedMain(`print("a" < 1.5)`)) == "`<` can't compare `String` and `Float`");
 }
 
 @("type checking reports equality between different types, and logic on non-Bools")
 unittest
 {
-    analyzedMain(`printl("a" == 1)`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a"`, 1));
-    analyzedMain(`printl(!1)`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
-    analyzedMain(`printl(1 || true)`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
+    analyzedMain(`print("a" == 1)`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a"`, 1));
+    analyzedMain(`print(!1)`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
+    analyzedMain(`print(1 || true)`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
 }
 
 // Options
@@ -624,12 +624,12 @@ unittest
 {
     analyzedMain("val x = None").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("val x = if true => None else None").shouldReport(DiagnosticCode.UntypedNone, At("if", 1));
-    analyzedMain("printl(None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
+    analyzedMain("print(None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain(`val s = "{None}"`).shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("val s = String(None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("val s = Some(None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
-    analyzedMain("printl(None == None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
-    analyzedMain("printl(None ?? None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
+    analyzedMain("print(None == None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
+    analyzedMain("print(None ?? None)").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("if val x = None { }").shouldReport(DiagnosticCode.UntypedNone, At("None", 1));
     analyzedMain("val x: Int = None").shouldReport(DiagnosticCode.TypeMismatch, At("None", 1));
 }
@@ -658,13 +658,13 @@ unittest
 @("type checking needs an option on the left of ?? and a fitting value on the right")
 unittest
 {
-    analyzedMain("printl(1 ?? 2)").shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
+    analyzedMain("print(1 ?? 2)").shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
     analyzedMain(`val x: Int? = 1
-    printl(x ?? "a")`).shouldReport(DiagnosticCode.TypeMismatch, At(`"a"`, 1));
+    print(x ?? "a")`).shouldReport(DiagnosticCode.TypeMismatch, At(`"a"`, 1));
     analyzedMain(`val x: Int? = 1
     val y: String? = "a"
-    printl(x ?? y)`).shouldReport(DiagnosticCode.TypeMismatch, At("y", 2));
-    analyzedMain("val x: UInt8? = 1\n    printl(x ?? 300)").shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
+    print(x ?? y)`).shouldReport(DiagnosticCode.TypeMismatch, At("y", 2));
+    analyzedMain("val x: UInt8? = 1\n    print(x ?? 300)").shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
 }
 
 @("type checking gives ?? the payload's type unless the right side is an option")
@@ -689,15 +689,15 @@ unittest
     auto a = analyzedMain(`val x: Int? = 1
     if val y = x {
         val z = y
-        printl(z + 1)
+        print(z + 1)
     }`);
     a.shouldHaveNoDiagnostics();
     analyzedMain(`if val y = 1 { }`).shouldReport(DiagnosticCode.InvalidOperand, At("1", 1));
     analyzedMain(`val x: Int? = 1
-    if val y = x { } else { printl(y) }`).shouldReport(DiagnosticCode.UnknownName, At("y", 2));
+    if val y = x { } else { print(y) }`).shouldReport(DiagnosticCode.UnknownName, At("y", 2));
     analyzedMain(`val x: Int? = 1
     if val y = x { }
-    printl(y)`).shouldReport(DiagnosticCode.UnknownName, At("y", 2));
+    print(y)`).shouldReport(DiagnosticCode.UnknownName, At("y", 2));
     analyzedMain(`val x: Int? = 1
     if val x = x { }`).shouldReport(DiagnosticCode.ShadowedDeclaration, At("x", 2));
     analyzedMain(`val x: Int? = 1
@@ -710,19 +710,19 @@ unittest
 unittest
 {
     analyzedMain(`val x: UInt8? = 1
-    printl(x == 2)
-    printl(2 == x)
-    printl(x == None)
-    printl(None == x)
-    printl(x == Some(2))
-    printl(Some(2) == x)
-    printl(Some(1) == None)`).shouldHaveNoDiagnostics();
+    print(x == 2)
+    print(2 == x)
+    print(x == None)
+    print(None == x)
+    print(x == Some(2))
+    print(Some(2) == x)
+    print(Some(1) == None)`).shouldHaveNoDiagnostics();
 
     analyzedMain(`val x: Int? = 1
-    printl(x == "a")`).shouldReport(DiagnosticCode.InvalidOperand, At(`x == "a"`, 1));
+    print(x == "a")`).shouldReport(DiagnosticCode.InvalidOperand, At(`x == "a"`, 1));
     analyzedMain(`val x: UInt8? = 1
-    printl(x == 300)`).shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
-    analyzedMain("printl(3 == None)").shouldReport(DiagnosticCode.ComparedWithNone, At("3 == None", 1));
+    print(x == 300)`).shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
+    analyzedMain("print(3 == None)").shouldReport(DiagnosticCode.ComparedWithNone, At("3 == None", 1));
     analyzed("def f(a: () -> Int, b: (() -> Int)?): Bool => b == a\ndef main(): Unit => ()").shouldHaveNoDiagnostics();
 }
 
@@ -832,25 +832,25 @@ def main(): Unit => ()`);
 @("type checking gives an if without an else the type Unit")
 unittest
 {
-    auto a = analyzedMain("if true => printl(1)");
-    a.shouldHaveType("if true => printl(1)", "Unit");
+    auto a = analyzedMain("if true => print(1)");
+    a.shouldHaveType("if true => print(1)", "Unit");
     a.shouldHaveNoDiagnostics();
 }
 
 @("type checking reports an if whose branches have different types, at the if")
 unittest
 {
-    analyzedMain(`printl(if true => false else "a")`).onlyMessage(DiagnosticCode.TypeMismatch)
+    analyzedMain(`print(if true => false else "a")`).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Branches have different types `Bool` and `String`");
-    analyzedMain(`printl(if true => false else "a")`).shouldReport(DiagnosticCode.TypeMismatch, At("if", 1));
+    analyzedMain(`print(if true => false else "a")`).shouldReport(DiagnosticCode.TypeMismatch, At("if", 1));
     // A literal takes the type of the branch that has one, so it's what's reported.
-    analyzedMain(`printl(if true => 1 else "a")`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
+    analyzedMain(`print(if true => 1 else "a")`).shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
 }
 
 @("type checking reports a condition that isn't a Bool")
 unittest
 {
-    analyzedMain("printl(if 1 => 2 else 3)").shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
+    analyzedMain("print(if 1 => 2 else 3)").shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
     analyzedMain("while 1 { }").shouldReport(DiagnosticCode.TypeMismatch, At("1", 1));
 }
 
@@ -895,7 +895,7 @@ unittest
 @("type checking gives a module-qualified function its declared type")
 unittest
 {
-    auto a = analyzed("import geo.shapes\ndef main(): Unit => printl(geo.shapes.area(2, 3))", shapes);
+    auto a = analyzed("import geo.shapes\ndef main(): Unit => print(geo.shapes.area(2, 3))", shapes);
     a.shouldHaveType("geo.shapes.area", "(Float, Float) -> Float");
     a.shouldHaveType("geo.shapes.area(2, 3)", "Float");
     a.shouldHaveNoDiagnostics();
@@ -904,18 +904,18 @@ unittest
 @("type checking reports a member that the value's type doesn't have, at the value")
 unittest
 {
-    analyzedMain("val x = 1\n    printl(x.size)").shouldReport(DiagnosticCode.UnknownMember, At("x", 2));
+    analyzedMain("val x = 1\n    print(x.size)").shouldReport(DiagnosticCode.UnknownMember, At("x", 2));
 }
 
 @("type checking doesn't report again where name resolution already did")
 unittest
 {
-    analyzedMain("printl(nope + 1)").shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
-    analyzedMain("printl(nope(1))").shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
-    analyzedMain("printl(-nope)").shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
-    analyzed("import geo.shapes\ndef main(): Unit => printl(geo.shapes.nope(1))", shapes)
+    analyzedMain("print(nope + 1)").shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
+    analyzedMain("print(nope(1))").shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
+    analyzedMain("print(-nope)").shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
+    analyzed("import geo.shapes\ndef main(): Unit => print(geo.shapes.nope(1))", shapes)
         .shouldReport(DiagnosticCode.UnknownModuleMember, At("geo", 2));
-    analyzed("import geo.shapes\ndef main(): Unit => printl(geo.shapes + 1)", shapes)
+    analyzed("import geo.shapes\ndef main(): Unit => print(geo.shapes + 1)", shapes)
         .shouldReport(DiagnosticCode.ModuleIsNotAValue, At("geo", 2));
 }
 
@@ -930,8 +930,8 @@ unittest
     if x > 2 => total * 2 else -total
 }
 def main(): Unit {
-    printl(f(1, 2))
-    printl(if true { "a" } else { "b" })
+    print(f(1, 2))
+    print(if true { "a" } else { "b" })
 }`);
     a.shouldHaveNoDiagnostics();
     a.shouldTypeEveryExpression();
@@ -1315,8 +1315,8 @@ unittest
 @("type checking compares function values, and types with one anywhere inside")
 unittest
 {
-    analyzed("def f(): Int => 1\ndef main(): Unit {\n    printl(f == f)\n    printl(f != f)\n}").shouldHaveNoDiagnostics();
-    analyzed("type T(i: Int)\ndef main(): Unit {\n    printl(T == T)\n}").shouldHaveNoDiagnostics();
+    analyzed("def f(): Int => 1\ndef main(): Unit {\n    print(f == f)\n    print(f != f)\n}").shouldHaveNoDiagnostics();
+    analyzed("type T(i: Int)\ndef main(): Unit {\n    print(T == T)\n}").shouldHaveNoDiagnostics();
     analyzedEquality("type T(f: (Int) -> Int)").shouldHaveNoDiagnostics();
     analyzedEquality("type T(f: ((Int) -> Int)?)").shouldHaveNoDiagnostics();
     analyzedEquality("type Inner(f: () -> Int)\ntype T(inner: Inner)").shouldHaveNoDiagnostics();
@@ -1377,7 +1377,7 @@ unittest
     val w = 7
     mutable val v: Int16 = 0
     v = 9
-    printl(y)`);
+    print(y)`);
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("200", "UInt8");
     a.shouldHaveType("1", "UInt8");
@@ -1416,8 +1416,8 @@ unittest
     analyzedMain("val x = 0x8000000000000000").shouldReport(DiagnosticCode.LiteralOutOfRange, At("0x8000000000000000", 1));
     analyzedMain("val x: UInt = 18446744073709551616").shouldReport(DiagnosticCode.LiteralOutOfRange, At("18446744073709551616", 1));
     analyzedMain("val x: UInt8 = 200\nval y = x + 300").shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
-    analyzedMain("printl(UInt8(256))").shouldReport(DiagnosticCode.LiteralOutOfRange, At("256", 1));
-    analyzedMain("printl(UInt8(-1))").shouldReport(DiagnosticCode.LiteralOutOfRange, At("1", 1));
+    analyzedMain("print(UInt8(256))").shouldReport(DiagnosticCode.LiteralOutOfRange, At("256", 1));
+    analyzedMain("print(UInt8(-1))").shouldReport(DiagnosticCode.LiteralOutOfRange, At("1", 1));
 }
 
 @("the boundary literals of each type are accepted")
@@ -1435,9 +1435,9 @@ unittest
 @("integers of different types don't mix without a conversion")
 unittest
 {
-    analyzedMain("val a: UInt8 = 1\nval b: Int = 2\nprintl(a + b)").shouldReport(DiagnosticCode.InvalidOperand, At("a + b", 1));
-    analyzedMain("val a: UInt8 = 1\nval b: Int16 = 2\nprintl(a < b)").shouldReport(DiagnosticCode.InvalidOperand, At("a < b", 1));
-    analyzedMain("val a: UInt8 = 1\nval b: Int = 2\nprintl(a == b)").shouldReport(DiagnosticCode.InvalidOperand, At("a == b", 1));
+    analyzedMain("val a: UInt8 = 1\nval b: Int = 2\nprint(a + b)").shouldReport(DiagnosticCode.InvalidOperand, At("a + b", 1));
+    analyzedMain("val a: UInt8 = 1\nval b: Int16 = 2\nprint(a < b)").shouldReport(DiagnosticCode.InvalidOperand, At("a < b", 1));
+    analyzedMain("val a: UInt8 = 1\nval b: Int = 2\nprint(a == b)").shouldReport(DiagnosticCode.InvalidOperand, At("a == b", 1));
     analyzedMain("val a: UInt8 = 1\nval b: Int = a").shouldReport(DiagnosticCode.TypeMismatch, At("a", 2));
     analyzed("def f(x: UInt8): Unit => ()\ndef main(): Unit {\n    val n = 1\n    f(n)\n}")
         .shouldReport(DiagnosticCode.TypeMismatch, At("n", 2));
@@ -1447,21 +1447,21 @@ unittest
 @("bit and wrapping operators need integers of one type")
 unittest
 {
-    analyzedMain("printl(1.5 & 1)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
-    analyzedMain("printl(1 | 1.5)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
-    analyzedMain("printl(1.5 ^ 2.5)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
-    analyzedMain("printl(1.5 << 1)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
-    analyzedMain("printl(1.5 +% 1)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
-    analyzedMain("printl(true *% 1)").shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
-    analyzedMain("printl(~1.5)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
-    analyzedMain("printl(~true)").shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
-    analyzedMain("val a: UInt8 = 1\nval b = 1\nprintl(a & b)").shouldReport(DiagnosticCode.InvalidOperand, At("a & b", 1));
+    analyzedMain("print(1.5 & 1)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
+    analyzedMain("print(1 | 1.5)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
+    analyzedMain("print(1.5 ^ 2.5)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
+    analyzedMain("print(1.5 << 1)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
+    analyzedMain("print(1.5 +% 1)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
+    analyzedMain("print(true *% 1)").shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
+    analyzedMain("print(~1.5)").shouldReport(DiagnosticCode.InvalidOperand, At("1.5", 1));
+    analyzedMain("print(~true)").shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
+    analyzedMain("val a: UInt8 = 1\nval b = 1\nprint(a & b)").shouldReport(DiagnosticCode.InvalidOperand, At("a & b", 1));
 }
 
 @("an unsigned value can't be negated")
 unittest
 {
-    analyzedMain("val a: UInt8 = 1\nprintl(-a)").shouldReport(DiagnosticCode.InvalidOperand, At("a", 2));
+    analyzedMain("val a: UInt8 = 1\nprint(-a)").shouldReport(DiagnosticCode.InvalidOperand, At("a", 2));
 }
 
 @("a Char is compared, ordered and converted to an integer, and isn't a number")
@@ -1471,22 +1471,22 @@ unittest
     val n = Int(c)
     val u = UInt32(c)
     val s = String(c)
-    printl(c < 'b')
-    printl(c == 'a')
-    printl("{c}{n}{u}{s}")`);
+    print(c < 'b')
+    print(c == 'a')
+    print("{c}{n}{u}{s}")`);
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("'a'", "Char");
 
-    analyzedMain(`printl('a' + 1)`).shouldReport(DiagnosticCode.InvalidOperand, At("'a'", 1));
-    analyzedMain(`printl(-'a')`).shouldReport(DiagnosticCode.InvalidOperand, At("'a'", 1));
-    analyzedMain(`printl(Float('a'))`).shouldReport(DiagnosticCode.InvalidOperand, At("'a'", 1));
+    analyzedMain(`print('a' + 1)`).shouldReport(DiagnosticCode.InvalidOperand, At("'a'", 1));
+    analyzedMain(`print(-'a')`).shouldReport(DiagnosticCode.InvalidOperand, At("'a'", 1));
+    analyzedMain(`print(Float('a'))`).shouldReport(DiagnosticCode.InvalidOperand, At("'a'", 1));
     analyzedMain(`val c: Char = 97`).shouldReport(DiagnosticCode.TypeMismatch, At("97", 1));
 }
 
 @("a constant can be a Char")
 unittest
 {
-    auto a = analyzed("val mark: Char = 'x'\ndef main(): Unit {\n    printl(mark)\n}");
+    auto a = analyzed("val mark: Char = 'x'\ndef main(): Unit {\n    print(mark)\n}");
     a.shouldHaveNoDiagnostics();
     a.shouldEvaluateTo("mark", ConstChar('x'), "Char");
 }
@@ -1499,17 +1499,17 @@ unittest
     val c = Float(n)
     val d = Int(2.5)
     val e = UInt64(b)
-    printl(e)`);
+    print(e)`);
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("UInt8(n)", "UInt8");
     a.shouldHaveType("Float(n)", "Float");
     a.shouldHaveType("Int(2.5)", "Int");
     a.shouldHaveType("UInt64(b)", "UInt");
 
-    analyzedMain(`printl(Int("a"))`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a"`, 1));
-    analyzedMain("printl(Int(true))").shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
-    analyzedMain("printl(Int(1, 2))").shouldReport(DiagnosticCode.WrongArgumentCount, At("Int(1, 2)", 1));
-    analyzedMain("printl(Int())").shouldReport(DiagnosticCode.WrongArgumentCount, At("Int()", 1));
+    analyzedMain(`print(Int("a"))`).shouldReport(DiagnosticCode.InvalidOperand, At(`"a"`, 1));
+    analyzedMain("print(Int(true))").shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
+    analyzedMain("print(Int(1, 2))").shouldReport(DiagnosticCode.WrongArgumentCount, At("Int(1, 2)", 1));
+    analyzedMain("print(Int())").shouldReport(DiagnosticCode.WrongArgumentCount, At("Int()", 1));
 }
 
 @("a conversion can't be used as a value, or built-in numeric types redeclared")
@@ -1558,7 +1558,7 @@ private Analyzed analyzedConstants(string declarations)
 @("type checking gives a constant its annotated type, wherever it's used")
 unittest
 {
-    auto a = analyzed("val limit: UInt8 = 255\ndef main(): Unit {\n    val x = limit\n    printl(x)\n}");
+    auto a = analyzed("val limit: UInt8 = 255\ndef main(): Unit {\n    val x = limit\n    print(x)\n}");
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("limit", 2, "UInt8");
     a.shouldEvaluateTo("limit", ConstUInt(255), "UInt8");
@@ -1759,9 +1759,9 @@ unittest
     analyzedConstants(planet ~ "val r: Float = Mercury.radius").shouldReport(DiagnosticCode.UnknownMember, At("Mercury.radius", 1));
     analyzed(planet ~ "def main(): Unit {\n    mutable val p: Planet = Earth\n    p.mass = 1.0\n}")
         .shouldReport(DiagnosticCode.InvalidAssignmentTarget, At("p.mass", 1));
-    analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    printl(p with (mass = 1.0))\n}")
+    analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    print(p with (mass = 1.0))\n}")
         .shouldReport(DiagnosticCode.UnknownMember, At("mass = 1.0", 1));
-    analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    printl(p.radius)\n}")
+    analyzed(planet ~ "def main(): Unit {\n    val p: Planet = Earth\n    print(p.radius)\n}")
         .shouldReport(DiagnosticCode.UnknownMember, At("p.radius", 1));
     analyzedConstants(planet ~ "val m: Float = Mercury.mass\nval home: Planet = Earth\nval n: Float = home.mass").shouldHaveNoDiagnostics();
     analyzedConstants("type Q(b: Int, a: Int)\ntype P(a: Int) = A(1) | :Q | C(c: Bool, a: Int)\nval q: P = Q(1, 2)\nval n: Int = q.a")
@@ -2085,7 +2085,7 @@ unittest
     auto a = analyzedMain(`val n: UInt8 = 1
     val s = "a{n}b{"c"}{()}{1.5}{n > 0}"
     val t: String = "{s}"
-    printl(t)`);
+    print(t)`);
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType(`"{s}"`, "String");
     a.shouldHaveType("n > 0", "Bool");
@@ -2094,10 +2094,10 @@ unittest
 @("a hole's expression is resolved and checked like any other")
 unittest
 {
-    analyzedMain(`printl("a{nope}")`).shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
-    analyzedMain(`printl("{1 + true}")`).shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
+    analyzedMain(`print("a{nope}")`).shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
+    analyzedMain(`print("{1 + true}")`).shouldReport(DiagnosticCode.InvalidOperand, At("true", 1));
     analyzedMain(`val x: Int = "{1}"`).shouldReport(DiagnosticCode.TypeMismatch, At(`"{1}"`, 1));
-    analyzedMain(`printl("{99999999999999999999}")`)
+    analyzedMain(`print("{99999999999999999999}")`)
         .shouldReport(DiagnosticCode.LiteralOutOfRange, At("99999999999999999999", 1));
 }
 
@@ -2109,13 +2109,13 @@ unittest
     val c = String(1)
     val d = String("s")
     val e = String(())
-    printl(b ~ c ~ d ~ e)`);
+    print(b ~ c ~ d ~ e)`);
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("String(n)", "String");
     a.shouldHaveType("String(1)", "String");
 
-    analyzedMain("printl(String())").shouldReport(DiagnosticCode.WrongArgumentCount, At("String()", 1));
-    analyzedMain("printl(String(1, 2))").shouldReport(DiagnosticCode.WrongArgumentCount, At("String(1, 2)", 1));
+    analyzedMain("print(String())").shouldReport(DiagnosticCode.WrongArgumentCount, At("String()", 1));
+    analyzedMain("print(String(1, 2))").shouldReport(DiagnosticCode.WrongArgumentCount, At("String(1, 2)", 1));
     analyzedMain("val f = String").shouldReport(DiagnosticCode.UnknownName, At("String", 1));
 }
 
@@ -3083,8 +3083,8 @@ unittest
     val source: Source = f
     val ok = f == held.file && [f: 1][f] != None && Some(f) != None
     match source {
-        g: File => printl(g == f)
-        Path(text) => printl(text)
+        g: File => print(g == f)
+        Path(text) => print(text)
     }
 }`).shouldHaveNoDiagnostics();
     analyzed(file ~ "def main(): Unit {\n    val f = File\n}").shouldReport(DiagnosticCode.InvalidOperand, At("File", 5));
@@ -3093,7 +3093,7 @@ unittest
         .shouldReport(DiagnosticCode.UnknownMember, At("open().handle", 1));
     analyzed(file ~ "def main(): Unit {\n    val f = open() < open()\n}")
         .shouldReport(DiagnosticCode.InvalidOperand, At("open() < open()", 1));
-    analyzed(file ~ "def main(): Unit {\n    match open() {\n        File(x) => printl(1)\n    }\n}")
+    analyzed(file ~ "def main(): Unit {\n    match open() {\n        File(x) => print(1)\n    }\n}")
         .shouldReport(DiagnosticCode.PatternMismatch, At("File(x)", 1));
 }
 
@@ -3110,7 +3110,7 @@ def main(): Unit {
     val w = v with (x = 0.0)
     val same = v == w && [v: 1][w] != None && make().at.y == 2.0
     match v {
-        Vector2(x, _) => printl(x)
+        Vector2(x, _) => print(x)
     }
 }`).shouldHaveNoDiagnostics();
     foreach (type; ["String", "[Int32]", "(Int32, Int32)", "Vector2?", "Int32?", "(Int32) -> Int32"])
@@ -3130,16 +3130,16 @@ def main(): Unit {
 @("an intrinsic is declared only in lang, and only for one the compiler implements")
 unittest
 {
-    analyzed("import kit.extra\ndef main(): Unit { }", ["kit/extra.ag": "module kit.extra\nintrinsic def printl<T>(value: T): Unit"])
-        .shouldReport(DiagnosticCode.IntrinsicOutsideLang, At("printl", 1, "kit.extra"));
+    analyzed("import kit.extra\ndef main(): Unit { }", ["kit/extra.ag": "module kit.extra\nintrinsic def print<T>(value: T): Unit"])
+        .shouldReport(DiagnosticCode.IntrinsicOutsideLang, At("print", 1, "kit.extra"));
     analyzed("import language\ndef main(): Unit { }", ["language.ag": "module language\nintrinsic alias CLong"])
         .shouldReport(DiagnosticCode.IntrinsicOutsideLang, At("CLong", 1, "language"));
     analyzed("intrinsic def print<T>(value: T): Unit\ndef main(): Unit { }")
         .shouldReport(DiagnosticCode.IntrinsicOutsideLang, At("print", 1));
     analyzed("intrinsic alias CLong\ndef main(): Unit { }")
         .shouldReport(DiagnosticCode.IntrinsicOutsideLang, At("CLong", 1));
-    analyzed("import stdx\ndef main(): Unit { }", ["stdx.ag": "module stdx\nintrinsic def printl<T>(value: T): Unit"])
-        .shouldReport(DiagnosticCode.IntrinsicOutsideLang, At("printl", 1, "stdx"));
+    analyzed("import stdx\ndef main(): Unit { }", ["stdx.ag": "module stdx\nintrinsic def print<T>(value: T): Unit"])
+        .shouldReport(DiagnosticCode.IntrinsicOutsideLang, At("print", 1, "stdx"));
 
     inLang("intrinsic def sin(x: Float): Float").should.equal([DiagnosticCode.UnknownIntrinsic]);
     inLang("intrinsic alias CWord").should.equal([DiagnosticCode.UnknownIntrinsic]);
@@ -3776,10 +3776,10 @@ unittest
 @("an error about a call's only function of that many arguments, when it's imported, says which others there are")
 unittest
 {
-    analyzed("import ranges\ndef last(n: Int, m: Int): Int => m\ndef main(): Unit {\n    printl(last(1))\n}", rangeFiles())
+    analyzed("import ranges\ndef last(n: Int, m: Int): Int => m\ndef main(): Unit {\n    print(last(1))\n}", rangeFiles())
         .onlyMessage(DiagnosticCode.UnsatisfiedBound)
         .should.endWith("; there's also `main.last(Int, Int)`, which takes 2 arguments");
-    analyzed("def find(name: String): Int => 1\ndef main(): Unit {\n    printl(find(3))\n}")
+    analyzed("def find(name: String): Int => 1\ndef main(): Unit {\n    print(find(3))\n}")
         .onlyMessage(DiagnosticCode.TypeMismatch).should.endWith("type `String`");
 }
 

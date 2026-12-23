@@ -17,5 +17,5 @@ def found(xs: [Int]): Range<Int> {
 }
 
 def main(): Unit {
-    printl(found([1]))
+    print(found([1]))
 }

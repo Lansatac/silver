@@ -4,5 +4,5 @@ import type_functions_support.shapes
 def opString(p: Point): String => "point"
 
 def main(): Unit {
-    printl(Point(1, 2))
+    print(Point(1, 2))
 }

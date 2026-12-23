@@ -7,24 +7,24 @@ def ignore(mutable _: Int): Unit { }
 def apply(f: (Int, Int) -> Int): Int => f(1, 2)
 
 def main(): Unit {
-    printl(second(1, 2))
-    printl(constant(1, "a"))
+    print(second(1, 2))
+    print(constant(1, "a"))
 
     mutable val x = 1
     ignore(&x)
-    printl(x)
+    print(x)
 
     val zero: (Int) -> Int = _ => 0
-    printl(zero(9))
-    printl(apply((_, b) => b))
-    printl(apply((_, _) => 3))
-    printl(apply((a: Int, _) => a))
+    print(zero(9))
+    print(apply((_, b) => b))
+    print(apply((_, _) => 3))
+    print(apply((a: Int, _) => a))
 
     val n = 4
     val capturing = (_: String) => n
-    printl(capturing("x"))
+    print(capturing("x"))
 
     // As a function value, a discarded parameter still has its type.
     val f: (Int, String) -> Int = constant
-    printl(f(0, ""))
+    print(f(0, ""))
 }

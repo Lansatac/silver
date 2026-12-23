@@ -8,5 +8,5 @@ def describe(h: Held): String => match h {
 }
 
 def main(): Unit {
-    printl(describe(Box(1)))
+    print(describe(Box(1)))
 }

@@ -13,22 +13,22 @@ def length(b: Bytes): Int => length(b.data)
 def opIndex(b: Bytes, part: Interval<UInt8>): Bytes => Bytes(b.data[Int(part.from)..Int(part.to)])
 
 def pick(name: String, n: Int): Int {
-    printl(name)
+    print(name)
     n
 }
 
 def main(): Unit {
     mutable val c = Cells([1, 2, 3, 4])
     c[pick("a", 1)..] = Cells([9])
-    printl(c)
+    print(c)
     c[..pick("b", 1)] = Cells([7, 7])
-    printl(c)
+    print(c)
     mutable val cs = [Cells([1, 2, 3])]
     cs[0][1..2] = Cells([5, 5])
-    printl(cs)
+    print(cs)
 
     val b = Bytes([1, 2, 3, 4])
-    printl(b[0..2])
+    print(b[0..2])
     val one: UInt8 = 1
-    printl(b[..one])
+    print(b[..one])
 }

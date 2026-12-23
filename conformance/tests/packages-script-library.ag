@@ -3,6 +3,6 @@ import shapes.circle
 import shapes.render.text
 
 def main(): Unit {
-    printl(describe(Circle(3)))
-    printl(area(Circle(1)))
+    print(describe(Circle(3)))
+    print(area(Circle(1)))
 }

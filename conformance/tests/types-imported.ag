@@ -12,5 +12,5 @@ def labelPoint(p: types_support.labels.Point): types_support.labels.Point => p
 def origin(o: Origin): Origin => o
 
 def main(): Unit {
-    printl(answer())
+    print(answer())
 }

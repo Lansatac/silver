@@ -38,46 +38,46 @@ def main(): Unit {
     mutable val again = same(xs)
     again[0] = 10
     again[1] = 20
-    printl("{xs} {again} {elementCopies() - start}")
+    print("{xs} {again} {elementCopies() - start}")
 
     val box = keep(xs)
     xs[0] = 5
-    printl("{xs} {box} {elementCopies() - start}")
+    print("{xs} {box} {elementCopies() - start}")
 
     // A function that changes a copy of its param copies once each call.
     mutable val ys = [1, 2, 3]
     ys = put(ys, 0, 7)
     ys = put(ys, 1, 8)
     val zs = put(ys, 2, 9)
-    printl("{ys} {zs} {elementCopies() - start}")
+    print("{ys} {zs} {elementCopies() - start}")
 
     // What a function made is the caller's alone.
     mutable val made = fresh(4)
     made[1] = 5
     made[2] = 6
-    printl("{made} {elementCopies() - start}")
+    print("{made} {elementCopies() - start}")
 
     // A mutable param is the caller's own local.
     bump(&made, 10)
     bump(&made, 10)
-    printl("{made} {elementCopies() - start}")
+    print("{made} {elementCopies() - start}")
     val before = made
     bump(&made, 1)
     bump(&made, 1)
-    printl("{made} {before} {elementCopies() - start}")
+    print("{made} {before} {elementCopies() - start}")
 
     // The same array as a param and as the local being written.
     mutable val shared = [1, 2]
-    printl("{writeAndSee(shared, &shared)} {shared} {elementCopies() - start}")
+    print("{writeAndSee(shared, &shared)} {shared} {elementCopies() - start}")
     mutable val nested = [[1], [2]]
-    printl("{firstOf(nested, &nested)} {nested} {elementCopies() - start}")
+    print("{firstOf(nested, &nested)} {nested} {elementCopies() - start}")
 
     // An argument that's evaluated before another one writes the local it came from.
     mutable val args = [1, 2]
-    printl("{first(args, { args[0] = 50; 0 })} {args} {elementCopies() - start}")
+    print("{first(args, { args[0] = 50; 0 })} {args} {elementCopies() - start}")
     val pair = (args, { args[1] = 60; 0 })
-    printl("{pair} {args} {elementCopies() - start}")
-    printl("{args[{ args[0] = 70; 0 }]} {args} {elementCopies() - start}")
+    print("{pair} {args} {elementCopies() - start}")
+    print("{args[{ args[0] = 70; 0 }]} {args} {elementCopies() - start}")
 
     // A `for` over an array holds it, so assigning to it inside doesn't change what's stepped through.
     mutable val steps = [1, 2, 3]
@@ -86,11 +86,11 @@ def main(): Unit {
         steps[2] = step * 10
         seen ~= [step]
     }
-    printl("{steps} {seen} {elementCopies() - start}")
+    print("{steps} {seen} {elementCopies() - start}")
     // Nothing else holds it when the loop doesn't assign it.
     for step in steps {
         seen ~= [step]
     }
     steps[0] = 0
-    printl("{steps} {seen} {elementCopies() - start}")
+    print("{steps} {seen} {elementCopies() - start}")
 }

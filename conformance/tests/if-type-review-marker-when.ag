@@ -11,6 +11,6 @@ conform<T> Box<T>: Sized when T: Marker
 def measure<T>(x: T): Int => if type T: Sized => size(x) else -1
 
 def main(): () {
-    printl(measure(Box(Good(1))))
-    printl(measure(Box(1)))
+    print(measure(Box(Good(1))))
+    print(measure(Box(1)))
 }

@@ -5,5 +5,5 @@ val origin: Point = Point(0, 0)
 val shown: String = "at {origin}"
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

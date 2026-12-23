@@ -32,10 +32,10 @@ val moon: Satellite = Moon(Some(Moon(None, 1.0)), 7.3e22)
 val moonMass: Float = moon.mass
 
 def main(): Unit {
-    printl(density(Earth) > density(Asteroid("rock", 4.7e5, 9.4e20)))
+    print(density(Earth) > density(Asteroid("rock", 4.7e5, 9.4e20)))
     val planets: [Planet] = [Earth, Mars, vesta, Comet(1.0e4, 5.0e3, 2.2e14), Ceres, Rock(1.5e15, 1.0e3)]
     for p in planets {
-        printl("{p.mass} {p.radius}")
+        print("{p.mass} {p.radius}")
     }
 
     // A member's other fields are reached by matching it.
@@ -46,32 +46,32 @@ def main(): Unit {
             r: Rock<Float> => "rock of {r.mass}"
             _ => "{p}"
         }
-        printl(about)
+        print(about)
     }
 
     val bodies: [Body] = [Sun, ceres]
-    for b in bodies { printl(b.radius) }
+    for b in bodies { print(b.radius) }
 
-    printl(beltMass)
-    printl(tailRadius)
-    printl(moonMass)
+    print(beltMass)
+    print(tailRadius)
+    print(moonMass)
     val satellites: [Satellite] = [Station, Moon(Some(Moon(None, 2.0)), 3.0)]
     for s in satellites {
-        printl(s.mass)
+        print(s.mass)
         match s {
-            m: Moon => printl(m.orbits)
-            Station => printl("station")
+            m: Moon => print(m.orbits)
+            Station => print("station")
         }
     }
 
     // Through an option, and on a value of the member's own type, which is its own field.
     val maybe: Planet? = Some(Comet(1.0, 2.0, 3.0))
-    printl(maybe?.mass)
+    print(maybe?.mass)
     mutable val a = Asteroid("ice", 1.0, 2.0)
     a.mass = 5.0
-    printl(a.mass)
+    print(a.mass)
     val p: Planet = a
-    printl(p.mass)
-    printl(p)
-    printl(p == Asteroid("ice", 1.0, 5.0))
+    print(p.mass)
+    print(p)
+    print(p == Asteroid("ice", 1.0, 5.0))
 }

@@ -1,4 +1,4 @@
 def main(): Unit {
-    printl(r"first
+    print(r"first
     second")
 }

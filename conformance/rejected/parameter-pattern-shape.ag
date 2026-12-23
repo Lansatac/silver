@@ -2,5 +2,5 @@
 import range_support
 
 def main(): Unit {
-    printl([(1, 2, 3)].map(((a, b)) => a).array())
+    print([(1, 2, 3)].map(((a, b)) => a).array())
 }

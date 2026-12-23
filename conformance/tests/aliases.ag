@@ -51,54 +51,54 @@ def apply(f: Op, x: Int): Int => f(x)
 def main(): Unit {
     val m: Meters = 1.5
     val f: Float = m + limit
-    printl(f)
-    printl(Meters(3))
-    printl(greeting)
-    printl(Name(42))
-    printl(Byte(7) +% tiny)
+    print(f)
+    print(Meters(3))
+    print(greeting)
+    print(Name(42))
+    print(Byte(7) +% tiny)
 
     val p: Pair = (1, 2)
     val (a, b) = p
-    printl(a + b)
+    print(a + b)
 
     val g: Grid = [[1, 2], [3]]
-    printl(g)
+    print(g)
     val o: Maybe = 4
-    printl(o ?? 0)
+    print(o ?? 0)
     val none: Maybe = None
-    printl(none ?? -1)
-    printl(apply(x => x + 1, 2))
+    print(none ?? -1)
+    print(apply(x => x + 1, 2))
     val n: LaterAlias = 3
-    printl(n)
+    print(n)
 
     val q = Q(1, 2)
-    printl(q)
-    printl(q == Point(1, 2))
-    printl(q with (y = 9))
+    print(q)
+    print(q == Point(1, 2))
+    print(q with (y = 9))
     val make: (Int, Int) -> Point = P
-    printl(make(5, 6))
-    printl(U)
+    print(make(5, 6))
+    print(U)
     val mapped: [P] = [q, P(3, 4)]
-    printl(mapped)
+    print(mapped)
 
-    printl(area(Circle(2)))
-    printl(area(Square(3)))
-    printl(area(Blank))
+    print(area(Circle(2)))
+    print(area(Square(3)))
+    print(area(Blank))
     val r = Round(1)
-    printl(area(r))
-    printl(describe(q))
-    printl(describe(Label("tag")))
-    printl(describe(U))
+    print(area(r))
+    print(describe(q))
+    print(describe(Label("tag")))
+    print(describe(U))
 
-    printl(sum(Some(Node(1, Some(Node(2, None))))))
+    print(sum(Some(Node(1, Some(Node(2, None))))))
 
     val s: aliases_support.units.Reading = aliases_support.units.Reading(8)
-    printl(s)
+    print(s)
     val rs: aliases_support.units.Readings = [s, Sample(9)]
-    printl(rs)
-    printl(aliases_support.units.double(aliases_support.units.Kilos(2)))
-    printl(aliases_support.units.secret())
+    print(rs)
+    print(aliases_support.units.double(aliases_support.units.Kilos(2)))
+    print(aliases_support.units.secret())
     val r2: Reading = Reading(1)
-    printl(r2)
-    printl(match r2 { Reading(v) => v })
+    print(r2)
+    print(match r2 { Reading(v) => v })
 }

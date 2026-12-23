@@ -3,5 +3,5 @@ def r(x: Int8, y: Float): String => "Int8, Float"
 def r(x: Float, y: Int8): String => "Float, Int8"
 
 def main(): Unit {
-    printl(r(1, 2))
+    print(r(1, 2))
 }

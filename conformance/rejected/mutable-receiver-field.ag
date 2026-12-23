@@ -3,5 +3,5 @@ type Counter(value: Int, step: () -> Int)
 
 def main(): Unit {
     mutable val counter = Counter(0, () => 1)
-    printl(counter&.step())
+    print(counter&.step())
 }

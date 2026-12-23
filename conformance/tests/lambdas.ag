@@ -21,34 +21,34 @@ def main(): Unit {
     val d: (Int) -> Int = x => x * 4
     val e: (Int) -> Int = x => { val y = x * 2; y + 1 }
     val none = () => 7
-    printl(a(1))
-    printl(b(1))
-    printl(c(1, 2))
-    printl(d(1))
-    printl(e(1))
-    printl(none())
+    print(a(1))
+    print(b(1))
+    print(c(1, 2))
+    print(d(1))
+    print(e(1))
+    print(none())
 
     // Called where it's written, and passed as an argument.
-    printl(((x: Int) => x + 1)(1))
-    printl(applyTo(x => x + 10, 1))
-    printl(applyTo(double, 4))
+    print(((x: Int) => x + 1)(1))
+    print(applyTo(x => x + 10, 1))
+    print(applyTo(double, 4))
 
     // Capturing locals, params and lambdas, through several levels.
     val base = 100
     val addBase: (Int) -> Int = x => x + base
-    printl(addBase(1))
-    printl(adder(5)(1))
-    printl(twice(addBase)(0))
-    printl(twice(adder(3))(1))
+    print(addBase(1))
+    print(adder(5)(1))
+    print(twice(addBase)(0))
+    print(twice(adder(3))(1))
     val curried: (Int) -> (Int) -> Int = x => y => x * y + base
-    printl(curried(2)(3))
-    printl(firstOr([9])(1))
-    printl(firstOr([9])(-1))
+    print(curried(2)(3))
+    print(firstOr([9])(1))
+    print(firstOr([9])(-1))
 
     // A capture is a copy of an immutable value.
     val unit = ()
     val usesUnit: () -> Int = () => { val u = unit; 1 }
-    printl(usesUnit())
+    print(usesUnit())
 
     // Each iteration captures its own.
     mutable val makers: [() -> Int] = []
@@ -57,54 +57,54 @@ def main(): Unit {
         makers ~= [() => i + square]
     }
     for maker in makers {
-        printl(maker())
+        print(maker())
     }
 
     // Function values go anywhere other values do.
     val op = Op(x => x + base, 1)
-    printl(op.apply(op.n))
+    print(op.apply(op.n))
     val chosen: (Int) -> Int = if base > 1 => x => x + 1 else double
-    printl(chosen(1))
+    print(chosen(1))
     val maybe: ((Int) -> Int)? = x => x - 1
-    printl(if val f = maybe => f(1) else 0)
+    print(if val f = maybe => f(1) else 0)
     val pair: ((Int) -> Int, Int) = (x => x * base, 2)
     val (applied, argument) = pair
-    printl(applied(argument))
+    print(applied(argument))
     val build = Point
-    printl(build(1, 2).y)
+    print(build(1, 2).y)
 
     // Return types are inferred from every `return` and the final value.
     val sign = (x: Int) => {
         if x < 0 { return "negative" }
         "other"
     }
-    printl(sign(-1))
-    printl(sign(1))
+    print(sign(-1))
+    print(sign(1))
     val positive = (x: Int) => {
         if x > 0 { return Some(x) }
         None
     }
-    printl(positive(1) ?? 0)
-    printl(positive(-1) ?? 0)
+    print(positive(1) ?? 0)
+    print(positive(-1) ?? 0)
     val widened = (x: Int?) => {
         val value = x?
         value + 1
     }
-    printl(widened(1) ?? 0)
-    printl(widened(None) ?? 0)
+    print(widened(1) ?? 0)
+    print(widened(None) ?? 0)
     val early = (x: Int) => {
         for i in 0..10 {
             if i == x { return i * 2 }
         }
         -1
     }
-    printl(early(3))
-    printl(early(30))
+    print(early(3))
+    print(early(30))
 
     // A Unit lambda drops a value only on purpose.
     val sink: (Int) -> Unit = x => { _ = x + 1 }
     sink(1)
-    val log = (x: Int) => print("{x}\n")
+    val log = (x: Int) => write("{x}\n")
     log(5)
 
     // A mutable parameter writes back through a function value.
@@ -113,8 +113,8 @@ def main(): Unit {
         held.value
     }
     mutable val counter = Counter(1)
-    printl(bump(increment, &counter))
-    printl(counter.value)
+    print(bump(increment, &counter))
+    print(counter.value)
 
     // Nested functions see earlier locals and themselves.
     val factor = 2
@@ -125,19 +125,19 @@ def main(): Unit {
     def countdown(n: Int): Unit {
         if n == 0 { return }
         def inner(): Int => n
-        printl(inner())
+        print(inner())
         countdown(n - 1)
     }
-    printl(scaled(4))
-    printl(factorial(5))
+    print(scaled(4))
+    print(factorial(5))
     countdown(2)
     val alias_ = factorial
-    printl(alias_(3))
+    print(alias_(3))
 
     // A condition isn't a lambda, so these arrows belong to the `if`.
     val done = true
-    printl(if done => 1 else 2)
-    printl(if (done) => 3 else 4)
+    print(if done => 1 else 2)
+    print(if (done) => 3 else 4)
     val found = Some(1)
-    printl(if val v = found => v else 0)
+    print(if val v = found => v else 0)
 }

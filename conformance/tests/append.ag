@@ -1,7 +1,7 @@
 type Log(lines: [String], text: String)
 
 def tag(s: String): String {
-    printl("tag " ~ s)
+    print("tag " ~ s)
     return s
 }
 
@@ -13,15 +13,15 @@ def main(): Unit {
         xs ~= [i]
         i += 1
     }
-    printl(length(xs))
-    printl(xs[0] + xs[19999])
+    print(length(xs))
+    print(xs[0] + xs[19999])
     mutable val check = 0
     i = 0
     while i < 20000 {
         if xs[i] != i { check += 1 }
         i += 1
     }
-    printl(check)
+    print(check)
 
     // Nothing can see a write: the frontier belongs to whichever value appends first.
     mutable val a = [1, 2]
@@ -30,9 +30,9 @@ def main(): Unit {
     a ~= [4]
     mutable val c = b
     c ~= [5]
-    printl(a)
-    printl(b)
-    printl(c)
+    print(a)
+    print(b)
+    print(c)
 
     // The two aliases share the frontier, so the second one copies and neither sees the other.
     mutable val base: [Int] = []
@@ -41,9 +41,9 @@ def main(): Unit {
     mutable val right = base
     left ~= [10]
     right ~= [20]
-    printl(left)
-    printl(right)
-    printl(base)
+    print(left)
+    print(right)
+    print(base)
 
     // A slice ending at the frontier extends in place without touching what's before it, and one
     // ending before it has to copy, or it would write over elements other values hold.
@@ -53,97 +53,97 @@ def main(): Unit {
     rest ~= [5]
     mutable val middle = whole[1..2]
     middle ~= [9]
-    printl(whole)
-    printl(rest)
-    printl(middle)
+    print(whole)
+    print(rest)
+    print(middle)
 
     // Likewise an empty slice, including one at the very end of its buffer.
     mutable val atEnd = whole[4..4]
     atEnd ~= [7]
     mutable val atStart = whole[0..0]
     atStart ~= [8]
-    printl(atEnd)
-    printl(atStart)
-    printl(whole)
+    print(atEnd)
+    print(atStart)
+    print(whole)
 
     // `~` uses the frontier too, and must not disturb anything either.
     mutable val grown: [Int] = []
     grown ~= [1]
     val one = grown ~ [2]
     val other = grown ~ [3]
-    printl(one)
-    printl(other)
-    printl(grown)
+    print(one)
+    print(other)
+    print(grown)
 
     // Appending a value to itself, in place or not.
     mutable val self = [1, 2]
     self ~= self
     self ~= self
-    printl(self)
+    print(self)
     mutable val selfSlice: [Int] = []
     selfSlice ~= [1, 2, 3]
     selfSlice ~= selfSlice[0..2]
-    printl(selfSlice)
+    print(selfSlice)
 
     // Nothing to add, and a literal's elements reading the array they're going into.
     mutable val same = [1]
     same ~= []
-    printl(same)
+    print(same)
     same ~= [same[0] + 1, length(same)]
-    printl(same)
+    print(same)
 
     // Sizes other than a word, including elements with no operand.
     mutable val bytes: [UInt8] = [1]
     bytes ~= [255]
-    printl(bytes)
+    print(bytes)
     mutable val options: [Int?] = []
     options ~= [1, None]
-    printl(options)
+    print(options)
     mutable val strings: [String] = []
     strings ~= ["a"]
     strings ~= ["b", "c"]
-    printl(strings)
+    print(strings)
     mutable val nested: [[Int]] = []
     nested ~= [[1], []]
     nested ~= [nested[0] ~ [2]]
-    printl(nested)
+    print(nested)
     mutable val units: [Unit] = []
     units ~= [()]
     units ~= units
-    printl(units)
+    print(units)
 
     // Strings from every source: a literal, a format, a hole, a concat.
     mutable val s = "lit"
     s ~= "-more"
-    printl(s)
+    print(s)
     val before = s
     s ~= "!"
-    printl(before)
-    printl(s)
+    print(before)
+    print(s)
     mutable val formatted = String(42)
     formatted ~= "x"
-    printl(formatted)
+    print(formatted)
     mutable val hole = "{1}{2}"
     hole ~= "z"
-    printl(hole)
+    print(hole)
     mutable val joined = s ~ "?"
     joined ~= "."
-    printl(joined)
+    print(joined)
     mutable val text = ""
     i = 0
     while i < 5000 {
         text ~= "ab"
         i += 1
     }
-    printl(String(1) ~ text == "1" ~ text)
+    print(String(1) ~ text == "1" ~ text)
     // NUL is an ordinary byte, and a string that looks like a header is only text.
     mutable val odd = "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
     odd ~= "a"
-    printl(odd == "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0a")
+    print(odd == "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0a")
 
     // Through a field, by rebuilding, and with the right side evaluated once.
     mutable val log = Log([], "")
     log.lines ~= [tag("a")]
     log.text ~= tag("b")
-    printl(log)
+    print(log)
 }

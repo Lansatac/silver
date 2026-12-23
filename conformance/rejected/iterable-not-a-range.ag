@@ -7,6 +7,6 @@ conform Shelf: Iterable<Cursor>
 
 def main(): Unit {
     for book in Shelf(["a"]) {
-        printl("never")
+        print("never")
     }
 }

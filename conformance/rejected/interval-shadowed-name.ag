@@ -3,5 +3,5 @@ type Interval(low: Int, high: Int)
 
 def main(): Unit {
     val r: Interval = 0..3
-    printl(r)
+    print(r)
 }

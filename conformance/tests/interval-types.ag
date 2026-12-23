@@ -2,39 +2,39 @@ def main(): Unit {
     // The bounds are of one integer type, and a literal takes the type of the other bound.
     val low: UInt8 = 250
     val bytes = low..255
-    printl(length(bytes))
-    printl(bytes[4])
-    printl(bytes.contains(255))
+    print(length(bytes))
+    print(bytes[4])
+    print(bytes.contains(255))
     for b in bytes {
-        print(b)
-        print(" ")
+        write(b)
+        write(" ")
     }
-    printl("")
+    print("")
 
     // Against an expected interval, both literals take its type.
     val small: Interval<UInt16> = 0..3
-    printl(small[2])
-    printl(next(small))
+    print(small[2])
+    print(next(small))
 
     // Every value of a narrow type fits, and so does its length.
     val first: Int8 = -128
     val all = first..127
-    printl(length(all))
-    printl(all[0])
-    printl(all[254])
-    printl(nextBack(all))
+    print(length(all))
+    print(all[0])
+    print(all[254])
+    print(nextBack(all))
 
     // An interval ending at a type's maximum doesn't overflow.
     val top: UInt = 18446744073709551615
     val high = (top - 3)..top
-    printl(length(high))
-    printl(high[2])
-    printl(high.contains(top))
+    print(length(high))
+    print(high[2])
+    print(high.contains(top))
     for x in high {
-        printl(x)
+        print(x)
     }
 
     val wide: Int32 = -2147483648
-    printl(length(wide..(wide + 2)))
-    printl((wide..(wide + 2))[1])
+    print(length(wide..(wide + 2)))
+    print((wide..(wide + 2))[1])
 }

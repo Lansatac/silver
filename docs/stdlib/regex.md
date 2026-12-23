@@ -8,17 +8,17 @@ import std.regex
 def main(): Unit ! RegexError {
     val date = regex("(?<y>[0-9]+)-(?<m>[0-9]+)-(?<d>[0-9]+)")?
 
-    printl("due 2026-12-05".contains(date))          // true
-    printl("2026-12-05".matches(date))               // true: the whole text
+    print("due 2026-12-05".contains(date))          // true
+    print("2026-12-05".matches(date))               // true: the whole text
     if val m = "due 2026-12-05 noon".find(date) {
-        printl(m.text)                               // 2026-12-05
-        printl(m.before)                             // due
-        printl(m["y"])                               // Some(2026)
+        print(m.text)                               // 2026-12-05
+        print(m.before)                             // due
+        print(m["y"])                               // Some(2026)
     }
     val words = regex(r"[a-z]+")?
-    printl("one two  three".findAll(words).map(m => m.text).array())   // [one, two, three]
-    printl("a1b22c".split(regex("[0-9]+")?))         // [a, b, c]
-    printl("x=1, y=2".replace(regex("(.)=(.)")?, m => "{m[2]!}={m[1]!}"))   // 1=x, 2=y
+    print("one two  three".findAll(words).map(m => m.text).array())   // [one, two, three]
+    print("a1b22c".split(regex("[0-9]+")?))         // [a, b, c]
+    print("x=1, y=2".replace(regex("(.)=(.)")?, m => "{m[2]!}={m[1]!}"))   // 1=x, 2=y
 }
 ```
 

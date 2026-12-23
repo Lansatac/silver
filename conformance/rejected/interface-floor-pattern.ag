@@ -9,5 +9,5 @@ conform<T> [T]: Indexed<T>
 
 def main(): Unit {
     val (first: Range<Int>, second) = ([1], 2)
-    printl(second)
+    print(second)
 }

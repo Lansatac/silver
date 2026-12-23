@@ -3,7 +3,7 @@
 type Point(x: Int, y: Int)
 
 def noisy(text: String): String {
-    printl("evaluated {text}")
+    print("evaluated {text}")
     text
 }
 
@@ -22,5 +22,5 @@ def main(): Unit {
     (n == 3).assert()
     val small: UInt8 = 200
     assert(small == 200)
-    printl("done")
+    print("done")
 }

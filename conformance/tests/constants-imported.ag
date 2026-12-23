@@ -6,17 +6,17 @@ val tau: Float = 2 * constants_support.circle.pi
 val own: Int = constants_support.derived.answer + base
 
 def main(): Unit {
-    printl(byteMax)
-    printl(constants_support.limits.byteMax)
-    printl(offset)
-    printl(answer)
-    printl(lastByte)
-    printl(constants_support.limits.label)
-    printl(own)
-    printl(tau == pi * 2)
-    printl(constants_support.circle.pi > 3.14)
+    print(byteMax)
+    print(constants_support.limits.byteMax)
+    print(offset)
+    print(answer)
+    print(lastByte)
+    print(constants_support.limits.label)
+    print(own)
+    print(tau == pi * 2)
+    print(constants_support.circle.pi > 3.14)
 
     // A local may hide an imported constant.
     val base = 1
-    printl(base)
+    print(base)
 }

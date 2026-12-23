@@ -10,20 +10,20 @@ native def isdigit(c: CInt): CInt
 native def abs(x: CInt): Int8
 
 def main(): Unit {
-    printl(toupper(97))
-    printl(toupper(233))
-    printl(tolower(1))
-    printl(tolower(0))
-    printl(ilogb(0.125))
-    printl(ilogb(1e300))
-    printl(isdigit(53) != 0)
-    printl(isdigit(97) == 0)
-    printl(abs(-100))
-    printl(abs(-200))
+    print(toupper(97))
+    print(toupper(233))
+    print(tolower(1))
+    print(tolower(0))
+    print(ilogb(0.125))
+    print(ilogb(1e300))
+    print(isdigit(53) != 0)
+    print(isdigit(97) == 0)
+    print(abs(-100))
+    print(abs(-200))
     val upper = toupper
-    printl(upper(98))
+    print(upper(98))
     val lower = tolower
-    printl(lower(1))
+    print(lower(1))
     val exponent = ilogb
-    printl(exponent(0.25))
+    print(exponent(0.25))
 }

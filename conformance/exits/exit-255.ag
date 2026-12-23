@@ -1,6 +1,6 @@
 import lang.process
 
 def main(): Unit ! IoError {
-    printl("done")
+    print("done")
     exit(255)
 }

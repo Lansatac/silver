@@ -1,1 +1,1 @@
-def main(): Unit => printl(UInt8(-1.0))
+def main(): Unit => print(UInt8(-1.0))

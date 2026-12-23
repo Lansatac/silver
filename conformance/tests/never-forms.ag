@@ -19,6 +19,6 @@ def after(c: Bool): Int {
 def either(c: Bool): Int => if c => 9 else (1, panic("p"))
 
 def main(): Unit {
-    printl(array(true) + some(true) + tuple(true) + dictionary(true) + range(true) + arms(true) + after(true) + either(true))
-    printl(ok(true))
+    print(array(true) + some(true) + tuple(true) + dictionary(true) + range(true) + arms(true) + after(true) + either(true))
+    print(ok(true))
 }

@@ -17,39 +17,39 @@ def main(): Unit {
         val k = x + 1
         1
     })
-    printl(a(1))
-    printl(a(0))
+    print(a(1))
+    print(a(0))
     val b = (x: Int) => {
         if x > 5 => small else {
             if x > 0 { return small }
             None
         }
     }
-    printl(b(9))
-    printl(b(1))
-    printl(b(0))
+    print(b(9))
+    print(b(1))
+    print(b(0))
     val c = (x: Int) => {
         if x > 0 { return "early" }
         2
     }.u()
-    printl(c(1))
-    printl(c(0))
+    print(c(1))
+    print(c(0))
     val d = (x: Int) => same({
         if x > 0 { return 0 }
         val y = [x, 1]
         y[0] + 3
     }, 4)
-    printl(d(1))
-    printl(d(0))
+    print(d(1))
+    print(d(0))
     val e = (xs: [Int]) => xs.map(x => ov({
         val twice = x * 2
         mutable val n = 0
         n += twice
         3
     })).array()
-    printl(e([1, 2]))
+    print(e([1, 2]))
     // Typed by itself to look for a field, then again as an argument whose result is still worked out.
-    printl(((x: Int) => {
+    print(((x: Int) => {
         if x > 0 { return small }
         None
     }).call2())

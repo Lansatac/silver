@@ -716,7 +716,7 @@ unittest
 @("this module's function of a name can call the prelude's")
 unittest
 {
-    // The prelude's `show<T>` fits a `Point` too, as the real prelude's `printl<T>` does.
+    // The prelude's `show<T>` fits a `Point` too, as the real prelude's `print<T>` does.
     auto prelude = ["kit/base.ag": "module kit.base\nforward import console",
         "console.ag": "module console\ndef show<T>(value: T): Unit => ()"];
     auto a = analyzed("type Point(x: Int, y: Int)\ndef show(p: Point): Unit => show(\"({p.x}, {p.y})\")\n"
@@ -824,14 +824,14 @@ unittest
 unittest
 {
     // The duplicate is reported on entering the block, before the body of either def is checked.
-    analyzedWith("", "    def f(x: Int): String => \"a\"\n    def f(y: Int): String => f(1)\n    printl(f(2))")
+    analyzedWith("", "    def f(x: Int): String => \"a\"\n    def f(y: Int): String => f(1)\n    print(f(2))")
         .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
-    analyzedWith("def f(x: Int): String => \"a\"\ndef f(y: Int): String => f(1)", "    printl(f(2))")
+    analyzedWith("def f(x: Int): String => \"a\"\ndef f(y: Int): String => f(1)", "    print(f(2))")
         .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
     // Parameter types that name the enclosing function's type parameter are compared too.
-    analyzedWith("def g<T>(x: T): Int {\n    def h(a: T): Int => 1\n    def h(b: T): Int => 2\n    h(x)\n}", "    printl(g(1))")
+    analyzedWith("def g<T>(x: T): Int {\n    def h(a: T): Int => 1\n    def h(b: T): Int => 2\n    h(x)\n}", "    print(g(1))")
         .shouldReport(DiagnosticCode.DuplicateOverload, At("h", 2));
-    analyzedWith("def g<T>(x: T): Int {\n    def h(a: T): Int => 1\n    def h(b: [T]): Int => 2\n    h(x)\n}", "    printl(g(1))")
+    analyzedWith("def g<T>(x: T): Int {\n    def h(a: T): Int => 1\n    def h(b: [T]): Int => 2\n    h(x)\n}", "    print(g(1))")
         .shouldHaveNoDiagnostics();
 }
 
@@ -841,11 +841,11 @@ unittest
     analyzedWith("", "    def f(x: Int): Int => 1
     def f(y: Int): Int => 2
     val g: (Int) -> Int = f
-    printl(g(1))")
+    print(g(1))")
         .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
     analyzedWith("def f(x: Int): Int => 1
 def f(y: Int): Int => 2", "    val g: (Int) -> Int = f
-    printl(g(1))")
+    print(g(1))")
         .shouldReport(DiagnosticCode.DuplicateOverload, At("f", 2));
 }
 
@@ -853,7 +853,7 @@ def f(y: Int): Int => 2", "    val g: (Int) -> Int = f
 unittest
 {
     analyzedWith("interface A { def a(x: Self): Int }\ndef a(x: Int): Int => 1\ndef a(y: Int): Int => 2\nconform Int: A\n"
-        ~ "def use<T: A>(x: T): Int => a(x)", "    printl(use(1))")
+        ~ "def use<T: A>(x: T): Int => a(x)", "    print(use(1))")
         .shouldReport(DiagnosticCode.DuplicateOverload, At("a", 3));
 }
 

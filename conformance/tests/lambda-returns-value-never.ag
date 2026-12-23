@@ -4,12 +4,12 @@ import range_support
 
 def main(): Unit {
     val a = (d: Int) => { return d + 3 }
-    printl(a(1))
+    print(a(1))
     val b = (d: Int) => { if d > 0 { return 4 } else { return 5 } }
-    printl(b(0))
+    print(b(0))
     val c = (d: Int) => { if d > 0 { return 4 }; panic("x") }
-    printl(c(1))
+    print(c(1))
     val e = (d: Int) => { if d > 0 { return [4] }; [panic("x")] }
-    printl(e(1))
-    printl([1, 2].map(d => { if d > 0 { return 2.5 }; panic("x") }).array())
+    print(e(1))
+    print([1, 2].map(d => { if d > 0 { return 2.5 }; panic("x") }).array())
 }

@@ -8,5 +8,5 @@ def show(p: P) => say(p)
 def say<T: Shows>(x: T) => show(x)
 
 def main() {
-    printl(say(P(3)))
+    print(say(P(3)))
 }

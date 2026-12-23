@@ -6,6 +6,6 @@ def opIndex(r: Row, index: Int): String => r.cells[index]
 
 def main(): Unit {
     val row = Row(["a", "b", "c"])
-    printl(row[1])
-    printl(row[1..])
+    print(row[1])
+    print(row[1..])
 }

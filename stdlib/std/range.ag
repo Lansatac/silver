@@ -739,11 +739,11 @@ private def mergeSorted<A>(items: [A], before: (A, A) -> Bool): [A] {
 
 
 def inspect<R: Range<T>, T>(r: R): R {
-    printl(array(r))
+    print(array(r))
     r
 }
 
 def inspect<R: Range<T>, T>(r: R, label: String): R {
-    printl("{label}: {array(r)}")
+    print("{label}: {array(r)}")
     r
 }

@@ -4,5 +4,5 @@ native type File
 native def closeAll(files: [File]): Unit
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

@@ -4,5 +4,5 @@ native type Vector2(x: Float32, y: Float32)
 native def f(v: Vector2?): Unit
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

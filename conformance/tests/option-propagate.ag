@@ -10,7 +10,7 @@ def double(x: Int?): Int? {
 def add(a: Int?, b: Int?): Int? => a? + b?
 
 def twice(x: (Int?)?): Int? {
-    printl("twice")
+    print("twice")
     val inner = x?
     inner?
 }
@@ -22,56 +22,56 @@ def first(x: Int?): (Int?)? {
 
 def checked(x: Int?): Unit? {
     _ = x?
-    printl("still here")
+    print("still here")
     ()
 }
 
 def main(): Unit {
-    printl(double(2))
-    printl(double(None))
-    printl(add(1, 2))
-    printl(add(None, 2))
-    printl(add(1, None))
-    printl(twice(Some(Some(1))))
-    printl(twice(Some(None)))
-    printl(twice(None))
-    printl(first(1))
-    printl(first(None))
-    printl(checked(1))
-    printl(checked(None))
+    print(double(2))
+    print(double(None))
+    print(add(1, 2))
+    print(add(None, 2))
+    print(add(1, None))
+    print(twice(Some(Some(1))))
+    print(twice(Some(None)))
+    print(twice(None))
+    print(first(1))
+    print(first(None))
+    print(checked(1))
+    print(checked(None))
 
     val inner = Inner(1, "tag")
     val full: Outer? = Outer(inner, (), inner)
     val empty: Outer? = None
     val hollow: Outer? = Outer(None, (), Inner(2, None))
 
-    printl(full?.plain)
-    printl(empty?.plain)
-    printl(full?.unit)
-    printl(empty?.unit)
+    print(full?.plain)
+    print(empty?.plain)
+    print(full?.unit)
+    print(empty?.unit)
 
     // A field that's already an option stays one option deep
-    printl(full?.inner)
-    printl(empty?.inner)
+    print(full?.inner)
+    print(empty?.inner)
 
     // A chain is one flat option, and stops at the first None
-    printl(full?.inner?.value)
-    printl(empty?.inner?.value)
-    printl(hollow?.inner?.value)
-    printl(full?.inner?.tag)
-    printl(hollow?.plain?.tag)
+    print(full?.inner?.value)
+    print(empty?.inner?.value)
+    print(hollow?.inner?.value)
+    print(full?.inner?.tag)
+    print(hollow?.plain?.tag)
 
     val list: Node? = Node(1, Node(2, None))
-    printl(list?.next?.value)
-    printl(list?.next?.next?.value)
-    printl(list?.next?.next?.next?.value ?? -1)
-    printl(list?.value == 1)
+    print(list?.next?.value)
+    print(list?.next?.next?.value)
+    print(list?.next?.next?.next?.value ?? -1)
+    print(list?.value == 1)
 
     // The object is evaluated once
-    printl(make()?.value)
+    print(make()?.value)
 }
 
 def make(): Node? {
-    printl("made")
+    print("made")
     Node(5, None)
 }

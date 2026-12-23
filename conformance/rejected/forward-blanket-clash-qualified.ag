@@ -2,5 +2,5 @@
 import forward_support.blanket
 
 def main(): Unit {
-    printl(forward_support.blanket.same(1))
+    print(forward_support.blanket.same(1))
 }

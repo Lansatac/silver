@@ -4,9 +4,9 @@ def main(): Unit {
     mutable val going = true
     while going {
         match read() {
-            Ok(Some(line)) => printl("[{line}]")
+            Ok(Some(line)) => print("[{line}]")
             Ok(None) => { going = false }
-            Error(NotUtf8) => printl("not UTF-8")
+            Error(NotUtf8) => print("not UTF-8")
             Error(InputFailed(reason)) => panic(reason)
         }
     }

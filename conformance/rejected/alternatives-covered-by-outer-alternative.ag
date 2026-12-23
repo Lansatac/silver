@@ -5,5 +5,5 @@ def f(o: Int?): Int => match o {
 }
 
 def main(): Unit {
-    printl(f(None))
+    print(f(None))
 }

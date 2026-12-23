@@ -38,33 +38,33 @@ def main(): Unit {
     val c = 10 -
         // a comment between the lines
         1
-    printl(a)
-    printl(b)
-    printl(c)
-    printl(true
+    print(a)
+    print(b)
+    print(c)
+    print(true
         && false
         || true)
 
     // A leading `-` starts a statement, so this is a block's value and not a subtraction.
     val d = 5
-    printl({
-        printl(d)
+    print({
+        print(d)
         -1
     })
 
     // Chains.
     val path = Path(Point(1, 2), Point(3, 4))
-    printl(path
+    print(path
         .end
         .y)
     val maybe: Path? = path
-    printl(maybe
+    print(maybe
         ?.start
         ?.x)
     val none: Int? = None
-    printl(none
+    print(none
         ?? 7)
-    printl(none ??
+    print(none ??
         8)
 
     // Assignment, on either side of the operator.
@@ -74,13 +74,13 @@ def main(): Unit {
         = 2
     e +=
         3
-    printl(e)
+    print(e)
     mutable val xs = [1]
     xs
         ~= [2]
     xs ~=
         [3]
-    printl(xs)
+    print(xs)
 
     // Brackets.
     val g = [
@@ -89,21 +89,21 @@ def main(): Unit {
         , 3 +
             4,
     ]
-    printl(g)
-    printl(g[
+    print(g)
+    print(g[
         0
     ])
-    printl(g[0
+    print(g[0
         ..1])
-    printl(add(
+    print(add(
         1,
         2
     ))
-    printl((
+    print((
         1
         + 2
     ))
-    printl(
+    print(
         [
             [1],
             [],
@@ -111,30 +111,30 @@ def main(): Unit {
     )
 
     // A block nested in brackets still separates statements.
-    printl(add({
+    print(add({
         val h = 1
         h + 1
     }, 2))
 
-    printl(pick(false))
-    printl(choose(true))
+    print(pick(false))
+    print(choose(true))
 
     mutable val i = 0
     while i < 2
     {
         i += 1
     }
-    printl(i)
+    print(i)
     while val v = none
     {
-        printl(v)
+        print(v)
     }
     if val v = maybe
     {
-        printl(v.start)
+        print(v.start)
     }
     else
     {
-        printl("none")
+        print("none")
     }
 }

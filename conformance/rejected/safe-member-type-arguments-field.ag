@@ -4,5 +4,5 @@ type Box(value: Int)
 
 def main(): Unit {
     val box: Box? = Box(1)
-    printl(box?.value<Int>)
+    print(box?.value<Int>)
 }

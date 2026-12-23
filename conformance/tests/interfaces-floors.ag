@@ -11,75 +11,75 @@ type Deck(cards: [Int])
 def main(): Unit {
     // The result is a Mapped<[Int], Int, Int>, so it's still indexed.
     val mapped = squares([1, 2, 3])
-    printl(mapped[1])
-    printl(length(mapped))
-    printl(mapped.source)
+    print(mapped[1])
+    print(length(mapped))
+    print(mapped.source)
     // Over a Countdown it's a range and nothing more.
-    printl(squares(Countdown(3)).array())
-    for n in squares(Countdown(2)) { printl(n) }
+    print(squares(Countdown(3)).array())
+    for n in squares(Countdown(2)) { print(n) }
     // A filter isn't indexed, and is still what the caller gets.
-    printl(odds([1, 2, 3, 4, 5]).array())
-    printl(odds([7, 8]).source)
+    print(odds([1, 2, 3, 4, 5]).array())
+    print(odds([7, 8]).source)
 
     // A module checked before the one whose function it calls.
-    printl(labelled(4))
+    print(labelled(4))
 
     // Declared after its caller, and built on another floor.
-    printl(evenSquares([1, 2, 3, 4]).array())
+    print(evenSquares([1, 2, 3, 4]).array())
     // Several interfaces joined.
     val both = shifted([10, 20])
-    printl(both[1])
-    printl(length(both))
+    print(both[1])
+    print(length(both))
     // A hidden type parameter for the argument, and a floor for the result.
-    printl(same(Countdown(2)).from)
-    printl(same(["a", "b"])[1])
-    printl(firstTwo(["x", "y", "z"]).array())
+    print(same(Countdown(2)).from)
+    print(same(["a", "b"])[1])
+    print(firstTwo(["x", "y", "z"]).array())
 
     // Inside a tuple, an option, an array and a type argument.
     val (head, rest) = split([5, 6, 7])
-    printl(head)
-    printl(rest.array())
-    printl(length(rest))
-    printl(nonEmpty([]))
-    printl(nonEmpty([1]))
-    printl(early([]))
-    if val added = early([2, 3]) { printl(added[1]) }
-    printl(rows([1, 2])[1][0])
-    printl(boxed([4]).value[0])
-    printl(nested([8, 9])[1])
-    printl(length(nested([8, 9])))
+    print(head)
+    print(rest.array())
+    print(length(rest))
+    print(nonEmpty([]))
+    print(nonEmpty([1]))
+    print(early([]))
+    if val added = early([2, 3]) { print(added[1]) }
+    print(rows([1, 2])[1][0])
+    print(boxed([4]).value[0])
+    print(nested([8, 9])[1])
+    print(length(nested([8, 9])))
 
     // The same name with other parameters isn't the function itself.
-    printl(cards(Deck([3, 1])).array())
+    print(cards(Deck([3, 1])).array())
 
     // A function with a floor as a value has its real type.
     val f = shifted
-    printl(f([1])[0])
+    print(f([1])[0])
     val g: ([Int]) -> [Int]? = nonEmpty
-    printl(g([6]))
+    print(g([6]))
     val h = squares<Countdown>
-    printl(h(Countdown(2)).array())
-    printl(apply(odds, [1, 2, 3]).array())
+    print(h(Countdown(2)).array())
+    print(apply(odds, [1, 2, 3]).array())
 
     val xs = [1, 2, 3]
-    printl(xs[0])
+    print(xs[0])
     val ys = squares(xs)
-    printl(ys[2])
+    print(ys[2])
     val zs = odds(xs)
-    printl(zs.array())
+    print(zs.array())
     val pair: (String, Countdown)? = ("p", Countdown(1))
-    printl(pair)
+    print(pair)
     val held = Box(["s"])
-    printl(held.value[0])
+    print(held.value[0])
     mutable val changing = [1]
     changing = [2, 3]
-    printl(changing)
+    print(changing)
 
     // A nested def and a lambda.
     def halves(source: [Int]): Range<Int> => source.map(x => x / 2)
-    printl(halves([4, 6])[1])
+    print(halves([4, 6])[1])
     val negate = (source: [Int]): Range<Int> & Indexed<Int> => source.map(x => 0 - x)
-    printl(negate([5])[0])
+    print(negate([5])[0])
 }
 
 def evenSquares(xs: [Int]): Range<Int> => squares(xs).filter(x => x % 2 == 0)

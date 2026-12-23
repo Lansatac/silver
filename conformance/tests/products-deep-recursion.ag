@@ -11,7 +11,7 @@ def descend(holder: Holder, depth: Int): Holder {
 def main(): Unit {
     val wide = Wide(0, 1, 2, 3, 4, 5, 6, 0, "text", true)
     val result = descend(Holder(wide, wide), 20000)
-    printl(result.first.a)
-    printl(result.second.h)
-    printl(result.first with (a = 0) == wide)
+    print(result.first.a)
+    print(result.second.h)
+    print(result.first with (a = 0) == wide)
 }

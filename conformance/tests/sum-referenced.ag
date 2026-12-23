@@ -22,23 +22,23 @@ def sum(p: Point): Int => match p {
 
 def main(): Unit {
     val p2 = Point2D(1, 2)
-    printl(p2.x)
-    printl(sum(p2))
-    printl(sum(Point3D(1, 2, 3)))
+    print(p2.x)
+    print(sum(p2))
+    print(sum(Point3D(1, 2, 3)))
     val p: Point = if p2.x == 1 => p2 else Point3D(0, 0, 0)
-    printl(p)
-    printl(p == Point2D(1, 2))
-    printl(p2 == p)
+    print(p)
+    print(p == Point2D(1, 2))
+    print(p2 == p)
 
     val values: [Value] = [1, "a", 2.5, [1, 2], (3, true), Some(4), None, (), p]
     for v in values {
-        printl(show(v))
+        print(show(v))
     }
-    printl(values)
+    print(values)
     val empty: Value = []
-    printl(show(empty))
+    print(show(empty))
     val literal: Value = -5
-    printl(literal == -5)
-    printl(literal == "x")
-    printl(values[1] == "a")
+    print(literal == -5)
+    print(literal == "x")
+    print(values[1] == "a")
 }

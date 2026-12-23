@@ -14,7 +14,7 @@ An adapter holds its source and does nothing until it's stepped. Each item goes 
 
 ```silver
 def noisy(x: Int): Int {
-    print("<{x}>")
+    write("<{x}>")
     x * 10
 }
 

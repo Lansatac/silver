@@ -5,10 +5,10 @@ def idOf<T>(x: T): T => x
 def main(): Unit {
     mutable val b: Box? = Box([])
     val n = b?&.pushAll<String>(["a", "b"])
-    printl(n)
-    printl(b)
+    print(n)
+    print(b)
     val m: Int? = Some(3)
-    printl(m?.idOf<Int>())
+    print(m?.idOf<Int>())
     mutable val none: Box? = None
-    printl(none?&.pushAll<Int>([1]))
+    print(none?&.pushAll<Int>([1]))
 }

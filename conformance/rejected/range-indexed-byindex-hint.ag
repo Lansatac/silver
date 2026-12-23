@@ -8,5 +8,5 @@ def opIndex(r: Row, i: Int): Int => r.cells[i]
 conform Row: Sized & Indexed<Int>
 
 def main(): Unit {
-    for cell in Row([1, 2]) { printl(cell) }
+    for cell in Row([1, 2]) { print(cell) }
 }

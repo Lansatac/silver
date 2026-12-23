@@ -4,9 +4,9 @@ type Stopped(at: Int)
 def main(): Unit ! Stopped {
     mutable val i = 0
     while i < 600 {
-        printl("line {i}")
+        print("line {i}")
         i = i + 1
     }
-    print("partial")
+    write("partial")
     fail Stopped(i)
 }

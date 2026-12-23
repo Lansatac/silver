@@ -3,5 +3,5 @@ type S = :[Int: Int] | :[String: Int]
 
 def main(): Unit {
     val x: S = [:]
-    printl(x == x)
+    print(x == x)
 }

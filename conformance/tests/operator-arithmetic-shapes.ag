@@ -15,11 +15,11 @@ def opNeg(items: [Float]): V => V(length(items))
 
 def main(): Unit {
     val p = V(10)
-    printl(p - [1, 2.5])
-    printl(p * (3, [1, 2.5]))
-    printl(p / Some(None))
-    printl(p / (x => x + 1))
-    printl(p + 100)
-    printl("n=" + p)
-    printl(-[1, 2.5, 3])
+    print(p - [1, 2.5])
+    print(p * (3, [1, 2.5]))
+    print(p / Some(None))
+    print(p / (x => x + 1))
+    print(p + 100)
+    print("n=" + p)
+    print(-[1, 2.5, 3])
 }

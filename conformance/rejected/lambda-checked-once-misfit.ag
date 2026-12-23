@@ -3,5 +3,5 @@
 def fold<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => seed
 
 def main(): Unit {
-    printl(fold([1, 2], 0, (acc, x) => "s"))
+    print(fold([1, 2], 0, (acc, x) => "s"))
 }

@@ -52,15 +52,15 @@ def main(): Unit {
     mutable val found = firstBig(rows, 3) ?? []
     rows[0][0] = 10
     rows[2][0] = 90
-    printl("{rows} {found} {elementCopies() - start}")
+    print("{rows} {found} {elementCopies() - start}")
     // What was returned is held by `found` as well as by `rows`.
     found[0] = 50
     rows[1][1] = 55
-    printl("{rows} {found} {elementCopies() - start}")
+    print("{rows} {found} {elementCopies() - start}")
 
     mutable val twice = doubled(Some(rows[0])) ?? []
     twice[1] = 0
-    printl("{rows[0]} {twice} {doubled(None)} {elementCopies() - start}")
+    print("{rows[0]} {twice} {doubled(None)} {elementCopies() - start}")
 
     mutable val counted = [[0, 1], [2, 3], [0, 4], [200, 5], [6, 7]]
     mutable val last = lastKept(counted)
@@ -68,7 +68,7 @@ def main(): Unit {
     for i in 0..5 {
         counted[i][1] = 0
     }
-    printl("{counted} {last} {elementCopies() - start}")
+    print("{counted} {last} {elementCopies() - start}")
 
     mutable val one = [1]
     mutable val two = [2]
@@ -79,7 +79,7 @@ def main(): Unit {
     picked = pick(one, two, false)
     two[0] = 13
     one[0] = 14
-    printl("{one} {two} {picked} {elementCopies() - start}")
+    print("{one} {two} {picked} {elementCopies() - start}")
 
     // A loop left and entered many times leaves the array held once.
     mutable val busy = [0, 0, 0]
@@ -95,5 +95,5 @@ def main(): Unit {
         }
         busy[round % 3] += 1
     }
-    printl("{busy} {elementCopies() - start}")
+    print("{busy} {elementCopies() - start}")
 }

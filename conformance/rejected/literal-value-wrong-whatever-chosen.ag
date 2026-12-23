@@ -5,5 +5,5 @@ def h(x: Float): String => "h(Float)"
 
 def main(): Unit {
     val n: Int8 = 5
-    printl(h(if n == 300 => 1 else 2))
+    print(h(if n == 300 => 1 else 2))
 }

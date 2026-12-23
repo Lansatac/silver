@@ -4,5 +4,5 @@ def answer(): Int => 42
 val f: () -> Int = answer
 
 def main(): Unit {
-    printl(1)
+    print(1)
 }

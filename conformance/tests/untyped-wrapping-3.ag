@@ -32,8 +32,8 @@ def row11(c: Bool): Unit {
     val besideOnce = same(id(dbl), t)
     val chosen = ov11(dbl)
     val chosenOnce = ov11(id(dbl))
-    printl("dbl: {t(20)} {direct(20)} {once(20)} {twice(20)} {boxed.items.length()}")
-    printl("  {taken(20)} {takenOnce(20)} {received(20)} {beside(20)} {besideOnce(20)} {chosen} {chosenOnce}")
+    print("dbl: {t(20)} {direct(20)} {once(20)} {twice(20)} {boxed.items.length()}")
+    print("  {taken(20)} {takenOnce(20)} {received(20)} {beside(20)} {besideOnce(20)} {chosen} {chosenOnce}")
 }
 
 // a generic function's name
@@ -54,8 +54,8 @@ def row12(c: Bool): Unit {
     val besideOnce = same(id(id), t)
     val chosen = ov12(id)
     val chosenOnce = ov12(id(id))
-    printl("id: {t(20)} {direct(20)} {once(20)} {twice(20)} {boxed.items.length()}")
-    printl("  {taken(20)} {takenOnce(20)} {received(20)} {beside(20)} {besideOnce(20)} {chosen} {chosenOnce}")
+    print("id: {t(20)} {direct(20)} {once(20)} {twice(20)} {boxed.items.length()}")
+    print("  {taken(20)} {takenOnce(20)} {received(20)} {beside(20)} {besideOnce(20)} {chosen} {chosenOnce}")
 }
 
 // Some of a literal
@@ -76,10 +76,10 @@ def row13(c: Bool): Unit {
     val besideOnce = same(id(Some(1)), t)
     val chosen = ov13(Some(1))
     val chosenOnce = ov13(id(Some(1)))
-    printl("Some(1): {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("Some(1): {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
     val alone = Some(1)
-    printl("  alone {alone}")
+    print("  alone {alone}")
 }
 
 // an array of None
@@ -100,8 +100,8 @@ def row14(c: Bool): Unit {
     val besideOnce = same(id([None]), t)
     val chosen = ov14([None])
     val chosenOnce = ov14(id([None]))
-    printl("[None]: {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("[None]: {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 // a tuple with a None
@@ -122,8 +122,8 @@ def row15(c: Bool): Unit {
     val besideOnce = same(id((1, None)), t)
     val chosen = ov15((1, None))
     val chosenOnce = ov15(id((1, None)))
-    printl("(1, None): {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("(1, None): {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 def main(): Unit {

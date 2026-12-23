@@ -1,15 +1,15 @@
 def ordering(a: String, b: String): Unit {
-    print(a < b)
-    print(" ")
-    print(a <= b)
-    print(" ")
-    print(a > b)
-    print(" ")
-    print(a >= b)
-    print(" ")
-    print(a == b)
-    print(" ")
-    printl(a != b)
+    write(a < b)
+    write(" ")
+    write(a <= b)
+    write(" ")
+    write(a > b)
+    write(" ")
+    write(a >= b)
+    write(" ")
+    write(a == b)
+    write(" ")
+    print(a != b)
 }
 
 def main(): Unit {
@@ -42,5 +42,5 @@ def main(): Unit {
     ordering("a" ~ "b", "ab")
     ordering("a" ~ "b", "a" ~ "c")
 
-    printl(if "a" < "b" => "less" else "not less")
+    print(if "a" < "b" => "less" else "not less")
 }

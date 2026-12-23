@@ -10,13 +10,13 @@ def size(text: String): CSize {
 }
 
 def main(): Unit {
-    printl(size(""))
-    printl(size("abc"))
+    print(size(""))
+    print(size("abc"))
     for i in 0..3 {
-        printl(i)
+        print(i)
         if i == 1 { strlen(break) }
     }
     val measure = strlen
-    printl(measure(toCString("four")))
-    printl("done")
+    print(measure(toCString("four")))
+    print("done")
 }

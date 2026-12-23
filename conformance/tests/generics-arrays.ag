@@ -48,35 +48,35 @@ def reversed<T>(values: [T]): [T] {
 def main(): Unit {
     val numbers = [1, 2, 3, 4, 5]
 
-    printl(map(numbers, n => n * n))
-    printl(filter(numbers, n => n % 2 == 1))
-    printl(fold(numbers, 0, (total, n) => total + n))
-    printl(fold(numbers, "", (text, n) => text ~ "{n}"))
-    printl(contains(numbers, 3, (a, b) => a == b))
-    printl(contains(["a", "b"], "c", (a, b) => a == b))
+    print(map(numbers, n => n * n))
+    print(filter(numbers, n => n % 2 == 1))
+    print(fold(numbers, 0, (total, n) => total + n))
+    print(fold(numbers, "", (text, n) => text ~ "{n}"))
+    print(contains(numbers, 3, (a, b) => a == b))
+    print(contains(["a", "b"], "c", (a, b) => a == b))
 
     // Method-call syntax, chained.
-    printl(numbers.filter(n => n > 2).map(n => n * 10).fold(0, (a, b) => a + b))
-    printl(numbers.map(n => "#{n}").reversed())
-    printl([1].length())
+    print(numbers.filter(n => n > 2).map(n => n * 10).fold(0, (a, b) => a + b))
+    print(numbers.map(n => "#{n}").reversed())
+    print([1].length())
 
     // The receiver is the first argument for inference.
     val words = ["one", "three", "five"]
-    printl(words.map(w => w ~ "!").first())
-    printl(words.filter(w => w == "two").first())
+    print(words.map(w => w ~ "!").first())
+    print(words.filter(w => w == "two").first())
 
     // Written out, and as a value.
-    printl(empty<String>())
-    printl(map<Int, Bool>([1, 2], n => n > 1))
+    print(empty<String>())
+    print(map<Int, Bool>([1, 2], n => n > 1))
     val square: ([Int], (Int) -> Int) -> [Int] = map
-    printl(square([3], n => n * n))
+    print(square([3], n => n * n))
     val firstWord = first<String>
-    printl(firstWord(words))
+    print(firstWord(words))
 
     // An expected option takes the option off: `T` is `Int`, and the result is promoted.
     val maybe: Int? = first(numbers)
-    printl(maybe)
+    print(maybe)
     val slices = map([[1, 2], [3]], xs => xs[0..1])
-    printl(slices)
-    printl(map(numbers, n => (n, n > 2))[0])
+    print(slices)
+    print(map(numbers, n => (n, n > 2))[0])
 }

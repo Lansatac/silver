@@ -3,5 +3,5 @@ type S = :Int? | :String?
 
 def main(): Unit {
     val x: S = None
-    printl(x == x)
+    print(x == x)
 }

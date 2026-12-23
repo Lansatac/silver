@@ -32,8 +32,8 @@ def row6(c: Bool): Unit {
     val besideOnce = same(id(None), t)
     val chosen = ov6(None)
     val chosenOnce = ov6(id(None))
-    printl("None: {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("None: {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 // an empty array
@@ -54,8 +54,8 @@ def row7(c: Bool): Unit {
     val besideOnce = same(id([]), t)
     val chosen = ov7([])
     val chosenOnce = ov7(id([]))
-    printl("[]: {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("[]: {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 // an empty dictionary
@@ -76,8 +76,8 @@ def row8(c: Bool): Unit {
     val besideOnce = same(id([:]), t)
     val chosen = ov8([:])
     val chosenOnce = ov8(id([:]))
-    printl("[:]: {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("[:]: {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 // a bare Error
@@ -98,8 +98,8 @@ def row9(c: Bool): Unit {
     val besideOnce = same(id(Error("x")), t)
     val chosen = ov9(Error("x"))
     val chosenOnce = ov9(id(Error("x")))
-    printl("Error('x'): {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("Error('x'): {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 // a lambda
@@ -120,8 +120,8 @@ def row10(c: Bool): Unit {
     val besideOnce = same(id(x => x + 1), t)
     val chosen = ov10(x => x + 1)
     val chosenOnce = ov10(id(x => x + 1))
-    printl("x => x + 1: {t(20)} {direct(20)} {once(20)} {twice(20)} {boxed.items.length()}")
-    printl("  {taken(20)} {takenOnce(20)} {received(20)} {beside(20)} {besideOnce(20)} {chosen} {chosenOnce}")
+    print("x => x + 1: {t(20)} {direct(20)} {once(20)} {twice(20)} {boxed.items.length()}")
+    print("  {taken(20)} {takenOnce(20)} {received(20)} {beside(20)} {besideOnce(20)} {chosen} {chosenOnce}")
 }
 
 def main(): Unit {

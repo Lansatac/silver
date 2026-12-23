@@ -7,7 +7,7 @@ def c(): H2 ! Oops => Error(Oops(3))
 def f(): H2 ! Oops => 6
 
 def main(): Unit {
-    printl(b())
-    printl(c())
-    printl(f())
+    print(b())
+    print(c())
+    print(f())
 }

@@ -10,7 +10,7 @@ val bump = () => counter.update(n => n + 1)
 
 bump()
 bump()
-printl(counter.get())      // 2
+print(counter.get())      // 2
 ```
 
 `Ref` is in `std.ref` and isn't imported by default, so sharing shows in a module's imports and in the types that use it.
@@ -38,8 +38,8 @@ A value read with `get` is a value like any other. Replacing the cell's contents
 val names = Ref(["a"])
 val before = names.get()
 names.update(all => all ~ ["b"])
-printl(before)             // [a]
-printl(names.get())        // [a, b]
+print(before)             // [a]
+print(names.get())        // [a, b]
 ```
 
 ### `update`

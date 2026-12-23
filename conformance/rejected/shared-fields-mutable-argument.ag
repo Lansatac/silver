@@ -8,5 +8,5 @@ def grow(mutable x: Float): Unit {
 def main(): Unit {
     mutable val p: Planet = Earth
     grow(&p.mass)
-    printl(p)
+    print(p)
 }

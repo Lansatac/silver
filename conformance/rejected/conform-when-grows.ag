@@ -9,5 +9,5 @@ conform<S, T> G<S>: Json when S: Range<T>, T: Json
 def encode<T: Json>(item: T): String => toJson(item)
 
 def main(): Unit {
-    printl(encode(G(G(1))))
+    print(encode(G(G(1))))
 }

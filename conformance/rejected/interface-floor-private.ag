@@ -14,5 +14,5 @@ conform Steps: Range<Int>
 def countdown(from: Int): Range<Int> => Steps(from)
 
 def main(): Unit {
-    printl(countdown(2))
+    print(countdown(2))
 }

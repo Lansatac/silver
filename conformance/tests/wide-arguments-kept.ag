@@ -23,18 +23,18 @@ def boxed(x: W): W? => Some(x)
 
 def main(): Unit {
     val r = Ref(w(1))
-    printl("1 {peek(r.get(), r)} {r.get().a}")
+    print("1 {peek(r.get(), r)} {r.get().a}")
     r.set(w(1))
-    printl("2 {through(peek, r.get(), r)} {r.get().a}")
-    printl("3 {changed(r.get(), r)} {r.get().a}")
+    print("2 {through(peek, r.get(), r)} {r.get().a}")
+    print("3 {changed(r.get(), r)} {r.get().a}")
 
     mutable val local = w(5)
     val g = (x: W) => x.a + local.a
     local.a = 6
-    printl("4 {g(local)} {local.a}")
+    print("4 {g(local)} {local.a}")
     val h: (W) -> Int = g
     local = w(9)
-    printl("5 {h(local)}")
+    print("5 {h(local)}")
 
     mutable val held = w(1)
     val returned = same(held)
@@ -43,11 +43,11 @@ def main(): Unit {
     val option = boxed(held)
     held.a = 100
     held = w(200)
-    printl("6 {returned.a} {list[0].a} {list[1].b} {closure()} {option?.a ?? 0} {held.a}")
+    print("6 {returned.a} {list[0].a} {list[1].b} {closure()} {option?.a ?? 0} {held.a}")
 
     mutable val xs = [w(1), w(2)]
     for x in xs {
         xs[0] = w(9)
-        printl("7 {x.a} {same(x).a}")
+        print("7 {x.a} {same(x).a}")
     }
 }

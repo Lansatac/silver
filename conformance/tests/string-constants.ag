@@ -16,23 +16,23 @@ val same: Bool = name == "silver"
 val differ: Bool = nul != "a\0c"
 
 def main(): Unit {
-    printl(name)
-    printl(framed)
-    printl(empty == "")
-    printl(nul == "a\0" ~ "b")
-    printl(name ~ framed)
+    print(name)
+    print(framed)
+    print(empty == "")
+    print(nul == "a\0" ~ "b")
+    print(name ~ framed)
 
-    printl(less)
-    printl(notLess)
-    printl(prefix)
-    printl(shorter)
-    printl(atMost)
-    printl(atLeast)
-    printl(greater)
-    printl(same)
-    printl(differ)
+    print(less)
+    print(notLess)
+    print(prefix)
+    print(shorter)
+    print(atMost)
+    print(atLeast)
+    print(greater)
+    print(same)
+    print(differ)
 
     // A constant and the same operation at runtime agree
-    printl(greater == ("é" > "z"))
-    printl(name == first ~ second)
+    print(greater == ("é" > "z"))
+    print(name == first ~ second)
 }

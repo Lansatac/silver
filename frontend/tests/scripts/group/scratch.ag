@@ -1,7 +1,7 @@
 import std.math
 
 def main(): Unit {
-    printl(pow(2, 3))
+    print(pow(2, 3))
 }
 
 test "std alone" => expect(pow(3, 2) == 9)

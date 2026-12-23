@@ -4,38 +4,38 @@
 type Bag(items: [Int]?)
 
 def noisy(v: [Int]?): [Int]? {
-    printl("evaluated")
+    print("evaluated")
     v
 }
 
 def change(mutable items: [Int], seen: [Int]?): Unit {
     items[0] = 100
-    printl(seen)
+    print(seen)
 }
 
 def changeIn(mutable items: [Int], seen: Bag): Unit {
     items[0] = 100
-    printl(seen)
+    print(seen)
 }
 
 def main(): Unit {
     mutable val none: [Int]? = None
     none?&.change(noisy(none))
-    printl(none)
+    print(none)
 
     mutable val xs: [Int]? = [1, 2]
     xs?&.change(noisy(xs))
-    printl(xs)
+    print(xs)
 
     mutable val ys: [Int]? = [1, 2]
     ys?&.change(ys)
-    printl(ys)
+    print(ys)
 
     mutable val bag = Bag([1, 2])
     bag.items?&.change(bag.items)
-    printl(bag)
+    print(bag)
 
     mutable val whole = Bag([1, 2])
     whole.items?&.changeIn(whole)
-    printl(whole)
+    print(whole)
 }

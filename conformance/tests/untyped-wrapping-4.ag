@@ -32,10 +32,10 @@ def row16(c: Bool): Unit {
     val besideOnce = same(id(if c => 1 else 2), t)
     val chosen = ov16(if c => 1 else 2)
     val chosenOnce = ov16(id(if c => 1 else 2))
-    printl("if c => 1 else 2: {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("if c => 1 else 2: {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
     val alone = if c => 1 else 2
-    printl("  alone {alone}")
+    print("  alone {alone}")
 }
 
 // a generic call of an empty array
@@ -56,8 +56,8 @@ def row17(c: Bool): Unit {
     val besideOnce = same(id(Box([])), t)
     val chosen = ov17(Box([]))
     val chosenOnce = ov17(id(Box([])))
-    printl("Box([]): {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("Box([]): {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 // a generic call nothing reaches
@@ -78,8 +78,8 @@ def row18(c: Bool): Unit {
     val besideOnce = same(id(none()), t)
     val chosen = ov18(none())
     val chosenOnce = ov18(id(none()))
-    printl("none(): {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("none(): {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
 // a generic call of literals
@@ -100,10 +100,10 @@ def row19(c: Bool): Unit {
     val besideOnce = same(id(opt(1, None)), t)
     val chosen = ov19(opt(1, None))
     val chosenOnce = ov19(id(opt(1, None)))
-    printl("opt(1, None): {t} {direct} {once} {twice} {boxed}")
-    printl("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
+    print("opt(1, None): {t} {direct} {once} {twice} {boxed}")
+    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
     val alone = opt(1, None)
-    printl("  alone {alone}")
+    print("  alone {alone}")
 }
 
 def main(): Unit {

@@ -1,4 +1,4 @@
 def main(args: [String]): Unit {
-    printl(args[0])
-    printl(args[1])
+    print(args[0])
+    print(args[1])
 }

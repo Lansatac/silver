@@ -16,8 +16,8 @@ intrinsic def recover<T>(work: () -> T): T ! Panic
 def main(): Unit ! IoError {
     while val line = read()? {
         match recover(() => run(line)) {
-            Ok(output) => printl(output)
-            Error(bug) => printl("internal error at {bug.location}: {bug.message}")
+            Ok(output) => print(output)
+            Error(bug) => print("internal error at {bug.location}: {bug.message}")
         }
     }
 }
@@ -31,7 +31,7 @@ A panic is for a bug, and a bug in one command shouldn't have to end a shell, a 
 
 ```silver
 for command in ["ok", "index", "ok"] {
-    printl("{command}: {run(command)}")       // the second command indexes out of range
+    print("{command}: {run(command)}")       // the second command indexes out of range
 }
 ```
 

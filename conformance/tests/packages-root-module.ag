@@ -4,7 +4,7 @@ import cards
 
 def main(): Unit {
     val c = Card(12, "hearts")
-    printl(describe(c))
-    printl(cards.describe(cards.Card(1, "spades")))
-    printl(deckSize())
+    print(describe(c))
+    print(cards.describe(cards.Card(1, "spades")))
+    print(deckSize())
 }

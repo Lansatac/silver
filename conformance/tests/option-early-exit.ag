@@ -11,12 +11,12 @@ def g(x: Int?): Int {
 }
 def h(x: Int?): Int => if val y = x { return y } else 7
 def main(): Unit {
-    printl(f(true))
-    printl(f(false))
-    printl(g(1))
-    printl(g(None))
-    printl(h(1))
-    printl(h(None))
+    print(f(true))
+    print(f(false))
+    print(g(1))
+    print(g(None))
+    print(h(1))
+    print(h(None))
     mainTwo()
 }
 def viaCoalesce(x: Int?, y: Int?): Int? {
@@ -29,10 +29,10 @@ def viaLet(c: Bool): String? {
     "{s}!"
 }
 def mainTwo(): Unit {
-    printl(viaCoalesce(1, 2))
-    printl(viaCoalesce(None, 2))
-    printl(viaCoalesce(None, None))
-    printl(viaLet(true))
-    printl(viaLet(false))
-    printl("{viaLet(true) ?? "none"} {1 + (Some(2) ?? 0)}")
+    print(viaCoalesce(1, 2))
+    print(viaCoalesce(None, 2))
+    print(viaCoalesce(None, None))
+    print(viaLet(true))
+    print(viaLet(false))
+    print("{viaLet(true) ?? "none"} {1 + (Some(2) ?? 0)}")
 }

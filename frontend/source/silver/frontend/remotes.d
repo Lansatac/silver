@@ -110,7 +110,7 @@ struct Scene
         auto at = buildPath(directory, name);
         mkdirRecurse(at);
         write(buildPath(at, "silver.toml"), "name = \"app\"\nuses = [" ~ uses.joinQuoted ~ "]\n" ~ entries);
-        write(buildPath(at, "main.ag"), "module app.main\n\n" ~ imports ~ "\ndef main(): Unit {\n    printl(" ~ printed
+        write(buildPath(at, "main.ag"), "module app.main\n\n" ~ imports ~ "\ndef main(): Unit {\n    print(" ~ printed
             ~ ")\n}\n\ntest \"a remote package\" => expect(" ~ printed ~ " != \"\")\n");
         return at;
     }
@@ -306,7 +306,7 @@ unittest
     auto lockedNow = lockOf(app);
     write(buildPath(app, "silver.toml"), "name = \"app\"\nuses = [\"deck\"]\n" ~ entry("deck", deck, "tag = \"v2\"\n")
         ~ entry("cardgames.cards", games, "path = \"cards\"\nbranch = \"main\"\n"));
-    write(buildPath(app, "main.ag"), "module app.main\n\n" ~ importDeck ~ "\ndef main(): Unit {\n    printl(deckName())\n}\n");
+    write(buildPath(app, "main.ag"), "module app.main\n\n" ~ importDeck ~ "\ndef main(): Unit {\n    print(deckName())\n}\n");
     expectRan(scene.silver(["main.ag"], app), "v1 moved\n");
     assert(lockOf(app) == lockedNow, lockOf(app));
 
@@ -405,7 +405,7 @@ unittest
     write(buildPath(withTools, "silver.toml"), "name = \"withtools\"\nuses = [\"deck\"]\n" ~ entry("deck", deck,
         "tag = \"v1\"\n") ~ "\n[[package]]\npath = \"../tools\"\n");
     write(buildPath(withTools, "main.ag"), "module withtools.main\n\n" ~ importDeck ~ "\ndef main(): Unit {\n"
-        ~ "    printl(deckName())\n}\n");
+        ~ "    print(deckName())\n}\n");
     expectRan(scene.silver(["run"], withTools), "v1\n");
     auto toolsLock = locked("deck", "../deck.git", "tag = \"v1\"\n", v1, deckHash) ~ "\n"
         ~ locked("deck", deckUrl, "tag = \"v1\"\n", v1, deckHash) ~ "\n"

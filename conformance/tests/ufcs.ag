@@ -17,7 +17,7 @@ def sum(xs: [Int]): Int {
 }
 
 def noted(text: String, value: Int): Int {
-    printl(text)
+    print(text)
     return value
 }
 
@@ -27,38 +27,40 @@ def take(p: Point, mutable by: Int): Int {
 }
 
 def main(): Unit {
-    printl((3).double())
-    printl(Point(1, 2).plus(3))
-    printl(Point(1, 2).plus(3).plus(1).x)
+    print((3).double())
+    print(Point(1, 2).plus(3))
+    print(Point(1, 2).plus(3).plus(1).x)
 
     val xs = [1, 2, 3]
-    printl(xs.length())
-    printl(xs.sum())
+    print(xs.length())
+    print(xs.sum())
 
     // A field comes before a function of the same name.
     val b = Box(7, double)
-    printl(b.size)
-    printl(b.scale(4))
+    print(b.size)
+    print(b.scale(4))
 
-    "hi".printl()
-    Point(1, 2).printl()
+    "hi".print()
+    Point(1, 2).print()
 
     // The receiver is evaluated before the arguments.
-    printl(noted("receiver", 1).add(noted("argument", 2)))
+    print(noted("receiver", 1).add(noted("argument", 2)))
 
     mutable val amount = 1
-    printl(Point(0, 0).take(&amount))
-    printl(amount)
+    print(Point(0, 0).take(&amount))
+    print(amount)
 
     // Only module-level functions are candidates, so a local doesn't get in the way.
-    val print = 5
-    print.printl()
+    {
+        val print = 5
+        print.print()
+    }
 
     val r = Point(1, 1)
         .plus(1)
         .plus(2)
-    printl(r)
+    print(r)
 
-    printl((4.0).sqrt())
-    (3).printl()
+    print((4.0).sqrt())
+    (3).print()
 }

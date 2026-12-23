@@ -1,5 +1,5 @@
 // A pattern every value matches tests nothing.
 def main(): Unit {
     val o: Int? = 3
-    printl(o is _)
+    print(o is _)
 }

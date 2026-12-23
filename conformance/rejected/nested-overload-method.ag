@@ -2,5 +2,5 @@
 def main(): Unit {
     def f(x: Int): String => "int"
     def f(x: String): String => "string"
-    printl(1.f())
+    print(1.f())
 }

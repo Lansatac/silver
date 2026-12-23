@@ -2,15 +2,15 @@
 import lang.file
 
 def main(): Unit ! IoError {
-    printl(exists("log.txt"))
+    print(exists("log.txt"))
     appendFile("log.txt", "first\n")?
-    printl(exists("log.txt"))
+    print(exists("log.txt"))
     appendFile("log.txt", "second\r\n")?
     appendFile("log.txt", "")?
     appendFile("log.txt", "third")?
-    printl(readFile("log.txt")? == "first\nsecond\r\nthird")
+    print(readFile("log.txt")? == "first\nsecond\r\nthird")
 
     writeFile("log.txt", "again")?
     appendFile("log.txt", "!")?
-    printl(readFile("log.txt")?)
+    print(readFile("log.txt")?)
 }

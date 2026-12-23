@@ -6,5 +6,5 @@ def describe(x: Int?): Int => match x {
 }
 
 def main(): Unit {
-    printl(describe(None))
+    print(describe(None))
 }

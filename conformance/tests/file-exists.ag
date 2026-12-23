@@ -2,21 +2,21 @@
 import lang.file
 
 def main(): Unit ! IoError {
-    printl(exists("here.txt"))
+    print(exists("here.txt"))
     writeFile("here.txt", "")?
-    printl(exists("here.txt"))
-    printl(exists("."))
-    printl(exists("./here.txt"))
-    printl(exists("missing"))
-    printl(exists("missing/here.txt"))
-    printl(exists(""))
+    print(exists("here.txt"))
+    print(exists("."))
+    print(exists("./here.txt"))
+    print(exists("missing"))
+    print(exists("missing/here.txt"))
+    print(exists(""))
     // Cut short at the NUL, the path would name a file that's there.
     writeFile("a", "")?
-    printl(exists("a\u{0}b"))
-    printl(exists("here.txt/"))
-    printl(exists("./"))
-    printl(isError(writeFile("missing/here.txt", "x")))
-    printl(exists("missing"))
+    print(exists("a\u{0}b"))
+    print(exists("here.txt/"))
+    print(exists("./"))
+    print(isError(writeFile("missing/here.txt", "x")))
+    print(exists("missing"))
 }
 
 def isError(result: Unit ! WriteFailed): Bool => match result {

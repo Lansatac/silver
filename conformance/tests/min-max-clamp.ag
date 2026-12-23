@@ -10,16 +10,16 @@ def compare(a: Rank, b: Rank): Ordering => derivedCompare(a, b)
 conform Rank: Ord
 
 def main(): Unit {
-    printl(max(Jack, Ace))
-    printl(min(Ace, Two))
-    printl(clamp(Jack, Two, Jack))
+    print(max(Jack, Ace))
+    print(min(Ace, Two))
+    print(clamp(Jack, Two, Jack))
 
     // Of two that compare Equal, the first.
     val ann = Person("Ann", 30)
     val bob = Person("Bob", 30)
-    printl(min(ann, bob).name)
-    printl(max(ann, bob).name)
-    printl(min(bob, ann).name)
-    printl(max(bob, ann).name)
-    printl(clamp(bob, ann, ann).name)
+    print(min(ann, bob).name)
+    print(max(ann, bob).name)
+    print(min(bob, ann).name)
+    print(max(bob, ann).name)
+    print(clamp(bob, ann, ann).name)
 }

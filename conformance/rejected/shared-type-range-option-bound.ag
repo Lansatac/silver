@@ -6,5 +6,5 @@ def main(): Unit {
     val small: UInt8 = 4
     val c = n > 2
     val a = n..None
-    printl(a)
+    print(a)
 }

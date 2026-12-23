@@ -8,5 +8,5 @@ def main(): Unit {
     val small: UInt8 = 4
     val c = n > 2
     val a = [chk(2.5, x => onlyInt(x)), chk(1.5, z => true)]
-    printl(a)
+    print(a)
 }

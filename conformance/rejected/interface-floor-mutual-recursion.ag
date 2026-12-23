@@ -16,5 +16,5 @@ def ping(n: Int): Range<Int> => if n == 0 => [0] else pong(n - 1)
 def pong(n: Int): Range<Int> => ping(n)
 
 def main(): Unit {
-    printl(ping(2))
+    print(ping(2))
 }

@@ -6,5 +6,5 @@ def scaled(c: Counter, by: Int): Counter => Counter(c.value * by)
 
 def main(): Unit {
     val c = Counter(1)
-    printl((c.scaled)(2))
+    print((c.scaled)(2))
 }

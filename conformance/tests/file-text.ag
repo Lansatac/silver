@@ -5,24 +5,24 @@ import lang.file
 def main(): Unit ! IoError {
     writeFile("notes.txt", "one\r\ntwo\nthree")?
     val text = readFile("notes.txt")?
-    printl(text == "one\r\ntwo\nthree")
-    printl(length(bytes(text)))
+    print(text == "one\r\ntwo\nthree")
+    print(length(bytes(text)))
 
     writeFile("notes.txt", "short")?
-    printl(readFile("notes.txt")?)
+    print(readFile("notes.txt")?)
 
     writeFile("empty.txt", "")?
-    printl(readFile("empty.txt") == Ok(""))
-    printl(readBytes("empty.txt")?)
+    print(readFile("empty.txt") == Ok(""))
+    print(readBytes("empty.txt")?)
 
     writeFile("caf\u{e9} \u{1f600}.txt", "na\u{ef}ve")?
-    printl(readFile("caf\u{e9} \u{1f600}.txt")?)
-    printl(exists("caf\u{e9} \u{1f600}.txt"))
-    printl(exists("cafe \u{1f600}.txt"))
+    print(readFile("caf\u{e9} \u{1f600}.txt")?)
+    print(exists("caf\u{e9} \u{1f600}.txt"))
+    print(exists("cafe \u{1f600}.txt"))
 
     // A byte-order mark, a lone \r and 0x1A are text like any other, and kept.
     writeBytes("marked.txt", [0xEF, 0xBB, 0xBF, 0x68, 0x0D, 0x69, 0x1A, 0x21])?
     val marked = readFile("marked.txt")?
-    printl(marked == "\u{feff}h\ri\u{1a}!")
-    printl(bytes(marked))
+    print(marked == "\u{feff}h\ri\u{1a}!")
+    print(bytes(marked))
 }

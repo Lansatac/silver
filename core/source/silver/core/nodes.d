@@ -196,8 +196,8 @@ struct ForeignCall
     Expr[] args;
 }
 
-/// A call to an `intrinsic def`, an operation each backend implements itself. `print` and
-/// `printl` take a String: lowering formats the value first.
+/// A call to an `intrinsic def`, an operation each backend implements itself. `write` and
+/// `print` take a String: lowering formats the value first.
 struct IntrinsicCall
 {
     Intrinsic intrinsic;

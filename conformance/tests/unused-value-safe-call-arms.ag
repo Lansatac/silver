@@ -2,18 +2,18 @@
 // `if`, a `match` or a block in the middle of a block, as it can at the end of a Unit block.
 type S(n: Int, u: Unit)
 
-def f(s: S): Unit => printl("f {s.n}")
+def f(s: S): Unit => print("f {s.n}")
 
 def run(o: S?, c: Bool): Unit {
-    if c => o?.f() else printl("else")
+    if c => o?.f() else print("else")
     if c => o?.f() else o?.f()
     { o?.f() }
     match c {
         true => o?.f()
-        false => printl("false")
+        false => print("false")
     }
-    if c => o?.u else printl("else")
-    printl("end")
+    if c => o?.u else print("else")
+    print("end")
 }
 
 def main(): Unit {

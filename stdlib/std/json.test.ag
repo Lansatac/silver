@@ -158,37 +158,45 @@ test "typed accessors" {
     expect(doc["missing"].asString() == None)
 }
 
-test "write is compact and escapes what JSON needs" {
+test "toJson has no spaces and escapes what JSON needs" {
     val members: [String: Json] = ["b": [1, 2.5, true, Null], "a": "x"]
-    expect(write(members) == Ok("\{\"b\":[1,2.5,true,null],\"a\":\"x\"}"))
-    expect(write("say \"hi\"\\ \n\t\u{1}\u{1f}") == Ok("\"say \\\"hi\\\"\\\\ \\n\\t\\u0001\\u001f\""))
-    expect(write("caf\u{e9} / \u{1f600}") == Ok("\"caf\u{e9} / \u{1f600}\""))
+    expect(toJson(members) == Ok("\{\"b\":[1,2.5,true,null],\"a\":\"x\"}"))
+    expect(toJson("say \"hi\"\\ \n\t\u{1}\u{1f}") == Ok("\"say \\\"hi\\\"\\\\ \\n\\t\\u0001\\u001f\""))
+    expect(toJson("caf\u{e9} / \u{1f600}") == Ok("\"caf\u{e9} / \u{1f600}\""))
     val key: [String: Json] = ["a\"b": 1]
-    expect(write(key) == Ok("\{\"a\\\"b\":1}"))
+    expect(toJson(key) == Ok("\{\"a\\\"b\":1}"))
 }
 
 test "a Float is written so that it reads back as the same Float" {
-    expect(write(1.0) == Ok("1.0"))
-    expect(write(0.1 + 0.2) == Ok("0.30000000000000004"))
-    expect(write(1e300) == Ok("1e300"))
-    expect(write(5e-324) == Ok("5e-324"))
-    expect(parse(write(1.0)!) == Ok(1.0))
+    expect(toJson(1.0) == Ok("1.0"))
+    expect(toJson(0.1 + 0.2) == Ok("0.30000000000000004"))
+    expect(toJson(1e300) == Ok("1e300"))
+    expect(toJson(5e-324) == Ok("5e-324"))
+    expect(parse(toJson(1.0)!) == Ok(1.0))
 }
 
-test "NaN and the infinities aren't JSON, and write says where they are" {
+test "NaN and the infinities aren't JSON, and toJson says where they are" {
     val zero = 0.0
     val inner: [String: Json] = ["x/y": [1.0, 1.0 / zero]]
     val outer: [String: Json] = ["a": inner]
-    expect(write(1.0 / zero) == Error(NotFinite(1.0 / zero, "")))
-    expect(write(outer) == Error(NotFinite(1.0 / zero, "/a/x~1y/1")))
-    expect(pretty([-1.0 / zero]) == Error(NotFinite(-1.0 / zero, "/0")))
+    expect(toJson(1.0 / zero) == Error(NotFinite(1.0 / zero, "")))
+    expect(toJson(outer) == Error(NotFinite(1.0 / zero, "/a/x~1y/1")))
+    expect(toJson([-1.0 / zero], Pretty) == Error(NotFinite(-1.0 / zero, "/0")))
     val nan: Json = zero / zero
     expect(String(nan) == "nan")
 }
 
-test "pretty indents by two spaces and keeps an array of scalars on one line" {
+test "the Compact layout is what toJson gives without one" {
+    val members: [String: Json] = ["b": [1, 2.5, true, Null], "a": ["c": "x"]]
+    expect(toJson(members, Compact) == Ok("\{\"b\":[1,2.5,true,null],\"a\":\{\"c\":\"x\"}}"))
+    expect(toJson(members) == toJson(members, Compact))
+    val bad: Json = [1.0 / 0.0]
+    expect(toJson(bad) == toJson(bad, Compact))
+}
+
+test "the Pretty layout indents by two spaces and keeps an array of scalars on one line" {
     val doc = parse("\{\"a\": [1, \"x\", null], \"b\": \{\"c\": [[1], []]}, \"d\": \{}, \"e\": []}")!
-    expect(pretty(doc) == Ok("\{\n  \"a\": [1, \"x\", null],\n  \"b\": \{\n    \"c\": [\n      [1],\n      []\n    ]\n  },\n  \"d\": \{},\n  \"e\": []\n}"))
+    expect(toJson(doc, Pretty) == Ok("\{\n  \"a\": [1, \"x\", null],\n  \"b\": \{\n    \"c\": [\n      [1],\n      []\n    ]\n  },\n  \"d\": \{},\n  \"e\": []\n}"))
 }
 
 test "printing a Json value shows its compact text" {
@@ -196,9 +204,10 @@ test "printing a Json value shows its compact text" {
     expect(String(doc) == "\{\"a\":[1,2.0,\"q\\\"\"]}")
 }
 
-test "write and parse round-trip" {
+test "toJson and parse round-trip, in either layout" {
     val text = "\{\"name\":\"x\\ny\",\"n\":-12,\"f\":[0.1,1.0,1e-7,-0.0,1.7976931348623157e308],\"t\":true,\"z\":null,\"o\":\{\"\":[]}}"
     val doc = parse(text)!
-    expect(write(doc) == Ok(text))
-    expect(parse(pretty(doc)!) == Ok(doc))
+    expect(toJson(doc) == Ok(text))
+    expect(toJson(doc, Compact) == Ok(text))
+    expect(parse(toJson(doc, Pretty)!) == Ok(doc))
 }

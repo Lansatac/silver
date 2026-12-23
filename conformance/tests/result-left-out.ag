@@ -3,30 +3,30 @@
 
 def main() {
     greet()
-    printl(greeting())
-    printl(twice(21))
-    printl(third())
-    printl(id(7))
-    printl(id("seven"))
-    printl(pair(1.5))
-    printl(show(1))
-    printl(show("a"))
-    printl(apply(twice, 4))
+    print(greeting())
+    print(twice(21))
+    print(third())
+    print(id(7))
+    print(id("seven"))
+    print(pair(1.5))
+    print(show(1))
+    print(show("a"))
+    print(apply(twice, 4))
     val f = twice
-    printl(f(5))
+    print(f(5))
     val g: (String) -> String = show
-    printl(g("b"))
-    printl(maybe(true))
-    printl(maybe(false))
-    printl(sum((3, 4)))
-    printl(block())
-    printl(total(2) ?? -1)
-    printl(total(-2) ?? -1)
+    print(g("b"))
+    print(maybe(true))
+    print(maybe(false))
+    print(sum((3, 4)))
+    print(block())
+    print(total(2) ?? -1)
+    print(total(-2) ?? -1)
     nested()
 }
 
 def greet() {
-    printl("hi")
+    print("hi")
 }
 
 def greeting() => "bar"
@@ -57,12 +57,12 @@ def total(x: Int) => match doubled(x) {
 def nested() {
     def inc(x: Int) => x + 1
     def say(x: Int) {
-        printl(inc(x))
+        print(inc(x))
     }
     say(1)
     def deep() => {
         val y = inc(2)
         y * 3
     }
-    printl(deep())
+    print(deep())
 }

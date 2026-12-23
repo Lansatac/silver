@@ -2,5 +2,5 @@
 def fact(n: Int) => if n == 0 => 1 else n * fact(n - 1)
 
 def main() {
-    printl(fact(3))
+    print(fact(3))
 }

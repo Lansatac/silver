@@ -15,16 +15,16 @@ def failing(o: Int?): Int ! String {
 def small(): UInt8 => (return 2) * 1
 
 def main(): Unit {
-    printl(plus())
-    printl(shifted())
-    printl(coalesced())
-    printl(joined(1, [2]))
-    printl(fallback(None))
-    printl(fallback(Some(5)))
-    printl(negated())
-    printl(ordered())
-    printl(text())
-    printl(failing(None))
-    printl(failing(Some(8)))
-    printl(small())
+    print(plus())
+    print(shifted())
+    print(coalesced())
+    print(joined(1, [2]))
+    print(fallback(None))
+    print(fallback(Some(5)))
+    print(negated())
+    print(ordered())
+    print(text())
+    print(failing(None))
+    print(failing(Some(8)))
+    print(small())
 }

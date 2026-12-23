@@ -31,55 +31,55 @@ def listOf<T>(values: [T]): List<T> {
 
 def main(): Unit {
     val box = Box(1)
-    printl(box)
-    printl(box.value + 1)
-    printl(box == Box(1))
-    printl(box != Box(2))
-    printl(box with (value = 5))
-    printl(Box<UInt8>(255))
-    printl(Box(()))
-    printl(Box(Box("nested")))
-    printl(Box([1, 2]) == Box([1, 2]))
+    print(box)
+    print(box.value + 1)
+    print(box == Box(1))
+    print(box != Box(2))
+    print(box with (value = 5))
+    print(Box<UInt8>(255))
+    print(Box(()))
+    print(Box(Box("nested")))
+    print(Box([1, 2]) == Box([1, 2]))
 
     val pair = Pair("left", 2)
-    printl(pair)
-    printl(swap(pair))
-    printl(swap(pair).left * 3)
-    printl(pair with (right = 3) == Pair("left", 3))
+    print(pair)
+    print(swap(pair))
+    print(swap(pair).left * 3)
+    print(pair with (right = 3) == Pair("left", 3))
 
     val ok: Result<Int, String> = Good(1)
     val error: Result<Int, String> = Bad("bad")
-    printl(ok)
-    printl(error)
-    printl(unwrap(ok, 0) + unwrap(error, 10))
-    printl(ok == Good(1))
-    printl(error == Good(1))
+    print(ok)
+    print(error)
+    print(unwrap(ok, 0) + unwrap(error, 10))
+    print(ok == Good(1))
+    print(error == Good(1))
     val explicit: Result<String, Int> = Good<String>("written")
-    printl(explicit)
+    print(explicit)
     val member: Good<Bool> = Good(true)
-    printl(member.value)
+    print(member.value)
 
     val list = listOf(["a", "b", "c"])
-    printl(list)
-    printl(size(list))
-    printl(list == Cons("a", Cons("b", Cons("c", Nil))))
+    print(list)
+    print(size(list))
+    print(list == Cons("a", Cons("b", Cons("c", Nil))))
     val empty: List<Int> = Nil
-    printl(empty)
-    printl(size(empty))
+    print(empty)
+    print(size(empty))
     val built: List<Int?> = Cons(None, Cons(Some(2), Nil))
-    printl(built)
+    print(built)
 
     val tag = Tag<Int>
-    printl(tag)
-    printl(tag == Tag<Int>)
+    print(tag)
+    print(tag == Tag<Int>)
 
     val shapes: [Shape<Float>] = [Circle(1.5), Named(Box(2.0)), Nothing]
     for shape in shapes {
-        printl(match shape {
+        print(match shape {
             Circle(radius) => radius * 2.0
             Named(Box(value)) => value
             Nothing => 0.0
         })
     }
-    printl(shapes)
+    print(shapes)
 }

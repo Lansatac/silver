@@ -6,5 +6,5 @@ type H2 = :Oops | :Int
 def a(): H2 ! Oops => Oops(1)
 
 def main(): Unit {
-    printl(a())
+    print(a())
 }

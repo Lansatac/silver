@@ -42,40 +42,40 @@ def kind(key: String): String => match read(key) {
 }
 
 def main(): Unit {
-    printl(describe(5))
-    printl(describe(-1))
-    printl(describe(21))
-    printl(explain("k"))
-    printl(explain("q"))
-    printl(kind("k"))
-    printl(kind("q"))
+    print(describe(5))
+    print(describe(-1))
+    print(describe(21))
+    print(explain("k"))
+    print(explain("q"))
+    print(kind("k"))
+    print(kind("q"))
 
     // `??` drops the error, with the result types it has on an option.
-    printl(parse("1") ?? 0)
-    printl(parse("x") ?? 0)
-    printl(parse("x") ?? None)
-    printl(parse("1") ?? None)
-    printl(parse("x") ?? parse("1") ?? -1)
+    print(parse("1") ?? 0)
+    print(parse("x") ?? 0)
+    print(parse("x") ?? None)
+    print(parse("1") ?? None)
+    print(parse("x") ?? parse("1") ?? -1)
 
     // `if val` binds the value, or with `Error(p)`, the error.
     if val n = parse("1") {
-        printl("parsed {n}")
+        print("parsed {n}")
     }
     val fallback = if val n = parse("x") => n else -1
-    printl(fallback)
+    print(fallback)
     if read("q") is Error(reason) {
-        printl("failed: {reason}")
+        print("failed: {reason}")
     }
     if parse("x") is Error(BadDigit(at)) {
-        printl("at {at}")
+        print("at {at}")
     }
 
     // `?.` keeps the error.
-    printl(point(true)?.x)
-    printl(point(false)?.y)
+    print(point(true)?.x)
+    print(point(false)?.y)
 
     // `!` is the value when there is one.
-    printl(factorial(5)!)
+    print(factorial(5)!)
     val maybe: Int? = 3
-    printl(maybe! + 1)
+    print(maybe! + 1)
 }

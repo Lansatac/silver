@@ -4,5 +4,5 @@ type Seq(items: [Int])
 
 def main(): Unit {
     val s: Seq = [1, 2].seq()
-    printl(s)
+    print(s)
 }

@@ -7,5 +7,5 @@ def describe(planet: Earth): String => match planet {
 }
 
 def main(): Unit {
-    printl(describe(Earth))
+    print(describe(Earth))
 }

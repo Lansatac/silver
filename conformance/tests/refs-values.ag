@@ -13,29 +13,29 @@ def main(): Unit {
     val names = Ref(["a"])
     val before = names.get()
     names.update(all => all ~ ["b"])
-    printl(before)
-    printl(names.get())
+    print(before)
+    print(names.get())
 
     mutable val taken = names.get()
     taken ~= ["c"]
-    printl(names.get())
-    printl(taken)
+    print(names.get())
+    print(taken)
 
     val next = counterFrom(5)
     _ = next()
-    printl(next())
+    print(next())
     val other = counterFrom(0)
-    printl(other())
-    printl(next())
+    print(other())
+    print(next())
 
     val log = Ref("")
     for i in 0..3 {
         log.update(text => text ~ "{i};")
     }
-    printl(log.get())
+    print(log.get())
 
     val unit = Ref(())
     unit.update(u => u)
     unit.set(())
-    printl(unit.get())
+    print(unit.get())
 }

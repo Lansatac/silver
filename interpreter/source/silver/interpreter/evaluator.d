@@ -1399,10 +1399,10 @@ final class Evaluator
         if (jump.has!Jump) return jump;
         final switch (call.intrinsic)
         {
-            case Intrinsic.print:
+            case Intrinsic.write:
                 write(args[0].as!string);
                 return Value(Unit());
-            case Intrinsic.printl:
+            case Intrinsic.print:
                 write(args[0].as!string, true);
                 return Value(Unit());
             case Intrinsic.eprint:

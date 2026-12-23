@@ -1,4 +1,4 @@
 def main(): Unit {
     val n: Int8 = 127
-    printl(n + 1)
+    print(n + 1)
 }

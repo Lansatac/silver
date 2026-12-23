@@ -2,6 +2,6 @@
 def main(): Unit {
     val xs = [1, 2, 3]
     val r = 2..1
-    printl(length(r))
-    printl(xs[r])
+    print(length(r))
+    print(xs[r])
 }

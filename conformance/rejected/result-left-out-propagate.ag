@@ -3,5 +3,5 @@ type Missing(name: String)
 def find(name: String): Int ! Missing => Error(Missing(name))
 
 def main() {
-    printl(find("x")?)
+    print(find("x")?)
 }

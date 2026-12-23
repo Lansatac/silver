@@ -1,4 +1,4 @@
 def main(): Unit {
-    printl(r"""text
+    print(r"""text
     """)
 }

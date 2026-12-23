@@ -15,5 +15,5 @@ conform<R, T> Filtered<R, T>: Range<T> when R: Range<T>
 def walk(n: Int): Range<Int> => if n == 0 => [0] else walk(n - 1)
 
 def main(): Unit {
-    printl(walk(2))
+    print(walk(2))
 }

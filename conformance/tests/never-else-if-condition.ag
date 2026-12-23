@@ -8,7 +8,7 @@ def braced(k: Bool): Int => if k => return 2 else { if todo() => "x" else "y" }
 def returned(k: Bool): String => run(() => { if k { return "3" } else if todo() { 3 } else { 4 } })
 
 def main(): Unit {
-    printl(chained(true))
-    printl(braced(true))
-    printl(returned(true))
+    print(chained(true))
+    print(braced(true))
+    print(returned(true))
 }

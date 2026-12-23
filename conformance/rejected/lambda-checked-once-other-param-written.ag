@@ -5,5 +5,5 @@ def fold<T, A>(xs: [T], seed: A, f: (A, T) -> A): A => seed
 def lookup(x: Int): Int? => Some(x)
 
 def main(): Unit {
-    printl(fold([1, 2], 0, (a, x: Int) => lookup(x)))
+    print(fold([1, 2], 0, (a, x: Int) => lookup(x)))
 }

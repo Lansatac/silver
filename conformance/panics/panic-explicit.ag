@@ -6,7 +6,7 @@ def pick(c: Color): Int => match c {
 }
 
 def main(): Unit {
-    printl(pick(Red))
+    print(pick(Red))
     val x: Int = pick(Green)
-    printl(x)
+    print(x)
 }

@@ -1,7 +1,7 @@
 def print(value: Int): Int => value * 2
 
 def main(): Unit {
-    lang.printl(print(4))
-    lang.print("done")
-    printl("")
+    lang.print(print(4))
+    lang.write("done")
+    print("")
 }

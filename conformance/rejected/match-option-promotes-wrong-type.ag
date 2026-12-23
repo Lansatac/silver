@@ -4,5 +4,5 @@ type Other = Left | Right
 
 def main(): Unit {
     val s: Suit? = Heart
-    printl(s is Left)
+    print(s is Left)
 }

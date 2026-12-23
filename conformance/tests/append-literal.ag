@@ -3,7 +3,7 @@
 type Holder(items: [Int])
 
 def note(label: String, value: Int): Int {
-    printl("eval " ~ label)
+    print("eval " ~ label)
     value
 }
 
@@ -17,13 +17,13 @@ def main(): Unit {
     xs ~= [xs[0]]
     xs ~= [length(xs)]
     xs ~= [xs[0], xs[1], length(xs)]
-    printl(xs)
+    print(xs)
 
     // Order of evaluation.
     mutable val order: [Int] = []
     order ~= [note("a", 1), note("b", 2), note("c", 3)]
     order ~= [note("d", 4)]
-    printl(order)
+    print(order)
 
     // Another name for the array does not see the append, and appending to it after copies.
     mutable val base = [1, 2]
@@ -31,44 +31,44 @@ def main(): Unit {
     base ~= [3]
     mutable val other = kept
     other ~= [4]
-    printl(kept)
-    printl(base)
-    printl(other)
+    print(kept)
+    print(base)
+    print(other)
 
     // Empty literals, and the first append onto an empty array.
     mutable val empty: [Int] = []
     empty ~= []
-    printl(length(empty))
+    print(length(empty))
     empty ~= [1]
     empty ~= []
-    printl(empty)
+    print(empty)
 
     // Mutable parameters and fields as the target.
     mutable val viaParam: [Int] = []
     grow(&viaParam, 7)
     grow(&viaParam, 8)
-    printl(viaParam)
+    print(viaParam)
     mutable val holder = Holder([])
     holder.items ~= [length(holder.items), 5]
     holder.items ~= [holder.items[0] + 100]
-    printl(holder)
+    print(holder)
 
     // Nested arrays, and elements that are promoted to the array's element type.
     mutable val nested: [[Int]] = []
     nested ~= [[1]]
     nested ~= [nested[0], []]
-    printl(nested)
+    print(nested)
     mutable val options: [Int?] = []
     options ~= [3]
     options ~= [None, 4]
-    printl(options)
+    print(options)
     mutable val bytes: [UInt8] = []
     bytes ~= [1, 2]
     bytes ~= [bytes[0] + 250]
-    printl(bytes)
+    print(bytes)
     mutable val wide: [Int64] = []
     wide ~= [1, 2]
-    printl(wide)
+    print(wide)
 
     // Many appends, one element each.
     mutable val many: [Int] = []
@@ -77,6 +77,6 @@ def main(): Unit {
         many ~= [i]
         i += 1
     }
-    printl(length(many))
-    printl(many[2999] + many[0])
+    print(length(many))
+    print(many[2999] + many[0])
 }

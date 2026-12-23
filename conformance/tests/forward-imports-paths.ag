@@ -9,23 +9,23 @@ import forward_support.right : fromRight
 
 def main(): Unit {
     // `arrays` alone has only the array's `first`; beside the facade it changes nothing.
-    printl(first([1, 2, 3]))
-    printl(front(Pile(4)))
-    printl(first("text"))
-    printl(limit)
+    print(first([1, 2, 3]))
+    print(front(Pile(4)))
+    print(first("text"))
+    print(limit)
     val shape: Shape = Circle(2)
-    printl(describe(shape))
-    printl(Stack([5])[0])
-    printl(forward_support.outer.first([8]))
+    print(describe(shape))
+    print(Stack([5])[0])
+    print(forward_support.outer.first([8]))
     // The facade lists what it forwards from `arrays`, and this isn't among them.
-    printl(unlisted())
-    printl(forward_support.arrays.unlisted())
+    print(unlisted())
+    print(forward_support.arrays.unlisted())
 
     // A cycle of blanket forwards gives each module what both have.
-    printl(fromLeft())
-    printl(fromRight())
-    printl(forward_support.left.fromRight())
-    printl(side(1))
-    printl(side("one"))
-    printl(forward_support.left.side("two"))
+    print(fromLeft())
+    print(fromRight())
+    print(forward_support.left.fromRight())
+    print(side(1))
+    print(side("one"))
+    print(forward_support.left.side("two"))
 }

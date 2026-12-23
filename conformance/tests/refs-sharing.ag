@@ -10,27 +10,27 @@ def main(): Unit {
     val bump = () => counter.update(n => n + 1)
     bump()
     bump()
-    printl(counter.get())
+    print(counter.get())
 
     val same = counter
     same.set(10)
-    printl(counter.get())
+    print(counter.get())
 
     // A binding that isn't mutable can still have its cell changed, and a mutable one can name another cell.
     mutable val which = Ref(1)
     val first = which
     which = Ref(2)
     first.set(3)
-    printl(first.get())
-    printl(which.get())
+    print(first.get())
+    print(which.get())
 
     val account = Account("a", Ref(5))
     val copy = account
     deposit(copy, 7)
-    printl(account.balance.get())
+    print(account.balance.get())
 
     val cells = [Ref(1), Ref(2)]
     val again = cells
     cells[1].set(20)
-    printl(again[1].get())
+    print(again[1].get())
 }

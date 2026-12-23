@@ -16,30 +16,30 @@ def next(c: Color): Color => match c {
 def main(): Unit {
     val colors = [Red, Green, Blue]
     for c in colors {
-        printl("{c} {name(c)} {next(c)}")
+        print("{c} {name(c)} {next(c)}")
     }
-    printl(colors)
-    printl(Red == Red)
-    printl(Red == Blue)
-    printl(Red != Blue)
-    printl(colors == [Red, Green, Blue])
+    print(colors)
+    print(Red == Red)
+    print(Red == Blue)
+    print(Red != Blue)
+    print(colors == [Red, Green, Blue])
 
     val t = Traffic(Green, 30)
-    printl(t)
-    printl(t with (light = Red))
-    printl(t == Traffic(Green, 30))
-    printl(t == Traffic(Blue, 30))
+    print(t)
+    print(t with (light = Red))
+    print(t == Traffic(Green, 30))
+    print(t == Traffic(Blue, 30))
 
     val r: Red = Red
-    printl(r)
+    print(r)
     val fromMember: Color = r
-    printl(fromMember)
+    print(fromMember)
     val pair = (Red, 1)
-    printl(pair)
+    print(pair)
     val option: Color? = Blue
-    printl(option)
+    print(option)
     match Blue {
-        c: Blue => printl("is {c}")
-        _ => printl("other")
+        c: Blue => print("is {c}")
+        _ => print("other")
     }
 }

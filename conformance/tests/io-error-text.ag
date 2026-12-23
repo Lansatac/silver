@@ -5,29 +5,29 @@ import lang.file
 def wide(error: IoError): IoError => error
 
 def main(): Unit {
-    printl(NotUtf8)
-    printl(NotFound("a.txt"))
-    printl(ReadFailed("a.txt", "Access is denied."))
-    printl(WriteFailed("b.txt", "Is a directory"))
-    printl(InputFailed("Bad file descriptor"))
+    print(NotUtf8)
+    print(NotFound("a.txt"))
+    print(ReadFailed("a.txt", "Access is denied."))
+    print(WriteFailed("b.txt", "Is a directory"))
+    print(InputFailed("Bad file descriptor"))
 
-    printl(wide(NotUtf8))
-    printl(wide(NotFound("a.txt")))
-    printl(wide(ReadFailed("a.txt", "why")))
-    printl(wide(WriteFailed("b.txt", "why")))
-    printl(wide(InputFailed("why")))
+    print(wide(NotUtf8))
+    print(wide(NotFound("a.txt")))
+    print(wide(ReadFailed("a.txt", "why")))
+    print(wide(WriteFailed("b.txt", "why")))
+    print(wide(InputFailed("why")))
 
     val narrow = readFile("gone.txt")
-    printl(narrow)
+    print(narrow)
     match narrow {
         Error(error) => {
-            printl(String(error))
-            printl("hole: {error}")
-            printl([error])
-            printl(Some(error))
+            print(String(error))
+            print("hole: {error}")
+            print([error])
+            print(Some(error))
         }
-        Ok(_) => printl("read")
+        Ok(_) => print("read")
     }
-    printl(String(wide(WriteFailed("c.txt", "why"))))
-    printl("{InputFailed("why")}!")
+    print(String(wide(WriteFailed("c.txt", "why"))))
+    print("{InputFailed("why")}!")
 }

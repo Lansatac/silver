@@ -11,14 +11,14 @@ def main(): Unit {
     mutable val xs = [1, 2, 3]
     xs[0] = 10
     xs[1] += 5
-    printl("{xs} {elementCopies() - start}")
+    print("{xs} {elementCopies() - start}")
 
     // Another local holds it now, so the next assignment copies, and the ones after don't.
     val ys = xs
     xs[2] = 30
     xs[0] = 11
     xs[1] = 12
-    printl("{xs} {ys} {elementCopies() - start}")
+    print("{xs} {ys} {elementCopies() - start}")
 
     mutable val game = Game([0, 0, 0], 0, ["start"])
     game.board[1] = 5
@@ -26,24 +26,24 @@ def main(): Unit {
     game.board[2] = 6
     game.moves[0] = "first"
     game.board[0] += 1
-    printl("{game} {elementCopies() - start}")
+    print("{game} {elementCopies() - start}")
 
     mutable val grid = [[1, 2], [3, 4]]
     grid[1][0] = 9
     grid[0][1] += 5
     grid[1][1] = 8
-    printl("{grid} {elementCopies() - start}")
+    print("{grid} {elementCopies() - start}")
 
     mutable val players = [Player("a", [1, 2]), Player("b", [3, 4])]
     players[0].hole[1] = 20
     players[1].name = "c"
     players[1].hole[0] += 30
-    printl("{players} {elementCopies() - start}")
+    print("{players} {elementCopies() - start}")
 
     mutable val cube = [[[1], [2]], [[3], [4]]]
     cube[1][0][0] = 30
     cube[0][1][0] += 20
-    printl("{cube} {elementCopies() - start}")
+    print("{cube} {elementCopies() - start}")
 
     // A sieve writes every element in place.
     mutable val composite: [Bool] = []
@@ -61,5 +61,5 @@ def main(): Unit {
             }
         }
     }
-    printl("{primes} {elementCopies() - start}")
+    print("{primes} {elementCopies() - start}")
 }

@@ -3,5 +3,5 @@ type P = :Int8 | :Int16
 
 def main(): Unit {
     val p: P = 1
-    printl(p == p)
+    print(p == p)
 }
