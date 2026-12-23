@@ -1,0 +1,6 @@
+import lang.hash
+
+def main(): Unit {
+    val show = hash
+    print(show(1))
+}

@@ -1,0 +1,7 @@
+FAIL "shows what it wrote" at streams.ag(10,6)
+    streams.ag(15,5): Expectation failed: false
+    Output:
+        a line
+        another
+        and bytes
+2 passed, 1 failed

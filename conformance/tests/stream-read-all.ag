@@ -1,0 +1,9 @@
+// The rest of the input, once some of it has been read, as text and as bytes.
+def main(): Unit ! InputFailed | NotUtf8 {
+    print(stdin.read()?)
+    print(stdin.readBytes(2)?)
+    val rest = stdin.readAll()?
+    print(bytes(rest))
+    print(stdin.readAllBytes()?)
+    print(stdin.readAll()? == "")
+}

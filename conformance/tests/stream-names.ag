@@ -1,0 +1,29 @@
+// A stream's functions share names with `lang.file`'s, which take a path, and a module's own names come before
+// `lang.io`'s.
+import lang.file
+
+type Reader(name: String)
+type Writer = Loud | Quiet
+type StandardError(n: Int)
+
+val stdin: Int = 4
+val stderr: String = "mine"
+
+def flush(x: Int): Int => x + 1
+def readAll(path: String): String => "all of {path}"
+def read(r: Reader): String => r.name
+def write(w: Writer, x: Int): String => "{w} {x}"
+def print(w: Writer, x: Int): Unit => print("own {w} {x}")
+
+def main(): Unit ! IoError {
+    writeBytes("stream-names.bin", [104, 105, 10])?
+    val data = readBytes("stream-names.bin")?
+    print(data)
+    stdout.writeBytes(data)?
+    stdout.flush()?
+    print("{stdin} {flush(stdin)} {stderr} {StandardError(2)}")
+    print("{readAll("it")} {read(Reader("r"))} {write(Loud, 1)}")
+    print(Quiet, 2)
+    val stdout = 3
+    print(stdout)
+}

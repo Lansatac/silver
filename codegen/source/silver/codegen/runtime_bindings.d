@@ -18,6 +18,9 @@ static immutable RuntimeFunction[string] runtime = [
     "silver_fromCString": RuntimeFunction("i1", ["ptr", "ptr", "ptr"]),
 
     "silver_readLine":    RuntimeFunction("i32", ["i1 zeroext", "ptr", "ptr"]),
+    "silver_readCount":   RuntimeFunction("i32", ["i64", "ptr", "ptr"]),
+    "silver_writeStandard": RuntimeFunction("i32", ["i1 zeroext", "ptr", "i64", "ptr", "ptr"]),
+    "silver_flushStandard": RuntimeFunction("i32", ["i1 zeroext", "ptr", "ptr"]),
     "silver_arguments":   RuntimeFunction("void", ["ptr", "ptr"]),
     "silver_readWhole":   RuntimeFunction("i32", ["ptr", "i64", "i1 zeroext", "ptr", "ptr"]),
     "silver_writeWhole":  RuntimeFunction("i32", ["ptr", "i64", "ptr", "i64", "i1 zeroext", "ptr", "ptr"]),

@@ -379,13 +379,13 @@ unittest
 unittest
 {
     // Reached qualified, so the other overloads that `lang` forwards take no part.
-    Analyzed inMain(string body) => analyzed("import lang.array\nimport lang.io\ndef main(): Unit {\n" ~ body ~ "\n}");
+    Analyzed inMain(string body) => analyzed("import lang.array\nimport lang.io\nimport lang.hash\ndef main(): Unit {\n" ~ body ~ "\n}");
     inMain("    val qf: ([Int]) -> Int = lang.array.length<Int>").shouldHaveNoDiagnostics();
     inMain("    val qf: ([Bool]) -> Int = lang.array.length").shouldHaveNoDiagnostics();
     inMain("    val qf: (Int) -> Unit = lang.io.write").shouldHaveNoDiagnostics();
     inMain("    val qf: ([Int?]) -> Unit = lang.io.print<[Int?]>").shouldHaveNoDiagnostics();
     inMain("    val qf: (Int) -> Unit = lang.io.print").shouldHaveNoDiagnostics();
-    inMain("    val qf = lang.io.write").shouldReport(DiagnosticCode.CannotInferTypeArgument, At("lang", 3));
+    inMain("    val qf = lang.hash.hash").shouldReport(DiagnosticCode.CannotInferTypeArgument, At("lang", 4));
 }
 
 @("a constructor pattern sees an instance's fields, and coverage works on instances")

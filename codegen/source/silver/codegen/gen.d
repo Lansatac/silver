@@ -2195,6 +2195,12 @@ private final class Generator
                 return emitPrint(call);
             case Intrinsic.readLine:
                 return emitWithStatus("silver_readLine", call);
+            case Intrinsic.readCount:
+                return emitWithStatus("silver_readCount", call);
+            case Intrinsic.writeStandard:
+                return emitWithStatus("silver_writeStandard", call);
+            case Intrinsic.flushStandard:
+                return emitWithStatus("silver_flushStandard", call);
             case Intrinsic.readWhole:
                 return emitWithStatus("silver_readWhole", call);
             case Intrinsic.writeWhole:

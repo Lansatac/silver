@@ -3019,7 +3019,8 @@ private final class Lowering
             case Intrinsic.exit:
                 // Where it was called, for the failure it is in a test.
                 return Expr(signature.ret, span, ExprKind(IntrinsicCall(intrinsic, args ~ stringLiteral(located(span), span))));
-            case Intrinsic.readLine, Intrinsic.panic, Intrinsic.panics:
+            case Intrinsic.readLine, Intrinsic.readCount, Intrinsic.writeStandard, Intrinsic.flushStandard:
+            case Intrinsic.panic, Intrinsic.panics:
             case Intrinsic.readWhole, Intrinsic.writeWhole, Intrinsic.exists, Intrinsic.readEnvironment:
             case Intrinsic.bytes, Intrinsic.uncheckedString, Intrinsic.toCString, Intrinsic.fromCString:
             case Intrinsic.elementCopies:

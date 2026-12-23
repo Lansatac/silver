@@ -1392,6 +1392,47 @@ final class Evaluator
         return withStatus(0, held);
     }
 
+    /// `readCount` in `lang.io`: 0 and the bytes, or 3 and the system's message.
+    private Value readCount(long count)
+    {
+        import silver.runtime.streams : readCount;
+
+        if (_testing || count <= 0) return withStatus(0, "");
+        if (_useStdOut) _standardOutput.settleIfTerminal();
+        Failure failure;
+        auto data = readCount(_standardInput, cast(size_t) count, size => new ubyte[size], failure);
+        return failure ? withFailure(failure) : withStatus(0, cast(string) data);
+    }
+
+    /// `writeStandard` in `lang.io`: 0, or 3 and the system's message.
+    private Value writeStandard(bool error, const(char)[] data)
+    {
+        if (error ? _useStdOut || _testing : _useStdOut)
+        {
+            auto failure = error ? writeRealError(data, false) : _standardOutput.write(data);
+            if (failure) return withFailure(failure);
+        }
+        else if (error) _errorOutput ~= data;
+        else _output ~= data;
+        return withStatus(0, "");
+    }
+
+    /// `flushStandard` in `lang.io`: 0, or 3 and the system's message.
+    private Value flushStandard(bool error)
+    {
+        Failure failure;
+        if (error && (_useStdOut || _testing)) failure = _standardError.flush();
+        else if (!error && _useStdOut) failure = _standardOutput.flush();
+        return failure ? withFailure(failure) : withStatus(0, "");
+    }
+
+    /// Standard output goes first, so what the two hold comes out in the order it was written.
+    private Failure writeRealError(const(char)[] text, bool newLine)
+    {
+        if (_useStdOut) _standardOutput.settle();
+        return _standardError.writeText(text, newLine);
+    }
+
     /// A failure as the status and message `lang.io`'s intrinsics give one.
     private static Value withFailure(Failure failure)
     {
@@ -1433,6 +1474,12 @@ final class Evaluator
                 return Value(Unit());
             case Intrinsic.readLine:
                 return readLine(args[0].as!bool);
+            case Intrinsic.readCount:
+                return readCount(args[0].as!long);
+            case Intrinsic.writeStandard:
+                return writeStandard(args[0].as!bool, byteString(args[1]));
+            case Intrinsic.flushStandard:
+                return flushStandard(args[0].as!bool);
             case Intrinsic.readWhole:
                 auto read = readWhole(located(args[0].as!string), args[1].as!bool);
                 return withStatus(read.status, read.text);
@@ -1840,7 +1887,7 @@ final class Evaluator
     /// What the program writes to standard error, for the intrinsics that do. A write that fails is ignored.
     private void writeError(string text, bool newLine = false)
     {
-        if (_useStdOut || _testing) _standardError.writeText(text, newLine);
+        if (_useStdOut || _testing) writeRealError(text, newLine);
         else _errorOutput ~= newLine ? text ~ "\n" : text;
     }
 

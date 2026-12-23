@@ -1,4 +1,0 @@
-def main(): Unit {
-    val show = write
-    show(1)
-}

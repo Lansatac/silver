@@ -1,0 +1,35 @@
+// A count and the rest of the input both come whole when they're longer than any buffer, and a count far past what
+// there is asks for no memory it doesn't need.
+import lang.ref
+
+type Counter(at: Ref<Int>, size: Int)
+
+def readBytes(source: Counter, count: Int): [UInt8] ! Unused {
+    mutable val part: [UInt8] = []
+    while length(part) < count && get(source.at) < source.size {
+        part ~= [UInt8(get(source.at) % 251)]
+        update(source.at, n => n + 1)
+    }
+    part
+}
+def readLineBytes(source: Counter): [UInt8]? ! Unused => None
+
+type Unused
+conform Counter: Reader<Unused>
+
+def isSequence(data: [UInt8]): Bool {
+    mutable val i = 0
+    while i < length(data) {
+        if Int(data[i]) != i % 251 { return false }
+        i += 1
+    }
+    true
+}
+
+def main(): Unit ! InputFailed | Unused {
+    for size in [65535, 65536, 65537, 140000] {
+        val all = Counter(Ref(0), size).readAllBytes()?
+        print("{length(all)} {isSequence(all)}")
+    }
+    print(length(stdin.readBytes(9223372036854775807)?))
+}

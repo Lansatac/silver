@@ -1238,6 +1238,156 @@ unittest
     }
 }
 
+/// What runs `file` in `project` as one process, on each backend: `silverc` interpreting it, and its executable.
+string[][string] asOneProcess(string project, string file)
+{
+    auto exePath = buildPath(project, file ~ exe);
+    expectRan(silver(["build", "-o", exePath, file], project), "");
+    return ["interpreter": [built("silverc"), "-b", "interpreter", file], "llvm": [exePath]];
+}
+
+@("a message flushed to a pipe is there to read while the program waits for the next, on both backends")
+unittest
+{
+    import core.thread : Thread;
+    import core.time : msecs, seconds;
+    import core.atomic : atomicLoad, atomicStore;
+
+    enum server = `def answer<R: Reader<E>, W: Writer<F>, E, F>(source: R, sink: W): Unit ! E | F {
+    while val header = source.readLineBytes()? {
+        val body = source.readBytes(length(header))?
+        sink.print(length(body))?
+        sink.writeBytes(body)?
+        sink.flush()?
+    }
+}
+
+def main(): Unit ! IoError => answer(stdin, stdout)
+`;
+    auto project = makeTree("frontend-serve", ["serve.ag": server]);
+    scope (exit) removeTree(project);
+    foreach (backend, command; asOneProcess(project, "serve.ag"))
+    {
+        auto process = std.process.pipeProcess(command, std.process.Redirect.stdin | std.process.Redirect.stdout, null,
+            std.process.Config.none, project);
+        // A reply that never comes would leave the test waiting, so the program is ended, which ends its output.
+        shared bool answered;
+        auto watch = new Thread({
+            foreach (_; 0 .. 600)
+            {
+                if (atomicLoad(answered)) return;
+                Thread.sleep(50.msecs);
+            }
+            std.process.kill(process.pid);
+        });
+        watch.start();
+        string[] replies;
+        foreach (message; ["a\r\nb\n", "\xff\x1a\x00\r\n"])
+        {
+            process.stdin.rawWrite("12345\r\n" ~ message);
+            process.stdin.flush();
+            replies ~= cast(string) process.stdout.rawRead(new char[7]).idup;
+        }
+        process.stdin.close();
+        auto status = std.process.wait(process.pid);
+        atomicStore(answered, true);
+        watch.join();
+        assert(replies == ["5\na\r\nb\n", "5\n\xff\x1a\x00\r\n"] && status == 0, backend ~ ": status " ~ to!string(status)
+            ~ ", replies " ~ to!string(cast(ubyte[][]) replies));
+    }
+}
+
+@("standard output and error going to one pipe come out in the order they were written, natives' output among them, on both backends")
+unittest
+{
+    enum mixed = `import lang.c
+
+native def puts(text: CString): Int32
+
+def main(): Unit {
+    print("a")
+    stderr.print("b")!
+    write("c\n")
+    _ = puts(toCString("d"))
+    stdout.print("e")!
+    stderr.writeBytes([102, 13, 10])!
+    print("g")
+    panic("h")
+}
+`;
+    auto project = makeTree("frontend-order", ["mixed.ag": mixed]);
+    scope (exit) removeTree(project);
+    foreach (backend, command; asOneProcess(project, "mixed.ag"))
+    {
+        auto ran = std.process.execute(command, null, std.process.Config.none, size_t.max, project);
+        assert(ran.output == "a\nb\nc\nd\ne\nf\r\ng\npanic: mixed.ag(13,5): h\n" && ran.status == 101,
+            backend ~ ": status " ~ to!string(ran.status) ~ ", output:\n" ~ ran.output);
+    }
+}
+
+@("a write to a stream that's named gives back its failure, and the program goes on, where print ends it, on both backends")
+unittest
+{
+    enum named = `def main(): Unit {
+    mutable val i = 0
+    while i < 5000000 {
+        match stdout.print("line {i}") {
+            Ok(_) => ()
+            Error(WriteFailed(path, reason)) => {
+                stderr.print("{path} {reason == ""}")!
+                return
+            }
+        }
+        i += 1
+    }
+}
+`;
+    auto project = makeTree("frontend-named-failure", [
+        "named.ag": named,
+        "flushed.ag": "def main(): Unit ! WriteFailed {\n    print(\"hi\")\n    stdout.flush()?\n}\n",
+        // Standard output is written out before standard error is, and its failure is still its own.
+        "later.ag": "def main(): Unit {\n    print(\"hi\")\n    stderr.print(\"after\")!\n}\n",
+    ]);
+    scope (exit) removeTree(project);
+    foreach (backend, command; asOneProcess(project, "named.ag"))
+    {
+        foreach (ran; [runWithOutputClosed(command, project), runWithOutputUnwritable(command, project)])
+            assert(ran.status == 0 && ran.output == "standard output false\n", backend ~ ": status " ~ to!string(ran.status)
+                ~ ", standard error:\n" ~ ran.output);
+    }
+    foreach (backend, command; asOneProcess(project, "flushed.ag"))
+    {
+        auto ran = runWithOutputUnwritable(command, project);
+        assert(ran.status == 1 && ran.output.startsWith("error: couldn't write standard output: "), backend ~ ": status "
+            ~ to!string(ran.status) ~ ", standard error:\n" ~ ran.output);
+    }
+    foreach (backend, command; asOneProcess(project, "later.ag"))
+    {
+        auto ran = runWithOutputUnwritable(command, project);
+        assert(ran.status == 1 && ran.output.startsWith("after\nerror: couldn't write output: "), backend ~ ": status "
+            ~ to!string(ran.status) ~ ", standard error:\n" ~ ran.output);
+    }
+}
+
+@("input that can't be read is InputFailed with the system's reason, on both backends")
+unittest
+{
+    import std.stdio : File, stderr;
+
+    auto project = makeTree("frontend-unreadable", ["reads.ag": "def main(): Unit {\n    print(read())\n"
+        ~ "    print(stdin.readBytes(1))\n    print(stdin.readLineBytes())\n}\n"]);
+    scope (exit) removeTree(project);
+    foreach (backend, command; asOneProcess(project, "reads.ag"))
+    {
+        auto output = std.process.pipe();
+        auto pid = std.process.spawnProcess(command, File(buildPath(project, "written.txt"), "w"), output.writeEnd,
+            stderr, null, std.process.Config.none, project);
+        output.writeEnd.close();
+        auto text = output.readEnd.byLineCopy.join("\n");
+        assert(std.process.wait(pid) == 0 && text.count("Error(couldn't read input: ") == 3, backend ~ ":\n" ~ text);
+    }
+}
+
 @("out/ has the silver and silverc that were last built into build/, so these tests run what was built")
 unittest
 {

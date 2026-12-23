@@ -1,0 +1,14 @@
+// Bytes go out as given on every system: a line's end is one byte from every function, and nothing else is changed.
+def main(): Unit ! WriteFailed {
+    print("a\nb")
+    print()
+    write("c\r\n")
+    print(stdout, "d\ne")?
+    write(stdout, "f\r\ng")?
+    stdout.writeBytes([0x00, 0xFF, 0x1A, 0x0D, 0x0A, 0x0A, 0xC3])?
+    stdout.writeBytes([])?
+    stdout.print([1.5])?
+    stdout.write(Some("h"))?
+    stdout.flush()?
+    print()
+}

@@ -1,0 +1,22 @@
+// In a test standard input is at its end and what's written to standard output is the test's, bytes and all.
+test "reads nothing" {
+    expect(stdin.readBytes(3)! == [])
+    expect(stdin.readLineBytes()! == None)
+    expect(stdin.read()! == None)
+    expect(stdin.readAll()! == "")
+    expect(read()! == None)
+}
+
+test "shows what it wrote" {
+    print("a line")
+    stdout.print("another")!
+    stdout.writeBytes(bytes("and bytes\n"))!
+    stdout.flush()!
+    expect(false)
+}
+
+test "passes, whatever it writes" {
+    stdout.writeBytes([0xFF, 0x0D, 0x0A, 0x00])!
+    stderr.writeBytes([])!
+    stderr.flush()!
+}

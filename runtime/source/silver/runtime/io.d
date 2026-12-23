@@ -83,11 +83,66 @@ int silver_readLine(bool text, const(char)** data, size_t* length)
     return read;
 }
 
+/// `readCount` in `lang.io`: 0 and the bytes, or 3 and the system's message.
+int silver_readCount(long count, const(char)** data, size_t* length)
+{
+    import silver.runtime.streams : readCount;
+
+    SavedRegisters saved = void;
+    silver_save_registers(&saved);
+    *data = null;
+    *length = 0;
+    if (testing || count <= 0) return 0;
+    standardOutput.settleIfTerminal();
+    Failure failure;
+    auto bytes = readCount(standardInput, cast(size_t) count, (size_t size) => cast(ubyte[]) room(size), failure);
+    if (failure) return failed(failure, data, length);
+    // Much less than was asked for doesn't keep the room made for it.
+    if (bytes.length < count && bytes.length < 1024)
+    {
+        newString(cast(const(char)[]) bytes, data, length);
+        return 0;
+    }
+    *data = cast(const(char)*) bytes.ptr;
+    *length = bytes.length;
+    return 0;
+}
+
+/// `writeStandard` in `lang.io`: 0, or 3 and the system's message. Standard output goes first when it's standard
+/// error that's written, so what the two hold comes out in the order it was written.
+int silver_writeStandard(bool error, const(ubyte)* data, size_t dataLength, const(char)** message, size_t* messageLength)
+{
+    SavedRegisters saved = void;
+    silver_save_registers(&saved);
+    *message = null;
+    *messageLength = 0;
+    auto text = cast(const(char)[]) data[0 .. dataLength];
+    Failure failure;
+    if (error)
+    {
+        standardOutput.settle();
+        failure = standardError.write(text);
+    }
+    else if (testing) testedOutput(text, false);
+    else failure = standardOutput.write(text);
+    return failure ? failed(failure, message, messageLength) : 0;
+}
+
+/// `flushStandard` in `lang.io`: 0, or 3 and the system's message.
+int silver_flushStandard(bool error, const(char)** message, size_t* messageLength)
+{
+    SavedRegisters saved = void;
+    silver_save_registers(&saved);
+    *message = null;
+    *messageLength = 0;
+    auto failure = error ? standardError.flush() : standardOutput.flush();
+    return failure ? failed(failure, message, messageLength) : 0;
+}
+
 /// `readWhole` in `lang.file`: a `FileStatus`, with the file or the system's message through the
 /// out slots.
 int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char)** data, size_t* length)
 {
-    import silver.runtime.buffer : silver_string_append;
     import silver.runtime.files : FileStatus, readWhole;
 
     SavedRegisters saved = void;
@@ -98,10 +153,7 @@ int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char
     {
         // Read straight into a buffer of Silver's, so the file is held once.
         auto outcome = readWhole(path[0 .. pathLength], text, (size_t size) {
-            const(char)* room;
-            size_t made;
-            silver_string_append(null, 0, null, size, false, &room, &made);
-            return (cast(char*) room)[0 .. made];
+            return room(size);
         });
         if (outcome.status == FileStatus.done)
         {
@@ -163,6 +215,17 @@ bool silver_exists(const(char)* path, size_t length)
 // `write` called on Linux.
 extern (D):
 
+/// `size` bytes of a new buffer of Silver's, for the caller to fill.
+private char[] room(size_t size)
+{
+    import silver.runtime.buffer : silver_string_append;
+
+    const(char)* made;
+    size_t length;
+    silver_string_append(null, 0, null, size, false, &made, &length);
+    return (cast(char*) made)[0 .. length];
+}
+
 /// A failure as the status and message `lang.io`'s intrinsics give one.
 private int failed(Failure failure, const(char)** message, size_t* length)
 {
@@ -187,6 +250,7 @@ private void output(const(char)[] text, bool newline)
 /// What `eprint` and `eprintl` write. A failure is ignored.
 private void errorOutput(const(char)[] text, bool newline)
 {
+    standardOutput.settle();
     standardError.writeText(text, newline);
 }
 
