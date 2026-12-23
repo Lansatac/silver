@@ -12,6 +12,7 @@ import std.conv : to;
 import std.file : exists, rmdirRecurse, tempDir;
 import std.path : buildNormalizedPath, buildPath, dirName;
 static import std.process;
+static import std.stdio;
 
 immutable root = buildNormalizedPath(dirName(__FILE_FULL_PATH__), "..", "..", "..", "..");
 immutable fixtures = buildPath(root, "frontend", "tests");
@@ -1241,9 +1242,28 @@ unittest
 /// What runs `file` in `project` as one process, on each backend: `silverc` interpreting it, and its executable.
 string[][string] asOneProcess(string project, string file)
 {
-    auto exePath = buildPath(project, file ~ exe);
+    auto exePath = buildPath(project, "built-" ~ file ~ exe);
     expectRan(silver(["build", "-o", exePath, file], project), "");
     return ["interpreter": [built("silverc"), "-b", "interpreter", file], "llvm": [exePath]];
+}
+
+/// Writes `text` to a program's standard input. When the program has ended, what it did is for the test to report,
+/// so the write fails without a word, and without the signal that would end the tests.
+void send(std.stdio.File input, string text)
+{
+    import std.exception : ErrnoException;
+
+    version (Posix)
+    {
+        import core.sys.posix.signal : SIG_IGN, signal, SIGPIPE;
+
+        auto before = signal(SIGPIPE, SIG_IGN);
+        scope (exit) signal(SIGPIPE, before);
+    }
+    // Unbuffered, so closing it has nothing left to write.
+    input.setvbuf(0, std.stdio._IONBF);
+    try input.rawWrite(text);
+    catch (ErrnoException) {}
 }
 
 @("a message flushed to a pipe is there to read while the program waits for the next, on both backends")
@@ -1284,8 +1304,7 @@ def main(): Unit ! IoError => answer(stdin, stdout)
         string[] replies;
         foreach (message; ["a\r\nb\n", "\xff\x1a\x00\r\n"])
         {
-            process.stdin.rawWrite("12345\r\n" ~ message);
-            process.stdin.flush();
+            send(process.stdin, "12345\r\n" ~ message);
             replies ~= cast(string) process.stdout.rawRead(new char[7]).idup;
         }
         process.stdin.close();
@@ -1338,7 +1357,7 @@ unittest
         auto pid = std.process.spawnProcess(command, input.readEnd, screen, stderr, null, std.process.Config.none, project);
         screen.close();
         auto prompt = shownUntil("name? ");
-        input.writeEnd.writeln("jo");
+        send(input.writeEnd, "jo\n");
         input.writeEnd.close();
         auto answer = shownUntil("hello jo");
         auto status = std.process.wait(pid);
