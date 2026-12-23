@@ -2443,11 +2443,13 @@ private final class TypeChecker
     {
         // `givesUnit` knows one `?.` node, so a whole `if`, `match` or block is split into its leaves first.
         assert(!expr.kind.match!((const IfExpr _) => true, (const MatchExpr _) => true, (const BlockExpr _) => true, _ => false));
+        // What went wrong in it is already reported.
+        if (_types.mentionsError(type)) return;
         if (_types.isErrorUnion(type))
         {
             reportUnhandled(expr.span, type);
         }
-        else if (type != _types.unit && type != _types.never && type != _types.error
+        else if (type != _types.unit && type != _types.never
             && !(type == _types.option(_types.unit) && givesUnit(expr)))
         {
             _collector.reportError(DiagnosticCode.UnusedValue, expr.span,
