@@ -1297,6 +1297,56 @@ def main(): Unit ! IoError => answer(stdin, stdout)
     }
 }
 
+version (Posix)
+@("a prompt without a line's end shows on a terminal before the program waits for its answer, on both backends")
+unittest
+{
+    import core.sys.posix.fcntl : O_NOCTTY, O_RDWR;
+    import core.sys.posix.poll : poll, pollfd, POLLIN;
+    import core.sys.posix.stdlib : grantpt, posix_openpt, ptsname, unlockpt;
+    import core.sys.posix.unistd : close, read;
+    import std.stdio : File, stderr;
+    import std.string : fromStringz;
+
+    auto project = makeTree("frontend-prompt", ["prompt.ag":
+        "def main(): Unit ! IoError {\n    write(\"name? \")\n    print(\"hello {read()? ?? \"nobody\"}\")\n}\n"]);
+    scope (exit) removeTree(project);
+    foreach (backend, command; asOneProcess(project, "prompt.ag"))
+    {
+        auto terminal = posix_openpt(O_RDWR | O_NOCTTY);
+        assert(terminal >= 0 && grantpt(terminal) == 0 && unlockpt(terminal) == 0, "no pseudo-terminal");
+        scope (exit) close(terminal);
+        // What shows on the terminal until `end` does, or for as long as something keeps coming.
+        string shownUntil(string end)
+        {
+            string shown;
+            while (!shown.canFind(end))
+            {
+                auto waiting = pollfd(terminal, POLLIN);
+                if (poll(&waiting, 1, 30_000) <= 0) break;
+                char[256] part;
+                auto got = read(terminal, part.ptr, part.length);
+                if (got <= 0) break;
+                shown ~= part[0 .. got];
+            }
+            return shown;
+        }
+
+        // The input is a pipe: glibc writes out a terminal's output itself before it reads from a terminal.
+        auto input = std.process.pipe();
+        auto screen = File(ptsname(terminal).fromStringz.idup, "w");
+        auto pid = std.process.spawnProcess(command, input.readEnd, screen, stderr, null, std.process.Config.none, project);
+        screen.close();
+        auto prompt = shownUntil("name? ");
+        input.writeEnd.writeln("jo");
+        input.writeEnd.close();
+        auto answer = shownUntil("hello jo");
+        auto status = std.process.wait(pid);
+        assert(prompt == "name? " && answer.canFind("hello jo") && status == 0, backend ~ ": status " ~ to!string(status)
+            ~ ", the prompt was `" ~ prompt ~ "`, then `" ~ answer ~ "`");
+    }
+}
+
 @("standard output and error going to one pipe come out in the order they were written, natives' output among them, on both backends")
 unittest
 {
