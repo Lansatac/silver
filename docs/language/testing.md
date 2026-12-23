@@ -115,7 +115,7 @@ In a project, a directory is tested with what its `silver.toml` names, and nothi
 
 All of it is one run, with one report and one summary, or one JSON document. [The `silver` tool](../silver.md#commands) has the details.
 
-Each test is isolated, so a panic ends only that test. A crash that can't be caught is reported as one. `read()` returns `Ok(None)` in a test.
+Each test is isolated, so a panic ends only that test. A crash that can't be caught is reported as one. In a test standard input is at its end, so `read()` returns `Ok(None)`, and what's written to standard output is captured, by `stdout.writeBytes` as by `print`.
 
 Output shows every failure of the run with its values in one pass. Passing tests are quiet, captured output appears only for failures, a summary comes last, and the exit code is meaningful. `--format json` serves tools.
 
