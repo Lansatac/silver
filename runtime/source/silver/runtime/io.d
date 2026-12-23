@@ -34,8 +34,6 @@ extern (C) nothrow:
 
 void silver_write(const(char)* data, size_t length) { output(data[0 .. length], false); }
 void silver_print(const(char)* data, size_t length) { output(data[0 .. length], true); }
-void silver_eprint(const(char)* data, size_t length) { errorOutput(data[0 .. length], false); }
-void silver_eprintl(const(char)* data, size_t length) { errorOutput(data[0 .. length], true); }
 
 /// `readLine` in `lang.io`: 0 and the line, 1 at the end of input, 2 for a line that isn't UTF-8 when `text`
 /// asks for it (the line is consumed), or 3 and the system's message. The String is copied into a buffer (see
@@ -245,13 +243,6 @@ private void output(const(char)[] text, bool newline)
         return;
     }
     if (auto failure = standardOutput.writeText(text, newline)) endAfterFailedWrite(failure);
-}
-
-/// What `eprint` and `eprintl` write. A failure is ignored.
-private void errorOutput(const(char)[] text, bool newline)
-{
-    standardOutput.settle();
-    standardError.writeText(text, newline);
 }
 
 private void testedOutput(const(char)[] text, bool newline)

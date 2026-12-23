@@ -37,18 +37,18 @@ import silver.queries
 
 def main(args: [String]): Unit ! IoError {
     if length(args) != 1 {
-        eprintl("usage: itembench <corpus>")
+        stderr.print("usage: itembench <corpus>")!
         exit(1)
     }
     val (paths, texts) = match unpack(readFile(args[0])?) {
         Some(files) => files
         None => {
-            eprintl("{args[0]} isn't a corpus")
+            stderr.print("{args[0]} isn't a corpus")!
             exit(1)
         }
     }
     if length(paths) == 0 {
-        eprintl("{args[0]} holds no files")
+        stderr.print("{args[0]} holds no files")!
         exit(1)
     }
     mutable val db = newDatabase()
@@ -113,7 +113,7 @@ def main(args: [String]): Unit ! IoError {
             }
         }
         None => {
-            eprintl("{path} has no function whose body is a block")
+            stderr.print("{path} has no function whose body is a block")!
             holds = false
         }
     }
@@ -229,7 +229,7 @@ private def ran(what: String, mutable db: Database, started: Int, before: Int, e
     report(what, &db, started, before)
     val count = executed(db) - before
     if count != expected {
-        eprintl("{what}: {count} queries run, where {expected} should have")
+        stderr.print("{what}: {count} queries run, where {expected} should have")!
     }
     count == expected
 }
@@ -255,7 +255,7 @@ private def namesHold(mutable db: Database, files: [FileId]): Bool {
             }
             declared += 1
             if !isItem(k) {
-                eprintl("{pathOf(db, file)}: a {k} at the top isn't an item")
+                stderr.print("{pathOf(db, file)}: a {k} at the top isn't an item")!
                 holds = false
             }
         }
@@ -264,25 +264,25 @@ private def namesHold(mutable db: Database, files: [FileId]): Bool {
             val syntax = db&.itemSyntax(item) ?? panic("an item listed has no syntax")
             carried += length(errors(syntax))
             if writeBack(syntax) != source(syntax) {
-                eprintl("{itemName(db, item)}: its syntax doesn't give its text back")
+                stderr.print("{itemName(db, item)}: its syntax doesn't give its text back")!
                 holds = false
             }
         }
         errorCount += length(errors(t))
         if carried != length(errors(t)) {
-            eprintl("{pathOf(db, file)}: {length(errors(t))} syntax errors, but {carried} are in the file or its items")
+            stderr.print("{pathOf(db, file)}: {length(errors(t))} syntax errors, but {carried} are in the file or its items")!
             holds = false
         }
         fileOwned += length(db&.fileErrors(file))
         if length(listed) != declared {
-            eprintl("{pathOf(db, file)}: {declared} declarations but {length(listed)} items")
+            stderr.print("{pathOf(db, file)}: {declared} declarations but {length(listed)} items")!
             holds = false
         }
         mutable val seen = set<String>()
         for item in listed {
             val name = itemName(db, item)
             if seen.contains(name) {
-                eprintl("{pathOf(db, file)}: two items are named {name}")
+                stderr.print("{pathOf(db, file)}: two items are named {name}")!
                 holds = false
             }
             seen&.add(name)

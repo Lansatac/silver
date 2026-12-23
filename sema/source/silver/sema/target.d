@@ -24,8 +24,6 @@ enum Intrinsic
 {
     write,
     print,
-    eprint,
-    eprintl,
     readLine,
     readCount,
     writeStandard,

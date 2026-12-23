@@ -1407,14 +1407,17 @@ final class Evaluator
     /// `writeStandard` in `lang.io`: 0, or 3 and the system's message.
     private Value writeStandard(bool error, const(char)[] data)
     {
-        if (error ? _useStdOut || _testing : _useStdOut)
+        Failure failure;
+        if (error)
         {
-            auto failure = error ? writeRealError(data, false) : _standardOutput.write(data);
-            if (failure) return withFailure(failure);
+            // Standard output goes first, so what the two hold comes out in the order it was written.
+            if (_useStdOut) _standardOutput.settle();
+            if (_useStdOut || _testing) failure = _standardError.write(data);
+            else _errorOutput ~= data;
         }
-        else if (error) _errorOutput ~= data;
+        else if (_useStdOut) failure = _standardOutput.write(data);
         else _output ~= data;
-        return withStatus(0, "");
+        return failure ? withFailure(failure) : withStatus(0, "");
     }
 
     /// `flushStandard` in `lang.io`: 0, or 3 and the system's message.
@@ -1424,13 +1427,6 @@ final class Evaluator
         if (error && (_useStdOut || _testing)) failure = _standardError.flush();
         else if (!error && _useStdOut) failure = _standardOutput.flush();
         return failure ? withFailure(failure) : withStatus(0, "");
-    }
-
-    /// Standard output goes first, so what the two hold comes out in the order it was written.
-    private Failure writeRealError(const(char)[] text, bool newLine)
-    {
-        if (_useStdOut) _standardOutput.settle();
-        return _standardError.writeText(text, newLine);
     }
 
     /// A failure as the status and message `lang.io`'s intrinsics give one.
@@ -1465,12 +1461,6 @@ final class Evaluator
                 return Value(Unit());
             case Intrinsic.print:
                 write(args[0].as!string, true);
-                return Value(Unit());
-            case Intrinsic.eprint:
-                writeError(args[0].as!string);
-                return Value(Unit());
-            case Intrinsic.eprintl:
-                writeError(args[0].as!string, true);
                 return Value(Unit());
             case Intrinsic.readLine:
                 return readLine(args[0].as!bool);
@@ -1882,13 +1872,6 @@ final class Evaluator
         carryBytes(_standardInput.file);
         carryBytes(_standardOutput.file);
         openNativeOutput();
-    }
-
-    /// What the program writes to standard error, for the intrinsics that do. A write that fails is ignored.
-    private void writeError(string text, bool newLine = false)
-    {
-        if (_useStdOut || _testing) writeRealError(text, newLine);
-        else _errorOutput ~= newLine ? text ~ "\n" : text;
     }
 
     /// What the program prints, for the intrinsics that print.

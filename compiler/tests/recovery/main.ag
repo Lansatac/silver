@@ -23,7 +23,7 @@ import silver.syntax
 
 def main(args: [String]): Unit ! IoError {
     if length(args) != 1 {
-        eprintl("usage: recovery <file listing the files to parse>")
+        stderr.print("usage: recovery <file listing the files to parse>")!
         exit(2)
     }
     mutable val failures = 0
