@@ -49,13 +49,14 @@ interface Writer<E> {
 }
 
 type StandardInput
-type StandardOutput
-type StandardError
+
+// Standard output and standard error are two values of one type, so a program can choose between them as it runs.
+type StandardStream = StandardOutput | StandardError
 
 val stdin: StandardInput = StandardInput
-val stdout: StandardOutput = StandardOutput
+val stdout: StandardStream = StandardOutput
 // Writing to it writes out what standard output holds first, so the two come out in order.
-val stderr: StandardError = StandardError
+val stderr: StandardStream = StandardError
 
 // Reads a line from `source` without its `\n` or `\r\n`, or `None` at the end of the input. A line that
 // isn't UTF-8 is consumed, so the next read continues after it.
@@ -99,20 +100,16 @@ def readLineBytes(source: StandardInput): [UInt8]? ! InputFailed {
 
 conform StandardInput: Reader<InputFailed>
 
-def writeBytes(sink: StandardOutput, data: [UInt8]): Unit ! WriteFailed => written(false, writeStandard(false, data))
-def flush(sink: StandardOutput): Unit ! WriteFailed => written(false, flushStandard(false))
+def writeBytes(sink: StandardStream, data: [UInt8]): Unit ! WriteFailed =>
+    written(sink, writeStandard(sink == StandardError, data))
+def flush(sink: StandardStream): Unit ! WriteFailed => written(sink, flushStandard(sink == StandardError))
 
-conform StandardOutput: Writer<WriteFailed>
+conform StandardStream: Writer<WriteFailed>
 
-def writeBytes(sink: StandardError, data: [UInt8]): Unit ! WriteFailed => written(true, writeStandard(true, data))
-def flush(sink: StandardError): Unit ! WriteFailed => written(true, flushStandard(true))
-
-conform StandardError: Writer<WriteFailed>
-
-private def written(error: Bool, outcome: (Int32, String)): Unit ! WriteFailed {
+private def written(sink: StandardStream, outcome: (Int32, String)): Unit ! WriteFailed {
     val (status, reason) = outcome
     if status != 0 {
-        fail WriteFailed(if error => "standard error" else "standard output", reason)
+        fail WriteFailed(if sink == StandardError => "standard error" else "standard output", reason)
     }
 }
 

@@ -72,7 +72,12 @@ stderr.print("warning: {path} is empty")!
 val header = stdin.read()?
 ```
 
-`stdin`, `stdout` and `stderr` are values every module sees. Standard error is for what's meant for the person running the program and not for whatever reads its output, and has no short form.
+`stdin`, `stdout` and `stderr` are values every module sees. Standard error is for what's meant for the person running the program and not for whatever reads its output, and has no short form. `stdout` and `stderr` are the two values of one type, `StandardStream`, so a program can choose between them as it runs. `stdin` has a type of its own, `StandardInput`, and anywhere else to write is [a `Writer`](#streams-of-your-own) of its own type:
+
+```silver
+val sink = if quiet => stderr else stdout
+sink.print("{count} files")?
+```
 
 ### Reading and writing
 
@@ -93,6 +98,7 @@ val header = stdin.read()?
 
 `E` is what the stream fails with: `InputFailed` for `stdin`, and `WriteFailed` for `stdout` and `stderr`, with `standard output` or `standard error` as its path. All are members of [`IoError`](errors.md#ioerror).
 
+- `print()` prints an empty line to standard output, and `sink.print("")` prints one to a stream, as in `stderr.print("")!`. `stderr.print()` is `print(stderr)`, which prints the stream itself as a value, to standard output.
 - Bytes go out and come in as they are, on every system. The end of a line is written as `\n`, on Windows too, by `print(value)` as by the rest.
 - Lines and counted bytes can be read from one stream in any order. Each goes on from where the last one stopped.
 - `readBytes` with a count of 0 or less reads nothing.
