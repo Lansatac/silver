@@ -386,22 +386,16 @@ package struct Candidates
     /// functions, so a name that finds them has no `groups`.
     Id!VarDecl[] nested;
 
-    /// How many different functions there are, since imports can lead to the same ones.
-    size_t count() const
-    {
-        const(Id!FunctionDecl)[] seen;
-        foreach (f; groups.joiner)
-        {
-            if (!seen.canFind(f)) seen ~= f;
-        }
-        return nested.length + seen.length;
-    }
+    /// How many different functions there are.
+    size_t count() const => all.joiner.walkLength;
 
-    /// Every candidate, a group at a time, nearest first.
+    /// Every candidate, a group at a time, nearest first, and each once, since imports can lead to
+    /// the same ones.
     Candidate[][] all() const
     {
-        auto byGroup = groups.map!(g => g.map!(f => Candidate(f)).array).array;
-        return nested.length == 0 ? byGroup : [nested.map!(l => Candidate(l)).array] ~ byGroup;
+        Candidate[][] found = nested.length == 0 ? null : [nested.map!(l => Candidate(l)).array];
+        foreach (group; groups) found ~= group.map!(f => Candidate(f)).filter!(c => !found.joiner.canFind(c)).array;
+        return found;
     }
 }
 

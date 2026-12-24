@@ -5636,9 +5636,10 @@ private final class TypeChecker
         }
         fitAll();
         // What a lambda's body decides, as the result of `mp(xs, x => x + 1)`, fits whatever the
-        // rest of its type does, so it's what it is with nothing expected, and chooses by that.
+        // rest of its type does, so it's what it is with nothing expected, and chooses by that:
+        // among every function that fits, or the module's own would take what an import is for.
         // What can't finish or was already reported fits everything, so it's typed so too.
-        if (among.length > 1)
+        if (among.length > 0 && tried.joiner.count!(t => t.misfit == among[0].misfit) > 1)
         {
             bool byItself(const Expr arg)
             {
@@ -5679,11 +5680,7 @@ private final class TypeChecker
     private const(Trial)[] ranked(const(Trial[])[] groups, Misfit misfit)
     {
         auto own = groups[0].filter!(t => t.misfit == misfit).array;
-        const(Trial)[] imported;
-        foreach (trial; groups[1 .. $].joiner)
-        {
-            if (trial.misfit == misfit && !imported.canFind!(t => t.candidate == trial.candidate)) imported ~= trial;
-        }
+        auto imported = groups[1 .. $].joiner.filter!(t => t.misfit == misfit).array;
         return imported.any!(t => own.all!(u => fitsNearer(t, u))) ? imported : own;
     }
 
@@ -7394,7 +7391,7 @@ private final class TypeChecker
 
         auto candidates = candidatesFrom(site, name);
         Attempt[][] groups;
-        foreach (group; candidates.groups) groups ~= group.map!(f => attempt(f)).array;
+        foreach (group; candidates.all) groups ~= group.map!(c => attempt(c.func)).array;
         foreach (tried; groups.joiner)
         {
             if (!tried.tooDeep) continue;

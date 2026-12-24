@@ -316,7 +316,7 @@ A call chooses among the functions of its name like this:
 
 Of the functions that fit, the best is found like this:
 
-- An argument whose type a lambda's body decides, as `apply(4, n => n * 2)`, is typed by itself, with nothing expected, and the choice is made by that type.
+- An argument whose type a lambda's body decides, as `apply(4, n => n * 2)`, is typed by itself, with nothing expected, and the choice is made by that type. For this the module's own functions and the imported ones all count as fitting.
 - A function that takes every argument as it is beats one that [promotes](types.md#promotion) any. A literal is as it is at its own type, `Int` or `Float`.
 - Otherwise the one with the narrower parameters wins: `f` beats `g` when `g` could be called with `f`'s parameters as its arguments, and `f` couldn't be called with `g`'s. That's asked with nothing promoted, and with promotions only if that doesn't decide. For this an integer type goes where a `Float` is wanted, and a `Float` where a `Float32` is, and every part of a type counts, as the `Int8` in `[Int8]`.
 
@@ -360,7 +360,7 @@ def length(value: Json): Int {
 }
 ```
 
-So an import, or a new overload in a library, never moves a call that one of the module's own functions takes as it is. It also means a module can declare its own `print(p: Point)` and still call `lang`'s `print` with anything else.
+So an import, or a new overload in a library, never moves a call whose arguments are what one of the module's own functions takes, as they are. It can move one that promotes an argument, and one with an argument whose type a lambda's body decides: with the module's own `wide(xs: [UInt8])`, `wide(map(xs, x => 1))` passes `UInt8`s, and an imported `wide(xs: [Int])` takes the call. It also means a module can declare its own `print(p: Point)` and still call `lang`'s `print` with anything else, `print(apply(4, n => n * 2))` included.
 
 An overloaded function used as a value is the one whose type is exactly the expected type, so it needs one, and of several the one with the narrower parameters:
 

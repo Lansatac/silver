@@ -809,6 +809,21 @@ unittest
     a.shouldCall(At("boxed", 2), At("boxed", 1, "a"));
 }
 
+@("a function two imports lead to is one of those that fit, so a lambda's result still becomes what it takes")
+unittest
+{
+    auto files = ["a.ag": "module a\ndef wide(xs: [UInt8]): Unit => ()", "b.ag": "module b\nforward import a",
+        "c.ag": "module c\ndef wide(xs: [Int]): Unit => ()"];
+    enum rest = "def wide(x: String): Unit => ()\ndef wide(x: Bool): Unit => ()\n"
+        ~ "def one<T, U>(x: T, f: (T) -> U): [U] => [f(x)]\ndef main(): Unit {\n    wide(one(1, x => 1))\n}";
+    auto a = analyzed("import a\nimport b\n" ~ rest, files);
+    a.shouldHaveNoDiagnostics();
+    a.shouldCall(At("wide", 3), At("wide", 1, "a"));
+    auto two = analyzed("import a\nimport b\nimport c\n" ~ rest, files);
+    two.shouldHaveNoDiagnostics();
+    two.shouldCall(At("wide", 3), At("wide", 1, "c"));
+}
+
 @("a function over a sum leaves a member's own imported function to a call with the member")
 unittest
 {

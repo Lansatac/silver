@@ -32,8 +32,9 @@ def main(): Unit {
     print(bare(i))
     print(shaped([i]))
     print(mixed(i, i))
-    // The import isn't ranked beside the module's own, so it doesn't make this one of `Int`s.
+    // What the lambda gives chooses among every function that fits, so this is an `[Int]`, which only the import takes.
     print(wide(mp([1, 2], x => 1)))
+    print(wide(mp([1, 2], x => UInt8(x))))
     // A conformance finds the function a call finds.
     print(show(Foo(1)))
     print(through(Foo(1)))
