@@ -1,6 +1,7 @@
 // An assignment to a tuple given a part that can't finish isn't made, so it's no matter which
 // `opIndexAssign` it would write with.
 type Row(n: Int)
+type Held(row: Row)
 
 def opIndex(r: Row, i: Int): Int => r.n
 def opIndexAssign(r: Row, i: Int, v: Int): Row => Row(v)
@@ -11,6 +12,11 @@ def index(): Int {
     0
 }
 
+def note(n: Int): Int {
+    print("note {n}")
+    n
+}
+
 def assigned(): String {
     mutable val row = Row(1)
     mutable val n = 1
@@ -18,6 +24,31 @@ def assigned(): String {
     "assigned {row.n} {n}"
 }
 
+def last(): String {
+    mutable val row = Row(1)
+    mutable val n = 1
+    (n, row[index()]) = (note(2), return "last")
+    "last {row.n} {n}"
+}
+
+def nested(): String {
+    mutable val held = Held(Row(1))
+    mutable val row = Row(1)
+    mutable val n = 1
+    ((n, held.row[index()]), row[0]) = ((note(3), return "nested"), note(4))
+    "nested {row.n} {n}"
+}
+
+def inIndex(): String {
+    mutable val row = Row(1)
+    mutable val n = 1
+    (n, row[return "in index"]) = (note(5), 2)
+    "in index {row.n} {n}"
+}
+
 def main() {
     print(assigned())
+    print(last())
+    print(nested())
+    print(inIndex())
 }

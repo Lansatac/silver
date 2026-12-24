@@ -3534,7 +3534,7 @@ private final class TypeChecker
                     types ~= _typing.promotions.get(literal[i].id, _typing.exprTypes.get(literal[i].id, _types.error));
                 }
                 // Never built, as with a `val` pattern's literal.
-                _typing.exprTypes[v.id] = types.any!(t => isBareLiteralType(t))
+                _typing.exprTypes[v.id] = unfinishedPart(v) ? _types.never : types.any!(t => isBareLiteralType(t))
                     ? _types.error : _declarer.tupleOf(types);
                 return;
             }
