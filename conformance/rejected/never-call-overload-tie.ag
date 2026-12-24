@@ -1,10 +1,9 @@
-// A call that's never made is still chosen between overloads by its arguments, and one that
-// can't finish fits both equally well.
+// An argument that can't finish decides nothing, so another that the functions would type differently leaves the call
+// an error: the sum would overflow as an `Int8` and not as an `Int16`, and it runs first.
 def todo(): Never => panic("todo")
-def add(a: Int, b: Int): Int => a + b
-def ov(x: Int): String => "int"
-def ov(x: String): String => "str"
+def f(xs: [Int8], n: Int): String => "[Int8]"
+def f(xs: [Int16], n: String): String => "[Int16]"
 
-def chosen(): String => ov(add(1, todo()))
+def chosen(): String => f([100 + 100], todo())
 
 def main(): Unit {}

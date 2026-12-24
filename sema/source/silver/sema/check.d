@@ -5540,6 +5540,8 @@ private final class TypeChecker
     {
         Candidate candidate;
         Fit[] fits;
+        /// Its parameters' types, with the type parameters the trial found.
+        Type[] params;
         /// What kind of thing keeps it from fitting, with `problem` saying it.
         Misfit misfit;
         string problem;
@@ -5635,10 +5637,16 @@ private final class TypeChecker
         fitAll();
         // What a lambda's body decides, as the result of `mp(xs, x => x + 1)`, fits whatever the
         // rest of its type does, so it's what it is with nothing expected, and chooses by that.
+        // What can't finish fits everything, so it's typed so too.
         if (among.length > 1)
         {
-            auto open = args.length.iota.filter!(i => typed[i] == Type.init && args[i].id.isValid && !isLambda(args[i])
-                && decidedByBody(args[i], ctx) && gives(partAlone(args[i], ctx))).array;
+            bool byItself(const Expr arg)
+            {
+                if (!arg.id.isValid || isLambda(arg)) return false;
+                auto type = partAlone(arg, ctx);
+                return type == _types.never || gives(type) && decidedByBody(arg, ctx);
+            }
+            auto open = args.length.iota.filter!(i => typed[i] == Type.init && byItself(args[i])).array;
             foreach (i; open) typed[i] = synthesize(args[i], ctx);
             if (open.length > 0) fitAll();
         }
@@ -5646,8 +5654,15 @@ private final class TypeChecker
         auto reportable = !typed.any!(t => t != Type.init && _types.mentionsError(t));
         if (among.length > 0)
         {
-            auto chosen = bestTrial(among, name.span, spelled, reportable);
-            return chosen.isValid ? Choice(chosen, among[0].misfit) : Choice.init;
+            const(Trial)[] unbeaten;
+            auto chosen = best(among, unbeaten);
+            // A call given an argument that can't finish isn't made, so which function it would call
+            // matters only to what the other arguments are checked against.
+            if (!chosen.isValid && typed.canFind(_types.never) && args.length.iota.all!(i => typed[i] != Type.init
+                || unbeaten.all!(t => t.params[i] == unbeaten[0].params[i]))) chosen = unbeaten[0].candidate;
+            if (chosen.isValid) return Choice(chosen, among[0].misfit);
+            if (reportable) reportTie(unbeaten, name.span, spelled);
+            return Choice.init;
         }
         // `x.f()` that only a function changing `x` would fit is left to say to write `x&.f()`.
         if (reportable && tried.joiner.any!(t => t.misfit == Misfit.unmarkedReceiver)) return Choice(Candidate.init, Misfit.unmarkedReceiver);
@@ -5783,9 +5798,9 @@ private final class TypeChecker
             }
         });
         takeBack(begun);
-        foreach (i; 0 .. call.args.length)
+        trial.params = signature.params.map!(p => _types.substitute(p, binding.bound)).array;
+        foreach (i, param; trial.params)
         {
-            auto param = _types.substitute(signature.params[i], binding.bound);
             // A promotion into a sum binds nothing, so a parameter that still mentions a type
             // parameter takes no member of a sum.
             if (!tried(i)) fits[i] = typedFit(typed[i], param, params, passedMutable(i), false);
@@ -5902,12 +5917,9 @@ private final class TypeChecker
         return undecided.length == 1 ? undecided[0].candidate : Candidate.init;
     }
 
-    /// The best of `trials`, reporting it when there isn't one.
-    private Candidate bestTrial(const(Trial)[] trials, Span span, string spelled, bool reportable)
+    /// Reports a call of `spelled` that `unbeaten` fit and none of them is the best for.
+    private void reportTie(const(Trial)[] unbeaten, Span span, string spelled)
     {
-        const(Trial)[] unbeaten;
-        auto chosen = best(trials, unbeaten);
-        if (chosen.isValid || !reportable) return chosen;
         auto tied = unbeaten.map!(t => "`" ~ overloadLabel(t.candidate) ~ "`").array;
         // Functions of different modules tie where a blanket forward brings them together.
         auto homes = unbeaten.map!(t => _resolutions.declarations.functionModules.get(t.candidate.func, null).idup).array.sort.uniq.array;
@@ -5918,12 +5930,11 @@ private final class TypeChecker
                     ~ "and qualify it, as in `%s.%s(...)`").format(spelled, homes,
                     unbeaten.map!(t => "`" ~ overloadLabel(t.candidate, true) ~ "`").join(" and "), homes[0],
                     _resolutions.declarations.functions[unbeaten[0].candidate.func].name));
-            return Candidate.init;
+            return;
         }
         _collector.reportError(DiagnosticCode.AmbiguousOverload, span,
             "This call fits more than one `%s` equally well: %s; convert an argument, or annotate it, to choose one"
                 .format(spelled, tied.join(" and ")));
-        return Candidate.init;
     }
 
     /// Whether `a` is chosen over `b`, of two functions that fit a call: it takes every argument as

@@ -1,0 +1,56 @@
+// A call given an argument that can't finish isn't made, so more than one function fitting it isn't an error, whatever
+// functions there are. The arguments before that one run.
+type P(x: Int)
+type Q(x: Int)
+def ov(x: Int): String => "Int"
+def ov(x: String): String => "String"
+def two(a: Int, b: Int): String => "Int, Int"
+def two(a: Int, b: String): String => "Int, String"
+def two(a: Int?, b: P): String => "Int?, P"
+def run(x: Int, f: (Int) -> Int): String => "Int"
+def run(x: String, f: (Int) -> Int): String => "String"
+def opAdd(a: P, b: Int): P => a
+def opAdd(a: Q, b: Int): Q => a
+def add(a: Int, b: Int): Int => a + b
+def id<T>(x: T): T => x
+def sums(xs: [Int8], n: Int): String => "[Int8]"
+def sums(xs: [Int], n: String): String => "[Int]"
+
+def note(s: String): Int {
+    print(s)
+    1
+}
+
+def alone(c: Bool): String { if c { return "" }; ov(return "alone") }
+def inner(c: Bool): String { if c { return "" }; ov(add(1, return "inner")) }
+def form(c: Bool): String { if c { return "" }; ov(id([note("form"), return "in a form"][0])) }
+def generic(c: Bool): String { if c { return "" }; ov(id(return "generic")) }
+def method(c: Bool): String { if c { return "" }; (return "method").ov() }
+def second(c: Bool): String { if c { return "" }; two(note("first"), return "second") }
+def literal(c: Bool): String { if c { return "" }; two(1, return "literal") }
+def lambda(c: Bool): String { if c { return "" }; run(return "lambda", x => x + 1) }
+def operator(c: Bool): String { if c { return "" }; (return "operator") + 1; "" }
+def length(c: Bool): String { if c { return "" }; (return "length").length(); "" }
+// The other argument is an `[Int]` as it is, so its sum is one of `Int`s, which doesn't overflow.
+def decided(c: Bool): String { if c { return "" }; sums([100 + 100], return "decided") }
+def nested(c: Bool): String {
+    if c { return "" }
+    def show(x: Int): String => "Int"
+    def show(x: Bool): String => "Bool"
+    show(return "nested")
+}
+
+def main(): Unit {
+    print(alone(false))
+    print(inner(false))
+    print(form(false))
+    print(generic(false))
+    print(method(false))
+    print(second(false))
+    print(literal(false))
+    print(lambda(false))
+    print(operator(false))
+    print(length(false))
+    print(decided(false))
+    print(nested(false))
+}

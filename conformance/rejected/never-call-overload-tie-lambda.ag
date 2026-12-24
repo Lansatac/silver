@@ -1,0 +1,9 @@
+// An argument that can't finish decides nothing, so a lambda whose parameters the functions would type differently
+// leaves the call an error.
+def todo(): Never => panic("todo")
+def f(x: Int, g: (Int) -> Int): String => "Int"
+def f(x: String, g: (String) -> Int): String => "String"
+
+def chosen(): String => f(todo(), x => 1)
+
+def main(): Unit {}

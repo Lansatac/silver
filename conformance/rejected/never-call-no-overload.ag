@@ -1,0 +1,8 @@
+// A call that's never made is still one that a function has to fit.
+def todo(): Never => panic("todo")
+def f(x: Int, n: Int): String => "Int, Int"
+def f(x: Int, n: String): String => "Int, String"
+
+def chosen(): String => f(true, todo())
+
+def main(): Unit {}

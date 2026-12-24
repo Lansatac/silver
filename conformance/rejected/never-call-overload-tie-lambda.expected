@@ -1,0 +1,1 @@
+AG0081: This call fits more than one `f` equally well: `f(Int, (Int) -> Int)` and `f(String, (String) -> Int)`; convert an argument, or annotate it, to choose one
