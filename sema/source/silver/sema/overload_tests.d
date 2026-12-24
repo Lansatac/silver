@@ -596,6 +596,19 @@ unittest
         .shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
 }
 
+@("an argument that's already wrong leaves what an overloaded call gives unknown")
+unittest
+{
+    auto shows = "type Full\ndef f(x: String): Unit => ()\ndef f(x: Int): Unit ! Full => ()";
+    foreach (call; ["f(nope)", "f(nope + 1)", "f([nope])", "val u: Unit = f(nope)"])
+    {
+        analyzedWith(shows, "    " ~ call).shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
+    }
+    analyzedWith("def f<T>(x: T): Unit => ()\ntype Full\ndef f(x: Int): Unit ! Full => ()", "    f(nope)")
+        .shouldReport(DiagnosticCode.UnknownName, At("nope", 1));
+    analyzedWith(shows, "    val x: UInt8? = 1\n    f(x ?? 300)").shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
+}
+
 @("mutable arguments choose an overload with a mutable parameter of exactly their type")
 unittest
 {

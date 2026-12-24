@@ -5637,21 +5637,23 @@ private final class TypeChecker
         fitAll();
         // What a lambda's body decides, as the result of `mp(xs, x => x + 1)`, fits whatever the
         // rest of its type does, so it's what it is with nothing expected, and chooses by that.
-        // What can't finish fits everything, so it's typed so too.
+        // What can't finish or was already reported fits everything, so it's typed so too.
         if (among.length > 1)
         {
             bool byItself(const Expr arg)
             {
                 if (!arg.id.isValid || isLambda(arg)) return false;
                 auto type = partAlone(arg, ctx);
-                return type == _types.never || gives(type) && decidedByBody(arg, ctx);
+                return type == _types.never || type == _types.error && !triedAlone(arg, ctx).failed
+                    || gives(type) && decidedByBody(arg, ctx);
             }
             auto open = args.length.iota.filter!(i => typed[i] == Type.init && byItself(args[i])).array;
             foreach (i; open) typed[i] = synthesize(args[i], ctx);
             if (open.length > 0) fitAll();
         }
-        // An argument whose type is already an error fits anything, so it would only add to it.
-        auto reportable = !typed.any!(t => t != Type.init && _types.mentionsError(t));
+        // An argument that was already reported fits anything, so it says nothing of which was meant or
+        // what that gives, and an error here would only add to its own.
+        if (among.length != 1 && typed.any!(t => t != Type.init && _types.mentionsError(t))) return Choice.init;
         if (among.length > 0)
         {
             const(Trial)[] unbeaten;
@@ -5661,12 +5663,12 @@ private final class TypeChecker
             if (!chosen.isValid && typed.canFind(_types.never) && args.length.iota.all!(i => typed[i] != Type.init
                 || unbeaten.all!(t => t.params[i] == unbeaten[0].params[i]))) chosen = unbeaten[0].candidate;
             if (chosen.isValid) return Choice(chosen, among[0].misfit);
-            if (reportable) reportTie(unbeaten, name.span, spelled);
+            reportTie(unbeaten, name.span, spelled);
             return Choice.init;
         }
         // `x.f()` that only a function changing `x` would fit is left to say to write `x&.f()`.
-        if (reportable && tried.joiner.any!(t => t.misfit == Misfit.unmarkedReceiver)) return Choice(Candidate.init, Misfit.unmarkedReceiver);
-        if (reportable && !brokenArgument(call, typed, ctx)) reportNoOverload(name.span, spelled, tried);
+        if (tried.joiner.any!(t => t.misfit == Misfit.unmarkedReceiver)) return Choice(Candidate.init, Misfit.unmarkedReceiver);
+        if (!brokenArgument(call, typed, ctx)) reportNoOverload(name.span, spelled, tried);
         return Choice.init;
     }
 
@@ -5717,8 +5719,7 @@ private final class TypeChecker
     {
         auto begun = beginAttempt(ctx);
         scope (exit) takeBack(begun);
-        typeUnchosen(call, typed, ctx);
-        return failed(begun);
+        return typeUnchosen(call, typed, ctx).misfit || failed(begun);
     }
 
     /// How `arg`, which has no type of its own, fits `param`, in a trial that's taken back: it fits
@@ -6180,12 +6181,14 @@ private final class TypeChecker
 
 
     /// Gives each argument of a call that couldn't be chosen a type, without reporting it again.
-    private void typeUnchosen(const CallExpr call, const(Type)[] typed, BodyContext ctx)
+    private Fitted typeUnchosen(const CallExpr call, const(Type)[] typed, BodyContext ctx)
     {
+        Fitted all;
         foreach (i, arg; call.args)
         {
-            if (typed[i] == Type.init) checkArgument(arg, _types.error, ctx);
+            if (typed[i] == Type.init) all = all.and(checkArgument(arg, _types.error, ctx));
         }
+        return all;
     }
 
     private const(Lambda) lambdaOf(Id!VarDecl local)
@@ -7933,8 +7936,13 @@ private final class TypeChecker
     /// an error when it's nothing, as a `Box([])` is.
     private Type alone(const Expr expr, BodyContext ctx)
     {
-        auto found = tried(Asked(expr.id, Type.init, _trials > 0), ctx, () => Fitted(synthesize(expr, ctx)));
+        auto found = triedAlone(expr, ctx);
         return found.failed ? _types.error : found.fitted.type;
+    }
+
+    private Tried triedAlone(const Expr expr, BodyContext ctx)
+    {
+        return tried(Asked(expr.id, Type.init, _trials > 0), ctx, () => Fitted(synthesize(expr, ctx)));
     }
 
     /// Whether what `expr`, which has no type of its own, is with nothing expected comes from a

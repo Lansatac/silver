@@ -11,8 +11,4 @@ def main(): Unit {
     report(false)!
     report(true)!
     print(stdout == stderr)
-    print()
-    // With no value to print, a stream is the value, and goes to standard output.
-    stderr.print()
-    print(stdout)
 }

@@ -1,5 +1,5 @@
-// An integer literal is an integer first: an Int if an Int fits, otherwise another integer type,
-// and the float literal of its value only where no integer type fits, a Float before a Float32.
+// An integer literal is an Int where it can be, and otherwise the narrower type: an integer type before a
+// Float, and a Float before a Float32, where it's the float literal of its value.
 type N = :Float32 | :Float
 type V(x: Float)
 type Oops(code: Int)
