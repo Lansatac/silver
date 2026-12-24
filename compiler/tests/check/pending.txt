@@ -22,6 +22,7 @@ rejected/dictionary-repeated-key-hex
 rejected/dictionary-repeated-key-string-escape
 rejected/dictionary-repeated-key-too-large
 rejected/print-empty-line-error-dropped
+rejected/print-lambda-body-wrong
 
 # Whether two functions written by name in one module take the same parameters is decided by the
 # parameters' types (silver-ynm4.5).
