@@ -80,7 +80,7 @@ native("GetMousePosition") def mousePosition(): Vector2
 A native type with fields is a C `struct` with those fields in that order, laid out as the platform's C compiler lays it out. A native function takes and returns one by value, as C does.
 
 - Each field's type is one that can cross: an integer, `Float`, `Float32`, `Bool`, a native type, or an option of a native type with no fields. Anything else is an error at the field. A structure inside a structure is held by value, so a native type can't contain itself.
-- It is an ordinary product otherwise. It has a constructor, fields, `with`, patterns, `==`, a hash and a printed form, it can be stored anywhere a value can, and any module can write [operator functions](functions.md#operators) for it.
+- It is an ordinary product otherwise. It has a constructor, fields, `with`, patterns, `==`, a hash and a printed form, it can be stored anywhere a value can, and any module can write [operator functions](functions.md#operator-functions) for it.
 - It can't take type parameters.
 - An option of one can't cross: only a pointer can be null.
 

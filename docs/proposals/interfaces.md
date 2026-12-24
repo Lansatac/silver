@@ -2,7 +2,7 @@
 
 **Status: superseded by [declared conformance](conformance.md), which is built.** Its conformance rules, overloads that differ only in their bounds, and capability queries are replaced, and are gone from the implementation. Interfaces, bounds, interface parameters, `Of<T>` and an interface name as a type are kept. [Interfaces](../language/interfaces.md) describes the design that replaced it. What was implemented: interfaces with parameters, bounds on module-level functions, conformance by the call's own lookup, and an interface name as a parameter type, a result type and a binding's annotation. This document keeps the reasoning and what was rejected. Decided and not implemented: `==` and printing aren't interfaces, and belong to the type (see "Operators and printing"). Still open: capability queries, stored structure, the adapter form, what `opCompare` returns, and hashing. It builds on [generics](../language/generics.md): `<>` type parameters, bodies checked once with each `T` opaque, and monomorphization.
 
-The [ranges proposal](ranges.md) builds on this one and suggests changes to it: an answer to open question 1, interface names as types, and overloading as a prerequisite.
+The ranges proposal builds on this one and suggests changes to it: an answer to open question 1, interface names as types, and overloading as a prerequisite.
 
 ## Summary
 
@@ -311,7 +311,7 @@ Since ordering, equality and hashing belong to the type, `Set<T: Ord>` and a map
 4. **`Float` and `Ord`.** NaN has no place in a three-way total order. Decided: `Float` is `Ord` by a total order with NaN after every other value, so `max(1.5, 2.5)` compiles and a sort is defined for every input. `<` on two `Float`s outside generic code is unchanged, so the two differ only when a NaN is involved.
 5. **Built-in types.** Decided: they conform through functions in scope, as any type does; see "Conformance". Still open is tuples and declared interfaces, which needs type parameter lists of any length or a conformance the compiler builds.
 6. **Derived equality and printing.** Decided: they're the type's own and not conformances, replaced only by its own module.
-7. **Interface values** such as `[Json]`, holding mixed types, need a runtime representation and dynamic dispatch. Decided: not in the first version. An interface name is a type only where one concrete type stands behind it: a parameter or a result, as described in the [ranges proposal](ranges.md#an-interface-name-as-a-type-decided). `[Json]` is an error that says to use a sum type, or to convert the values where they're collected.
+7. **Interface values** such as `[Json]`, holding mixed types, need a runtime representation and dynamic dispatch. Decided: not in the first version. An interface name is a type only where one concrete type stands behind it: a parameter or a result, as described in the ranges proposal. `[Json]` is an error that says to use a sum type, or to convert the values where they're collected.
 8. **An explicit adapter form,** for naming a witness. Deferred, and addable later. The shape discussed is a statement private to a module:
 
    ```silver
