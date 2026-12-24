@@ -609,6 +609,37 @@ unittest
     analyzedWith(shows, "    val x: UInt8? = 1\n    f(x ?? 300)").shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
 }
 
+@("an argument with a lambda whose body is wrong leaves what an overloaded call gives unknown")
+unittest
+{
+    enum decls = "type Full\ntype P(x: Int)\ndef apply<T, U>(x: T, f: (T) -> U): U => f(x)\n";
+    // Chosen by what's left open, the call would drop an error, or tie.
+    foreach (shows; ["def f<T>(x: T): Unit => ()\ndef f(x: Int): Unit ! Full => ()", "def f(x: Int): Unit => ()\ndef f(x: P): Unit => ()"])
+    {
+        foreach (call; ["f(apply(4, n => n.nope))", "f([apply(4, n => n.nope)][0])", "apply(4, n => n.nope).f()"])
+        {
+            analyzedWith(decls ~ shows, "    " ~ call).shouldReport(DiagnosticCode.UnknownMember, At("n.nope", 1));
+        }
+    }
+}
+
+@("a call given an argument that can't finish means the same whichever of its functions is declared first")
+unittest
+{
+    enum decls = "def todo(): Never => todo()\ninterface Shown {\n    def shown(x: Self): String\n}\n";
+    foreach (functions; [["def f(x: Int, y: Int): Int => x", "def f(x: Int, y: String): String => y"],
+        ["def f<T: Shown>(x: T, y: Int): Int => 1", "def f<T>(x: T, y: String): Int => 1"]])
+    {
+        size_t[] errors;
+        foreach (order; [[0, 1], [1, 0]])
+        {
+            auto a = analyzedWith(decls ~ functions[order[0]] ~ "\n" ~ functions[order[1]], "    mutable val m = 1\n    m&.f(todo())");
+            errors ~= a.collector.diagnostics.length;
+        }
+        assert(errors[0] == errors[1], functions.to!string);
+    }
+}
+
 @("mutable arguments choose an overload with a mutable parameter of exactly their type")
 unittest
 {
