@@ -324,8 +324,9 @@ version (unittest)
         return casesIn("exits");
     }
 
-    /// Programs the compiler rejects, in sema or at a syntax error, whose `.expected` is the first error as `code: message`, with each path
-    /// relative to rejected/ and written with `/`. Neither backend sees them.
+    /// Programs the compiler rejects, in sema or at a syntax error, whose `.expected` is each error
+    /// as `code: message`, with each path relative to rejected/ and written with `/`. Neither backend
+    /// sees them.
     Case[] rejectedCases()
     {
         return casesIn("rejected");
@@ -337,18 +338,18 @@ version (unittest)
         auto context = new SourceContext();
         Program program;
         Analysis analysis;
-        Diagnostic first;
+        const(Diagnostic)[] errors;
         try
         {
             if (loadAndAnalyze(c, context, program, analysis) is null) return "expected `" ~ c.expected.strip ~ "`, but it was accepted";
-            first = context.collector.errors.front;
+            errors = context.collector.errors.array;
         }
         catch (DiagnosticException e)
         {
             // A syntax error in the case's own file is thrown rather than collected.
-            first = e.diagnostic;
+            errors = [e.diagnostic];
         }
-        auto reported = ((cast(string) first.code) ~ ": " ~ first.message).replace(dirName(c.sourcePath) ~ dirSeparator, "");
+        auto reported = errors.map!(d => cast(string) d.code ~ ": " ~ d.message).join("\n").replace(dirName(c.sourcePath) ~ dirSeparator, "");
         auto expected = c.expected.strip;
         // The same change on both sides, so a message with a backslash in it (an escape) still matches.
         version (Windows)

@@ -1,1 +1,2 @@
 AG0056: `+` can't combine `Float32` and `Float`
+AG0053: Type `Float` is not assignable to type `Float32`
