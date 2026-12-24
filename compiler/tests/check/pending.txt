@@ -11,6 +11,18 @@ rejected/forward-inside-own-overload
 rejected/import-hidden-beside-original
 rejected/prelude-clash-call
 
+# `print` with one value is a call of an overloaded function, since a standard stream alone prints an empty
+# line, so what it's given is left unchecked until the call is chosen, and what it gives isn't known
+# (silver-ynm4.9, overload choice).
+rejected/dictionary-mixed-keys
+rejected/dictionary-repeated-key
+rejected/dictionary-repeated-key-float-written-twice
+rejected/dictionary-repeated-key-float-zero
+rejected/dictionary-repeated-key-hex
+rejected/dictionary-repeated-key-string-escape
+rejected/dictionary-repeated-key-too-large
+rejected/print-empty-line-error-dropped
+
 # Whether two functions written by name in one module take the same parameters is decided by the
 # parameters' types (silver-ynm4.5).
 rejected/forward-bounds-only
