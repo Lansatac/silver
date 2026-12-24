@@ -311,14 +311,13 @@ A call chooses among the functions of its name like this:
 1. Only those taking as many arguments are candidates, and as many type arguments when some are written. If that leaves one, it's called as a function with no overloads would be.
 2. An argument that has [a type of its own](types.md#a-type-of-its-own) is typed, once, by itself. So a call of an overloaded function is chosen by its own arguments, whatever it's passed to: with `dbl(x: Int)` and `dbl(x: Float)`, `show(dbl(1))` passes `dbl(Int)`'s result whatever `show`s there are.
 3. Any other argument is tried against each candidate's parameter, and fits when it would pass there if that candidate were the only function, with its type parameters found by [inference](generics.md#inference) and nothing expected of the call. A literal fits a type that holds its value. A lambda fits a function parameter that takes as many parameters as it does, with the types it annotates, and its body isn't looked at. An argument that only has no type with nothing expected, as in `wrap(None)`, keeps no candidate from fitting.
-4. If one candidate fits, it's called. If more than one does, the one no other beats is, as below, and the call is an error when that leaves several. It isn't when an argument [can't finish](types.md#a-type-of-its-own), as in `f(todo())`: the call is never made, so none is chosen.
+4. The one candidate that fits is called, or of several, the one no other beats, as below. If that leaves several the call is an error, unless an argument [can't finish](types.md#a-type-of-its-own), as in `f(todo())`: the call is never made, so none is chosen.
 5. The bounds of the function chosen are checked, and what's expected of the call counts for its type parameters.
 
-Of the functions that fit, one beats another like this:
+When more than one fits, imported ones included, an argument whose type a lambda's body decides, as `apply(4, n => n * 2)`, is typed by itself, with nothing expected, and the choice is made by that type. One function beats another like this:
 
-- An argument whose type a lambda's body decides, as `apply(4, n => n * 2)`, is typed by itself, with nothing expected, and the choice is made by that type. For this the module's own functions and the imported ones all count as fitting.
-- A function that takes every argument as it is beats one that [promotes](types.md#promotion) any. A literal is as it is at its own type, `Int` or `Float`.
-- Otherwise the one with the narrower parameters wins: `f` beats `g` when `g` could be called with `f`'s parameters as its arguments, and `f` couldn't be called with `g`'s. That's asked with nothing promoted, and with promotions only if that doesn't decide. For this an integer type goes where a `Float` is wanted, and a `Float` where a `Float32` is, and every part of a type counts, as the `Int8` in `[Int8]`.
+- The one that takes as it is every argument the other does, and one that the other [promotes](types.md#promotion), wins. When each takes one that the other promotes, neither does. A literal is as it is at its own type, `Int` or `Float`.
+- When they take the same ones, the narrower parameters win: `f` beats `g` when `g` could be called with `f`'s parameters as its arguments, and `f` couldn't be called with `g`'s. That's asked with nothing promoted, and with promotions only if that doesn't decide. For this an integer type goes where a `Float` is wanted, and a `Float` where a `Float32` is, and every part of a type counts, so an `[Int8]` is narrower than a `[Float]`.
 
 ```silver
 def f<T>(x: T)              // f([1]) calls the second: a [T] can be a T, and a T can't be a [T]
@@ -328,16 +327,16 @@ def s<T>(a: T, b: T)        // s(1, 2) calls the first, the narrower
 def s<T, U>(a: T, b: U)
 
 def g(b: Box<Int>?)         // g(Box(1)) calls the first: with type Held = :Box<Int> | :Box<String>,
-def g(h: Held?)             // each promotes it, and a Box<Int>? goes where a Held? is wanted
+def g(h: Held?)             // both promote it, and a Box<Int>? can be a Held?
 
-def h(xs: [Int8])           // h([1]) calls the first
-def h(xs: [Float])
+def h(k: String?, n: Int)   // h("a", 1) calls the first: both promote "a", and it takes 1 as it is
+def h(k: String?, n: Int8)
 
-def m(x: Int8?)             // m(1) is an error: each promotes it, and neither goes where the other is wanted
+def m(x: Int8?)             // m(1) is an error: both promote it, and neither can be the other
 def m(x: Float)
 ```
 
-The current module's functions come first. The imported ones are chosen among instead when none of the module's own fits, or when one of them takes an argument as it is that the module's own promote, and promotes none that they take as it is. A parameter that is only a type parameter, as in `first<C>(c: C)`, takes any argument as it is, so it never makes an imported function the nearer one: the module's `first(x: Int?)` keeps `first(1)`. Every imported function of the name is ranked together, whichever import brings it. If two tie, qualifying the call resolves it. A function is the same function however it's reached, so one that arrives through two imports counts once.
+The current module's functions come first. The imported ones are chosen among instead when none of the module's own fits, or when one of them beats each of those by the first rule. A parameter that is only a type parameter, as in `first<C>(c: C)`, isn't enough for that, as it takes anything: the module's `first(x: Int?)` keeps `first(1)`. Every imported function of the name is ranked together, whichever import brings it. If two tie, qualifying the call resolves it. A function is the same function however it's reached, so one that arrives through two imports counts once.
 
 ```silver
 import shapes    // def encode(s: Square): String

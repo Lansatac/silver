@@ -1,8 +1,7 @@
-// Each function promotes an argument, and each has the narrower parameter for one of them. That one promotes fewer
-// of them takes no part.
-def s(x: Int8, y: String?): String => "Int8, String?"
-def s(x: Float, y: String): String => "Float, String"
+// Each function takes as it is the argument the other promotes, so neither beats the other.
+def s(x: Int, y: Int?): String => "Int, Int?"
+def s(x: Int?, y: Int): String => "Int?, Int"
 
 def main(): Unit {
-    print(s(1, "x"))
+    print(s(1, 2))
 }

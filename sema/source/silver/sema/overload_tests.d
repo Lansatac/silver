@@ -489,17 +489,30 @@ unittest
         .shouldReport(DiagnosticCode.AmbiguousOverload, At("g", 3));
 }
 
-@("an integer goes where a float is wanted only part by part, so an option or another parameter can leave a literal's call a tie")
+@("an integer goes where a float is wanted only part by part, so an option can leave a literal's call a tie")
 unittest
 {
-    foreach (decls, call; ["def f(x: Int8?): Unit => ()\ndef f(x: Float): Unit => ()": "f(1)",
-        "def f(x: Int8, y: String?): Unit => ()\ndef f(x: Float, y: String): Unit => ()": "f(1, \"a\")"])
-    {
-        analyzedWith(decls, "    " ~ call).shouldReport(DiagnosticCode.AmbiguousOverload, At("f", 3));
-    }
+    analyzedWith("def f(x: Int8?): Unit => ()\ndef f(x: Float): Unit => ()", "    f(1)")
+        .shouldReport(DiagnosticCode.AmbiguousOverload, At("f", 3));
     auto a = analyzedWith("def n(x: Float): Unit => ()\ndef n<T>(x: T?): Unit => ()", "    n(1)");
     a.shouldHaveNoDiagnostics();
     a.shouldCall(At("n", 3), At("n", 1));
+}
+
+@("of two functions that fit, one beats the other when it takes as it is every argument the other does and one more")
+unittest
+{
+    auto a = analyzedWith("def f(x: Int8, y: String?): Unit => ()\ndef f(x: Float, y: String): Unit => ()\n"
+        ~ "def g(x: Int, y: Int?): Unit => ()\ndef g(x: Int?, y: Int): Unit => ()\n"
+        ~ "def h(x: Int, y: Int?): Unit => ()\ndef h(x: Int?, y: Int): Unit => ()\ndef h<T>(x: T, y: T): Unit => ()",
+        "    f(1, \"a\")\n    g(1, None)\n    h(1, 2)");
+    a.shouldHaveNoDiagnostics();
+    a.shouldCall(At("f", 3), At("f", 2));
+    a.shouldCall(At("g", 3), At("g", 1));
+    a.shouldCall(At("h", 4), At("h", 3));
+
+    analyzedWith("def g(x: Int, y: Int?): Unit => ()\ndef g(x: Int?, y: Int): Unit => ()", "    g(1, 2)")
+        .shouldReport(DiagnosticCode.AmbiguousOverload, At("g", 3));
 }
 
 @("nested overloads read an integer literal as an integer first")

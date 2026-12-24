@@ -3,4 +3,8 @@ Int, String Int?, String Int, String?
 Int Float Int Int
 T T T
 (Int, Int?)
+String?, Int String?, Int8
+Int?, [T] Int?, [Int8]
+Float, String Int8, String?
+T, T Int, Int?
 T

@@ -5684,13 +5684,13 @@ private final class TypeChecker
 
     /// The trials to choose among, of those that fit, or that miss by `misfit`: the nearest group's,
     /// the block's nested defs or else the module's own functions, unless none of them does or an
-    /// imported one is nearer than each of them. The imported ones are then ranked together,
+    /// imported one takes more as it is than each of them. The imported ones are then ranked together,
     /// whichever import brings each.
     private const(Trial)[] ranked(const(Trial[])[] groups, Misfit misfit)
     {
         auto own = groups[0].filter!(t => t.misfit == misfit).array;
         auto imported = groups[1 .. $].joiner.filter!(t => t.misfit == misfit).array;
-        return imported.any!(t => own.all!(u => fitsNearer(t, u))) ? imported : own;
+        return imported.any!(t => own.all!(u => takesMoreAsIs(t, u, false))) ? imported : own;
     }
 
     /// Whether `functions` are declared in more than one module, so a message has to say which.
@@ -5941,14 +5941,24 @@ private final class TypeChecker
                 .format(spelled, tied.join(" and ")));
     }
 
-    /// Whether `a` is chosen over `b`, of two functions that fit a call: it takes every argument as
-    /// it is and `b` doesn't, or, alike in that, its parameters are narrower.
+    /// Whether `a` is chosen over `b`, of two functions that fit a call: it takes more of the
+    /// arguments as they are, or, taking the same ones, its parameters are narrower.
     private bool beats(const Trial a, const Trial b)
     {
-        auto aAsIs = a.fits.all!(f => f == Fit.asIs), bAsIs = b.fits.all!(f => f == Fit.asIs);
-        if (aAsIs != bAsIs) return aAsIs;
+        if (a.fits != b.fits) return takesMoreAsIs(a, b);
         return areNarrower(signatureOf(a.candidate).params, typeParamsOf(a.candidate),
             signatureOf(b.candidate).params, typeParamsOf(b.candidate));
+    }
+
+    /// Whether `a` takes as it is every argument of a call that `b` does, and at least one more.
+    /// Unless `anyType`, a parameter that is only a type parameter, which takes anything, isn't
+    /// enough to be that one.
+    private bool takesMoreAsIs(const Trial a, const Trial b, bool anyType = true)
+    {
+        auto params = signatureOf(a.candidate).params;
+        auto typeParams = typeParamsOf(a.candidate);
+        bool counts(size_t i) => anyType || !_types[params[i]].match!((const TypeParamData p) => typeParams.canFind!(q => q.id == p.param), _ => false);
+        return a.fits.length.iota.all!(i => a.fits[i] >= b.fits[i]) && a.fits.length.iota.any!(i => a.fits[i] > b.fits[i] && counts(i));
     }
 
     /// Whether the parameters `a`, of a function with the type parameters `aParams`, are narrower
@@ -6016,17 +6026,6 @@ private final class TypeChecker
             bound = before.dup;
             return goes(from, t);
         });
-    }
-
-    /// Whether the imported `a` is nearer a call than the module's own `b`: it takes an argument as
-    /// it is that `b` promotes, and promotes none that `b` takes as it is. A parameter that is only
-    /// a type parameter takes anything, so it's never the nearer one.
-    private bool fitsNearer(const Trial a, const Trial b)
-    {
-        auto params = signatureOf(a.candidate).params;
-        auto typeParams = typeParamsOf(a.candidate);
-        bool bare(size_t i) => _types[params[i]].match!((const TypeParamData p) => typeParams.canFind!(q => q.id == p.param), _ => false);
-        return a.fits.length.iota.all!(i => a.fits[i] >= b.fits[i]) && a.fits.length.iota.any!(i => a.fits[i] > b.fits[i] && !bare(i));
     }
 
     private bool isGenericFunction(Id!FunctionDecl f)

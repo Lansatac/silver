@@ -1,5 +1,5 @@
-// A function that takes every argument as it is comes before one that promotes any, however many it promotes
-// (docs/language/functions.md, "Overloading"). A literal is as it is at its own type, and any other expression that takes its
+// A function that takes every argument as it is that another does, and one more, comes before it, and when they take the
+// same ones the narrower parameters decide (docs/language/functions.md, "Overloading"). A literal is as it is at its own type, and any other expression that takes its
 // type from where it goes at the type it has with nothing expected.
 type Box<T>(value: T)
 
@@ -16,6 +16,15 @@ def a<T>(x: T): String => "T"
 def a(x: [Int?]?): String => "[Int?]?"
 def p(x: (Int8, Int?)): String => "(Int8, Int?)"
 def p(x: (Int, Int?)): String => "(Int, Int?)"
+def put(key: String?, n: Int): String => "String?, Int"
+def put(key: String?, n: Int8): String => "String?, Int8"
+def logs(n: Int?, xs: [Int8]): String => "Int?, [Int8]"
+def logs<T>(n: Int?, xs: [T]): String => "Int?, [T]"
+def s(x: Int8, y: String?): String => "Int8, String?"
+def s(x: Float, y: String): String => "Float, String"
+def crossed(a: Int, b: Int?): String => "Int, Int?"
+def crossed(a: Int?, b: Int): String => "Int?, Int"
+def crossed<T>(a: T, b: T): String => "T, T"
 def two<T>(a: T, b: T): [T] => [a, b]
 def id<T>(x: T): T => x
 def scaled<T>(by: Float, x: T): T => x
@@ -27,6 +36,12 @@ def main(): Unit {
     print("{n(1)} {n(1.5)} {n(id(1))} {n(-1)}")
     print("{a([1, None])} {a(two(1, Some(2)))} {a([1])}")
     print(p((1, None)))
+    // Each takes an argument as it is beside one that both promote, or that only the other does.
+    print("{put("a", 1)} {put("a", Int8(1))}")
+    print("{logs(3, [100 + 100])} {logs(3, [Int8(1)])}")
+    print("{s(1, "x")} {s(1, None)}")
+    // The first two each take one that the other promotes, and the third beats both.
+    print("{crossed(1, 2)} {crossed(1, None)}")
     // What an inner call promotes for itself is no promotion of what it gives.
     print(f(scaled(1, 2)))
 }

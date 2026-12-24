@@ -1,4 +1,4 @@
-// When more than one function fits and none takes every argument as it is, or several do, the one whose parameters
+// When more than one function fits and they take the same arguments as they are, the one whose parameters
 // could be passed to the others is called (docs/language/functions.md, "Overloading").
 type Box<T>(value: T)
 type Held = :Box<Int> | :Box<String>
