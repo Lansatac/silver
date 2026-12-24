@@ -311,10 +311,10 @@ A call chooses among the functions of its name like this:
 1. Only those taking as many arguments are candidates, and as many type arguments when some are written. If that leaves one, it's called as a function with no overloads would be.
 2. An argument that has [a type of its own](types.md#a-type-of-its-own) is typed, once, by itself. So a call of an overloaded function is chosen by its own arguments, whatever it's passed to: with `dbl(x: Int)` and `dbl(x: Float)`, `show(dbl(1))` passes `dbl(Int)`'s result whatever `show`s there are.
 3. Any other argument is tried against each candidate's parameter, and fits when it would pass there if that candidate were the only function, with its type parameters found by [inference](generics.md#inference) and nothing expected of the call. A literal fits a type that holds its value. A lambda fits a function parameter that takes as many parameters as it does, with the types it annotates, and its body isn't looked at. An argument that only has no type with nothing expected, as in `wrap(None)`, keeps no candidate from fitting.
-4. If one candidate fits, it's called. If more than one does, the best of them is, as below, and if none is best the call is an error.
+4. If one candidate fits, it's called. If more than one does, the one no other beats is, as below, and the call is an error when that leaves several. It isn't when an argument [can't finish](types.md#a-type-of-its-own), as in `f(todo())`: the call is never made, so none is chosen.
 5. The bounds of the function chosen are checked, and what's expected of the call counts for its type parameters.
 
-Of the functions that fit, the best is found like this:
+Of the functions that fit, one beats another like this:
 
 - An argument whose type a lambda's body decides, as `apply(4, n => n * 2)`, is typed by itself, with nothing expected, and the choice is made by that type. For this the module's own functions and the imported ones all count as fitting.
 - A function that takes every argument as it is beats one that [promotes](types.md#promotion) any. A literal is as it is at its own type, `Int` or `Float`.

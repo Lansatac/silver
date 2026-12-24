@@ -802,12 +802,7 @@ private final class Lowering
         // as the first such one.
         if (type == types.never)
         {
-            if (auto parts = asFarAsUnfinished(_analysis.partsInRunOrder(e)))
-            {
-                auto before = parts[0 .. $ - 1].map!(p => eval(lowerExpr(p))).array;
-                auto last = lowerExpr(parts[$ - 1]);
-                return before.length == 0 ? last : make(ExprKind(Block(before, boxed(last))));
-            }
+            if (auto parts = asFarAsUnfinished(_analysis.partsInRunOrder(e))) return lowerUnfinished(parts, span);
         }
 
         return e.kind.match!(
@@ -1809,6 +1804,14 @@ private final class Lowering
         return unfinished < 0 ? null : parts[0 .. unfinished + 1];
     }
 
+    /// `parts` run in order, the last of which can't finish.
+    private Expr lowerUnfinished(const(ast.Expr)[] parts, Span span)
+    {
+        auto before = parts[0 .. $ - 1].map!(p => eval(lowerExpr(p))).array;
+        auto last = lowerExpr(parts[$ - 1]);
+        return before.length == 0 ? last : Expr(types.never, span, ExprKind(Block(before, boxed(last))));
+    }
+
     private Stmt[] lowerAssign(const ast.AssignStmt assign, Span span)
     {
         // An assignment given a part that can't finish is never made.
@@ -2701,6 +2704,11 @@ private final class Lowering
         auto calleeId = _analysis.calleeOf(e.id);
         if (calleeId is null)
         {
+            // None is chosen for a call through `?.` that's never made.
+            if (type == types.never)
+            {
+                if (auto parts = asFarAsUnfinished(call.args)) return lowerUnfinished(parts, span);
+            }
             auto callee = lowerExpr(*call.callee);
             auto signature = functionData(callee.type);
             return callWith(call.args, signature, type, span, &callee,

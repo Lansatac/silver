@@ -999,7 +999,7 @@ private final class TypeChecker
     /// Notes a function that syntax uses, as `noteUse` does.
     private void noteSyntaxUse(Site site, Span span, const SyntaxUse use)
     {
-        noteUse(site, span, use.use.func, use.use.typeArgs, use.use.witnesses);
+        if (use.use.found) noteUse(site, span, use.use.func, use.use.typeArgs, use.use.witnesses);
     }
 
     /// Reports a constant whose type isn't one a constant can have, which uses then don't report
@@ -2441,7 +2441,7 @@ private final class TypeChecker
             reportUnhandled(expr.span, type);
         }
         else if (type != _types.unit && type != _types.never
-            && !(type == _types.option(_types.unit) && givesUnit(expr)))
+            && !(_types.isOption(type) && givesUnit(expr)))
         {
             _collector.reportError(DiagnosticCode.UnusedValue, expr.span,
                 "This value of type `%s` is unused; bind it with `val`, or drop it with `_ = ...`%s"
@@ -3330,7 +3330,7 @@ private final class TypeChecker
         }
         auto params = write.signature.params;
         string problem;
-        if (params[0] != objectType || write.signature.ret != objectType)
+        if (write.use.found && (params[0] != objectType || write.signature.ret != objectType))
         {
             problem = "`x[i] = v` assigns what `opIndexAssign` returns back to `x`, so it has to take and return `%s`, but `%s` doesn't"
                 .format(_types.describe(objectType), describeUse("opIndexAssign", write));
@@ -5468,19 +5468,20 @@ private final class TypeChecker
         {
             typed = new Type[call.args.length];
             auto choice = chooseFunction(*call.callee, spelled, written, distinct(*candidates), call, typed, false, ctx);
-            if (!choice.candidate.isValid) return Chosen.failed(choice.misfit);
+            if (!choice.found) return Chosen.failed(choice.misfit);
+            if (!choice.candidate.isValid) return Chosen.neverMade(choice.neverMade, spelled);
             _typing.chosenSymbols[call.callee.id] = choice.candidate.symbol;
             // A nested def is a local, called as any function value is.
             if (choice.candidate.local.isValid)
             {
-                chosen.nestedDef = true;
+                chosen.asValue = true;
                 chosen.type = namedValue(*call.callee, choice.candidate.symbol, Type.init, ctx.site);
             }
             else _typing.chosenCallees[expr.id] = choice.candidate.func;
         }
         chosen.written = written;
         chosen.info = CalleeInfo(Id!FunctionDecl.init, spelled, false, candidates !is null && distinct(*candidates).count > 1);
-        if (!chosen.nestedDef)
+        if (!chosen.asValue)
         {
             chosen.generic = genericUse(expr);
             auto function_ = chosen.generic.found ? null : calleeOf(expr.id);
@@ -5558,11 +5559,16 @@ private final class TypeChecker
     /// The function an overloaded call chooses, and `misfit` when the call is left for its caller
     /// to finish: `unmarkedReceiver`, with no function, when only functions that change the
     /// receiver fit, and `markedReceiver`, with the function, when only functions that don't change
-    /// a receiver marked `&` fit, so the call means `x = f(x, args)`.
+    /// a receiver marked `&` fit, so the call means `x = f(x, args)`. A call given an argument that
+    /// can't finish isn't made, so where several functions fit it equally well none is chosen: it has
+    /// only the type of a function to check it against, `neverMade`, which gives a `Never`.
     private struct Choice
     {
         Candidate candidate;
         Misfit misfit;
+        Type neverMade;
+
+        bool found() const => candidate.isValid || neverMade != Type.init;
     }
 
     /// How argument `i` of `call` meets its parameter, `mutable` or not, by its `&` mark: `none`
@@ -5645,8 +5651,8 @@ private final class TypeChecker
             {
                 if (!arg.id.isValid || isLambda(arg)) return false;
                 auto type = partAlone(arg, ctx);
-                return type == _types.never || type == _types.error && !triedAlone(arg, ctx).failed
-                    || gives(type) && decidedByBody(arg, ctx);
+                if (decidedByBody(arg, ctx)) return !isBareLiteralType(type);
+                return type == _types.never || type == _types.error && !triedAlone(arg, ctx).failed;
             }
             auto open = args.length.iota.filter!(i => typed[i] == Type.init && byItself(args[i])).array;
             foreach (i; open) typed[i] = synthesize(args[i], ctx);
@@ -5659,11 +5665,14 @@ private final class TypeChecker
         {
             const(Trial)[] unbeaten;
             auto chosen = best(among, unbeaten);
-            // A call given an argument that can't finish isn't made, so which function it would call
-            // matters only to what the other arguments are checked against.
-            if (!chosen.isValid && typed.canFind(_types.never) && args.length.iota.all!(i => typed[i] != Type.init
-                || unbeaten.all!(t => t.params[i] == unbeaten[0].params[i]))) chosen = unbeaten[0].candidate;
             if (chosen.isValid) return Choice(chosen, among[0].misfit);
+            if (typed.canFind(_types.never) && args.length.iota.all!(i => typed[i] != Type.init
+                || unbeaten.all!(t => t.params[i] == unbeaten[0].params[i])))
+            {
+                auto params = args.length.iota.map!(i => typed[i] != Type.init ? typed[i] : unbeaten[0].params[i]).array;
+                return Choice(Candidate.init, among[0].misfit,
+                    _types.function_(params, _types.never, signatureOf(unbeaten[0].candidate).mutables));
+            }
             reportTie(unbeaten, name.span, spelled);
             return Choice.init;
         }
@@ -5903,13 +5912,10 @@ private final class TypeChecker
         );
     }
 
-    /// The one of `trials` that beats each of the others. When none does, the ones nothing beats
-    /// are `unbeaten`, and it's the one of them that wasn't reported for taking the same parameters
-    /// as an earlier one, when there's exactly one: a tie only with such duplicates is left to
-    /// their report.
+    /// The one of `trials` that no other beats, or none when there are several, the `unbeaten`. One
+    /// already reported for taking the same parameters as an earlier function doesn't count.
     private Candidate best(const(Trial)[] trials, out const(Trial)[] unbeaten)
     {
-        foreach (t; trials) if (trials.all!(u => u.candidate == t.candidate || beats(t, u))) return t.candidate;
         unbeaten = trials.filter!(t => !trials.any!(u => beats(u, t))).array;
         auto undecided = unbeaten.filter!(t => (t.candidate.symbol in _sameAsEarlier) is null).array;
         return undecided.length == 1 ? undecided[0].candidate : Candidate.init;
@@ -8831,7 +8837,7 @@ private final class TypeChecker
     /// found, and a lambda then has nothing more to say.
     private Fitted checkArgument(const Expr arg, Type type, BodyContext ctx)
     {
-        if (isLambda(arg) && !_types.isFunction(type) && _types.mentionsError(type))
+        if (isLambda(arg) && layerCore(type) == _types.error)
         {
             auto lambda = arg.kind.match!((const Lambda l) => l, (_) => Lambda.init);
             auto unknown = FunctionData(_types.error.repeat(lambda.params.length).array.idup, _types.error);
@@ -9034,11 +9040,11 @@ private final class TypeChecker
         );
     }
 
-    /// Whether `expr` is `a?.b` or `a?.f(...)` with the field or call a `Unit`, which as a
-    /// statement drops only whether it ran.
+    /// Whether `expr` is `a?.b` or `a?.f(...)` with the field or call a `Unit`, or a call that can't
+    /// finish, which as a statement drops only whether it ran.
     private bool givesUnit(const Expr expr)
     {
-        if (auto safe = expr.id in _typing.safeCalls) return safe.called == _types.unit;
+        if (auto safe = expr.id in _typing.safeCalls) return safe.called == _types.unit || safe.called == _types.never;
         return expr.kind.match!(
             (const SafeMemberAccess access) {
                 auto held = _typing.exprTypes.get(access.object.id, _types.error);
@@ -9197,7 +9203,7 @@ private final class TypeChecker
             return _types.error;
         }
         _typing.exprTypes[call.callee.id] = chosen.type;
-        _typing.methodCallees[expr.id] = chosen.info.func;
+        if (chosen.info.func.isValid) _typing.methodCallees[expr.id] = chosen.info.func;
         if (!receiverFits(member, chosen.type, receiver, call.callee.span))
         {
             return applyCallee(_types.error, made, expr.span, ctx, typed);
@@ -9219,7 +9225,13 @@ private final class TypeChecker
         else if (typed[0] != _types.error)
         {
             auto choice = chooseFunction(callee, name, typeArgs, lookup, made, typed, true, ctx);
-            if (!choice.candidate.isValid) return Chosen.failed(choice.misfit);
+            if (!choice.found) return Chosen.failed(choice.misfit);
+            if (!choice.candidate.isValid)
+            {
+                auto unmade = Chosen.neverMade(choice.neverMade, name);
+                unmade.first = choice.misfit;
+                return unmade;
+            }
             function_ = choice.candidate.func;
         }
         if (!function_.isValid) return Chosen.failed(Misfit.none);
@@ -9259,8 +9271,9 @@ private final class TypeChecker
         Type type;
         /// Found for a generic function or constructor.
         Generic generic;
-        /// A nested `def`, called as a function value is.
-        bool nestedDef;
+        /// Called as a function value is: a nested `def`, or what a call that's never made is
+        /// checked against.
+        bool asValue;
         /// The type arguments written on the callee.
         const(TypeExpr)[] written;
         /// `info.func` is valid for a module-level function.
@@ -9273,6 +9286,9 @@ private final class TypeChecker
         bool unchosen;
 
         static Chosen failed(Misfit first) => Chosen(Type.init, Generic.init, false, null, CalleeInfo.init, first, true);
+
+        static Chosen neverMade(Type type, string spelled) =>
+            Chosen(type, Generic.init, true, null, CalleeInfo(Id!FunctionDecl.init, spelled));
     }
 
     /// Checks `call` against what it chose, as `chosen.first` says: `x = f(x, args)` for
@@ -9305,7 +9321,7 @@ private final class TypeChecker
     private Type applyChosen(const Expr expr, const Chosen chosen, const CallExpr call, Type expected, BodyContext ctx,
         const(Type)[] typed, Fitted* within)
     {
-        if (chosen.nestedDef)
+        if (chosen.asValue)
         {
             _typing.exprTypes[call.callee.id] = chosen.type;
             return applyCallee(chosen.type, call, expr.span, ctx, typed);
@@ -9716,13 +9732,14 @@ private final class TypeChecker
     /// A function that syntax calls, as `syntaxFunction` finds it.
     private struct SyntaxUse
     {
+        /// Not found for a call that's never made, which `signature` alone says how to check.
         FunctionUse use;
         /// With the type arguments filled in.
         FunctionData signature;
         /// Whether finding it was reported as an error.
         bool failed;
 
-        bool found() const => use.found;
+        bool found() const => signature.ret != Type.init;
     }
 
     /// What `for` yields from a `type` that isn't an array or an interval: the element of the
@@ -9829,6 +9846,16 @@ private final class TypeChecker
         // An operator whose function is the only one taking as many operands calls it as if there
         // were no others, as a call of it would, so what's wrong is reported at the operand.
         auto taking = lookup.groups.joiner.filter!(f => signatureOf(f).params.length == args.length).array;
+        SyntaxUse passed(SyntaxUse found)
+        {
+            foreach (i, arg; args)
+            {
+                if (!arg.id.isValid) continue;
+                if (typed[i] != Type.init) coerce(arg, typed[i], found.signature.params[i], ctx.site);
+                else checkArgument(arg, found.signature.params[i], ctx);
+            }
+            return found;
+        }
         Id!FunctionDecl function_;
         if (shown !is null && taking.length == 1) function_ = cast() taking[0];
         else
@@ -9860,7 +9887,9 @@ private final class TypeChecker
             }
 
             auto named = Expr(Id!Expr.init, span, ExprKind(Identifier(name)));
-            function_ = chooseFunction(named, name, null, fitting, call, typed, false, ctx).candidate.func;
+            auto choice = chooseFunction(named, name, null, fitting, call, typed, false, ctx);
+            if (choice.neverMade != Type.init) return passed(SyntaxUse(FunctionUse.init, signatureOf(choice.neverMade)));
+            function_ = choice.candidate.func;
         }
         if (!function_.isValid)
         {
@@ -9898,16 +9927,8 @@ private final class TypeChecker
                 "%s calls `%s`, and `%s` %s".format(syntax, name, overloadLabel(function_), conformance.failure));
             return failed;
         }
-        SyntaxUse found;
-        found.use = FunctionUse(function_, params.map!(p => bound[p.id]).array, conformance.witnesses);
-        found.signature = signatureOf(_types.substitute(symbolType(SymbolId(function_)), bound));
-        foreach (i, arg; args)
-        {
-            if (!arg.id.isValid) continue;
-            if (typed[i] != Type.init) coerce(arg, typed[i], found.signature.params[i], ctx.site);
-            else checkArgument(arg, found.signature.params[i], ctx);
-        }
-        return found;
+        return passed(SyntaxUse(FunctionUse(function_, params.map!(p => bound[p.id]).array, conformance.witnesses),
+            signatureOf(_types.substitute(symbolType(SymbolId(function_)), bound))));
     }
 
     /// A function that syntax uses, as an error message names it, with its signature.

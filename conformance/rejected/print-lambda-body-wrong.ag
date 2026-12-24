@@ -1,0 +1,6 @@
+def apply<T, U>(x: T, f: (T) -> U): U => f(x)
+
+// What the lambda gives is unknown, so nothing more is said of the call it is passed to.
+def main(): Unit {
+    print(apply(4, n => n.nope))
+}

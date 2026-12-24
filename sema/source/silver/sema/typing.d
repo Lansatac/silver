@@ -335,7 +335,7 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
         (const BinaryExpr binary) => binary.op == BinaryOp.And || binary.op == BinaryOp.Or || binary.op == BinaryOp.Coalesce
             ? [*binary.left] : [*binary.left, *binary.right],
         (const CallExpr call) {
-            auto named = (e.id in typing.chosenCallees) !is null || (e.id in resolution.callees) !is null
+            auto named = (call.callee.id in resolution.overloads) !is null || (e.id in resolution.callees) !is null
                 || (e.id in resolution.constructions) !is null || (e.id in resolution.conversions) !is null;
             return named ? given(call) : *call.callee ~ given(call);
         },
@@ -343,7 +343,7 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
             // `x?.f(y)` makes the call only when `x` has a value.
             if (call.safe) return [*call.receiver];
             if ((e.id in typing.receiverPassed) !is null) return given(call.receiverFirst);
-            auto named = (e.id in typing.chosenCallees) !is null || (e.id in resolution.callees) !is null
+            auto named = (call.callee.id in resolution.overloads) !is null || (e.id in resolution.callees) !is null
                 || (e.id in resolution.constructions) !is null || (e.id in resolution.conversions) !is null;
             return named ? given(call.asWritten) : *call.callee ~ given(call.asWritten);
         },

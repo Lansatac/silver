@@ -37,7 +37,7 @@ val tooBig: UInt8 = 256    // error
 val next = byte + 1        // UInt8
 ```
 
-Where an integer literal could become more than one type, as an argument of [overloaded functions](functions.md#overloading) or a value of a sum, it's an `Int` if it can be, since that's what it is by itself. Otherwise the narrower type is chosen, and an integer type is narrower than `Float` and `Float` than `Float32`. As either of those it's the float literal of the same value, `1` as `1.0`. A negated literal is read the same way.
+Where an integer literal could become more than one type, as an argument of [overloaded functions](functions.md#overloading) or a value of a sum, it's an `Int` if that's one of them, since that's what it is by itself. Otherwise the narrower type is chosen, and an integer type is narrower than `Float` and `Float` than `Float32`. As either of those it's the float literal of the same value, `1` as `1.0`. A negated literal is read the same way.
 
 ```silver
 def f(x: Int): String     def f(x: Float): String
@@ -53,7 +53,7 @@ def g(x: Int8): String    def g(x: Int16): String
 g(1)                      // error: two integer types, and neither is narrower
 ```
 
-That's between the types themselves: with `m(x: Int8?)` and `m(x: Float)`, `m(1)` is an error, since neither goes where the other is wanted, and `m(1.0)` or `m(Int8(1))` says which.
+That's between the types themselves, the `Int` included. With `m(x: Int8?)` and `m(x: Float)`, `m(1)` is an error, since neither goes where the other is wanted, and `m(1.0)` or `m(Int8(1))` says which; so is `n(1)` with `n(x: Int?)` and `n(x: Int8?)`.
 
 A type fits a literal by its value, since a literal is checked to fit wherever it goes: `300` isn't an `Int8`, so a function that takes one isn't a candidate for it.
 
