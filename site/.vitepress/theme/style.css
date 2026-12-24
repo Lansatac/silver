@@ -1,0 +1,216 @@
+:root {
+  --vp-c-brand-1: #2b5c74;
+  --vp-c-brand-2: #21495d;
+  --vp-c-brand-3: #2f6680;
+  --vp-c-brand-soft: rgba(47, 102, 128, 0.12);
+  --silver-band: linear-gradient(180deg, #e3e7ea, #f4f6f7);
+}
+
+.dark {
+  --vp-c-brand-1: #9cc4d6;
+  --vp-c-brand-2: #b9d7e4;
+  --vp-c-brand-3: #3d7690;
+  --vp-c-brand-soft: rgba(156, 196, 214, 0.14);
+  --silver-band: linear-gradient(180deg, #2a3035, #1b1b1f);
+}
+
+/* The front page: what Silver is, beside a box of examples. */
+
+.VPHome {
+  padding-bottom: 48px;
+}
+
+.VPHome .vp-doc h1 {
+  font-size: 44px;
+  line-height: 1.1;
+}
+
+.front {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  padding: 40px 0 36px;
+}
+
+/* The band behind it reaches both edges of the window. */
+.front::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  background: var(--silver-band);
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.VPHome {
+  position: relative;
+  z-index: 0;
+  overflow-x: clip;
+}
+
+.front-text > p {
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.front-text > p:last-child {
+  font-size: 15px;
+  color: var(--vp-c-text-2);
+}
+
+.front-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.vp-doc a.front-button {
+  padding: 10px 22px;
+  border: 1px solid var(--vp-c-brand-3);
+  border-radius: 6px;
+  background: var(--vp-c-brand-3);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.vp-doc a.front-button:hover {
+  background: var(--vp-c-brand-2);
+}
+
+.dark .vp-doc a.front-button:hover {
+  background: #4b88a4;
+}
+
+.vp-doc a.front-button-plain,
+.dark .vp-doc a.front-button-plain {
+  background: var(--vp-c-bg);
+  color: var(--vp-c-brand-1);
+}
+
+.vp-doc a.front-button-plain:hover,
+.dark .vp-doc a.front-button-plain:hover {
+  background: var(--vp-c-bg-alt);
+}
+
+.picker {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+  overflow: hidden;
+}
+
+.picker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--vp-c-divider);
+  font-size: 14px;
+}
+
+.picker-bar a {
+  flex: none;
+}
+
+.picker select {
+  min-width: 0;
+  height: 40px;
+  padding: 0 30px 0 12px;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 6px;
+  background: var(--vp-c-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23808890' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 11px center;
+  color: var(--vp-c-text-1);
+  /* iOS zooms into a control with smaller text. */
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+
+.picker-example {
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.vp-doc .picker-example > p {
+  margin: 0;
+  padding: 10px 24px;
+  font-size: 14px;
+}
+
+.vp-doc .picker-example div[class*='language-'] {
+  margin: 0;
+  border-radius: 0;
+}
+
+.front-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 8px 32px;
+}
+
+.vp-doc .front-map h3 {
+  margin-top: 20px;
+  font-size: 17px;
+}
+
+.vp-doc .front-map p {
+  margin: 6px 0 0;
+  font-size: 15px;
+}
+
+@media (min-width: 960px) {
+  .front {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 48px;
+    padding: 56px 0 48px;
+  }
+}
+
+/* Where an example comes from. */
+.vp-doc .source {
+  margin: -8px 0 28px;
+  font-size: 13px;
+}
+
+/* The status above a page's title. */
+.page-status {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+
+.page-status code {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.9em;
+}
+
+.page-status-mark {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.page-status-mark.built {
+  background: #2f8a5b;
+}
+
+.page-status-mark.partial {
+  background: #c98a1b;
+}
+
+.page-status-mark.unbuilt {
+  background: var(--vp-c-text-3);
+}
+
+/* Wide tables of the reference scroll on a phone rather than squeezing their columns. */
+.vp-doc td:first-child {
+  min-width: 110px;
+}

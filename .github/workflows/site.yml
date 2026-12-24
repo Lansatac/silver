@@ -1,0 +1,61 @@
+# Builds the site in site/ from docs/, README.md and the tests it takes its examples from, and checks its links.
+# On master it's then published with GitHub Pages, which has to have "GitHub Actions" as its source in the
+# repository's settings.
+name: site
+
+on:
+  push:
+    branches: [master]
+    paths: ['docs/**', 'README.md', 'site/**', 'conformance/tests/**', 'stdlib/std/*.test.ag', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['docs/**', 'README.md', 'site/**', 'conformance/tests/**', 'stdlib/std/*.test.ag', '.github/workflows/site.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - run: npm run check
+
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/master'
+        with:
+          path: site/.vitepress/dist
+
+  publish:
+    if: github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v5
