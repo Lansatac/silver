@@ -1,0 +1,12 @@
+// What `x?.f()` gives with an `f` that never returns is a `Never?`, whose only value is `None`, and it compares as any option.
+def halt(n: Int): Never => panic("halt {n}")
+
+def main(): Unit {
+    val none: Int? = None
+    print(none?.halt() == None)
+    print(None != none?.halt())
+    print(none?.halt() == none?.halt())
+    print([none?.halt()] == [None])
+    print((none?.halt(), 1) == (None, 2))
+    print([none?.halt(): 1])
+}

@@ -1,0 +1,4 @@
+AG0080: No `opIndexAssign` takes these arguments:
+    opIndexAssign(Row, Int, Int) argument 2 is `String`, not `Int`
+    lang.array.opIndexAssign<T>([T], Int, T) argument 1 is `Row`, not `[T]`
+    lang.dictionary.opIndexAssign<K, V>([K: V], K, V) argument 1 is `Row`, not `[String: V]`

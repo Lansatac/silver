@@ -1,0 +1,57 @@
+// An `if` or a `match` whose condition or subject can't finish can't either, as a statement too: it runs as far as that
+// part, and no arm.
+def note(n: Int): Int {
+    print("note {n}")
+    n
+}
+def yes(b: Bool): Bool => b
+def both(n: Int, b: Bool): Bool => b
+def opt(n: Int): Int? => n
+
+def plain(): String {
+    if yes(return "plain") { print("no") }
+    "after"
+}
+
+def bare(): String {
+    if return "bare" { print("no") }
+    "after"
+}
+
+def orElse(): String {
+    if both(note(1), return "else") { print("no") } else { print("no") }
+    "after"
+}
+
+def chained(): String {
+    if yes(false) { print("no") } else if !yes(return "chained") { print("no") }
+    "after"
+}
+
+def bound(): String {
+    if val n = opt(return "bound") { print("{n}") }
+    "after"
+}
+
+def matched(): String {
+    match note(return "matched") {
+        1 => print("no")
+        _ => print("no")
+    }
+    "after"
+}
+
+// As the last thing in a body it needs no value, since the body never gets that far.
+def last(): String {
+    if yes(return "last") { print("no") }
+}
+
+def main(): Unit {
+    print(plain())
+    print(bare())
+    print(orElse())
+    print(chained())
+    print(bound())
+    print(matched())
+    print(last())
+}

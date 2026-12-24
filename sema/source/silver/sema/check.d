@@ -2416,6 +2416,7 @@ private final class TypeChecker
                 return type;
             },
         );
+        if (type != _types.error && unfinishedPart(expr)) type = _types.never;
         _typing.exprTypes[expr.id] = type;
         return type;
     }
@@ -3346,7 +3347,7 @@ private final class TypeChecker
                 .format(_types.describe(objectType), _types.describe(indexType),
                     describeUse("opIndexAssign", write), _types.describe(params[1]));
         }
-        else if (value is null && params[2] != type)
+        else if (value is null && params[2] != type && type != _types.never)
         {
             problem = "`%s` writes back a `%s`, but `%s` takes `%s`".format(_types.describe(objectType),
                 _types.describe(type), describeUse("opIndexAssign", write), _types.describe(params[2]));
@@ -3492,8 +3493,15 @@ private final class TypeChecker
         // A value that isn't a literal: each place takes its part, which has to be exactly its type.
         void takeParts(const Expr t, Type type)
         {
-            if (type == _types.error || type == _types.never || isDiscard(t)) return;
+            if (type == _types.error || isDiscard(t)) return;
             auto parts = partsOf(t);
+            // A value that never arrives leaves only the targets' indices to check.
+            if (type == _types.never)
+            {
+                foreach (part; parts) takeParts(part, type);
+                if (parts is null && placeTypes[t.id] == Type.init) writeIndexed(t, null, type, false, ctx);
+                return;
+            }
             if (parts is null)
             {
                 auto expected = placeTypes[t.id];

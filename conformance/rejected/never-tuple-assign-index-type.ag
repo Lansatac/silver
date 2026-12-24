@@ -1,0 +1,11 @@
+// The index is checked as in any assignment, though the value never arrives.
+type Row(n: Int)
+
+def opIndexAssign(r: Row, i: Int, v: Int): Row => Row(v)
+def todo(): Never => panic("todo")
+
+def main(): Unit {
+    mutable val row = Row(1)
+    mutable val n = 1
+    (row["a"], n) = todo()
+}
