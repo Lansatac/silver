@@ -3014,12 +3014,13 @@ private final class Lowering
                 assert(0, "`derivedCompare` is expanded where it's called, and sema rejects it as a value");
             case Intrinsic.exitWithError, Intrinsic.programArguments:
                 assert(0, "only the wrapper lowering makes for `main` calls `exitWithError` and `programArguments`");
-            case Intrinsic.write, Intrinsic.print, Intrinsic.eprint, Intrinsic.eprintl:
+            case Intrinsic.write, Intrinsic.print:
                 return Expr(types.unit, span, ExprKind(IntrinsicCall(intrinsic, [formatted(args[0])])));
             case Intrinsic.exit:
                 // Where it was called, for the failure it is in a test.
                 return Expr(signature.ret, span, ExprKind(IntrinsicCall(intrinsic, args ~ stringLiteral(located(span), span))));
-            case Intrinsic.readLine, Intrinsic.panic, Intrinsic.panics:
+            case Intrinsic.readLine, Intrinsic.readCount, Intrinsic.writeStandard, Intrinsic.flushStandard:
+            case Intrinsic.panic, Intrinsic.panics:
             case Intrinsic.readWhole, Intrinsic.writeWhole, Intrinsic.exists, Intrinsic.readEnvironment:
             case Intrinsic.bytes, Intrinsic.uncheckedString, Intrinsic.toCString, Intrinsic.fromCString:
             case Intrinsic.elementCopies:

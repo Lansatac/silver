@@ -2443,11 +2443,13 @@ private final class TypeChecker
     {
         // `givesUnit` knows one `?.` node, so a whole `if`, `match` or block is split into its leaves first.
         assert(!expr.kind.match!((const IfExpr _) => true, (const MatchExpr _) => true, (const BlockExpr _) => true, _ => false));
+        // What went wrong in it is already reported.
+        if (_types.mentionsError(type)) return;
         if (_types.isErrorUnion(type))
         {
             reportUnhandled(expr.span, type);
         }
-        else if (type != _types.unit && type != _types.never && type != _types.error
+        else if (type != _types.unit && type != _types.never
             && !(type == _types.option(_types.unit) && givesUnit(expr)))
         {
             _collector.reportError(DiagnosticCode.UnusedValue, expr.span,
@@ -4547,7 +4549,7 @@ private final class TypeChecker
     {
         auto callee = calleeOf(expr.id);
         if (callee is null) callee = expr.id in _typing.methodCallees;
-        if (callee is null || !["write", "print", "eprint", "eprintl"].any!(name => isIntrinsic(*callee, name))) return type;
+        if (callee is null || !["write", "print"].any!(name => isIntrinsic(*callee, name))) return type;
         auto given = call.callee.id in _typing.typeArguments;
         if (given is null || (*given).length != 1 || !_types.isFailure((*given)[0])) return type;
         _declarer.reportUntypedErrorUnion("Error", call.args.length > 0 ? call.args[0].span : expr.span);

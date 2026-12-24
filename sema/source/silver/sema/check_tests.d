@@ -774,6 +774,12 @@ unittest
 
 // Values dropped where Unit is expected
 
+@("a dropped call that is itself wrong is reported once, not for its result as well")
+unittest
+{
+    analyzed("def main(): Unit {\n    print(1, 2)\n}").shouldReport(DiagnosticCode.UnsatisfiedBound, At("print", 1));
+}
+
 @("type checking reports a value dropped where Unit is expected, wherever it lands")
 unittest
 {

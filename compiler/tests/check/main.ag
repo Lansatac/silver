@@ -52,13 +52,13 @@ def main(args: [String]): Unit ! IoError {
         return
     }
     if length(args) != 3 {
-        eprintl("usage: check <case list> <pending list> <errorcodes.d> | check corpus <file list> <silver.toml>")
+        stderr.print("usage: check <case list> <pending list> <errorcodes.d> | check corpus <file list> <silver.toml>")!
         exit(2)
     }
     val (langFiles, cases) = readCases(readFile(args[0])?)
     val pending = readPending(readFile(args[1])?)
     if length(cases) == 0 || length(langFiles) == 0 {
-        eprintl("{args[0]} lists no cases, or no files of lang")
+        stderr.print("{args[0]} lists no cases, or no files of lang")!
         exit(2)
     }
     mutable val failures = codeMismatches(readFile(args[2])?)

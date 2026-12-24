@@ -36,5 +36,6 @@ def main(): Unit {
     print(String(failing(false)) ~ "|" ~ text(failing(true)))
     print(String(Ref(7)) ~ "|" ~ text(Ref("r")))
     val line: (Int) -> Unit = print
-    print(String(line) ~ "|" ~ text(write<String>))
+    val piece: (String) -> Unit = write
+    print(String(line) ~ "|" ~ text(piece))
 }

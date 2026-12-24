@@ -1,0 +1,10 @@
+// Input with nothing in it is at its end from the start, for every way of reading.
+def main(): Unit ! InputFailed | NotUtf8 {
+    print(read()?)
+    print(stdin.read()?)
+    print(stdin.readLineBytes()?)
+    print(stdin.readBytes(5)?)
+    print(stdin.readBytes(0)?)
+    print(stdin.readAllBytes()?)
+    print(stdin.readAll()? == "")
+}

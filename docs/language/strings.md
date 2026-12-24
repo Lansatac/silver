@@ -142,6 +142,8 @@ def main(): Unit ! IoError {
 - A final line needs no ending, and an empty line is `Some("")`.
 - A line that isn't UTF-8 is `NotUtf8`. It's consumed, so the next `read()` goes on after it.
 
+`read()` is the short form of `read(stdin)`. [Standard streams](programs.md#standard-streams) has the rest: all of the input at once, a count of bytes, and input that isn't text.
+
 ## Open questions
 
 None for strings themselves: see [`std.string`](../stdlib/string.md#open-questions) and [`std.char`](../stdlib/char.md#open-questions).

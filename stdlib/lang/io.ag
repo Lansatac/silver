@@ -1,14 +1,13 @@
 module lang.io
 
+import lang.string : decode
+
+// Each writes to standard output, the second with the end of a line after the value. When it can't be
+// written the program ends, where the forms that take a stream give back the failure.
 intrinsic def write<T>(value: T): Unit
 intrinsic def print<T>(value: T): Unit
 def print(): Unit {
     print("")
-}
-intrinsic def eprint<T>(value: T): Unit
-intrinsic def eprintl<T>(value: T): Unit
-def eprintl(): Unit {
-    eprintl("")
 }
 
 // What can go wrong reading or writing outside the program. A function returns only the members
@@ -26,12 +25,100 @@ def opString(error: InputFailed): String => "couldn't read input: {error.reason}
 // Reads a line from input without its `\n` or `\r\n`, or `None` at the end of input. A line that
 // isn't UTF-8 is consumed, so the next read continues after it.
 def read(): String? ! NotUtf8 | InputFailed {
-    val (status, text) = readLine()
+    val (status, text) = readLine(true)
     if status == 0 => Some(text)
     else if status == 1 => None
     else if status == 2 => Error(NotUtf8)
     else Error(InputFailed(text))
 }
 
-// 0 and the line, 1 at the end of input, 2 for a line that isn't UTF-8, or 3 and the OS's message.
-private intrinsic def readLine(): (Int32, String)
+// A stream of bytes to read. `E` is what reading it can fail with, so a function over any stream
+// takes `R: Reader<E>` and fails with `E`.
+interface Reader<E> {
+    // `count` bytes, or fewer only when the input ends before that. None when `count` isn't above 0.
+    def readBytes(source: Self, count: Int): [UInt8] ! E
+    // The next line without its `\n` or `\r\n`, or `None` at the end of the input.
+    def readLineBytes(source: Self): [UInt8]? ! E
+}
+
+// A stream to write bytes to. `E` is what writing it can fail with. What's written can be held back
+// until `flush`, so a failure can be an earlier write's.
+interface Writer<E> {
+    def writeBytes(sink: Self, data: [UInt8]): Unit ! E
+    def flush(sink: Self): Unit ! E
+}
+
+type StandardInput
+
+// Standard output and standard error are two values of one type, so a program can choose between them as it runs.
+type StandardStream = StandardOutput | StandardError
+
+val stdin: StandardInput = StandardInput
+val stdout: StandardStream = StandardOutput
+// Writing to it writes out what standard output holds first, so the two come out in order.
+val stderr: StandardStream = StandardError
+
+// Reads a line from `source` without its `\n` or `\r\n`, or `None` at the end of the input. A line that
+// isn't UTF-8 is consumed, so the next read continues after it.
+def read<R: Reader<E>, E>(source: R): String? ! E | NotUtf8 => match source.readLineBytes()? {
+    Some(line) => Some(decode(line) ?? fail NotUtf8)
+    None => None
+}
+
+// The rest of `source`.
+def readAll<R: Reader<E>, E>(source: R): String ! E | NotUtf8 => decode(source.readAllBytes()?) ?? fail NotUtf8
+
+// The rest of `source`, whatever it holds.
+def readAllBytes<R: Reader<E>, E>(source: R): [UInt8] ! E {
+    val size = 65536
+    mutable val data = source.readBytes(size)?
+    mutable val more = length(data) >= size
+    while more {
+        val part = source.readBytes(size)?
+        data ~= part
+        more = length(part) >= size
+    }
+    data
+}
+
+// Writes `value` to `sink` as the prelude's one-argument `write` does to standard output, but gives
+// back a failure.
+def write<W: Writer<E>, T, E>(sink: W, value: T): Unit ! E => sink.writeBytes(bytes("{value}"))
+
+// `write` with the end of a line after `value`.
+def print<W: Writer<E>, T, E>(sink: W, value: T): Unit ! E => sink.writeBytes(bytes("{value}\n"))
+
+def readBytes(source: StandardInput, count: Int): [UInt8] ! InputFailed {
+    val (status, data) = readCount(count)
+    if status == 0 => bytes(data) else fail InputFailed(data)
+}
+
+def readLineBytes(source: StandardInput): [UInt8]? ! InputFailed {
+    val (status, data) = readLine(false)
+    if status == 0 => Some(bytes(data)) else if status == 1 => None else fail InputFailed(data)
+}
+
+conform StandardInput: Reader<InputFailed>
+
+def writeBytes(sink: StandardStream, data: [UInt8]): Unit ! WriteFailed =>
+    written(sink, writeStandard(sink == StandardError, data))
+def flush(sink: StandardStream): Unit ! WriteFailed => written(sink, flushStandard(sink == StandardError))
+
+conform StandardStream: Writer<WriteFailed>
+
+private def written(sink: StandardStream, outcome: (Int32, String)): Unit ! WriteFailed {
+    val (status, reason) = outcome
+    if status != 0 {
+        fail WriteFailed(if sink == StandardError => "standard error" else "standard output", reason)
+    }
+}
+
+// 0 and the line, 1 at the end of input, 2 when `text` asks for UTF-8 and the line isn't, or 3 and the
+// system's message. Without `text`, the String is only the line's bytes.
+private intrinsic def readLine(text: Bool): (Int32, String)
+// `count` bytes of input, or fewer at its end, as a String that's only those bytes: 0 and it, or 3 and
+// the system's message.
+private intrinsic def readCount(count: Int): (Int32, String)
+// To standard error, or else standard output: 0, or 3 and the system's message.
+private intrinsic def writeStandard(error: Bool, data: [UInt8]): (Int32, String)
+private intrinsic def flushStandard(error: Bool): (Int32, String)

@@ -1,0 +1,21 @@
+// Lines and counted bytes are taken from one stream in any order, and none of either is lost or changed.
+def main(): Unit ! InputFailed | NotUtf8 {
+    print(read()?)
+    print(stdin.readBytes(3)?)
+    print(stdin.readBytes(0)?)
+    print(stdin.readBytes(-1)?)
+    // The rest of the line the count stopped in.
+    print(read()?)
+    // A `\r\n`, a Ctrl-Z and bytes that aren't UTF-8 are bytes like any other.
+    print(stdin.readBytes(6)?)
+    print(stdin.readLineBytes()?)
+    print(stdin.read())
+    print(stdin.read()?)
+    print(stdin.readLineBytes()?)
+    // More than there is gives what there is, and then there's no more.
+    print(stdin.readBytes(1000)?)
+    print(stdin.readBytes(1)?)
+    print(stdin.readLineBytes()?)
+    print(read()?)
+    print(stdin.readAll()? == "")
+}

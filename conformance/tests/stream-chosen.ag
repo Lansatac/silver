@@ -1,0 +1,18 @@
+// Standard output and standard error are two values of one type, so which to write to can be chosen as the program runs.
+def report(failed: Bool): Unit ! WriteFailed {
+    val sink = if failed => stderr else stdout
+    sink.print("failed: {failed}")?
+    sink.print("")?
+    sink.writeBytes(bytes("bytes\n"))?
+    sink.flush()
+}
+
+def main(): Unit {
+    report(false)!
+    report(true)!
+    print(stdout == stderr)
+    print()
+    // With no value to print, a stream is the value, and goes to standard output.
+    stderr.print()
+    print(stdout)
+}

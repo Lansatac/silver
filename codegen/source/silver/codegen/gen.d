@@ -2191,10 +2191,16 @@ private final class Generator
     {
         final switch (call.intrinsic)
         {
-            case Intrinsic.write, Intrinsic.print, Intrinsic.eprint, Intrinsic.eprintl:
+            case Intrinsic.write, Intrinsic.print:
                 return emitPrint(call);
             case Intrinsic.readLine:
                 return emitWithStatus("silver_readLine", call);
+            case Intrinsic.readCount:
+                return emitWithStatus("silver_readCount", call);
+            case Intrinsic.writeStandard:
+                return emitWithStatus("silver_writeStandard", call);
+            case Intrinsic.flushStandard:
+                return emitWithStatus("silver_flushStandard", call);
             case Intrinsic.readWhole:
                 return emitWithStatus("silver_readWhole", call);
             case Intrinsic.writeWhole:
@@ -2276,7 +2282,7 @@ private final class Generator
         return arguments.then(_function.result("call %s @%s(%s)".format(llType, full, passed.join(", "))));
     }
 
-    /// `silver_write`, `silver_print`, `silver_eprint` or `silver_eprintl` of the String lowering formatted the value to.
+    /// `silver_write` or `silver_print` of the String lowering formatted the value to.
     private Fragment emitPrint(const IntrinsicCall call)
     {
         import std.conv : to;

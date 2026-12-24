@@ -245,7 +245,7 @@ type IoError = NotUtf8 | NotFound(path: String) | ReadFailed(path: String, reaso
 
 - `NotUtf8` is input that isn't UTF-8. It carries nothing, as `decode` returns a bare `None`.
 - `NotFound` is a [file](../stdlib/file.md) that isn't there.
-- `ReadFailed` and `WriteFailed` are any other failure to read or write a file, with its path as the program gave it and the system's words for what went wrong. `InputFailed` is a failure to read standard input, which has no path.
+- `ReadFailed` and `WriteFailed` are any other failure to read or write a file, with its path as the program gave it and the system's words for what went wrong. `WriteFailed` is also a failure to write a [standard stream](programs.md#standard-streams) that's named, whose path is `standard output` or `standard error`. `InputFailed` is a failure to read standard input, which has no path.
 - A reason is the system's text in the system's language, for showing to a person, and carries no error number, since those differ between systems. A program mustn't compare it with anything: a kind of failure that programs want to tell apart becomes a member of its own, as `NotFound` is.
 
 Each member prints as a message, so an `IoError` that reaches `main` reads as a sentence after `error: `. It prints the same however it's held: on its own, as `IoError`, or in a narrower list such as `readFile`'s, and in `print`, `String(e)` and a string hole alike.
@@ -256,6 +256,7 @@ Each member prints as a message, so an `IoError` that reaches `main` reads as a 
 | `NotFound("a.txt")` | `a.txt wasn't found` |
 | `ReadFailed("a.txt", reason)` | `couldn't read a.txt: ` and the reason |
 | `WriteFailed("a.txt", reason)` | `couldn't write a.txt: ` and the reason |
+| `WriteFailed("standard output", reason)` | `couldn't write standard output: ` and the reason |
 | `InputFailed(reason)` | `couldn't read input: ` and the reason |
 
 ```silver

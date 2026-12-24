@@ -27,7 +27,7 @@ def main(): Unit {
     printer.write(Point(3, 4))
     print(printer)
 
-    val f = write<Int>
+    val f: (Int) -> Unit = write<Int>
     f(1)
     print()
     print(f)
@@ -37,4 +37,6 @@ def main(): Unit {
     print(h)
     val l: (Bool) -> Unit = print
     print(l)
+    val named: (StandardStream, Int) -> Unit ! WriteFailed = print
+    named(stdout, 2)!
 }

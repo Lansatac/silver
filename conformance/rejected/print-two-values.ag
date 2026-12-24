@@ -1,0 +1,4 @@
+// A second value isn't printed: the first of two arguments is the stream.
+def main(): Unit {
+    print("a", 2)
+}

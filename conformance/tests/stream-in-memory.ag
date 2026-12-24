@@ -1,0 +1,102 @@
+// A program's own types are streams, what's written for any stream works over them, and each fails in its own way.
+import lang.ref
+
+type Source(data: [UInt8], at: Ref<Int>)
+type Sink(data: Ref<[UInt8]>, room: Int)
+type Full(room: Int)
+type Cut(at: Int)
+
+def source(data: [UInt8]): Source => Source(data, Ref(0))
+
+// Fails at a zero, which stands for something wrong with the source.
+def readBytes(s: Source, count: Int): [UInt8] ! Cut {
+    val from = get(s.at)
+    mutable val to = from
+    while to < length(s.data) && to - from < count {
+        if s.data[to] == 0 { fail Cut(to) }
+        to += 1
+    }
+    set(s.at, to)
+    s.data[from..to]
+}
+
+def readLineBytes(s: Source): [UInt8]? ! Cut {
+    if get(s.at) == length(s.data) { return None }
+    mutable val line: [UInt8] = []
+    while true {
+        val next = s.readBytes(1)?
+        if next == [] || next == [10] { break }
+        line ~= next
+    }
+    Some(line)
+}
+
+conform Source: Reader<Cut>
+
+def writeBytes(s: Sink, data: [UInt8]): Unit ! Full {
+    if length(get(s.data)) + length(data) > s.room { fail Full(s.room) }
+    s.data.update(held => held ~ data)
+}
+def flush(s: Sink): Unit ! Full {}
+
+conform Sink: Writer<Full>
+
+// A stream over any other: what it reads is each byte one higher, and an `!` is wrong.
+type Shifted<R>(inner: R)
+type ShiftedError<E> = BadByte(byte: UInt8) | Inner(cause: E)
+
+def shifted<E>(data: [UInt8]): [UInt8] ! ShiftedError<E> {
+    mutable val out: [UInt8] = []
+    for byte in data {
+        if byte == 33 { fail BadByte(byte) }
+        out ~= [byte + 1]
+    }
+    out
+}
+
+def readBytes<R: Reader<E>, E>(s: Shifted<R>, count: Int): [UInt8] ! ShiftedError<E> => match s.inner.readBytes(count) {
+    Ok(data) => shifted(data)
+    Error(e) => fail Inner(e)
+}
+
+def readLineBytes<R: Reader<E>, E>(s: Shifted<R>): [UInt8]? ! ShiftedError<E> => match s.inner.readLineBytes() {
+    Ok(Some(data)) => Some(shifted(data)?)
+    Ok(None) => None
+    Error(e) => fail Inner(e)
+}
+
+conform<R, E> Shifted<R>: Reader<ShiftedError<E>> when R: Reader<E>
+
+def copyLines<R: Reader<E>, W: Writer<F>, E, F>(from: R, to: W): Int ! E | F | NotUtf8 {
+    mutable val count = 0
+    while val line = from.read()? {
+        to.print(line)?
+        count += 1
+    }
+    to.flush()?
+    count
+}
+
+def show(outcome: Int ! Cut | Full | NotUtf8): String => match outcome {
+    Ok(n) => "{n} lines"
+    Error(Cut(at)) => "cut at {at}"
+    Error(Full(room)) => "only room for {room}"
+    Error(NotUtf8) => "not text"
+}
+
+def main(): Unit {
+    val sink = Sink(Ref([]), 20)
+    print(show(copyLines(source(bytes("ab\ncd")), sink)))
+    print(get(sink.data))
+    print(show(copyLines(source([97, 10, 98, 0]), sink)))
+    print(show(copyLines(source([255, 10, 98]), sink)))
+    print(show(copyLines(source(bytes("a line that is too long")), sink)))
+    print(copyLines(Shifted(source(bytes("HAL\nHAL"))), sink))
+    print(get(sink.data))
+    print(copyLines(Shifted(source(bytes("HAL!"))), sink))
+    print(copyLines(Shifted(source([72, 0])), sink))
+    print(Shifted(Shifted(source(bytes("abc")))).readAll())
+    print(source(bytes("x\ny")).readAllBytes())
+    print(copyLines(source(bytes("to standard output")), stdout))
+}
+

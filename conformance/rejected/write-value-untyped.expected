@@ -1,1 +1,0 @@
-AG0078: `write` is generic, so as a value it needs its type arguments, as in `write<Int>`, or a type to take them from

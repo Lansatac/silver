@@ -15,3 +15,4 @@ write<Int>
 true
 write<String>
 print<Bool>
+2

@@ -50,7 +50,7 @@ On Windows the reason reads `The system cannot find the path specified.` instead
 
 ## Open questions
 
-- Files that are held open: reading one a piece at a time, a file as a range of lines, and writing as the program goes. A range that holds an open file needs a way to say when it's closed, which nothing in the language does yet.
+- Files that are held open, as [streams](../language/programs.md#standard-streams): reading one a piece at a time, a file as a range of lines, and writing as the program goes. A range that holds an open file needs a way to say when it's closed, which nothing in the language does yet.
 - Directories: listing, creating and removing them, and removing or renaming a file.
 - A type for paths, and joining and splitting them.
 - `exists` doesn't say whether it found a file or a directory, and is `false` for a directory it isn't allowed to look in. Functions that ask which, such as `isFile` and `isDirectory`, belong with the directory functions, rather than a second meaning for `exists`.

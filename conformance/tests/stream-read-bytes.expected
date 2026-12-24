@@ -1,0 +1,15 @@
+Some(one)
+[97, 98, 99]
+[]
+[]
+Some(def)
+[13, 10, 26, 255, 122, 10]
+Some([254, 255])
+Error(the text isn't UTF-8)
+Some(after)
+Some([])
+[108, 97, 115, 116, 13, 111, 110, 101]
+[]
+None
+None
+true

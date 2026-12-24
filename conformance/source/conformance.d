@@ -51,7 +51,7 @@ version (unittest)
     string compareStandardError(Case c, string actual)
     {
         if (c.standardErrorPath is null) return null;
-        auto expected = readText(c.standardErrorPath).normalizeNewlines;
+        auto expected = exactText(c.standardErrorPath);
         if (actual == expected) return null;
         return "standard error differs.\n--- expected\n" ~ expected ~ "\n--- actual\n" ~ actual;
     }
@@ -288,7 +288,7 @@ version (unittest)
             auto argumentsPath = buildPath(casesDirectory, name ~ ".args");
             auto standardErrorPath = buildPath(casesDirectory, name ~ ".stderr");
             auto statusPath = buildPath(casesDirectory, name ~ ".status");
-            result ~= Case(name, entry.name, readText(expectedPath).normalizeNewlines, panicMessage, errorMessage,
+            result ~= Case(name, entry.name, exactText(expectedPath), panicMessage, errorMessage,
                 exists(inputPath) ? inputPath : null, exists(argumentsPath) ? argumentsIn(argumentsPath) : null,
                 exists(standardErrorPath) ? standardErrorPath : null,
                 exists(statusPath) ? readText(statusPath).strip.to!int : -1);
@@ -370,12 +370,14 @@ version (unittest)
     string runTesting(Case c, TestBackend backend, string workDirectory, Optimization optimization = Optimization.none)
     {
         auto text = report([runFile(c.sourcePath, packagesFor(c), preludeFor(c), backend, workDirectory, optimization)]);
-        return compareOutput(c, text.replace(dirName(c.sourcePath) ~ dirSeparator, "").normalizeNewlines);
+        return compareOutput(c, text.replace(dirName(c.sourcePath) ~ dirSeparator, ""));
     }
 
-    string normalizeNewlines(string text)
+    /// The bytes of the file at `path`, which an expected output is compared with as they are: a program's bytes go
+    /// out as given on every system, and `.gitattributes` keeps every file's line endings. They needn't be UTF-8.
+    string exactText(string path)
     {
-        return text.replace("\r\n", "\n");
+        return cast(string) readBytes(path);
     }
 
     /// Where `c`'s own package options would be.
@@ -609,7 +611,7 @@ version (unittest)
         // stall; a case's standard error is a few lines.
         auto errorOutput = separate ? process.stderr.byChunk(4096).join : null;
         auto status = wait(process.pid);
-        run = CompiledRun(status, (cast(string) output).normalizeNewlines, (cast(string) errorOutput).normalizeNewlines);
+        run = CompiledRun(status, cast(string) output, cast(string) errorOutput);
         return null;
     }
 

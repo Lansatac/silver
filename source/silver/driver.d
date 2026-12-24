@@ -67,28 +67,22 @@ int interpret(string programFile, const Packages packages, bool emitCore = false
     }
     catch (RuntimeError e)
     {
-        stdout.flush();
         stderr.writeln(panicReport(e.diagnostic, context.sources));
         return panicStatus;
     }
     catch (ProgramFailed e)
     {
-        stdout.flush();
         stderr.writeln("error: ", e.msg);
         return 1;
     }
     catch (ProgramExited e)
     {
-        stdout.flush();
         return e.status;
     }
     catch (OutputFailed e)
     {
-        if (!e.closedPipe)
-        {
-            stderr.writeln("error: ", e.msg);
-        }
-        endAtOnce(1);
+        if (!e.closedPipe) stderr.writeln("error: ", e.msg);
+        return 1;
     }
     catch (DiagnosticException e)
     {

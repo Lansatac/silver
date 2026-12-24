@@ -1,5 +1,5 @@
-/// What a failed write to standard output was, for the runtime and the interpreter to answer alike: whether the
-/// reader closed the pipe, and the message otherwise.
+/// What a failed read or write of a standard stream was, for the runtime and the interpreter to answer alike:
+/// whether the reader closed the pipe, and the system's message.
 module silver.runtime.outputerror;
 
 import core.stdc.errno : EBADF, EPIPE;
@@ -22,7 +22,7 @@ uint systemError() nothrow @nogc
 
 struct OutputError
 {
-    /// The reader closed the pipe, so the program ends without a message.
+    /// The reader closed the pipe, for which `print` ends the program without a message.
     bool closedPipe;
     private char[512] buffer;
     private size_t used;
@@ -40,7 +40,6 @@ OutputError describeOutputError(int error, uint system) nothrow @nogc
     OutputError result;
     version (Windows) result.closedPipe = system == noData || system == brokenPipe;
     else result.closedPipe = error == EPIPE;
-    if (result.closedPipe) return result;
 
     version (Windows)
     {

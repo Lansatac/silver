@@ -18,7 +18,7 @@ private type Dump(t: Tree, numbers: [Int])
 
 def main(args: [String]): Unit ! IoError {
     if length(args) != 2 {
-        eprintl("usage: syntaxdump <file listing the files to parse> <output>")
+        stderr.print("usage: syntaxdump <file listing the files to parse> <output>")!
         return
     }
     mutable val out = ""
