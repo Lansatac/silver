@@ -309,23 +309,41 @@ describe([true])   // describe<T>([T])
 A call chooses among the functions of its name like this:
 
 1. Only those taking as many arguments are candidates, and as many type arguments when some are written. If that leaves one, it's called as a function with no overloads would be.
-2. Each argument that has [a type of its own](types.md#a-type-of-its-own) is typed, once, by itself. An argument that's a call of an overloaded function is chosen here, by its own arguments, so the functions it's passed to never decide which it is: with `dbl(x: Int)` and `dbl(x: Float)`, `show(dbl(1))` passes `dbl(Int)`'s result whatever `show`s there are, and `show(dbl(1.0))` passes the other's. It's chosen once, with nothing expected. A function that fails only because an argument has no type with nothing expected, as `wrap(None)` does, stays a candidate, and the one chosen is then checked with what's expected.
-3. An argument with no type of its own is tried against each candidate's parameter: it's checked against the parameter as it would be if that candidate were the only function, in a trial that records nothing, and it fits when that check passes, in the steps the check takes. So `ov(id(1))` with `ov(x: UInt8)` and `ov(o: Other)` calls the first, a `[]` is an `[Int]` in no steps and an `[Int]?` in one, and a literal that's out of a parameter's range doesn't fit it. An `if` or `match` fits as well as its worst-fitting value does. A lambda fits a function parameter that takes as many parameters as it does, with the types it annotates, and its body isn't looked at. Neither is the lambda in a call whose result it decides, as `map(xs, x => x + 1)`: what the lambda would decide is left open, such a call fits wherever the rest of its type does, and it's checked against the chosen function's parameter afterwards. When leaving it open lets more than one function fit and none of them is better, the call is typed once with nothing expected, as an inner call of an overloaded function is, and the choice is made by that type: with `wide(xs: [Int])` and `wide(xs: [UInt8])`, `wide(map(xs, x => x + 1))` calls the one for what the lambda returns. What's expected is passed into the function chosen, so `val a: [UInt8] = map(xs, x => 1)` makes the `1` a `UInt8` whichever `map` it calls. Each generic candidate's type parameters are bound as a call of it alone with nothing expected would bind them, by [inference](generics.md#inference), in the same trial, so the choice and the call can't disagree. A bound that holds binds what its interface's parameters say, as in inference, and one that fails doesn't rule the candidate out.
-4. A candidate fits when every argument [fits](types.md#steps) its parameter, and costs the number of steps that takes, per argument. A candidate that fits every argument beats another if it costs no more for each argument and less for one, so with `type Held = :Box<Int> | :Box<String>`, `g(Box(1))` calls `g(b: Box<Int>?)`, one step, rather than `g(h: Held?)`, two. When two fit every argument equally well, a function that isn't generic beats a generic one, and a generic function beats another that takes everything it takes, as `f<T>(x: [T])` beats `f<T>(x: T)`. Last, an integer literal is [an integer first](numbers.md#literals): a function that reads no integer literal argument later than another, and one earlier, beats it, where an integer type is earlier than `Float` and `Float` earlier than `Float32`. So with `h(x: Int8)` and `h(x: Float)`, `h(1)` calls `h(Int8)`, and with `k(x: Float32)` and `k(x: Float)`, `k(1)` calls `k(Float)`.
-5. If no candidate fits, or more than one fits better than all the others, the call is an error.
-6. The bounds of the function chosen are checked. A lambda is typed before that, so a bound on its result is checked like any other.
+2. An argument that has [a type of its own](types.md#a-type-of-its-own) is typed, once, by itself. So a call of an overloaded function is chosen by its own arguments, whatever it's passed to: with `dbl(x: Int)` and `dbl(x: Float)`, `show(dbl(1))` passes `dbl(Int)`'s result whatever `show`s there are.
+3. Any other argument is tried against each candidate's parameter, and fits when it would pass there if that candidate were the only function, with its type parameters found by [inference](generics.md#inference) and nothing expected of the call. A literal fits a type that holds its value. A lambda fits a function parameter that takes as many parameters as it does, with the types it annotates, and its body isn't looked at. An argument that only has no type with nothing expected, as in `wrap(None)`, keeps no candidate from fitting.
+4. If one candidate fits, it's called. If more than one does, the best of them is, as below, and if none is best the call is an error.
+5. The bounds of the function chosen are checked, and what's expected of the call counts for its type parameters.
 
-The current module's functions come first, unless an imported function takes the arguments in fewer steps. The imported functions are ranked instead when none of the current module's fits, or when one of them costs no more than each of the current module's that fit for every argument, and less for one. Every imported function of the name is then ranked together, by step 4, whichever import brings it. If two fit equally well, the call is ambiguous, and qualifying it resolves that. A function is the same function however it's reached, so one that arrives through two imports counts once.
+Of the functions that fit, the best is found like this:
 
-A parameter that is only a type parameter, as in `first<C>(c: C)`, takes any argument as it is, so it never makes an imported function the nearer one: the module's `first(x: Int?)` keeps `first(1)`. A parameter that has a shape, as `[T]` or `Dictionary<K, V>` has, counts like any other.
+- An argument whose type a lambda's body decides, as `apply(4, n => n * 2)`, is typed by itself, with nothing expected, and the choice is made by that type.
+- A function that takes every argument as it is beats one that [promotes](types.md#promotion) any. A literal is as it is at its own type, `Int` or `Float`.
+- Otherwise the one with the narrower parameters wins: `f` beats `g` when `g` could be called with `f`'s parameters as its arguments, and `f` couldn't be called with `g`'s. That's asked with nothing promoted, and with promotions only if that doesn't decide. For this an integer type goes where a `Float` is wanted, and a `Float` where a `Float32` is, and every part of a type counts, as the `Int8` in `[Int8]`.
 
-Fitting equally well isn't enough for an imported function: the tie-breaks of step 4 are never weighed between the current module and an import, so the module's generic function is called before an imported one that isn't generic.
+```silver
+def f<T>(x: T)              // f([1]) calls the second: a [T] can be a T, and a T can't be a [T]
+def f<T>(x: [T])
+
+def s<T>(a: T, b: T)        // s(1, 2) calls the first, the narrower
+def s<T, U>(a: T, b: U)
+
+def g(b: Box<Int>?)         // g(Box(1)) calls the first: with type Held = :Box<Int> | :Box<String>,
+def g(h: Held?)             // each promotes it, and a Box<Int>? goes where a Held? is wanted
+
+def h(xs: [Int8])           // h([1]) calls the first
+def h(xs: [Float])
+
+def m(x: Int8?)             // m(1) is an error: each promotes it, and neither goes where the other is wanted
+def m(x: Float)
+```
+
+The current module's functions come first. The imported ones are chosen among instead when none of the module's own fits, or when one of them takes an argument as it is that the module's own promote, and promotes none that they take as it is. A parameter that is only a type parameter, as in `first<C>(c: C)`, takes any argument as it is, so it never makes an imported function the nearer one: the module's `first(x: Int?)` keeps `first(1)`. Every imported function of the name is ranked together, whichever import brings it. If two tie, qualifying the call resolves it. A function is the same function however it's reached, so one that arrives through two imports counts once.
 
 ```silver
 import shapes    // def encode(s: Square): String
 import encoding  // def encode<T>(x: T?): String
 
-encode(Square(2))  // shapes.encode, which fits exactly
+encode(Square(2))  // shapes.encode, which takes it as it is
 encode(Circle(1))  // encoding.encode, the only one that fits
 ```
 
@@ -334,24 +352,17 @@ A function over a sum therefore leaves each member's own functions alone, in the
 ```silver
 type Json = :String | :Int | :[Json] | :[String: Json]
 
-def opIndex(value: Json, key: String): Json? {
-    match value {
-        members: [String: Json] => members[key]  // lang's opIndex: a dictionary as it is
-        _ => None
-    }
-}
-
 def length(value: Json): Int {
     match value {
-        items: [Json] => length(items)           // lang's length, not this one again
+        items: [Json] => length(items)  // lang's length, which takes an array as it is
         _ => 0
     }
 }
 ```
 
-So an import, or a new overload in a library, changes which of the current module's own functions a call means only for a call that reached its function by promoting or injecting an argument, and only by taking that argument in fewer steps. A call whose arguments are exactly its function's parameters never moves. Among imported functions, a new overload that fits a call better than the one it reached takes the call, as it would if one module declared both, and one that fits equally well makes the call ambiguous. It also means a module can declare its own `print(p: Point)` and still call `lang`'s `print` with anything else.
+So an import, or a new overload in a library, never moves a call that one of the module's own functions takes as it is. It also means a module can declare its own `print(p: Point)` and still call `lang`'s `print` with anything else.
 
-An overloaded function used as a value is the one whose type is exactly the expected type, so it needs one:
+An overloaded function used as a value is the one whose type is exactly the expected type, so it needs one, and of several the one with the narrower parameters:
 
 ```silver
 val show: (String) -> String = describe
@@ -552,8 +563,6 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - A nested function can call itself and those declared before it, but not one declared after it.
 - An `opEquals`, `opHash` or `opString` for `Ref` isn't used.
 - Nested `def`s of one name in a block are overloads of each other, and are the only functions of the name a call in their scope considers (see the open question): a nested `def` hides the module's functions and imports of its name even when none of the block's fits. They are never found by a method call `x.f()` or by an operator, as a single nested `def` isn't. A nested `def` has no type parameters, so the choice is by the arguments alone, as for any call of non-generic functions. Two that take the same parameter types and the same `mutable` parameters are `AG0082`, a `def` beside a `val` or parameter of the name is `AG0019`. As a value, an overloaded nested `def` needs the exact function type expected, as module-level overloads do.
-- A call fits a parameter in the steps its result takes and those its worst-fitting argument took, so `wide(id(1))` with `wide(x: Int)` and `wide(x: UInt8)` calls `wide(Int)`, as `wide(1)` does.
-- Typing a call with nothing expected to choose among functions that fit alike is tried for any argument a lambda's body would decide, whether or not that is what made them fit alike.
 - An operator finds the module-level functions and a bound's, as `x[i]` does, so a nested `def opAdd` or a local `val opMul` holding a function is found by a written call `opAdd(a, b)` but not by `a + b`, and likewise for the bitwise operators. An `opAdd` of another arity is an ordinary function, and a nested `def` of an operator function's name isn't checked for taking only numbers.
 - Two native functions of one name in a module have to bind different C symbols, and two intrinsics can't share a name.
 - [Reading a place before it's changed](#reading-a-place-before-its-changed) is `AG0107`, reported at the read. Only a call changes a place for it, so an assignment in a block written as an argument doesn't count.

@@ -1,0 +1,7 @@
+// Neither function takes the literal as it is, and neither an `Int8?` nor a `Float` goes where the other is wanted.
+def m(x: Int8?): String => "Int8?"
+def m(x: Float): String => "Float"
+
+def main(): Unit {
+    print(m(1))
+}

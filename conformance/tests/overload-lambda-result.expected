@@ -5,6 +5,10 @@ wide(Int)
 ints
 strings
 wide([Int])
+T
+Point
+[T]
+bytes
 wide([UInt8])
 u8 [1, 1, 1]
 wide(Int)

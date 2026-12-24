@@ -1,0 +1,32 @@
+// A function that takes every argument as it is comes before one that promotes any, however many it promotes
+// (docs/language/functions.md, "Overloading"). A literal is as it is at its own type, and any other expression that takes its
+// type from where it goes at the type it has with nothing expected.
+type Box<T>(value: T)
+
+def f<T>(x: T): String => "T"
+def f(x: Int?): String => "Int?"
+def g(a: Int, b: String): String => "Int, String"
+def g(a: Int?, b: String): String => "Int?, String"
+def g(a: Int, b: String?): String => "Int, String?"
+def n(x: Float32): String => "Float32"
+def n(x: Float): String => "Float"
+def n(x: UInt8): String => "UInt8"
+def n(x: Int): String => "Int"
+def a<T>(x: T): String => "T"
+def a(x: [Int?]?): String => "[Int?]?"
+def p(x: (Int8, Int?)): String => "(Int8, Int?)"
+def p(x: (Int, Int?)): String => "(Int, Int?)"
+def two<T>(a: T, b: T): [T] => [a, b]
+def id<T>(x: T): T => x
+def scaled<T>(by: Float, x: T): T => x
+
+def main(): Unit {
+    val i = 1
+    print("{f(i)} {f(1)} {f(Some(1))} {f(None)}")
+    print("{g(i, "a")} {g(Some(i), "a")} {g(i, None)}")
+    print("{n(1)} {n(1.5)} {n(id(1))} {n(-1)}")
+    print("{a([1, None])} {a(two(1, Some(2)))} {a([1])}")
+    print(p((1, None)))
+    // What an inner call promotes for itself is no promotion of what it gives.
+    print(f(scaled(1, 2)))
+}

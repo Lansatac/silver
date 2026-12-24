@@ -6,7 +6,6 @@ Float
 Int16?
 UInt8 ! Oops
 [Float]
-Float
 Float 1.0
 Float -2.0
 0.0

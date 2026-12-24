@@ -1,0 +1,11 @@
+module overloading_support.nearer
+
+type Foo(x: Int)
+
+def exact(x: Int): String => "imported exact(Int)"
+def alike(x: Int): String => "imported alike(Int)"
+def bare<T>(x: T): String => "imported bare(T)"
+def shaped<T>(x: [T]): String => "imported shaped([T])"
+def mixed(x: Int, y: Int?): String => "imported mixed(Int, Int?)"
+def wide(xs: [Int]): String => "imported wide([Int])"
+def show(x: Foo): String => "imported show(Foo)"

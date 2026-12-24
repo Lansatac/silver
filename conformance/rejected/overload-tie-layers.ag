@@ -1,0 +1,10 @@
+// Both functions promote the `Int`, and how many layers each adds takes no part.
+type Oops(code: Int)
+
+def n(x: (Int?)?): String => "Int??"
+def n(x: Int ! Oops): String => "Int ! Oops"
+
+def main(): Unit {
+    val i = 1
+    print(n(i))
+}

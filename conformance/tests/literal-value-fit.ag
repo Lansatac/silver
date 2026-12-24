@@ -48,7 +48,6 @@ def main(): Unit {
     print(u(300))
     print(k(1e40))
     print(h(99999999999999999999))
-    print(w(1))
     print(w(300))
 
     // Wrapping a literal doesn't change the function it chooses.

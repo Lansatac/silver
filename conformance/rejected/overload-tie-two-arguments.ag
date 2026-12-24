@@ -1,0 +1,8 @@
+// Each function promotes an argument, and each has the narrower parameter for one of them. That one promotes fewer
+// of them takes no part.
+def s(x: Int8, y: String?): String => "Int8, String?"
+def s(x: Float, y: String): String => "Float, String"
+
+def main(): Unit {
+    print(s(1, "x"))
+}

@@ -1,7 +1,9 @@
 // A call whose result only a lambda decides is tried against each function with that result left
-// open. When that leaves more than one fitting alike, the call is what it is with nothing
-// expected, and the choice is made by that type. A literal's steps also count through a generic
-// call, so wrapping an argument doesn't change which function it reaches.
+// open. When that leaves more than one fitting, the call is what it is with nothing expected, and
+// the choice is made by that type. A literal is itself through a generic call too, so wrapping an
+// argument doesn't change which function it reaches.
+
+type Point(x: Int)
 
 def id<T>(x: T): T => x
 def same<T>(a: T, b: T): T => a
@@ -23,6 +25,10 @@ def wide(xs: [Int]): String => "wide([Int])"
 def wide(xs: [UInt8]): String => "wide([UInt8])"
 def show(xs: [Int]): String => "ints"
 def show(xs: [String]): String => "strings"
+def any<T>(x: T): String => "T"
+def any(x: Point): String => "Point"
+def put(xs: [UInt8]): String => "bytes"
+def put<T>(xs: [T]): String => "[T]"
 def u8(xs: [UInt8]): String => "u8 {xs}"
 
 def main(): Unit {
@@ -38,13 +44,17 @@ def main(): Unit {
     print(show(one(1, x => x + 1)))
     print(show(one(1, x => "a")))
     print(xs.mp(x => x * 2).wide())
+    print(any(app(4, x => x * 2)))
+    print(any(app(4, x => Point(x))))
+    print(put(mp(xs, x => 1)))
+    print(put(mp(xs, x => UInt8(x))))
 
     // Where a type is expected, it's passed in as before.
     val small: [UInt8] = mp(xs, x => 1)
     print(wide(small))
     print(u8(mp(xs, x => 1)))
 
-    // A literal's steps count through a generic call.
+    // A literal in a generic call.
     print(wide(1))
     print(wide(id(1)))
     print(wide(id(id(1))))

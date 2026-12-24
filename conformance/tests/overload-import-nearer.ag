@@ -1,0 +1,40 @@
+// The module's own functions come before imported ones, unless an import takes an argument as it is that they
+// promote, and promotes none that they take as it is (docs/language/functions.md, "Overloading").
+import overloading_support.nearer
+
+interface Show {
+    def show(x: Self): String
+}
+
+def exact(x: Int?): String => "own exact(Int?)"
+def alike<T>(x: T): String => "own alike(T)"
+def bare(x: Int?): String => "own bare(Int?)"
+def shaped(x: [Int]?): String => "own shaped([Int]?)"
+def mixed(x: Int?, y: Int): String => "own mixed(Int?, Int)"
+def wide(xs: [UInt8]): String => "own wide([UInt8])"
+def show(x: Foo?): String => "own show(Foo?)"
+
+conform Foo: Show
+
+def mp<T, U>(xs: [T], f: (T) -> U): [U] {
+    mutable val made: [U] = []
+    for x in xs { made ~= [f(x)] }
+    made
+}
+def through<T: Show>(x: T): String => x.show()
+
+def main(): Unit {
+    val i = 1
+    print(exact(i))
+    print(i.exact())
+    print(exact(Some(i)))
+    print(alike(i))
+    print(bare(i))
+    print(shaped([i]))
+    print(mixed(i, i))
+    // The import isn't ranked beside the module's own, so it doesn't make this one of `Int`s.
+    print(wide(mp([1, 2], x => 1)))
+    // A conformance finds the function a call finds.
+    print(show(Foo(1)))
+    print(through(Foo(1)))
+}

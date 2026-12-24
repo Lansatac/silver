@@ -163,7 +163,7 @@ import graphics : scale       // declares `scale(x: Float)` and `scale(x: Int)`
 def scale(x: Float): Float => x * 2.0   // error: graphics's `scale(Float)` is listed too
 ```
 
-A call then [chooses](functions.md#overloading) among the module's own functions first, and among imported ones when none of its own fits or one of them takes the arguments in fewer steps, ranked together whichever import brings them, so adding an import never changes a call whose arguments are exactly the parameters of the module's own function. A [conformance](interfaces.md#conformance) finds its functions as a call where it's declared would.
+A call then [chooses](functions.md#overloading) among the module's own functions first, and among imported ones when none of its own fits or one of them takes an argument as it is that its own promote, ranked together whichever import brings them, so adding an import never changes a call whose arguments are exactly the parameters of the module's own function. A [conformance](interfaces.md#conformance) finds its functions as a call where it's declared would.
 
 A name that's a constant or type at its nearest level hides functions of that name at farther ones, and functions at the nearest level hide farther constants and types.
 

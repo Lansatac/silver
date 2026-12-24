@@ -18,8 +18,6 @@ def e(x: UInt8 ! Oops): String => "UInt8 ! Oops"
 def e(x: Float32 ! Oops): String => "Float32 ! Oops"
 def a(xs: [Float32]): String => "[Float32]"
 def a(xs: [Float]): String => "[Float]"
-def m(x: Int8?): String => "Int8?"
-def m(x: Float): String => "Float"
 def id<T>(x: T): T => x
 
 def opMul(k: Int, v: V): V => V(v.x * 2.0)
@@ -39,8 +37,6 @@ def main(): Unit {
     print(o(1))
     print(e(1))
     print(a([1, 2]))
-    // Fewer steps still come first: the option is a step more than the Float.
-    print(m(1))
 
     val s: N = 1
     val t: N? = -2

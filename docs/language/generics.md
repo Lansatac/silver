@@ -138,7 +138,7 @@ When the parameter returns an option, as in `(S) -> (T, S)?`, a lambda's return 
 
 [Overload choice](functions.md#overloading) finds each candidate's type parameters in this same way, as a trial that records nothing, so the function chosen is bound as the call then binds it.
 
-Once the parameters are known, every argument is checked against its parameter type with the ordinary [fit](types.md#steps), so literals adapt and values promote there, and only there:
+Once the parameters are known, every argument is checked against its parameter type with the ordinary [fit](types.md#what-fits), so literals adapt and values promote there, and only there:
 
 ```silver
 def larger<T>(a: T, b: T, less: (T, T) -> Bool): T => if less(a, b) => b else a

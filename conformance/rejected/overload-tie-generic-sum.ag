@@ -1,0 +1,10 @@
+// Written out as an argument, `Box(1)` is made what each function asks for, and a member goes into only one of the two.
+type Box<T>(value: T)
+type W<T> = :Box<T> | :String
+
+def g<T>(x: W<T>): String => "W<T>"
+def g(x: Box<Int>?): String => "Box<Int>?"
+
+def main(): Unit {
+    print(g(Box(1)))
+}

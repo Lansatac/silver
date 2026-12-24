@@ -1,0 +1,13 @@
+// What a lambda's body decides is typed by itself when more than one function fits, so it chooses as it would through a
+// `val`, and neither of these takes an `[Int]`.
+def mp<T, U>(xs: [T], f: (T) -> U): [U] {
+    mutable val made: [U] = []
+    for x in xs { made ~= [f(x)] }
+    made
+}
+def put(xs: [UInt8]): Unit => ()
+def put(xs: [UInt8]?): Unit => ()
+
+def main(): Unit {
+    put(mp([1, 2], x => 1))
+}

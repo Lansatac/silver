@@ -4,9 +4,14 @@ module silver.sema.overload_tests;
 
 version (unittest):
 
-import std.algorithm : all, canFind;
+import std.algorithm : all, any, canFind, countUntil, filter, map;
+import std.array : array;
+import std.conv : to;
+import std.format : format;
+import std.range : iota;
 
 import silver.ast : DiagnosticCode;
+import silver.sema.resolve : SymbolId;
 import silver.sema.check_tests : shouldHaveType;
 import silver.sema.resolution_tests;
 import silver.sema.target : Target;
@@ -333,25 +338,120 @@ unittest
         neither.collector.diagnostics[0].message);
 }
 
-@("fewer promotion steps beat more, counting each layer and each injection")
+@("of functions that promote an argument, the one with the narrower parameters is chosen")
 unittest
 {
-    enum types = "type Box<T>(value: T)\ntype Held = :Box<Int> | :Box<String>\ntype Oops(code: Int)\ntype Mine = :Int | :String\n";
-    auto a = analyzedWith(types ~ "def g(h: Held?): Unit => ()\ndef g(b: Box<Int>?): Unit => ()\n"
-        ~ "def n(x: (Int?)?): Unit => ()\ndef n(x: Int ! Oops): Unit => ()\n"
-        ~ "def m(x: Mine?): Unit => ()\ndef m(x: Int?): Unit => ()",
-        "    g(Box(1))\n    val i = 1\n    n(i)\n    n(1)\n    m(i)\n    m(1)");
+    enum types = "type Box<T>(value: T)\ntype Held = :Box<Int> | :Box<String>\ntype A\ntype B\ntype Mine = :Int | :String\n"
+        ~ "type S = :Float | :String\n";
+    // The narrower parameter, the wider one and an argument, with the two declared both ways round.
+    enum rows = [["Box<Int>?", "Held?", "Box(1)"], ["Int?", "Mine?", "1"], ["Int?", "(Int?)?", "1"], ["Int ! A", "Int ! A | B", "1"],
+        ["Int8", "S", "1"], ["Int8 ! A", "Float32 ! A | B", "1"], ["Float", "Float32?", "1"], ["[UInt16]", "[Float32]", "[1]"],
+        ["(Int?, [Int8])", "(Mine?, [Float])", "(1, [1])"], ["[String: Int8]", "[String: Float]", "[\"a\": 1]"],
+        ["Box<Int8>", "Box<Float>?", "Box(1)"], ["() -> Int8", "() -> Float", "() => 1"]];
+    string source = types, calls;
+    foreach (i, row; rows)
+    {
+        foreach (narrow; [1, 2])
+        {
+            source ~= "def f%sx%s(x: %s): Unit => ()\ndef f%1$sx%2$s(x: %4$s): Unit => ()\n".format(i, narrow, row[narrow - 1], row[2 - narrow]);
+            calls ~= "    f%sx%s(%s)\n".format(i, narrow, row[2]);
+        }
+    }
+    auto a = analyzedWith(source, calls);
     a.shouldHaveNoDiagnostics();
-    a.shouldCall(At("g", 3), At("g", 2));
-    a.shouldCall(At("n", 3), At("n", 2));
-    a.shouldCall(At("n", 4), At("n", 2));
-    a.shouldCall(At("m", 3), At("m", 2));
-    a.shouldCall(At("m", 4), At("m", 2));
-
-    // An injection and a layer are one step each, so they tie.
-    analyzedWith(types ~ "def k(h: Held): Unit => ()\ndef k(b: Box<Int>?): Unit => ()", "    k(Box(1))")
-        .shouldReport(DiagnosticCode.AmbiguousOverload, At("k", 3));
+    foreach (i, row; rows)
+    {
+        foreach (narrow; [1, 2]) a.shouldCall(At("f%sx%s".format(i, narrow), 3), At("f%sx%s".format(i, narrow), narrow));
+    }
+    foreach (row; [["Held", "Box<Int>?", "Box(1)"], ["(Int?)?", "Int ! A", "1"], ["Int8", "Int16", "1"], ["Mine", "Float", "1"]])
+    {
+        analyzedWith("%sdef f(x: %s): Unit => ()\ndef f(x: %s): Unit => ()".format(types, row[0], row[1]), "    f(" ~ row[2] ~ ")")
+            .shouldReport(DiagnosticCode.AmbiguousOverload, At("f", 3));
+    }
 }
+
+@("narrower is asked of all the parameters together, so a type parameter used twice counts")
+unittest
+{
+    auto a = analyzedWith("def s<T>(a: T, b: T): Unit => ()\ndef s<T, U>(a: T, b: U): Unit => ()\n"
+        ~ "def t<T, U>(a: T, b: U, c: Int?): Unit => ()\ndef t<T>(a: T, b: T, c: Int8): Unit => ()\n"
+        ~ "def g<T>(x: T): Unit => ()\ndef g<T>(x: T?): Unit => ()\n"
+        ~ "def h<T>(a: T, b: T): Unit => ()\ndef h(a: Int8, b: Int8?): Unit => ()",
+        "    s(1, 2)\n    s(1, \"a\")\n    val o: Int? = 1\n    g(o)\n    g(1)\n    h(1, None)");
+    a.shouldHaveNoDiagnostics();
+    a.shouldCall(At("s", 3), At("s", 1));
+    a.shouldCall(At("s", 4), At("s", 2));
+    a.shouldCall(At("g", 3), At("g", 2));
+    a.shouldCall(At("g", 4), At("g", 1));
+    // `T` can be the `Int8?` that both of the other's parameters go into, whichever comes first.
+    a.shouldCall(At("h", 3), At("h", 2));
+}
+
+@("an argument with no type of its own is as it is where it's what it would be with nothing expected")
+unittest
+{
+    auto a = analyzedWith("def f<T>(x: T): Unit => ()\ndef f(x: [Int?]?): Unit => ()\ndef two<T>(a: T, b: T): [T] => [a, b]\n"
+        ~ "def g(x: (Int8, Int?)): Unit => ()\ndef g(x: (Int, Int?)): Unit => ()\n"
+        ~ "def pick<T>(d: Float, x: T): T => x\ndef h<T>(x: T): Unit => ()\ndef h(x: Int?): Unit => ()",
+        "    f([1, None])\n    f(two(1, Some(2)))\n    g((1, None))\n    h(pick(1, 2))");
+    a.shouldHaveNoDiagnostics();
+    a.shouldCall(At("f", 3), At("f", 1));
+    a.shouldCall(At("f", 4), At("f", 1));
+    a.shouldCall(At("g", 3), At("g", 2));
+    a.shouldCall(At("h", 3), At("h", 1));
+}
+
+@("no function beats one that beats it, however many others are between them")
+unittest
+{
+    enum decls = "type A\ntype B\ntype Box<T>(value: T)\ntype W<T> = :Box<T> | :String\ntype S = :Float | :String\n"
+        ~ "type M = :Int8 | :Int?\ntype L = :[Float] | :Box<Float>\ntype F = :(Int) -> Float | :S\n"
+        ~ "def todo(): Never => todo()\n";
+    enum types = ["Int8", "Int", "Float", "Float32", "String", "S", "M", "L", "F", "Int?", "(Int8?)?", "Float?", "S?", "Int ! A",
+        "Int8 ! A | B", "Float? ! A", "Float32 ! A | B", "[Int8]", "[Float]", "[Float?]", "[S]?", "(Int8, Float)", "(Float, Int8)",
+        "(Float, Float32?)", "(Int) -> Int8", "(Float) -> Float", "[String: Int8]", "[String: Float]", "Box<Int8>", "Box<Float>",
+        "Box<Float>?", "W<Int8>", "W<Float>", "T", "T?", "(T?)?", "T ! A", "T ! A | B", "[T]", "[T]?", "(T, T)", "(T, Int8)",
+        "(Float, T)", "(T) -> T", "[String: T]", "Box<T>", "W<T>"];
+    string name(size_t i, size_t j) => "f%sx%s".format(i, j);
+    // The functions would type the lambda differently, so a call they tie on is an error and has no callee.
+    string source = decls, calls;
+    foreach (i, a; types)
+    {
+        foreach (j; i + 1 .. types.length)
+        {
+            foreach (type; [a, types[j]])
+            {
+                source ~= "def %s%s(x: %s, g: (%s) -> Unit): Unit => ()\n".format(name(i, j), type.canFind("T") ? "<T>" : "", type, type);
+            }
+            calls ~= "    %s(todo(), y => ())\n".format(name(i, j));
+        }
+    }
+    auto a = analyzedWith(source, calls);
+    auto names = a.names["main"];
+    auto beaten = new size_t[][](types.length);
+    foreach (i; 0 .. types.length)
+    {
+        foreach (j; i + 1 .. types.length)
+        {
+            auto callee = a.analysis.calleeOf(names.calls[At(name(i, j), 3).offsetIn(a)]);
+            if (callee is null) continue;
+            if (SymbolId(*callee) == names.declarations[At(name(i, j), 1).offsetIn(a)]) beaten[j] ~= i;
+            else beaten[i] ~= j;
+        }
+    }
+    assert(beaten[types.countUntil("Float")] == [0, 1] && beaten[types.countUntil("T")].length == types.length - 1, beaten.to!string);
+
+    // Taking away what nothing left beats ends with nothing left, unless some beat each other in a circle.
+    auto left = types.length.iota.array;
+    while (true)
+    {
+        auto next = left.filter!(i => beaten[i].any!(j => left.canFind(j))).array;
+        if (next.length == left.length) break;
+        left = next;
+    }
+    assert(left.length == 0, "%-(`%s`%|, %)".format(left.map!(i => types[i])));
+}
+
 
 @("a literal prefers its default type, and two other types tie")
 unittest
@@ -384,24 +484,22 @@ unittest
     a.shouldCall(At("q", 3), At("q", 2));
     a.shouldHaveType("1", 4, "Float");
 
-    // Two integer types still tie, and so do two functions that each read a different argument as a float.
+    // Two integer types tie, and so do two functions that are each narrower in a different parameter.
     analyzedWith("def g(x: Int8, y: Float): Unit => ()\ndef g(x: Float, y: Int8): Unit => ()", "    g(1, 2)")
         .shouldReport(DiagnosticCode.AmbiguousOverload, At("g", 3));
 }
 
-@("how a literal reads only decides between functions that fit a call alike")
+@("an integer goes where a float is wanted only part by part, so an option or another parameter can leave a literal's call a tie")
 unittest
 {
-    // Fewer steps first: the option is a step more than the Float.
-    auto a = analyzedWith("def m(x: Int8?): Unit => ()\ndef m(x: Float): Unit => ()\n"
-        ~ "def n(x: Float): Unit => ()\ndef n<T>(x: T?): Unit => ()\n"
-        ~ "def s(x: Int8, y: String?): Unit => ()\ndef s(x: Float, y: String): Unit => ()",
-        "    m(1)\n    n(1)\n    s(1, \"a\")");
+    foreach (decls, call; ["def f(x: Int8?): Unit => ()\ndef f(x: Float): Unit => ()": "f(1)",
+        "def f(x: Int8, y: String?): Unit => ()\ndef f(x: Float, y: String): Unit => ()": "f(1, \"a\")"])
+    {
+        analyzedWith(decls, "    " ~ call).shouldReport(DiagnosticCode.AmbiguousOverload, At("f", 3));
+    }
+    auto a = analyzedWith("def n(x: Float): Unit => ()\ndef n<T>(x: T?): Unit => ()", "    n(1)");
     a.shouldHaveNoDiagnostics();
-    a.shouldCall(At("m", 3), At("m", 2));
-    // A function that isn't generic is chosen over one that is before literals are read.
     a.shouldCall(At("n", 3), At("n", 1));
-    a.shouldCall(At("s", 3), At("s", 2));
 }
 
 @("nested overloads read an integer literal as an integer first")
@@ -422,7 +520,7 @@ unittest
         ~ "def u(x: UInt8): Unit => ()\ndef u(x: Float): Unit => ()\n"
         ~ "def k(x: Float32): Unit => ()\ndef k(x: Float): Unit => ()\n"
         ~ "type S = :Int8 | :String\ndef m(x: S): Unit => ()\ndef m(x: Float?): Unit => ()",
-        "    h(300)\n    h(-129)\n    g(300)\n    u(200)\n    u(-1)\n    u(300)\n    k(1e40)\n    m(1)\n    m(300)");
+        "    h(300)\n    h(-129)\n    g(300)\n    u(200)\n    u(-1)\n    u(300)\n    k(1e40)\n    m(300)");
     a.shouldHaveNoDiagnostics();
     a.shouldCall(At("h", 3), At("h", 2));
     a.shouldCall(At("h", 4), At("h", 2));
@@ -431,8 +529,7 @@ unittest
     a.shouldCall(At("u", 4), At("u", 2));
     a.shouldCall(At("u", 5), At("u", 2));
     a.shouldCall(At("k", 3), At("k", 2));
-    a.shouldCall(At("m", 3), At("m", 1));
-    a.shouldCall(At("m", 4), At("m", 2));
+    a.shouldCall(At("m", 3), At("m", 2));
     a.shouldHaveType("300", 1, "Float");
     a.shouldHaveType("300", 2, "Int16");
 
@@ -453,10 +550,10 @@ unittest
 {
     auto a = analyzedWith("def h(x: Int8): Unit => ()\ndef h(x: Float): Unit => ()\ndef id<T>(x: T): T => x\n"
         ~ "type S = :Int8 | :Int\ndef w(x: S): Unit => ()\ndef w(x: Float): Unit => ()",
-        "    val c = true\n    h(id(1))\n    h(if c => 1 else 2)\n    h({ 1 })\n    h((1))\n    h(id(id(-1)))\n    w(1)\n    h(id(300))");
-    a.shouldHaveNoDiagnostics();
+        "    val c = true\n    h(id(1))\n    h(if c => 1 else 2)\n    h({ 1 })\n    h((1))\n    h(id(id(-1)))\n    h(id(300))\n    w(1)");
+    // Neither a `S` nor a `Float` goes where the other is wanted.
+    a.shouldReport(DiagnosticCode.AmbiguousOverload, At("w", 3));
     foreach (n; 3 .. 8) a.shouldCall(At("h", n), At("h", 1));
-    a.shouldCall(At("w", 3), At("w", 1));
     a.shouldCall(At("h", 8), At("h", 2));
 }
 
@@ -670,7 +767,7 @@ unittest
         .shouldHaveNoDiagnostics();
 }
 
-@("this module's functions come first, unless an imported one takes the arguments in fewer steps")
+@("this module's functions come first, unless an imported one takes an argument as it is that they promote")
 unittest
 {
     auto files = ["a.ag": libraries["a.ag"] ~ "\ndef tied(x: Int?): Unit => ()\ndef wide<T>(x: T): Unit => ()\ndef bare<T>(x: T): Unit => ()\ndef boxed<T>(xs: [T]): Unit => ()"
@@ -692,7 +789,7 @@ unittest
     // Fitting alike, this module's is called, though the imported one is the more specific.
     a.shouldCall(At("tied", 2), At("tied", 1));
     a.shouldCall(At("wide", 2), At("wide", 1));
-    // Better for one argument and worse for another isn't fewer steps.
+    // Promoting one that this module's takes as it is, it isn't nearer.
     a.shouldCall(At("mixed", 2), At("mixed", 1));
     // A parameter that's only a type parameter takes anything, so it's never the nearer one.
     a.shouldCall(At("bare", 2), At("bare", 1));
@@ -794,11 +891,14 @@ unittest
 @("review: injection binds nothing during choice either, so a generic sum parameter doesn't fit a member")
 unittest
 {
-    // `Box<Int>` against `W<T>` binds nothing, so the generic doesn't fit; `Box<Int>?` does in one step.
-    auto a = analyzedWith("type Box<T>(value: T)\ntype W<T> = :Box<T> | :String\n"
-        ~ "def g<T>(w: W<T>): Int => 1\ndef g(b: Box<Int>?): String => \"s\"", "    val r = g(Box(1))");
+    enum decls = "type Box<T>(value: T)\ntype W<T> = :Box<T> | :String\n"
+        ~ "def g<T>(w: W<T>): Int => 1\ndef g(b: Box<Int>?): String => \"s\"";
+    // `Box<Int>` against `W<T>` binds nothing, so the generic doesn't fit a value of it.
+    auto a = analyzedWith(decls, "    val b = Box(1)\n    val r = g(b)");
     a.shouldHaveNoDiagnostics();
-    a.shouldHaveType("g(Box(1))", "String");
+    a.shouldHaveType("g(b)", "String");
+    // Written out, it's made what each asks for, and neither is narrower.
+    analyzedWith(decls, "    val r = g(Box(1))").shouldReport(DiagnosticCode.AmbiguousOverload, At("g", 3));
 }
 
 // Nested defs
