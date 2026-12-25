@@ -1,0 +1,9 @@
+type Person(name: String, city: String)
+
+def main() {
+    val people = [Person("Ana", "Oslo"), Person("Bo", "Lima"), Person("Cy", "Oslo")]
+
+    for (city, group) in people.groupBy(person => person.city) {
+        print("{city}: {group.map(person => person.name).array()}")
+    }
+}

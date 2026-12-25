@@ -1,0 +1,10 @@
+import std.time
+
+def main() {
+    for text in ["2026-02-28", "2026-02-29", "28 Feb"] {
+        match parseDate(text) {
+            Some(date) => print("{date} is a {date.weekday()}")
+            None => print("{text} isn't a date")
+        }
+    }
+}

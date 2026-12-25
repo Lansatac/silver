@@ -70,53 +70,96 @@ See [Native functions](/docs/language/native.md) and [std.c](/docs/stdlib/c.md).
 
 ## The standard library
 
-These are some of the standard library's own tests. Each `expect` holds, so it shows what a call gives. `silver test` runs tests like these: see [Testing](/docs/language/testing.md).
+Short answers to everyday questions, one to a program.
 
-### Ranges
+### Lists and ranges
 
-<!-- tests: stdlib/std/range.test.ag
-test "sort and sortBy
-type Person(
-test "groupBy gathers
-test "indexOf by value
--->
+#### Sort by a field
+
+`sortBy` takes what to sort by. A tuple sorts by its first part, then its second, and `Descending` turns the order round.
+
+<!-- program: examples/library/sort-by-a-field.ag -->
+
+#### Group items
+
+<!-- program: examples/library/group-items.ag -->
+
+#### Search and add up
+
+<!-- program: examples/library/search-and-total.ag -->
 
 More in [std.range](/docs/stdlib/range.md).
 
 ### Strings
 
-<!-- tests: stdlib/std/string.test.ag
-test "splitOnce cuts
-test "split gives the pieces
-test "trimming removes
--->
+#### Split a line
+
+<!-- program: examples/library/split-a-line.ag -->
+
+#### Turn text into numbers
+
+`parseInt` and `parseFloat` give `None` for text that isn't a number.
+
+<!-- program: examples/library/text-to-numbers.ag -->
+
+#### Build text over several lines
+
+The text starts where the closing `"""` does, so it can be indented with the code. See [Multi-line strings](/docs/language/strings.md#multi-line-strings).
+
+<!-- program: examples/library/build-text.ag -->
 
 More in [std.string](/docs/stdlib/string.md).
 
 ### JSON
 
-<!-- tests: stdlib/std/json.test.ag
-test "indexing chains
-test "typed accessors"
-test "errors give the line
--->
+#### Read values
+
+Looking something up in a value that isn't there gives `None`, so lookups chain, and `??` gives a default at the end.
+
+<!-- program: examples/library/read-json.ag -->
+
+#### Say what's wrong with some JSON
+
+<!-- program: examples/library/check-json.ag -->
+
+#### Write JSON
+
+`toJson` fails only for a `Float` that JSON can't hold, NaN or an infinity.
+
+<!-- program: examples/library/write-json.ag -->
 
 More in [std.json](/docs/stdlib/json.md).
 
-### Dates
+### Dates and times
 
-<!-- tests: stdlib/std/time.test.ag
-test "the calendar's questions"
-test "add days, months and years"
--->
+#### Work out a date
+
+<!-- program: examples/library/count-days.ag -->
+
+#### Read a date from text
+
+<!-- program: examples/library/read-a-date.ag -->
+
+#### Find the time between two moments
+
+<!-- program: examples/library/time-between.ag -->
 
 More in [std.time](/docs/stdlib/time.md).
 
 ### Regular expressions
 
-<!-- tests: stdlib/std/regex.test.ag
-def re(
-test "the module's first example"
--->
+#### Find every match
+
+Patterns are easiest to write as [raw strings](/docs/language/strings.md#raw-strings), `r"..."`, where a backslash is only a backslash.
+
+<!-- program: examples/library/find-every-match.ag -->
+
+#### Take a match apart
+
+<!-- program: examples/library/take-a-match-apart.ag -->
+
+#### Replace matches
+
+<!-- program: examples/library/replace-matches.ag -->
 
 More in [std.regex](/docs/stdlib/regex.md).

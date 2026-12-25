@@ -4,9 +4,9 @@ Built with [VitePress](https://vitepress.dev) from the repository's own files, s
 
 - The documentation is `docs/`, as it is. The sidebar's order and the status above each page come from the tables of `docs/README.md`, so a new page appears once it has a row there.
 - The front page and Get started take sections of the top `README.md`.
-- The examples are the programs of `examples/` with their expected output, and tests of `stdlib/std`. `index.md` and `examples.md` name the files. The program that the front page opens with is the `README.md`'s, and the build fails when it isn't `examples/shapes.ag` too, which is the copy that's tested.
+- The examples are the programs of `examples/` with their expected output. `index.md` and `examples.md` name the files. The ones in `examples/library/` each show how to do one thing with the standard library. The program that the front page opens with is the `README.md`'s, and the build fails when it isn't `examples/shapes.ag` too, which is the copy that's tested.
 
-When a file, section or test that a page names is gone, the build fails and says which.
+When a file or section that a page names is gone, the build fails and says which.
 
 ```
 npm install

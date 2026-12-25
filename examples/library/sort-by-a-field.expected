@@ -1,0 +1,7 @@
+Player(Ana, 12)
+Player(Bo, 30)
+Player(Cy, 30)
+Highest score first, then by name:
+Player(Bo, 30)
+Player(Cy, 30)
+Player(Ana, 12)

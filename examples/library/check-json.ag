@@ -1,0 +1,18 @@
+import std.json
+
+def check(text: String) {
+    match parse(text) {
+        Ok(_) => print("That's JSON")
+        Error(JsonError(message, line, column)) => print("Line {line}, column {column}: {message}")
+    }
+}
+
+def main() {
+    check(r#"{"size": 3}"#)
+    check(r"""
+        {
+          "size": 3,
+          "colour": red
+        }
+        """)
+}

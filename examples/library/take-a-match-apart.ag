@@ -1,0 +1,11 @@
+import std.regex
+
+def main(): Unit ! RegexError {
+    val time = regex(r"(?<hour>\d{1,2}):(?<minute>\d{2})")?
+
+    if val found = "The train leaves at 9:45 from platform 2".find(time) {
+        print("{found["hour"]!} hours and {found["minute"]!} minutes")
+    }
+    print("9:45".matches(time))
+    print("at 9:45".matches(time))      // `matches` asks about the whole text
+}
