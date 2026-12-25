@@ -51,6 +51,8 @@ test "a line break separates only where the token before can end a statement and
     expect(!separated("val a\n    : Int = 1"))
     expect(!separated("val f: (Int)\n    -> Int = g"))
     expect(!separated("if a \{ 1 }\nelse \{ 2 }"))
+    expect(!separated("f(a)\ncatch \{ _ => 1 }"))
+    expect(!separated("f(a) catch\n\{ _ => 1 }"))
     expect(!separated("f(\n    1\n)"))
 
     // Comments between the lines don't change it, and a line break in a block comment isn't one.

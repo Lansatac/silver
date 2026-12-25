@@ -25,7 +25,7 @@ type TokenKind = End
     // on one line (which can hold `"`, the indentation already left out), a line break in it and its
     // closing `"""`.
     | MultilineStart | LineText | StringBreak | MultilineEnd
-    | KwAlias | KwBreak | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn
+    | KwAlias | KwBreak | KwCatch | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn
     | KwInterface | KwIntrinsic | KwIs | KwMatch | KwModule | KwMutable | KwNative | KwPrivate | KwReturn | KwTrue
     | KwType | KwVal | KwWhile | KwWith | Underscore
     | LeftParen | RightParen | LeftBracket | RightBracket | LeftBrace | RightBrace
@@ -49,7 +49,7 @@ def isComment(kind: TokenKind): Bool => kind == LineComment || kind == BlockComm
 def passedOver(kind: TokenKind): Bool => isComment(kind) || kind == Skipped
 
 def isKeyword(kind: TokenKind): Bool => match kind {
-    KwAlias | KwBreak | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn => true
+    KwAlias | KwBreak | KwCatch | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn => true
     KwInterface | KwIntrinsic | KwIs | KwMatch | KwModule | KwMutable | KwNative | KwPrivate | KwReturn => true
     KwTrue | KwType | KwVal | KwWhile | KwWith | Underscore => true
     _ => false
@@ -60,6 +60,7 @@ def isKeyword(kind: TokenKind): Bool => match kind {
 def keywordKind(word: String): TokenKind => match word {
     "alias" => KwAlias
     "break" => KwBreak
+    "catch" => KwCatch
     "continue" => KwContinue
     "def" => KwDef
     "else" => KwElse

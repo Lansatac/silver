@@ -1859,6 +1859,11 @@ private def parsePostfix(mutable p: Parser): NodeId ! SyntaxError {
             KwWith => {
                 lhs = p&.parseWith(lhs)?
             }
+            KwCatch => {
+                p.pos += 1
+                val parts = p&.parseArms(lhs)?
+                lhs = p&.make(Catch, operator, p.firsts[lhs.n], parts)
+            }
             LessThan => {
                 if scanTypeArguments(p, p.pos) == None {
                     going = false
@@ -2288,6 +2293,12 @@ private def parseMatch(mutable p: Parser): NodeId ! SyntaxError {
     p.pos += 1
     val subject = p&.parseCondition()?
     p&.skipNewlineBefore(LeftBrace)
+    val parts = p&.parseArms(subject)?
+    p&.make(Match, keyword, keyword, parts)
+}
+
+// The arms of a `match` or a `catch`, after `subject`, what they're on.
+private def parseArms(mutable p: Parser, subject: NodeId): [NodeId] ! SyntaxError {
     p&.require(LeftBrace, r"`{`")?
     p&.skipSeparators()
     mutable val parts = [subject]
@@ -2312,7 +2323,7 @@ private def parseMatch(mutable p: Parser): NodeId ! SyntaxError {
     if !p.closing {
         p.pos += 1
     }
-    p&.make(Match, keyword, keyword, parts)
+    parts
 }
 
 private def parseArm(mutable p: Parser): NodeId ! SyntaxError {

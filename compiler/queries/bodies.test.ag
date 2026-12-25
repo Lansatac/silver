@@ -1138,6 +1138,15 @@ test "each arm of an if or match whose value lands where Unit is expected is hel
         "{db&.problems(file)}")
 }
 
+test "the arms of a catch are checked, and what comes before it has to be a call that can fail" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", "module a\ntype Bad\ndef one(): Int => 1\ndef some(): Int? => 1\ndef may(): Int ! Bad => 1\n" ~
+        "def f(): Int => one() catch \{ _ => 2 }\ndef g(): Int => some() catch \{ _ => 2 }\n" ~
+        "def h(): Int => may() catch \{ e => nope }\ndef i(): Int => may() catch \{ e => one() }\n" ~
+        "def j(): Unit \{\n    may() catch \{ _ => one() }\n}\n")
+    expect(db&.problems(file) == ["AG0056 6:17", "AG0056 7:17", "AG0020 8:36", "AG0066 11:24"], "{db&.problems(file)}")
+}
+
 test "a qualified name that its module doesn't have is reported" {
     mutable val db = newDatabase()
     _ = db&.add("a", "module a\nval x: Int = 1\n")

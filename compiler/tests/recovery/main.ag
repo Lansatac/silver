@@ -196,7 +196,7 @@ private def problemIn(text: String, t: Tree): String {
             }
         }
         val k = kind(t, n)
-        if k == File || k == Block || k == Match || k == Interface {
+        if k == File || k == Block || k == Match || k == Catch || k == Interface {
             mutable val previous = -1
             for c in children(t, n) {
                 if c != noNode {

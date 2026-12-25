@@ -147,7 +147,7 @@ private def exprSpan(d: Dump, node: NodeId): (Int, Int) {
             val (_, toEnd) = exprSpan(d, to)
             (fromStart, toEnd)
         }
-        Call | MethodCall | Index | Member | SafeMember | Assert | Propagate | With | Instantiate => {
+        Call | MethodCall | Index | Member | SafeMember | Assert | Propagate | Catch | With | Instantiate => {
             val (objectStart, _) = exprSpan(d, postfixOperand(d.t, node))
             (objectStart, end)
         }
@@ -661,6 +661,15 @@ private def exprList(d: Dump, nodes: [NodeId]): String {
 private def dumpVar(d: Dump, name: String, nameSpan: (Int, Int), value: String): String =>
     "(var {quoted(name)} {span(nameSpan)} {value} _ mutable=false)"
 
+// The arms of a Match or a Catch.
+private def dumpArms(d: Dump, node: NodeId): String {
+    mutable val arms: [String] = []
+    for arm in matchArms(d.t, node) {
+        arms ~= ["(arm {span(extent(d, arm))} {dumpPattern(d, armPattern(d.t, arm), false)} {dumpExpr(d, armBody(d.t, arm))})"]
+    }
+    list(arms)
+}
+
 private def dumpExpr(d: Dump, node: NodeId): String {
     val where = span(exprSpan(d, node))
     val main = mainToken(d.t, node)
@@ -781,13 +790,8 @@ private def dumpExpr(d: Dump, node: NodeId): String {
             val returnType = if lambdaResult(d.t, node) == noNode => "_" else dumpType(d, lambdaResult(d.t, node))
             "(lambda{where} {paramList(d, lambdaParams(d.t, node))} {returnType} {dumpBody(d, lambdaParams(d.t, node), lambdaBody(d.t, node))} _ block=false)"
         }
-        Match => {
-            mutable val arms: [String] = []
-            for arm in matchArms(d.t, node) {
-                arms ~= ["(arm {span(extent(d, arm))} {dumpPattern(d, armPattern(d.t, arm), false)} {dumpExpr(d, armBody(d.t, arm))})"]
-            }
-            "(match{where} {dumpExpr(d, matchSubject(d.t, node))} {list(arms)})"
-        }
+        Match => "(match{where} {dumpExpr(d, matchSubject(d.t, node))} {dumpArms(d, node)})"
+        Catch => "(catch{where} {dumpExpr(d, postfixOperand(d.t, node))} {dumpArms(d, node)})"
         For => {
             val binding = forPattern(d.t, node)
             if kind(d.t, binding) == TuplePattern {

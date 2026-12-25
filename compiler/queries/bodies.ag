@@ -736,6 +736,7 @@ private def checkNode<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
         Block => db&.checkBlock(cx, &c, n, want)
         If => db&.checkIf(cx, &c, n, want)
         Match => db&.checkMatch(cx, &c, n, want)
+        Catch => db&.checkCatch(cx, &c, n, want)
         IntLiteral | FloatLiteral => db&.checkNumber(cx, &c, n, want)
         ArrayLiteral => db&.checkArray(cx, &c, n, want)
         MapLiteral => db&.checkDictionary(cx, &c, n, want)
@@ -782,7 +783,7 @@ private def checkNode<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 // literal, `None`, a form, `Some(...)` and `??` among them, arithmetic, a lambda, and `x!`, `x?` and
 // `x?.f()` when `x` does. Anything else is what it is wherever it's written.
 private def takesType(t: Tree, n: NodeId): Bool => match kind(t, n) {
-    IntLiteral | FloatLiteral | ArrayLiteral | MapLiteral | TupleLiteral | RangeLiteral | Paren | Block | If | Match | Lambda => true
+    IntLiteral | FloatLiteral | ArrayLiteral | MapLiteral | TupleLiteral | RangeLiteral | Paren | Block | If | Match | Catch | Lambda => true
     Binary => operator(t, n) == "??" || (isRowOperator(operator(t, n)) && !isComparison(operator(t, n)))
     Assert | Propagate => takesType(t, postfixOperand(t, n))
     Call | MethodCall => {
@@ -1493,6 +1494,44 @@ private def checkIfStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable 
 
 private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
     val subject = db&.checkFree(cx, &c, matchSubject(cx.t, n))
+    val parts = db&.armParts(cx, &c, n)
+    if subject == cx.never || want == Dropped {
+        val all = db&.checkArms(cx, &c, parts, if subject == cx.never => Free else Dropped)
+        val own = if subject == cx.never || all => cx.never else if length(parts) == 0 => cx.unknown else cx.unit
+        c.types[n.n] = own
+        return own
+    }
+    if length(parts) == 0 {
+        c.types[n.n] = cx.unknown
+        return cx.unknown
+    }
+    db&.checkChoice(cx, &c, n, parts, false, want, "Match arms")
+}
+
+// `x catch { ... }`. What's inside an error union isn't worked out yet, so neither is what the whole is
+// nor what the patterns bind.
+private def checkCatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val call = postfixOperand(cx.t, n)
+    val of = db&.checkFree(cx, &c, call)
+    val parts = db&.armParts(cx, &c, n)
+    match db&.aroundOf(of) {
+        AnOption(_) => {
+            cx.problem(&c, InvalidOperand, "`catch` handles an error, and this `{db&.typeTextIn(cx.file, of)}` is an option; " ~
+                "`??` gives a value in place of `None`", call)
+        }
+        Neither => if of != cx.never {
+            cx.problem(&c, InvalidOperand, "`catch` handles the error of a call that can fail, and this " ~
+                "`{db&.typeTextIn(cx.file, of)}` can't", call)
+        }
+        _ => ()
+    }
+    _ = db&.checkArms(cx, &c, parts, if of == cx.never => Free else if want == Dropped => Dropped else later(cx))
+    c.types[n.n] = if of == cx.never => of else cx.unknown
+    if of != cx.never && want == Dropped => cx.unit else if of == cx.never => of else cx.unknown
+}
+
+// The body of each arm of a `match` or `catch`, with what its pattern binds.
+private def armParts<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId): [Part] {
     mutable val parts: [Part] = []
     for arm in matchArms(cx.t, n) {
         if kind(cx.t, arm) != Arm {
@@ -1504,24 +1543,20 @@ private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         parts ~= [Part(armBody(cx.t, arm), Frame(c.locals[start..], []), OfIt)]
         c&.closeScope()
     }
-    if subject == cx.never || want == Dropped {
-        mutable val all = length(parts) > 0
-        for p in parts {
-            val before = c&.enterFrame(p.frame)
-            if db&.check(cx, &c, p.node, if subject == cx.never => Free else Dropped) != cx.never {
-                all = false
-            }
-            c&.leaveFrame(before)
+    parts
+}
+
+// Checks each of `arms` against `want`, and gives whether there are some and none can finish.
+private def checkArms<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, arms: [Part], want: Want): Bool {
+    mutable val all = length(arms) > 0
+    for p in arms {
+        val before = c&.enterFrame(p.frame)
+        if db&.check(cx, &c, p.node, want) != cx.never {
+            all = false
         }
-        val own = if subject == cx.never || all => cx.never else if length(parts) == 0 => cx.unknown else cx.unit
-        c.types[n.n] = own
-        return own
+        c&.leaveFrame(before)
     }
-    if length(parts) == 0 {
-        c.types[n.n] = cx.unknown
-        return cx.unknown
-    }
-    db&.checkChoice(cx, &c, n, parts, false, want, "Match arms")
+    all
 }
 
 // The arms of an `if` or a `match`, which are `choose<T>(a: T, b: T): T`'s arguments: the form is a
@@ -3448,7 +3483,7 @@ private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem] 
         }
         val message = match typeOf(db, of) {
             UnionOf(_, _) => "This `{db&.typeTextIn(file, of)}` could be an error, which would be lost here; pass it on with `?`, " ~
-                "assert that it worked with `!`, or drop it with `_ = ...`"
+                "handle it with `catch`, assert that it worked with `!`, or drop it with `_ = ...`"
             _ => "This value of type `{db&.typeTextIn(file, of)}` is unused; bind it with `val`, or drop it with `_ = ...`"
         }
         found ~= [Problem(UnusedValue, message, InItem(item, nodeStart(t, n), nodeEnd(t, n)))]
