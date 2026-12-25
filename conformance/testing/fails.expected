@@ -1,0 +1,16 @@
+FAIL "a failed expectation shows what happened instead" at fails.ag(26,6)
+    fails.ag(27,5): Expectation failed: fails(() => check(2)?) == Worse
+        left: None
+        right: Some(Worse)
+    fails.ag(28,5): Expectation failed: fails(() => check(0)?) == Bad(0)
+        left: Some(Worse)
+        right: Some(Bad(0))
+    fails.ag(29,5): Expectation failed: fails(() => check(-2)?) == None
+        left: Some(Bad(-2))
+        right: None
+FAIL "the error can be kept, and only the work it's given is caught" at fails.ag(32,6)
+    fails.ag(41,9): `check(-6)` failed with Bad(-6), so the test stopped
+    Output:
+        Some(Bad(-4))
+        Some(Bad(-5))
+2 passed, 2 failed

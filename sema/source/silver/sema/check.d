@@ -4119,8 +4119,14 @@ private final class TypeChecker
     /// `lang.dictionary`'s function `name`, which a literal is built with.
     private Id!FunctionDecl dictionaryFunction(string name)
     {
-        auto home = "lang.dictionary" in _resolutions.moduleScopes;
-        auto symbol = home is null ? null : (*home).resolveLocal(name);
+        return langFunction("lang.dictionary", name);
+    }
+
+    /// The function `name` that `lang`'s module `home` declares, or an invalid ID when it isn't loaded.
+    private Id!FunctionDecl langFunction(string home, string name)
+    {
+        auto declaring = home in _resolutions.moduleScopes;
+        auto symbol = declaring is null ? null : (*declaring).resolveLocal(name);
         if (symbol is null) return Id!FunctionDecl.init;
         return (*symbol).match!((const Id!FunctionDecl decl) => decl, _ => Id!FunctionDecl.init);
     }
@@ -4440,10 +4446,7 @@ private final class TypeChecker
     {
         auto name = op == BinaryOp.Less ? "less" : op == BinaryOp.LessEqual ? "lessEqual"
             : op == BinaryOp.Greater ? "greater" : "greaterEqual";
-        auto prelude = "lang.ord" in _resolutions.moduleScopes;
-        auto symbol = prelude is null ? null : (*prelude).resolveLocal(name);
-        if (symbol is null) return Id!FunctionDecl.init;
-        return (*symbol).match!((const Id!FunctionDecl decl) => decl, _ => Id!FunctionDecl.init);
+        return langFunction("lang.ord", name);
     }
 
     /// `a < b` and the like on anything but two numbers, Strings or Chars, which the machine
@@ -4582,7 +4585,7 @@ private final class TypeChecker
         return decl.kind == FunctionKind.intrinsic && decl.name == name;
     }
 
-    /// `call`, of type `type`, reported if it calls `expect` or `panics` outside a test.
+    /// `call`, of type `type`, reported if it calls `expect`, `panics` or `fails` outside a test.
     private Type placeExpect(const Expr call, Type type, Site site)
     {
         auto callee = calleeOf(call.id);
@@ -4593,7 +4596,7 @@ private final class TypeChecker
             _collector.reportError(DiagnosticCode.ExpectOutsideTest, call.span,
                 "`expect` records a failure for a test to report, so it can only be used in one; `assert` stops the program instead");
         }
-        if (isIntrinsic(*callee, "panics")) reportPanicsOutsideTest(call.span);
+        reportCaughtOutsideTest(*callee, call.span);
         return type;
     }
 
@@ -4687,10 +4690,19 @@ private final class TypeChecker
         return type;
     }
 
-    private void reportPanicsOutsideTest(Span span)
+    /// Whether `f`, used outside a test, is `panics` or `fails`, which is reported.
+    private bool reportCaughtOutsideTest(Id!FunctionDecl f, Span span)
     {
-        _collector.reportError(DiagnosticCode.PanicsOutsideTest, span,
-            "`panics` survives a panic so that a test can check it, so it can only be used in one");
+        if (isIntrinsic(f, "panics"))
+        {
+            _collector.reportError(DiagnosticCode.PanicsOutsideTest, span,
+                "`panics` survives a panic so that a test can check it, so it can only be used in one");
+            return true;
+        }
+        if (f != langFunction("lang.testing", "fails")) return false;
+        _collector.reportError(DiagnosticCode.FailsOutsideTest, span,
+            "`fails` gives the error some work fails with so that a test can check it, so it can only be used in one; `catch` handles an error anywhere");
+        return true;
     }
 
     /// Whether `symbol` is `derivedCompare`, which is worked out where it's called.
@@ -10401,11 +10413,8 @@ private final class TypeChecker
     /// What `name`, which resolution found to be `symbol`, is as a value.
     private Type namedValue(const Expr name, SymbolId symbol, Type expected, Site site)
     {
-        if (!site.inTest && symbol.match!((const Id!FunctionDecl f) => isIntrinsic(f, "panics"), _ => false))
-        {
-            reportPanicsOutsideTest(name.span);
+        if (!site.inTest && symbol.match!((const Id!FunctionDecl f) => reportCaughtOutsideTest(f, name.span), _ => false))
             return _types.error;
-        }
         if (usesUnsettled(symbol, site)) return _types.error;
         auto generic = genericNamed(name);
         if (generic.found && !expandedWhereCalled(symbol)) return instantiateValue(name, generic, expected, site);

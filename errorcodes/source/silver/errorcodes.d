@@ -147,6 +147,8 @@ enum DiagnosticCode : string
     UntypedErrorUnion = "AG0085",
     /// `panics` outside a test.
     PanicsOutsideTest = "AG0086",
+    /// `fails` outside a test.
+    FailsOutsideTest = "AG0164",
     /// A bound where there can't be one, or an interface declared in a way the language doesn't allow.
     InvalidBound = "AG0087",
     /// A type argument that doesn't satisfy a bound, or a result or value whose type doesn't

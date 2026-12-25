@@ -45,6 +45,17 @@ unittest
     tested("def check(): (() -> Int) -> String? => panics").shouldReport(DiagnosticCode.PanicsOutsideTest, At("panics", 1));
 }
 
+@("fails takes work with no parameters and gives its error as an option, only in test code")
+unittest
+{
+    enum check = "type Bad(n: Int)\ndef check(n: Int): Int ! Bad => if n < 0 => fail Bad(n) else n\n";
+    tested(check ~ "test \"a\" {\n    val error: Bad? = fails(() => check(-1)?)\n    expect(fails(() => check(-1)) == Bad(-1))\n"
+        ~ "    val f: (() -> Int ! Bad) -> Bad? = fails\n    def nested(): Bad? => fails(() => check(1)?)\n    expect(fails(() => 1) == None)\n}")
+        .shouldHaveNoDiagnostics();
+    tested(check ~ "def outside(): Bad? => fails(() => check(1)?)").shouldReport(DiagnosticCode.FailsOutsideTest, At("fails", 1));
+    tested(check ~ "def outside(): (() -> Int ! Bad) -> Bad? => fails").shouldReport(DiagnosticCode.FailsOutsideTest, At("fails", 1));
+}
+
 @("? in a test's own body stops the test, and in a lambda or nested def it still returns from that")
 unittest
 {

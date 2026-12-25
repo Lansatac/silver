@@ -102,6 +102,22 @@ powers.ag(2,5): Expectation failed: panics(() => pow(2, 3)) == "Integer overflow
 - `work` is a lambda like any other: it can read a `mutable val` but not change it, `?` in it returns from it, and `expect` in it records a failure.
 - A `Ref` that was in the middle of an `update` when the panic happened stays that way, so using it afterwards panics with `Ref is being updated`.
 
+## fails
+
+`fails(work)` runs `work`, a function taking nothing, and gives the [error](errors.md) it fails with as an option, or `None` if it doesn't fail. What `work` returns is dropped. Like `expect` and `panics`, it's available only in test code.
+
+```silver
+test "parse says what's wrong, and where" {
+    expect(parse("[1]")? == [1])
+    expect(fails(() => parse("[1")?) == JsonError("missing closing ]", 1, 3))
+}
+```
+
+- The `?` is the lambda's, so it ends the work with the error, which `fails` gives. With no `fails` around it, the test's own `?` stops the test and reports the error, so what should succeed is written `parse(text)?`.
+- Work that can't fail gives `None`. Work that can fail in several ways gives any of them, so `fails(work) == Worse` compares a `(Bad | Worse)?`.
+- A panic in `work` isn't an error, and ends the test as it does anywhere. `panics` catches that.
+- Outside a test, [`catch`](errors.md#handling-it-catch) handles an error.
+
 ## Running tests
 
 `silver test <path>` runs the tests under that path, and not those of imported modules. With no path, `silver test` runs the tests of the [package it's started in](../silver.md#commands) and of what its `silver.toml` names. `main` is neither required nor run, so a library tests the same way as a program. `silver build` type-checks inline tests without including them.
@@ -230,7 +246,7 @@ Matchers, fixtures, property testing, snapshots and reporters belong in librarie
 
 - `assert`, `test`, `expect` and `silver test` are available on both backends. `silver test -b llvm` compiles the tests, and `-b both` runs them both ways and fails a test the two backends disagree on. `-O` with either optimizes the compiled tests.
 - A directory's tests are those of every `.ag` file under it, each loaded as a program of its own. In a project, a file with a `module` line is loaded as a module of its package, and one without uses what the package it's under uses, and that package too when it's a library, as a [script](../silver.md#scripts) run on its own does. Every file uses `std`, the prelude's package. What a project's `silver.toml` names, tested in one run, is in [Current implementation](../silver.md#current-implementation) of the `silver` tool.
-- `panics` is available on both backends. Its work can't be a function that returns `Never`, such as `() => panic("x")`, because a type parameter doesn't take `Never` yet; `(): Unit => panic("x")` works.
+- `panics` is available on both backends. Its work can't be a function that returns `Never`, such as `() => panic("x")`, because a type parameter doesn't take `Never` yet; `(): Unit => panic("x")` works. The same goes for `fails`, which is plain Silver in `lang.testing`.
 - Companion files are available on both backends. `silver test` loads only the companion of the file it runs, beside it, and its tests run after the file's own. A directory's companions run with their modules, and naming a companion runs its module.
 - A companion can't have a `module` line, a `native library` (it has its module's), a `forward import`, a `def main` or a `conform` declaration (`AG0008`), and a module in the program only because a companion imports it can't declare a conformance (`AG0009`). A companion's function named like one of its module's is `AG0051`. Running or building a companion, or testing one with no module beside it, is `AG0007`, and a companion that can't be read as text is `AG0010`.
 - A companion of a module of `lang` is in `lang` too: it imports nothing outside `lang` (`AG0006`) and doesn't see the prelude.
