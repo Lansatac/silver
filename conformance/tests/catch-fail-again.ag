@@ -1,0 +1,30 @@
+// The error a `catch` binds can be given to `fail` wherever `?` would pass it on: into the same errors, into
+// a longer list and into a declared sum that holds each of them.
+type Bad(n: Int)
+type Worse
+type Odd
+type Input = :Bad | :Worse
+
+def f(n: Int): Int ! Bad | Worse => if n == 1 => fail Bad(7) else if n == 2 => fail Worse else n
+
+def passed(n: Int): Int ! Input => f(n)?
+
+def same(n: Int): Int ! Bad | Worse => f(n) catch { e => fail e }
+def longer(n: Int): Int ! Bad | Worse | Odd => f(n) catch { e => fail e }
+def beside(n: Int): Int ! Input | Odd => f(n) catch { e => fail e }
+def sum(n: Int): Int ! Input => f(n) catch {
+    e => {
+        print("failed with {e}")
+        fail e
+    }
+}
+
+def main() {
+    for i in 1..4 {
+        print(passed(i) catch { Bad(n) => n; Worse => -1 })
+        print(same(i) catch { Bad(n) => n; Worse => -1 })
+        print(longer(i) catch { Bad(n) => n; Worse => -1; Odd => -2 })
+        print(beside(i) catch { Bad(n) => n; Worse => -1; Odd => -2 })
+        print(sum(i) catch { Bad(n) => n; Worse => -1 })
+    }
+}
