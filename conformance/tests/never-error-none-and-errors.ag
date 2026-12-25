@@ -1,0 +1,23 @@
+// A lambda that fails or returns a bare `None` says what the error is, as one that fails or returns a
+// bare `[]` does.
+type Bad
+def parse(text: String): Int ! Bad => if text == "" => Error(Bad) else 1
+def orElse<T, E>(work: () -> T ! E, other: T): T => work() ?? other
+def optional<T, E>(work: () -> T? ! E): T? ! E => work()
+def wrapped<T>(work: () -> T?): T? => work()
+def step<T, E>(from: T, f: (T) -> T ! E): T ! E => f(from)
+
+def main() {
+    print(orElse(() => { _ = parse("")?; [] }, [9]))
+    print(orElse(() => { _ = parse("")?; None }, Some(9)))
+    print(orElse(() => { if 1 < 2 { fail Bad }; None }, Some(9)))
+    // The errors are known where the values have a type only where they land.
+    print(orElse(() => { _ = parse("")?; [None] }, [Some(9)]))
+    print(orElse(() => if 1 < 2 => Error(Bad) else [None], [Some(9)]))
+    print(orElse(() => { val e = Bad; if 1 > 2 => { val f = e; Error(f) } else [None] }, [Some(9)]))
+    print(optional(() => 2))
+    print(optional(() => { _ = parse("a")?; 2 }))
+    print(wrapped(() => parse("")))
+    print(step([1], n => { if 1 < 2 { fail Bad }; [] }))
+    print(step(Some(1), n => { if 1 < 2 { fail Bad }; None }))
+}

@@ -1,0 +1,8 @@
+// A call whose lambda can't fail is the value alone, which `??` has nothing to do for, also where its
+// right is what says what the value is.
+def attempt<T, E>(work: () -> T ! E): T ! E => work()
+
+def main() {
+    print(attempt(() => [1]) ?? [2])
+    print(attempt(() => []) ?? [2])
+}

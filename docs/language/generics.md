@@ -136,18 +136,14 @@ same(n, 2.5)                     // error: n is an Int
 
 When the parameter returns an option, as in `(S) -> (T, S)?`, a lambda's return type is an option too, so a body ending in `(a, b)` returns `Some((a, b))`, just as it would if the type were written out.
 
-When it returns an error union, as in `() -> T ! E`, a lambda that returns only errors says what `E` is and nothing of `T`, which the rest of the call or the expected type then has to say:
+When it returns an error union, as in `() -> T ! E`, what a lambda returns comes apart into its values and its errors. Its values say what `T` is and are checked against it as they would be for a `() -> T`. Its errors, those of each `fail`, `Error(e)`, `?` and error union it returns, say what `E` is, and with none it can't fail, so `E` is [`Never`](#an-error-type-nothing-decides) when nothing else says. Neither takes from the other, so a lambda that returns only errors says nothing of `T`, and one whose values are a bare `None`, `[]` or `[:]` still says what `E` is:
 
 ```silver
 def attempt<T, E>(work: () -> T ! E): T ! E => work()
 
 val n: Int ! Bad = attempt(() => fail Bad)   // T is Int, from what's expected
 attempt(() => fail Bad)                      // error: nothing says what T is
-```
-
-One that returns only a bare `None`, `[]` or `[:]` doesn't say what `T` is either, and it can't fail, so `E` is [`Never`](#an-error-type-nothing-decides) when nothing else says:
-
-```silver
+val x: Float = attempt(() => 2)              // the 2 is a Float, and E is Never
 val xs: [Int] = attempt(() => [])            // T is [Int], from what's expected
 attempt(() => [])                            // error: nothing says what the [] is
 ```

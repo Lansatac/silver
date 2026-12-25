@@ -1,4 +1,4 @@
-AG0078: Nothing in this call says what `T` is; write the type arguments, as in `attempt<Int, Int>(...)`
-AG0078: Nothing in this call says what `T` is; write the type arguments, as in `attempt<Int, Int>(...)`
+AG0085: Nothing this lambda returns says what its value is; write its return type
+AG0085: Nothing this lambda returns says what its value is; write its return type
 AG0085: Nothing this lambda returns says what its value is; write its return type
 AG0085: Nothing this lambda returns says what its value is; write its return type

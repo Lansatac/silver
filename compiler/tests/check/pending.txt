@@ -167,6 +167,7 @@ tests/never-error-types
 rejected/conform-overlap-error-union
 rejected/conform-overlap-never
 rejected/never-error
+rejected/never-error-coalesce
 
 # A lambda whose result has no type of its own, where a call's type parameter comes only from it.
 rejected/lambda-returns-untyped
