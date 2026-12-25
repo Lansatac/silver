@@ -1,0 +1,19 @@
+// `??` takes a call whose type a function's name or a value decides, with a lambda beside it, as it
+// does a variable of the same type.
+type Bad
+def find(): Int? ! Bad => Some(3)
+def lose(): Int? ! Bad => Error(Bad)
+def deep(): (Int?)? => Some(None)
+def either<T, E>(a: () -> T ! E, b: () -> T ! E): T ! E => a()
+def given<T, E>(a: T ! E, b: () -> T ! E): T ! E => a
+def plain<T>(a: () -> T, b: () -> T): T => a()
+
+def main() {
+    val n = 5
+    val found = either(find, () => n) ?? n
+    print(found)
+    print(either(lose, () => n) ?? n)
+    print(either(find, () => Some(n)) ?? 5)
+    print(given(lose(), () => n) ?? 5)
+    print(plain(deep, () => n) ?? 5)
+}

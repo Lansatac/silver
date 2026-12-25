@@ -8441,11 +8441,16 @@ private final class TypeChecker
             auto found = itself[i];
             if (!b.returns && found != Type.init && gives(found) && (found == type || fallsBack(arg) && isAssignable(found, type)))
                 return true;
-            if (unlooked(i))
+            auto test = unlooked(i)
+                ? tried(Asked(arg.id, type, true), inside, () => asTrial(() => checkArgument(arg, type, inside)))
+                : tried(Asked(arg.id, type, trial), inside, () => checkArgument(arg, type, inside));
+            // Where a trial left its type to a lambda, what it is by itself says whether it fits.
+            if (!b.returns && !test.failed && (trial || unlooked(i)) && _types.mentionsError(test.fitted.type))
             {
-                return passes(tried(Asked(arg.id, type, true), inside, () => asTrial(() => checkArgument(arg, type, inside))));
+                found = aloneAt(i);
+                return !gives(found) || isAssignable(found, type);
             }
-            return passes(tried(Asked(arg.id, type, trial), inside, () => checkArgument(arg, type, inside)));
+            return passes(test);
         }
 
         bool accepts(size_t i, const TypeParam param, const Substitution chosen, int group)
