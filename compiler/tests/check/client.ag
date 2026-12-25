@@ -47,9 +47,8 @@ def setFiles(mutable db: Database, home: String, directory: String, files: [Stri
     }
 }
 
-def readOrEmpty(path: String): String => match readFile(path) {
-    Ok(text) => text
-    Error(_) => {
+def readOrEmpty(path: String): String => readFile(path) catch {
+    _ => {
         stderr.print("{path} can't be read")!
         exit(2)
     }

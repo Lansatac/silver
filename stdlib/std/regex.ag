@@ -58,9 +58,8 @@ def regex(pattern: String): Regex ! RegexError {
         chars ~= [c]
     }
     mutable val p = Parser(chars, 0, 0, [""], 0)
-    val node = match parseAlternation(&p, Flags(false, false, false, false)) {
-        Ok(node) => node
-        Error(f) => fail RegexError(f.message, f.at + 1)
+    val node = parseAlternation(&p, Flags(false, false, false, false)) catch {
+        f => fail RegexError(f.message, f.at + 1)
     }
     if p.at < length(chars) {
         fail RegexError("`)` closes no group", p.at + 1)
@@ -181,7 +180,7 @@ private def parseAtom(mutable p: Parser, flags: Flags): Piece ! Failure {
     val c = p.chars[p.at]
     p.at += 1
     if c == '(' {
-        return parseGroup(&p, flags, start)
+        return parseGroup(&p, flags, start)?
     }
     if c == '[' {
         return Item(parseClass(&p, flags, start)?)

@@ -93,9 +93,9 @@ def reads(text: String, json: String): Bool {
     false
 }
 
-def rejects(text: String): Bool => match std.toml.parse(text) {
-    Ok(_) => false
-    Error(_) => true
+def rejects(text: String): Bool {
+    _ = std.toml.parse(text) ?? return true
+    false
 }
 
 test "invalid/array/double-comma-01" {

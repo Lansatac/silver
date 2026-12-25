@@ -4,14 +4,14 @@ import std.string
 import std.time
 
 // The value of `v` in a document that sets only it.
-def value(text: String): Toml? => match parse("v = " ~ text) {
-    Ok(doc) => doc["v"]
-    Error(_) => None
+def value(text: String): Toml? {
+    val doc = parse("v = " ~ text) ?? return None
+    doc["v"]
 }
 
-def error(text: String): TomlError? => match parse(text) {
-    Ok(_) => None
-    Error(e) => e
+def error(text: String): TomlError? {
+    _ = parse(text) catch { e => return e }
+    None
 }
 
 test "basic strings and their escapes" {
@@ -301,7 +301,7 @@ test "headers" {
 test "comments, white space and line endings" {
     val doc = parse("# a comment\n\t a = 1 # after\r\n\r\nb = 2 #\n#")!
     expect(doc["a"] == Some(1) && doc["b"] == Some(2))
-    expect(parse("") == Ok([:]))
+    expect(parse("")? == [:])
     expect(error("a = 1\rb = 2") == Some(TomlError("carriage return without a line feed", 1, 6)))
     expect(error("# bell \u{7}") == Some(TomlError("control character 7 in a comment", 1, 8)))
     expect(error("a = 1 b = 2") == Some(TomlError("expected the end of the line but found b", 1, 7)))

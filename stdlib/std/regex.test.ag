@@ -5,9 +5,9 @@ import std.char
 
 def re(pattern: String): Regex => regex(pattern)!
 
-def error(pattern: String): RegexError? => match regex(pattern) {
-    Ok(_) => None
-    Error(e) => e
+def error(pattern: String): RegexError? {
+    _ = regex(pattern) catch { e => return e }
+    None
 }
 
 // The first match's text, or None.

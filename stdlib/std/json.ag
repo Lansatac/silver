@@ -78,9 +78,8 @@ def isNull(value: Json?): Bool => match value {
 def parse(text: String): Json ! JsonError {
     val data = bytes(text)
     mutable val at = 0
-    match parseDocument(text, data, &at) {
-        Ok(value) => value
-        Error(Failure(message)) => fail errorAt(data, at, message)
+    parseDocument(text, data, &at) catch {
+        Failure(message) => fail errorAt(data, at, message)
     }
 }
 
@@ -446,7 +445,7 @@ private def parseNumber(text: String, data: [UInt8], mutable at: Int): Json ! Fa
 type Layout = Compact | Pretty
 
 // Compact JSON text, with object members in their order.
-def toJson(value: Json): String ! NotFinite => toJson(value, Compact)
+def toJson(value: Json): String ! NotFinite => toJson(value, Compact)?
 
 def toJson(value: Json, layout: Layout): String ! NotFinite {
     mutable val out = ""
@@ -507,8 +506,8 @@ private def emitArray(items: [Json], mutable out: String, strict: Bool, indented
         if broken {
             newline(&out, depth + 1)
         }
-        if emit(items[i], &out, strict, indented, depth + 1) is Error(e) {
-            fail NotFinite(e.value, "/{i}{e.path}")
+        emit(items[i], &out, strict, indented, depth + 1) catch {
+            e => fail NotFinite(e.value, "/{i}{e.path}")
         }
     }
     if broken {
@@ -530,8 +529,8 @@ private def emitObject(members: [String: Json], mutable out: String, strict: Boo
         }
         quote(key, &out)
         out ~= if indented => ": " else ":"
-        if emit(member, &out, strict, indented, depth + 1) is Error(e) {
-            fail NotFinite(e.value, "/{pointerSegment(key)}{e.path}")
+        emit(member, &out, strict, indented, depth + 1) catch {
+            e => fail NotFinite(e.value, "/{pointerSegment(key)}{e.path}")
         }
     }
     if indented && !first {

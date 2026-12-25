@@ -27,24 +27,23 @@ def main(args: [String]): Unit ! IoError {
             continue
         }
         out ~= "=== {path}\n"
-        match readFile(path) {
-            Ok(source) => {
-                val t = parse(source)
-                val errors = errors(t)
-                if length(errors) > 0 {
-                    val e = errors[0]
-                    out ~= "error {at(e.start, e.end)} {quoted(e.message)}\n"
-                } else {
-                    out ~= dumpModule(Dump(t, numbered(t)))
-                    // A line the D parser's dump never has, so a file whose tokens don't give its text back differs.
-                    if writeBack(t) != source {
-                        out ~= "the text written back from the tree isn't the file's\n"
-                    }
-                }
-            }
-            Error(_) => {
+        val source = readFile(path) catch {
+            _ => {
                 out ~= "unreadable\n"
+                continue
             }
+        }
+        val t = parse(source)
+        val errors = errors(t)
+        if length(errors) > 0 {
+            val e = errors[0]
+            out ~= "error {at(e.start, e.end)} {quoted(e.message)}\n"
+            continue
+        }
+        out ~= dumpModule(Dump(t, numbered(t)))
+        // A line the D parser's dump never has, so a file whose tokens don't give its text back differs.
+        if writeBack(t) != source {
+            out ~= "the text written back from the tree isn't the file's\n"
         }
     }
     writeFile(args[1], out)?

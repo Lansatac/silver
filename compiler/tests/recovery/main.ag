@@ -32,17 +32,16 @@ def main(args: [String]): Unit ! IoError {
         if isEmpty(path) {
             continue
         }
-        match readFile(path) {
-            Ok(source) => {
-                val (found, count) = checkFile(path, source)
-                failures += found
-                parses += count
-            }
-            Error(_) => {
+        val source = readFile(path) catch {
+            _ => {
                 print("{path}: unreadable")
                 failures += 1
+                continue
             }
         }
+        val (found, count) = checkFile(path, source)
+        failures += found
+        parses += count
     }
     print("{parses} parses, {failures} wrong")
     if failures > 0 {
