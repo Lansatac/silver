@@ -1,0 +1,14 @@
+AG0085: This `Ok` has no error union to take its type from; annotate one, as in `val x: Int ! E = Ok(...)`
+AG0063: This returns the error `Int`, but this function returns `Int`, which can't hold one; it could return `Int ! Int`
+AG0056: `?` needs an option or an error union, got `Int`
+AG0056: `!` needs an option or an error union, got `Int`
+AG0056: `?` needs an option or an error union, got `Int`
+AG0056: `!` needs an option or an error union, got `Int`
+AG0056: `??` needs an option on its left, got `Int`
+AG0067: `Ok` needs an error union, but the value is `Int`
+AG0053: Type `Error(Bad)` is not assignable to type `Int`
+AG0084: `Never` is already listed
+AG0078: Nothing in this call says what `E` is; write the type arguments, as in `unused<Int, Int>(...)`
+AG0078: Nothing in this call says what `E` is; write the type arguments, as in `wrapped<Int, Int>(...)`
+AG0066: This value of type `Int` is unused; bind it with `val`, or drop it with `_ = ...`
+AG0078: Nothing in this call says what `E` is; write the type arguments, as in `later<Int>()`

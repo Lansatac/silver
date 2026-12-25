@@ -1,0 +1,81 @@
+// An error type nothing in a call decides is `Never`, and a `T ! Never` is a `T`.
+type Bad
+type WriteFailed(path: String)
+type File(name: String)
+type Box<T>(value: T)
+type Source<E>(give: () -> Int ! E)
+
+def twice<T, E>(work: () -> T ! E): T ! E {
+    _ = work()?
+    work()
+}
+def create<T, E>(path: String, work: (File) -> T ! E): T ! E | WriteFailed {
+    val made = work(File(path))?
+    if path == "full" => Error(WriteFailed(path)) else Ok(made)
+}
+def make<T, E>(x: T): T ! E => x
+def nothing<T, E>(): T? ! E => None
+def boxed<E>(): Box<Int ! E> => Box(5)
+
+def give<E>(source: Source<E>, other: () -> Int ! E): Int ! E {
+    val first = source.give
+    first()? + other()?
+}
+def described<E>(a: Source<E>, b: Source<E>): String => "two sources"
+
+def plain(): Int => 5
+def failing(): Int ! Bad => Error(Bad)
+def optional(): Int? ! Bad => 7
+
+def main(): Unit ! Never {
+    val a: Int = twice(() => 5)
+    print(a)
+    val b: Int = twice(plain)
+    print(b)
+    print(twice(failing))
+    print(twice(optional))
+    print(twice(() => twice(plain)))
+    print(twice(() => twice(failing)))
+    print(twice(() => ()))
+
+    val c: Int ! WriteFailed = create("t.txt", file => 5)
+    print(c)
+    print(create("full", file => 5))
+    print(create("full", file => ()))
+    print(create("t.txt", file => failing()))
+    match create("full", file => file.name) {
+        Ok(name) => print(name)
+        Error(e) => print("no room for {e.path}")
+    }
+
+    print(make(5) + 1)
+    val d: Int ! Bad = make(5)
+    print(d)
+    val e: Int? = make(Some(3))
+    print(e)
+    val f: Int? = nothing<Int, Never>()
+    print(f)
+    val g: Box<Int> = boxed()
+    print(g)
+    val h: (Int) -> Int = make
+    print(h(4))
+    val i: (() -> Int) -> Int = twice
+    print(i(plain))
+
+    // The error is a type argument here, and a `Never` is one like any other.
+    val steady = Source(() => 1)
+    val broken: Source<Bad> = Source(failing)
+    print(give(steady, plain))
+    print(give(broken, () => 5))
+    print(described(steady, Source(() => 2)))
+    print(described(Source(() => 1), Source(() => 2)))
+    print(described(Source(() => 1), broken))
+
+    val j: Int ! Never | Bad = d
+    val k: Int ! Bad = j
+    print(k == j)
+    val m: Int ! Never = 5
+    print(m + a)
+    val same: [[Int] ! Never] = [[1]]
+    print(same ~ [[2]])
+}

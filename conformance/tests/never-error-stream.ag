@@ -1,0 +1,64 @@
+// Streams that cannot fail name `Never` as their error, so what is called on them gives plain values, and
+// one over any other adds only its own failure.
+import lang.string
+import lang.ref
+
+type Sink(data: Ref<[UInt8]>)
+
+def writeBytes(sink: Sink, data: [UInt8]): Unit => sink.data.update(held => held ~ data)
+def flush(sink: Sink): Unit {}
+
+conform Sink: Writer<Never>
+
+type Memory(left: Ref<[UInt8]>)
+def readBytes(source: Memory, count: Int): [UInt8] {
+    val held = source.left.get()
+    val n = if count < length(held) => count else length(held)
+    source.left.set(held[n..])
+    held[..n]
+}
+def readLineBytes(source: Memory): [UInt8]? {
+    val held = source.left.get()
+    if length(held) == 0 { return None }
+    mutable val n = 0
+    while n < length(held) && held[n] != 10 { n += 1 }
+    source.left.set(if n < length(held) => held[n + 1..] else [])
+    Some(held[..n])
+}
+conform Memory: Reader<Never>
+type Zip<R>(inner: R)
+type ZipError<E> = BadZip(at: Int) | Inner(cause: E)
+def readBytes<R: Reader<E>, E>(source: Zip<R>, count: Int): [UInt8] ! ZipError<E> => match source.inner.readBytes(count) {
+    Ok(data) => if length(data) > 0 && data[0] == 33 => Error(BadZip(0)) else Ok(data)
+    Error(e) => Error(Inner(e))
+}
+def readLineBytes<R: Reader<E>, E>(source: Zip<R>): [UInt8]? ! ZipError<E> => match source.inner.readLineBytes() {
+    Ok(line) => Ok(line)
+    Error(e) => Error(Inner(e))
+}
+conform<R, E> Zip<R>: Reader<ZipError<E>> when R: Reader<E>
+def answer<R: Reader<E>, W: Writer<F>, E, F>(source: R, sink: W): Unit ! E | F | NotUtf8 {
+    while val line = source.read()? {
+        sink.print("<{line}>")?
+        sink.flush()?
+    }
+}
+def over(text: String): Memory => Memory(Ref(bytes(text)))
+
+def main() {
+    val sink = Sink(Ref([]))
+    sink.print("a")
+    val done: Unit = sink.write(5)
+    print(done)
+    print(over("one\ntwo\n").read())
+    print(over("one\ntwo\n").readAllBytes())
+    print(over("one\ntwo").readAll())
+    val e: Unit ! NotUtf8 = answer(over("x\ny"), sink)
+    print(e)
+    print(decode(sink.data.get()))
+    print(Zip(over("abc")).readAllBytes())
+    print(Zip(over("!bc")).readAllBytes())
+    print(Zip(over("q\nr")).read())
+    print(Zip(Zip(over("!bc"))).readAll())
+    print(answer(over("z"), stdout))
+}

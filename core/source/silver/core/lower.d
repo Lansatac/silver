@@ -13,6 +13,7 @@ import silver.core.abi : crossesAlike, hostConvention;
 import silver.core.counts : insertCounts;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
+import silver.core.settle : settle;
 import silver.core.slots : numberLocals;
 import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, Provision, SharedProvider, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
     Bound, OptionData, Substitution, SymbolId, TupleData, Type, TypeTable, Witness;
@@ -43,6 +44,7 @@ Program lowerFrom(Id!(ast.FunctionDecl) root, const Analysis analysis, const ast
     entry = lowering.entryFor(entry, isMain);
     // Printing the error `main` returns can reach a type's own `opString`.
     lowering.lowerPending();
+    lowering.settleTypes();
     auto program = Program(rebindable(analysis.types), lowering.functions, entry, lowering.libraries);
     program.natives = lowering.natives;
     lowering.describeTypes(program);
@@ -73,6 +75,7 @@ Program lowerTests(const ref ast.Program program, const Analysis analysis)
         }
     }
     lowering.lowerPending();
+    lowering.settleTypes();
     auto lowered = Program(rebindable(analysis.types), lowering.functions, size_t.max, lowering.libraries);
     lowered.natives = lowering.natives;
     lowered.tests = tests;
@@ -117,8 +120,9 @@ private struct InstanceKey
 }
 
 /// The Analysis as one instance of a generic function reads it: every type it answers with has
-/// the instance's type arguments filled in, so the rest of lowering only sees concrete types. What
-/// it doesn't override, it answers as the Analysis does.
+/// the instance's type arguments filled in, so the rest of lowering only sees concrete types. A
+/// type argument that's `Never` is `unfailing` in them, so what's an error union in the function
+/// is one here. What it doesn't override, it answers as the Analysis does.
 private struct Instance
 {
     Rebindable!(const Analysis) analysis;
@@ -347,6 +351,8 @@ private final class Lowering
     private size_t[Id!(ast.Expr)][InstanceKey] _lambdas;
     /// The function type of each lambda's closures, by the lambda's function.
     private Type[size_t] _lambdaTypes;
+    /// Whether any instance has a type argument that's `Never`, without which no type needs settling.
+    private bool _unfailing;
     /// Whether the program compares function values, which is when each lambda with captures
     /// needs a `captureEquality`.
     private bool _comparesFunctions;
@@ -377,6 +383,7 @@ private final class Lowering
     /// Where the instance `key` is in `functions`, giving it a slot and queueing it the first time.
     size_t slotFor(InstanceKey key)
     {
+        key = settled(key);
         if (auto existing = key in _slots) return *existing;
         if (_current != key) _neededBy[key] = _current;
         if (key.args.any!(a => types.depth(a) > instanceNestingLimit)) reportNesting(key);
@@ -459,6 +466,42 @@ private final class Lowering
         auto entry = reserveSlot();
         functions[entry] = Function("main.entry", main.moduleName, null, null, types.unit, body, FunctionOrigin.derived);
         return entry;
+    }
+
+    /// `type` as it is once every function is lowered. What a type means outside the function being
+    /// lowered (which conformance it has, how it prints, what function is made for it) is asked of
+    /// this, and never of a type with an `unfailing` in it.
+    private Type settled(Type type)
+    {
+        return _unfailing ? (cast(TypeTable) types).settled(type) : type;
+    }
+
+    /// ditto
+    private InstanceKey settled(InstanceKey key)
+    {
+        return _unfailing ? InstanceKey(key.decl, key.args.map!(a => settled(a)).array.idup, key.witnesses) : key;
+    }
+
+    /// `value` as an expression of `type`, which is the same type once settled. It's put in a block,
+    /// since what an `Inject` makes is read from its own type.
+    private Expr retyped(Expr value, Type type)
+    {
+        if (value.type == type) return value;
+        assert(settled(value.type) == settled(type), "only a `Never` tells the two types apart");
+        return Expr(type, value.span, ExprKind(Block(null, boxed(value))));
+    }
+
+    private Expr settled(Expr value) => retyped(value, settled(value.type));
+
+    /// Whether no value of `type` ever arrives.
+    private bool isNever(Type type)
+    {
+        return type == types.never || type == types.unfailing;
+    }
+
+    void settleTypes()
+    {
+        if (_unfailing) settle(functions, types, t => settled(t), t => _analysis.membersOf(t));
     }
 
     private size_t reserveSlot()
@@ -567,7 +610,7 @@ private final class Lowering
         if (auto tested = witness.func in _testWitnesses) return *tested;
         if (auto index = _analysis.witnessIndexOf(witness.func)) return _current.witnesses[*index];
         auto ids = witness.witnesses.map!(w => witnessId(w)).array;
-        auto key = InstanceKey(witness.func, witness.typeArgs.map!(t => _analysis.concrete(t)).array.idup, ids.idup);
+        auto key = settled(InstanceKey(witness.func, witness.typeArgs.map!(t => _analysis.concrete(t)).array.idup, ids.idup));
         if (auto existing = key in _witnessIds) return *existing;
         auto id = cast(uint) _witnesses.length;
         _witnesses ~= key;
@@ -589,7 +632,11 @@ private final class Lowering
         auto func = _analysis.declarationOf(key.decl);
         assert(func.kind == ast.FunctionKind.ordinary, "a call to a native or an intrinsic has a node of its own, so they never get a slot");
         Substitution substitution;
-        foreach (i, param; _analysis.typeParametersOf(key.decl)) substitution[param.id] = key.args[i];
+        foreach (i, param; _analysis.typeParametersOf(key.decl))
+        {
+            _unfailing |= key.args[i] == types.never;
+            substitution[param.id] = key.args[i] == types.never ? types.unfailing : key.args[i];
+        }
         _analysis = Instance(_analysis.analysis, substitution);
         _current = key;
         _span = func.nameSpan;
@@ -913,6 +960,8 @@ private final class Lowering
     /// The instance `key` of a named function, used as a value of `type`.
     private Expr functionValue(InstanceKey key, Type type, Span span)
     {
+        if (type != settled(type)) return retyped(functionValue(settled(key), settled(type), span), type);
+        key = settled(key);
         auto decl = _analysis.declarationOf(key.decl);
         auto signature = _analysis.signatureOf(key.decl, key.args);
         // A witness can take more than the bound's function does, as a call's arguments are promoted.
@@ -998,7 +1047,7 @@ private final class Lowering
     /// A marker's name is its one value, and any other type's name is its constructor.
     private Expr typeValue(Id!(ast.TypeDecl) decl, Type type, Span span)
     {
-        if (types.isFunction(type)) return Expr(type, span, ExprKind(MakeClosure(constructor(decl, type), null)));
+        if (types.isFunction(type)) return Expr(type, span, ExprKind(MakeClosure(constructor(decl, settled(type)), null)));
         return Expr(type, span, ExprKind(Construct(null)));
     }
 
@@ -1096,6 +1145,7 @@ private final class Lowering
     /// by which member it is, built afresh at each call.
     private size_t sharedFieldFunction(Type sum, size_t index)
     {
+        sum = settled(sum);
         auto key = SharedFieldKey(sum, index);
         if (auto existing = key in _sharedFieldReads) return *existing;
         auto slot = reserveSlot();
@@ -1450,7 +1500,7 @@ private final class Lowering
     /// option types between them, or a `None`, `[]` or `[:]` taking on its type.
     private Expr promote(Expr value, Type from, Type to)
     {
-        if (from == to || from == types.never) return value;
+        if (from == to || isNever(from)) return value;
         if (types.isErrorUnion(to))
         {
             auto error = types.errorOf(to);
@@ -1493,7 +1543,7 @@ private final class Lowering
         if (from == types.emptyDictionary)
         {
             auto empty = instanceOf(_analysis.emptyDictionaryFunction, types.nominalArgs(to).idup, null);
-            auto made = callInstance(empty, [], value.span);
+            auto made = retyped(callInstance(empty, [], value.span), to);
             auto bare = value.kind.match!((const UnitLit _) => true, _ => false);
             return bare ? made : Expr(to, value.span, ExprKind(Block([eval(value)], boxed(made))));
         }
@@ -1667,12 +1717,12 @@ private final class Lowering
     /// nothing of the other.
     private Expr lowerTest(Id!(ast.Expr) id, const ast.IfExpr if_, Type type, Span span)
     {
-        auto self = _analysis.concrete(_analysis.testedType(id));
+        auto self = settled(_analysis.concrete(_analysis.testedType(id)));
         Witness[] found;
         foreach (bound; _analysis.testBoundsOf(id))
         {
             Witness[] more;
-            auto asked = Bound(bound.decl, bound.args.map!(a => _analysis.concrete(a)).array);
+            auto asked = Bound(bound.decl, bound.args.map!(a => settled(_analysis.concrete(a))).array);
             if (!_analysis.conforms(asked, self, more))
             {
                 return if_.falseBody is null ? unit(span) : coerce(lowerExpr(*if_.falseBody), type);
@@ -1720,7 +1770,7 @@ private final class Lowering
         if (block.value !is null)
         {
             auto value = lowerExpr(*block.value);
-            if (type == types.unit && value.type != types.unit && value.type != types.never)
+            if (type == types.unit && value.type != types.unit && !isNever(value.type))
             {
                 statements ~= eval(value);
             }
@@ -1884,7 +1934,7 @@ private final class Lowering
     /// which is kept for its panic. Nothing when a box is in the way, which keeps what it holds.
     private Stmt[] appendInPlace(const ast.Expr place, Expr appended, Span span)
     {
-        if (!layout.holdsArrays(appended.type)) return null;
+        if (!layout.holdsArrays(settled(appended.type))) return null;
         auto parts = appended.kind.match!((ref Prim prim) => prim.op == PrimOp.Append ? prim.args : null, (ref _) => null);
         if (parts.length != 2) return null;
 
@@ -1973,7 +2023,7 @@ private final class Lowering
         auto root = placeOf(assign.target, steps);
         auto taken = value.kind.match!(
             (ref Prim prim) {
-                if (prim.op != PrimOp.Append || !layout.holdsArrays(value.type) || !isRead(prim.args[0], root, steps)) return false;
+                if (prim.op != PrimOp.Append || !layout.holdsArrays(settled(value.type)) || !isRead(prim.args[0], root, steps)) return false;
                 if (isBoxedPath(root.type, steps)) return false;
                 prim.args = [moved(prim.args[0]), prim.args[1]];
                 return true;
@@ -1999,7 +2049,7 @@ private final class Lowering
     {
         foreach (step; steps)
         {
-            if (!step.payload && layout.isBoxedField(type, step.index)) return true;
+            if (!step.payload && layout.isBoxedField(settled(type), step.index)) return true;
             type = step.type;
         }
         return false;
@@ -2009,7 +2059,7 @@ private final class Lowering
     /// that the local held and no longer does.
     private bool replacesHeld(Type type, const Step[] steps)
     {
-        return steps.length > 0 && layout.holdsArrays(steps[$ - 1].type) && !isBoxedPath(type, steps);
+        return steps.length > 0 && layout.holdsArrays(settled(steps[$ - 1].type)) && !isBoxedPath(type, steps);
     }
 
     /// The field of `root` at the end of `steps`.
@@ -2023,7 +2073,7 @@ private final class Lowering
     /// `place` taken out of where it is, which matters only for what holds a counted array.
     private Expr moved(Expr place)
     {
-        if (!layout.holdsArrays(place.type)) return place;
+        if (!layout.holdsArrays(settled(place.type))) return place;
         return Expr(place.type, place.span, ExprKind(Move(boxed(place))));
     }
 
@@ -2734,7 +2784,7 @@ private final class Lowering
         if (place is null) return lowerCalled(e, call, type);
         // `x&.f(args)` with an `f` that doesn't change `x`: `x = f(x, args)`.
         auto called = lowerCalled(e, call, *place);
-        if (called.type == types.never) return called;
+        if (isNever(called.type)) return called;
         auto value = promote(called, called.type, *place);
         return Expr(type, e.span, ExprKind(Block([Stmt(e.span, StmtKind(assignPlace(call.args[0], value)))], boxed(unit(e.span)))));
     }
@@ -2762,7 +2812,8 @@ private final class Lowering
         // What a bound supplies is called as its witness, which the arguments are promoted to fit.
         if (_analysis.witnessIndexOf(*calleeId) !is null || (*calleeId in _testWitnesses) !is null)
         {
-            return callWith(call.args, signature, type, span, null, (Expr[] args, Expr* _) => callInstance(callee, args, span));
+            return callWith(call.args, signature, type, span, null,
+                (Expr[] args, Expr* _) => retyped(callInstance(callee, args, span), type));
         }
         auto decl = _analysis.declarationOf(callee.decl);
         final switch (decl.kind)
@@ -2860,18 +2911,21 @@ private final class Lowering
     /// A call of a function that syntax uses, given its arguments as values.
     private Expr callUse(const FunctionUse f, Expr[] args, Span span)
     {
-        return callInstance(instanceOf(f.func, f.typeArgs.idup, f.witnesses), args, span);
+        auto supplied = _analysis.witnessIndexOf(f.func) !is null || f.func in _testWitnesses;
+        auto type = supplied ? _analysis.signatureOf(f.func).ret : _analysis.signatureOf(f.func, f.typeArgs.idup).ret;
+        return retyped(callInstance(instanceOf(f.func, f.typeArgs.idup, f.witnesses), args, span), type);
     }
 
     /// A call of the instance `callee`, given its arguments as values, each of which is its
-    /// parameter's type or is promoted to it.
+    /// parameter's type or is promoted to it. The result's type is settled.
     private Expr callInstance(InstanceKey callee, Expr[] args, Span span)
     {
+        callee = settled(callee);
         auto decl = _analysis.declarationOf(callee.decl);
         auto signature = _analysis.signatureOf(callee.decl, callee.args);
         foreach (i, ref arg; args)
         {
-            if (!signature.isMutable(i)) arg = promote(arg, arg.type, signature.params[i]);
+            if (!signature.isMutable(i)) arg = promote(settled(arg), settled(arg.type), signature.params[i]);
         }
         final switch (decl.kind)
         {
@@ -3065,7 +3119,7 @@ private final class Lowering
                 // `hash.combine` ends in a multiply, which leaves the low bits weak, so the result
                 // is mixed once more: a trie takes its first level from them.
                 auto hash = hashOf(args[0]);
-                return hash.type == types.never ? hash : prim(PrimOp.Hash, types.uint_, hash);
+                return isNever(hash.type) ? hash : prim(PrimOp.Hash, types.uint_, hash);
             case Intrinsic.countOnes:
                 return prim(PrimOp.CountOnes, types.int_, args[0]);
             case Intrinsic.assert_, Intrinsic.expect:
@@ -3153,7 +3207,7 @@ private final class Lowering
         }
 
         auto called = call(args, heldCallee);
-        if (called.type == types.never)
+        if (isNever(called.type))
         {
             return Expr(types.never, span, ExprKind(Block(before ~ eval(called), null)));
         }
@@ -3190,6 +3244,8 @@ private final class Lowering
     /// Whether `a` and `b`, of one type, are equal.
     private Expr equality(Expr a, Expr b)
     {
+        a = settled(a);
+        b = settled(b);
         auto type = a.type;
         if (types.isFunction(type)) _comparesFunctions = true;
         if (isPrimitive(type) || types.isFunction(type) || isCellType(type)) return prim(PrimOp.Equal, types.bool_, a, b);
@@ -3276,6 +3332,7 @@ private final class Lowering
     /// `value` as a String, as `print` shows it.
     private Expr formatted(Expr value)
     {
+        value = settled(value);
         auto type = value.type;
         auto span = value.span;
         if (type == types.string_ || type == types.never) return value;
@@ -3397,6 +3454,7 @@ private final class Lowering
     /// `value`'s hash, a `UInt` that's the same for equal values.
     private Expr hashOf(Expr value)
     {
+        value = settled(value);
         auto type = value.type;
         auto span = value.span;
         if (type == types.never) return value;
@@ -3621,7 +3679,7 @@ private final class Lowering
     /// and otherwise unchanged. Sema leaves only the `Unit?` of a `?.` call to be dropped this way.
     private Expr coerce(Expr value, Type type)
     {
-        if (type != types.unit || value.type == types.unit || value.type == types.never) return value;
+        if (type != types.unit || value.type == types.unit || isNever(value.type)) return value;
         return Expr(types.unit, value.span, ExprKind(Block([eval(value)], null)));
     }
 

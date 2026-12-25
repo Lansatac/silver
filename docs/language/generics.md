@@ -91,7 +91,7 @@ val wrap = IntBox                       // (Int) -> Box<Int>
 A type parameter is bound by matching an argument's type against its parameter's type structurally: `[Int]` against `[T]` gives `T = Int`, and `(Int, String)` against `(A, B)` gives both. The one allowance is that an option or error-union layer on the parameter may be peeled off, since a value promotes into it:
 
 - `A` against `T?` gives `T = A`, unless `A` is an option.
-- `A` against `T ! E` gives `T = A`.
+- `A` against `T ! E` gives `T = A`, and says nothing of `E`. Inside another type, where nothing promotes, it gives `E = Never`: `() -> Int` against `() -> T ! E` is a function that [can't fail](errors.md#never-as-an-error).
 - A promotion into a sum never binds. With `type W<T> = :Box<T> | Empty`, a `Box<Int>` against `W<T>` binds nothing, so `g(Box(1))` for `g<T>(w: W<T>)` is an error. `g<Int>(Box(1))` works, and so does a binding with a type first, as in `val w: W<Int> = Box(1)`.
 
 When type arguments aren't written, each type parameter is found from the call alone, as [the type its arguments share](types.md#a-shared-type): the arguments whose parameter types name it are its parts, and the type the call is expected to have counts as that section says. So what a value gives comes first, then what's expected, then what the remaining arguments would be by themselves:
@@ -146,7 +146,22 @@ def larger<T>(a: T, b: T, less: (T, T) -> Bool): T => if less(a, b) => b else a
 val m = larger(1, small, (a, b) => a < b)     // T = UInt8, and the 1 adapts
 ```
 
-A parameter that nothing determines is an error asking for it to be written out, as with `val xs = empty()`.
+A parameter that nothing determines is an error asking for it to be written out, as with `val xs = empty()`, unless it's an error type.
+
+### An error type nothing decides
+
+A type parameter that the function's signature lists after a `!` is an error type. When nothing in the call decides one, it's [`Never`](errors.md#never-as-an-error), since nothing said the call can fail:
+
+```silver
+def make<T, E>(x: T): T ! E => x
+def attempt<T, E>(work: () -> T ! E): T ! E => work()
+
+make(5)                          // an Int
+val n: Int ! Bad = make(5)       // E is Bad, from what's expected
+attempt(() => 5)                 // an Int
+```
+
+One the signature uses only somewhere else, as `E` in `def none<E>(): [E]` or in `T ! Wrapped<E>`, is an error to leave undecided like any other.
 
 A constructor of a member that a sum owns produces the sum, so every parameter of the sum has to be found. `Ok(1)` alone leaves `E` unknown and needs an expected type. `Nil` alone is the same error as a bare `None`.
 

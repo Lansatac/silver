@@ -122,7 +122,15 @@ conform<R, T> R: Iterable<R> when R: Range<T>   // every range is an `Iterable` 
 
 ### One conformance for a type and an interface
 
-Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as possibly met, so a conformance under a bound overlaps one that would apply if the bound were met.
+Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as possibly met, so those two overlap whether or not an `Int` is a `Json`. In two places a bound is asked whether the type could meet it, in the sense given [above](#every-type-that-meets-a-bound), since otherwise the conformance would be for nearly everything: a conformance for every type that meets a bound, and the error of one for an error union, when the other is for a type that can't fail.
+
+- An `Int` is an [`Int ! Never`](errors.md#never-as-an-error), so a conformance for every `T ! E` is for the plain types too, unless `E` has a bound that `Never` couldn't meet:
+
+  ```silver
+  conform Int: Show
+  conform<T, E> (T ! E): Show when T: Show               // error: both are for Int
+  conform<T, E> (T ! E): Show when T: Show, E: Show      // fine, while nothing conforms Never to Show
+  ```
 
 - A parameter of the interface that's only in a result is part of the conformance, so an array is a `Range` of one element type: `conform<T> [T]: Range<T>` and `conform [Int]: Range<String>` are two for one type and interface.
 - A parameter in an argument is part of what the conformance is for. With `interface Add<Rhs> { def add(a: Self, b: Rhs): Self }`, a `Vec` can be an `Add<Vec>` and an `Add<Float>`, each declared.

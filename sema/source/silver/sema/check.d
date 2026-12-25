@@ -261,6 +261,8 @@ private final class TypeChecker
     private size_t _leftToLambdas;
     /// What looking a goal on types with no type parameters up found, by the goal.
     private Conformance[Looked] _lookups;
+    /// The goals whose conformance's `when` bounds are being looked up, outermost first.
+    private Goal[] _asking;
     /// What a `for` asks the element type of its `Range` to be.
     private TypeParam _loopElement;
     private TypeParam _loopRange;
@@ -5797,6 +5799,7 @@ private final class TypeChecker
         Binding binding;
         foreach (i, type; written) binding.bound[params[i].id] = type;
         binding.typed = typed.dup;
+        binding.leavesErrors = true;
         auto fits = new Fit[call.args.length];
         auto begun = beginAttempt(ctx);
         asTrial(() {
@@ -6815,14 +6818,14 @@ private final class TypeChecker
             foreach (i, arg; goal.args)
             {
                 if (mentionsAny(arg, unbound)) continue;
-                bindParams(declared[i], arg, params, into);
+                bindArgument(declared[i], arg, params, into);
                 if (_types.substitute(declared[i], into) != arg) return false;
             }
             foreach (i, arg; goal.args)
             {
                 if (!mentionsAny(arg, unbound)) continue;
                 auto given = _types.substitute(declared[i], into);
-                bindParams(arg, given, unbound, opened);
+                bindArgument(arg, given, unbound, opened);
                 // Binding goes by shape, so what it leaves has to be the same type.
                 auto now = _types.substitute(arg, opened);
                 if (!mentionsAny(now, unbound.filter!(p => p.id !in opened).array) && !mentionsAny(given, params) && now != given)
@@ -6910,12 +6913,13 @@ private final class TypeChecker
             auto entry = entries[i];
             auto params = _resolutions.typeParamsOf(entry.holder);
             Substitution s;
-            bindParams(entry.self, goal.self, params, s);
+            bindParams(entry.self, goal.self, params, s, true);
             if (_types.substitute(entry.self, s) != goal.self) continue;
+            if (!coversWithNever(entry, s, goal)) continue;
             // A parameter that only a `when` bound decides is known once that bound is solved.
             foreach (k, arg; goal.args)
             {
-                if (!mentionsAny(arg, unbound)) bindParams(entry.bound.args[k], arg, params, s);
+                if (!mentionsAny(arg, unbound)) bindArgument(entry.bound.args[k], arg, params, s);
             }
             auto differs = goal.args.length.iota.any!(k => !mentionsAny(goal.args[k], unbound)
                 && !mentionsAny(_types.substitute(entry.bound.args[k], s), params) && _types.substitute(entry.bound.args[k], s) != goal.args[k]);
@@ -6940,11 +6944,21 @@ private final class TypeChecker
             auto entry = _typing.conformances[goal.decl][i];
             auto params = _resolutions.typeParamsOf(entry.holder);
             auto s = bindings[0];
-            auto when = conformanceOf(entry.holder, s, site, depth + 1);
-            if (_types.isParameter(entry.self) && !when.pending && !when.tooDeep && when.failure !is null)
+            auto plain = _types.isErrorUnion(entry.self) && !_types.isErrorUnion(goal.self);
+            // `conform<T, E> (T ! E): Show when T: Show` can't be what makes an `Int` one.
+            if (plain && _asking.canFind(goal))
             {
-                // It's for the types that meet its bounds, and this isn't one of them.
-                result.failure = "no conformance says so" ~ conformHint(goal, open, bound, site);
+                result.failure = "no conformance says so";
+                return result;
+            }
+            _asking ~= goal;
+            auto when = conformanceOf(entry.holder, s, site, depth + 1);
+            _asking = _asking[0 .. $ - 1];
+            if ((plain || _types.isParameter(entry.self)) && !when.pending && !when.tooDeep && when.failure !is null)
+            {
+                // It's for the types that meet its bounds, and this isn't one of them. One of its own
+                // would overlap a conformance for every `T ! E`.
+                result.failure = "no conformance says so" ~ (plain ? "" : conformHint(goal, open, bound, site));
                 return result;
             }
             if (when.pending || when.failure !is null || params.any!(p => p.id !in s))
@@ -6991,6 +7005,22 @@ private final class TypeChecker
         result.failure = instead.length > 0 ? "it's %-(%s and %) instead".format(instead)
             : "no conformance says so" ~ conformHint(goal, open, bound, site);
         return result;
+    }
+
+    /// Whether `entry`, whose type is `goal.self` with `s` for its type parameters, is for it where
+    /// one of them is an error that's a `Never` there: `conform<T, E> (T ! E): Show when E: Show`
+    /// isn't for an `Int`, unless a `Never` is a `Show`.
+    private bool coversWithNever(const Conforming entry, const Substitution s, const Goal goal)
+    {
+        foreach (param, type; s)
+        {
+            if (type != _types.never || !_types.isErrorParameter(entry.self, param)) continue;
+            foreach (needed; _typing.bounds.get(param, null).filter!(b => b.valid))
+            {
+                if (!_typing.conformances.get(needed.decl, null).any!(e => e.self == _types.never)) return false;
+            }
+        }
+        return true;
     }
 
     /// `witness`, found for a conformance, as it is for its type parameters bound by `s`: what
@@ -7070,7 +7100,7 @@ private final class TypeChecker
         self[interface_.self.id] = pattern;
         Substitution args;
         bindParams(_types.substitute(symbolType(SymbolId(interface_.functions[0].id)), self), symbolType(SymbolId(func)),
-            interface_.typeParams, args);
+            interface_.typeParams, args, true);
         if (interface_.typeParams.any!(p => p.id !in args)) return null;
         string[] when;
         foreach (param; funcParams)
@@ -7093,6 +7123,8 @@ private final class TypeChecker
     private bool reportOverlap(const Conforming earlier, const Conforming later)
     {
         auto vars = (_resolutions.typeParamsOf(earlier.holder) ~ _resolutions.typeParamsOf(later.holder)).map!(p => cast() p.id).array;
+        bool unify(Type a, Type b, const(Id!TypeParam)[] vars, ref Substitution s) =>
+            _declarer.unify(a, b, v => vars.canFind(v), v => neverCouldMeet(v), s);
         // One for every type that meets a bound applies to another's type only if that type could meet it.
         if (_types.isParameter(earlier.self) != _types.isParameter(later.self))
         {
@@ -7125,7 +7157,7 @@ private final class TypeChecker
         {
             if (!unify(earlier.bound.args[i], later.bound.args[i], vars, s)) return false;
         }
-        auto both = resolved(earlier.self, s);
+        auto both = _declarer.resolved(earlier.self, s);
         auto home = _resolutions.declarations.functionModules[earlier.holder];
         auto where = home == _resolutions.declarations.functionModules[later.holder] ? "" : " in `%s`".format(home);
         auto name = _resolutions.declarations.interfaces[earlier.bound.decl].name;
@@ -7134,6 +7166,13 @@ private final class TypeChecker
             : "`%s` already conforms to `%s`%s, and this conformance would apply to `%s` too; a type has one conformance to an interface"
                 .format(_types.describe(earlier.self), name, where, _types.describe(both)));
         return true;
+    }
+
+    /// Whether some conformance to each of the bounds of `param` has a type that could be `Never`.
+    private bool neverCouldMeet(Id!TypeParam param)
+    {
+        return _typing.bounds.get(param, null).filter!(b => b.valid)
+            .all!(b => _typing.conformances.get(b.decl, null).any!(e => e.self == _types.never));
     }
 
     /// The positions of the type parameters of `decl` that a parameter of one of its functions mentions.
@@ -7147,51 +7186,6 @@ private final class TypeChecker
             if (mentioned) found ~= i;
         }
         return found;
-    }
-
-    /// Whether `a` and `b` can be made the same type by choosing what each of `vars` stands for,
-    /// which `s` gathers.
-    private bool unify(Type a, Type b, const(Id!TypeParam)[] vars, ref Substitution s)
-    {
-        a = resolved(a, s);
-        b = resolved(b, s);
-        if (a == b) return true;
-        Id!TypeParam variable(Type t) => _types[t].match!((const TypeParamData p) => vars.canFind(p.param) ? p.param : Id!TypeParam.init,
-            _ => Id!TypeParam.init);
-        foreach (pair; [[a, b], [b, a]])
-        {
-            auto v = variable(pair[0]);
-            if (!v.isValid) continue;
-            if (_types.mentionsParameter(pair[1], v)) return false;
-            s[v] = pair[1];
-            return true;
-        }
-        bool all(const(Type)[] xs, const(Type)[] ys) => xs.length == ys.length && xs.length.iota.all!(i => unify(xs[i], ys[i], vars, s));
-        auto other = _types[b];
-        return _types[a].match!(
-            (const OptionData o) => other.match!((const OptionData p) => unify(o.inner, p.inner, vars, s), _ => false),
-            (const ArrayData x) => other.match!((const ArrayData y) => unify(x.element, y.element, vars, s), _ => false),
-            (const TupleData x) => other.match!((const TupleData y) => all(x.elements, y.elements), _ => false),
-            (const NominalData x) => other.match!((const NominalData y) => x.decl == y.decl && all(x.args, y.args), _ => false),
-            (const FunctionData x) => other.match!((const FunctionData y) => x.mutables == y.mutables && all(x.params, y.params)
-                && unify(x.ret, y.ret, vars, s), _ => false),
-            (const ErrorUnionData x) => other.match!((const ErrorUnionData y) => unify(x.success, y.success, vars, s)
-                && unify(x.error, y.error, vars, s), _ => false),
-            (const ErrorListData x) => other.match!((const ErrorListData y) => all(x.members, y.members), _ => false),
-            _ => false,
-        );
-    }
-
-    /// `type` with what `s` says each of its variables stands for, in turn.
-    private Type resolved(Type type, const Substitution s)
-    {
-        for (auto i = 0; i < 64; i++)
-        {
-            auto next = _types.substitute(type, s);
-            if (next == type) return type;
-            type = next;
-        }
-        return type;
     }
 
     /// Looks up what makes the types in `bound` satisfy the bounds of `func`'s type parameters, as
@@ -7427,6 +7421,7 @@ private final class TypeChecker
             settleResult(best.trial.candidate.func);
             auto signature = signatureOf(best.trial.candidate.func);
             auto params = _resolutions.typeParamsOf(best.trial.candidate.func);
+            foreach (p; params) if (p.id !in best.binding && isErrorParameter(signature, signature.ret, p.id)) best.binding[p.id] = _types.never;
             auto missing = params.filter!(p => p.id !in best.binding);
             if (!missing.empty)
             {
@@ -7435,10 +7430,10 @@ private final class TypeChecker
             }
             foreach (i, type; wanted.params)
             {
-                if (!known[i]) bindParams(type, _types.substitute(signature.params[i], best.binding), open, into);
+                if (!known[i]) bindParams(type, _types.substitute(signature.params[i], best.binding), open, into, true);
             }
             auto ret = _types.substitute(signature.ret, best.binding);
-            bindParams(wanted.ret, ret, open, into);
+            bindParams(wanted.ret, ret, open, into, true);
             if (_types.mentionsError(ret))
             {
                 // Already reported, so what it would have said isn't asked for again.
@@ -7734,8 +7729,10 @@ private final class TypeChecker
     }
 
     /// Binds what each parameter in `params` that `declared` mentions has to be for `declared` to be
-    /// `actual`. Nothing is reported, and a parameter that's already bound is left alone.
-    private void bindParams(Type declared, Type actual, const(TypeParam)[] params, ref Substitution bound)
+    /// `actual`. Nothing is reported, and a parameter that's already bound is left alone. With
+    /// `exact`, as inside another type, nothing is promoted, so an error of a `T ! E` where `actual`
+    /// can't fail is a `Never`; without, the error is whatever the value is promoted to.
+    private void bindParams(Type declared, Type actual, const(TypeParam)[] params, ref Substitution bound, bool exact = false)
     {
         if (actual == _types.error && _trials > 0 && _types.isParameter(declared))
         {
@@ -7761,12 +7758,12 @@ private final class TypeChecker
                 }
             },
             (const OptionData o) => bindParams(o.inner, _types.isOption(actual) ? _types.optionInner(actual)
-                : unwrapped ? _types.successOf(actual) : actual, params, bound),
+                : unwrapped ? _types.successOf(actual) : actual, params, bound, exact || _types.isOption(actual)),
             (const ErrorUnionData u) {
                 if (_types.isErrorUnion(actual))
                 {
-                    bindParams(u.success, _types.successOf(actual), params, bound);
-                    bindParams(u.error, _types.errorOf(actual), params, bound);
+                    bindParams(u.success, _types.successOf(actual), params, bound, true);
+                    bindParams(u.error, _types.errorOf(actual), params, bound, exact);
                 }
                 else if (_types.isFailure(actual))
                 {
@@ -7774,32 +7771,33 @@ private final class TypeChecker
                 }
                 else
                 {
-                    bindParams(u.success, actual, params, bound);
+                    bindParams(u.success, actual, params, bound, exact);
+                    if (exact) bindArgument(u.error, _types.never, params, bound);
                 }
             },
-            (const ErrorListData l) => bindListed(l.members, actual, params, bound),
+            (const ErrorListData l) => bindListed(l.members, actual, params, bound, exact),
             (const ArrayData a) {
-                if (_types.isArray(actual)) bindParams(a.element, _types.arrayElement(actual), params, bound);
+                if (_types.isArray(actual)) bindParams(a.element, _types.arrayElement(actual), params, bound, true);
             },
             (const TupleData t) => data.match!(
                 (const TupleData u) {
                     if (u.elements.length != t.elements.length) return;
-                    foreach (i, element; t.elements) bindParams(element, u.elements[i], params, bound);
+                    foreach (i, element; t.elements) bindParams(element, u.elements[i], params, bound, true);
                 },
                 (_) {},
             ),
             (const FunctionData f) => data.match!(
                 (const FunctionData g) {
                     if (g.params.length != f.params.length) return;
-                    foreach (i, param; f.params) bindParams(param, g.params[i], params, bound);
-                    bindParams(f.ret, g.ret, params, bound);
+                    foreach (i, param; f.params) bindParams(param, g.params[i], params, bound, true);
+                    bindParams(f.ret, g.ret, params, bound, true);
                 },
                 (_) {},
             ),
             (const NominalData n) => data.match!(
                 (const NominalData m) {
                     if (m.decl != n.decl) return;
-                    foreach (i, arg; n.args) bindParams(arg, m.args[i], params, bound);
+                    foreach (i, arg; n.args) bindArgument(arg, m.args[i], params, bound);
                 },
                 (_) {},
             ),
@@ -7807,14 +7805,30 @@ private final class TypeChecker
         );
     }
 
+    /// `bindParams` for the type argument `actual` where `declared` is written, which is that type
+    /// exactly, a `Never` included.
+    private void bindArgument(Type declared, Type actual, const(TypeParam)[] params, ref Substitution bound)
+    {
+        if (actual != _types.never) return bindParams(declared, actual, params, bound, true);
+        _types[declared].match!(
+            (const TypeParamData p) {
+                if (params.canFind!(q => q.id == p.param)) bound.require(p.param, actual);
+            },
+            (_) {},
+        );
+    }
+
     /// Binds the one type parameter a written error list names to what `actual` lists beyond the
-    /// list's other types, so `Int ! E | Overflow` binds `E` from `Int ! Negative | Overflow`.
-    private void bindListed(const(Type)[] declared, Type actual, const(TypeParam)[] params, ref Substitution bound)
+    /// list's other types, so `Int ! E | Overflow` binds `E` from `Int ! Negative | Overflow`. When
+    /// that's nothing, `E` is a `Never` where the list has to be `actual` exactly.
+    private void bindListed(const(Type)[] declared, Type actual, const(TypeParam)[] params, ref Substitution bound,
+        bool exact = false)
     {
         auto open = declared.filter!(m => mentionsAny(m, params)).array;
         if (open.length != 1 || !_types.isParameter(open[0])) return;
         auto rest = _types.listed(actual).filter!(m => !declared.canFind(m)).array;
         if (rest.length > 0) bindParams(open[0], _types.errorList(rest), params, bound);
+        else if (exact) bindArgument(open[0], _types.never, params, bound);
     }
 
     /// Binds from where a use's result is expected to land: a result that is only a type parameter
@@ -8030,6 +8044,9 @@ private final class TypeChecker
         /// Those that are a `Never` because no part that reaches them can finish, so the call is
         /// never made and their bounds hold.
         Id!TypeParam[] unfinished;
+        /// Whether an error type that nothing decides stays unbound, for a function that's only
+        /// being tried.
+        bool leavesErrors;
         /// The parts that only offer a candidate, a form's `offers`.
         bool[] offers;
         /// A form's `returns`.
@@ -8038,6 +8055,13 @@ private final class TypeChecker
         Id!TypeParam[] fromValues;
 
         bool offered(size_t i) const => i < offers.length && offers[i];
+    }
+
+    /// Whether a function with `signature`, whose result is `result`, uses the type parameter `param`
+    /// as an error, after a `!`. When nothing decides one of those, it's a `Never`: nothing fails.
+    private bool isErrorParameter(const FunctionData signature, Type result, Id!TypeParam param)
+    {
+        return _types.isErrorParameter(result, param) || signature.params.any!(p => _types.isErrorParameter(p, param));
     }
 
     /// What `declared` gives the type parameter `param` when it's `actual`, or `Type.init`.
@@ -8452,7 +8476,9 @@ private final class TypeChecker
                 }
                 if (writesResult(i)) candidates ~= givenBy(f.ret, quietlyResolved(*lambda.returnType), param);
             }
-            return candidates;
+            // An argument that can't fail beside one that can doesn't say there's no error.
+            return candidates.any!(t => t != Type.init && t != _types.never) ? candidates.filter!(t => t != _types.never).array
+                : candidates;
         }
 
         // What the expected type gives `param` through the result. When the result is only the
@@ -8496,6 +8522,7 @@ private final class TypeChecker
                 errors = errors == Type.init ? error : mergedErrors(errors, error);
             }
             leftOpen = false;
+            bool noError;
             foreach (i, arg; args)
             {
                 if (!reaches(i, param)) continue;
@@ -8520,10 +8547,12 @@ private final class TypeChecker
                 if (trial && found != Type.init && _types.mentionsError(found)) leftOpen = true;
                 if (!says(found)) continue;
                 auto base = givenBy(signature.params[i], found, param);
-                if (base == Type.init) continue;
+                noError |= base == _types.never;
+                if (base == Type.init || base == _types.never) continue;
                 bases ~= base;
                 if (_types.isErrorUnion(base)) fails(_types.errorOf(base));
             }
+            if (bases.length == 0 && noError) return [_types.never];
             Type success(Type base) => _types.isErrorUnion(base) ? _types.successOf(base) : base;
             Type beside(Type base, Type inner) => _types.isErrorUnion(base) ? _types.errorUnion(inner, _types.errorOf(base)) : inner;
             // An option is offered for a type that a part can't be.
@@ -8615,6 +8644,7 @@ private final class TypeChecker
                 found = _types.never;
                 b.unfinished ~= param.id;
             }
+            if (found == Type.init && !form && !b.leavesErrors && isErrorParameter(signature, result, param.id)) found = _types.never;
             if (found != Type.init) b.bound[param.id] = found;
         }
 

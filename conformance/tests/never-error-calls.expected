@@ -1,0 +1,27 @@
+5
+5
+Error(Bad)
+Ok(Some(7))
+5
+Error(Bad)
+()
+Ok(5)
+Error(WriteFailed(full))
+Error(WriteFailed(full))
+Error(Bad)
+no room for full
+6
+Ok(5)
+Some(3)
+None
+Box(5)
+4
+5
+6
+Error(Bad)
+two sources
+two sources
+two sources
+true
+10
+[[1], [2]]

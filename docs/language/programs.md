@@ -137,7 +137,7 @@ What's still held back when the program ends is written as `print(value)` would 
 
 ### Streams of your own
 
-A type is a stream when it conforms to `Reader<E>` or `Writer<E>`, with an `E` of its own that says how it fails:
+A type is a stream when it conforms to `Reader<E>` or `Writer<E>`, with an `E` of its own that says how it fails, or [`Never`](errors.md#never-as-an-error) when it can't:
 
 ```silver
 interface Reader<E> {
@@ -155,13 +155,14 @@ The other functions come with the conformance. One that keeps what it's given is
 
 ```silver
 type Sink(data: Ref<[UInt8]>)
-type Full
 
-def writeBytes(sink: Sink, data: [UInt8]): Unit ! Full => sink.data.update(held => held ~ data)
-def flush(sink: Sink): Unit ! Full {}
+def writeBytes(sink: Sink, data: [UInt8]): Unit => sink.data.update(held => held ~ data)
+def flush(sink: Sink): Unit {}
 
-conform Sink: Writer<Full>
+conform Sink: Writer<Never>
 ```
+
+Its functions return plain values, and so does what's called on it: `sink.print("a")` is a `Unit`, with nothing to pass on.
 
 A stream over any other can add its own failures to those of the one it holds. Given `Zip`'s two functions:
 
@@ -183,7 +184,6 @@ conform<R, E> Zip<R>: Reader<ZipError<E>> when R: Reader<E>
 - Arguments and environment values that aren't UTF-8, for a program that must handle any file name.
 - A way to get the program's own name, for a usage message or a tool that does different things under different names.
 - A pattern such as `*.txt` arrives unexpanded on Windows, where nothing expands it, and as the files it names elsewhere, where the shell does. To settle when directories are designed.
-- A stream that can't fail, such as one in memory, still has to name an error, since `Never` can't be one.
 - Reading whatever has arrived without waiting for a count, for a program that reacts to part of its input.
 - Files held open as streams: see [`std.file`](../stdlib/file.md#open-questions).
 - Whether each test starts in an empty directory of its own. A `test` that writes a file today writes it into the directory `silver test` was run from, and two tests using one name see each other's file.

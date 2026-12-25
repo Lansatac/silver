@@ -20,7 +20,7 @@ def save(config: Config): Unit ! IoError
 val handler: (String) -> Int ! ParseError = parseInt
 ```
 
-`E` is any type. `!` binds looser than `?` and tighter than `->`, so `String? ! IoError` is an optional string or an error, and `(String) -> Int ! ParseError` is a function that returns an error union. A type carries at most one `!`, and a nested one takes parentheses, as in `(Int ! A) ! B`. Nothing collapses.
+`E` is any type. `!` binds looser than `?` and tighter than `->`, so `String? ! IoError` is an optional string or an error, and `(String) -> Int ! ParseError` is a function that returns an error union. A type carries at most one `!`, and a nested one takes parentheses, as in `(Int ! A) ! B`. That stays the two layers it's written as: nothing collapses, except that an error that's [`Never`](#never-as-an-error) is no error.
 
 ### A list of errors
 
@@ -75,6 +75,30 @@ val read = parsed(text)?.half()                 // Int ! Input
 ```
 
 This is part of [the type several things share](types.md#a-shared-type), so it's the same for an array's elements and the arguments that reach one type parameter. Values that already have types and differ don't meet, even when one would promote to the other: `Int ! Oops` and `Int? ! Odd` are an error, as `Int ! Oops` and `String ! Odd` are. A bare `Error(e)` meets any of them, and so does a value that can't fail, which counts as failing with nothing. A `None` among them makes the success type an option, inside the errors, whatever order they come in: `if n < 0 => Error("neg") else if n == 0 => None else n` is an `Int? ! String`. A declared sum is still never made up: only lists are.
+
+### Never as an error
+
+`Never` as the error means "can't fail". A `T ! Never` is a `T`, one type with two spellings, and a list drops a `Never`, so `Int ! Never | Overflow` is `Int ! Overflow`.
+
+So a function written for work that can fail takes work that can't, and gives back a plain value:
+
+```silver
+def twice<T, E>(work: () -> T ! E): T ! E {
+    _ = work()?
+    work()
+}
+
+def create<T, E>(path: String, work: (File) -> T ! E): T ! E | WriteFailed
+
+twice(() => 5)                         // an Int: E is Never
+twice(() => parseInt(text))            // an Int ! ParseError
+create("a.txt", file => 5)             // an Int ! WriteFailed
+```
+
+- An error type that nothing in a call decides is `Never`, as [inference](generics.md#an-error-type-nothing-decides) says.
+- Inside a generic function an `x: T ! E` is an error union whatever `E` turns out to be, so `x?`, `x!`, `Ok(x)`, `match` and the rest are written there as usual. With `E = Never` every value is the `Ok` one.
+- Where a person can see that the value can't fail, those are errors as they are on any plain value: with `n: Int ! Never`, `n?` is "needs an option or an error union, got `Int`", and an `Int ! Never` is returned as `5`, not `Ok(5)`.
+- It's the type that says so, so a `T ! Never` prints, compares and [conforms](interfaces.md#one-conformance-for-a-type-and-an-interface) as a `T`: `print(twice(() => 5))` is `5`, not `Ok(5)`.
 
 ## Values
 

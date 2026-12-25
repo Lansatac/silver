@@ -160,3 +160,10 @@ rejected/safe-member-type-arguments-field
 # one whose type is private.
 rejected/constant-left-out-literal
 rejected/constant-left-out-private
+
+# An error that is `Never` is no error, so a `T ! Never` is a `T`, which the queries' types don't yet do.
+tests/never-error-calls
+tests/never-error-types
+rejected/conform-overlap-error-union
+rejected/conform-overlap-never
+rejected/never-error

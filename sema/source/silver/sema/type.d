@@ -26,6 +26,10 @@ final class TypeTable
     /// The type of a bare `[:]`, assignable to every dictionary. Like `none`, no value keeps it,
     /// and it has no layout: where it's promoted, the dictionary is made.
     Type emptyDictionary;
+    /// `Never` for a type parameter of the function that lowering is making an instance of. Unlike
+    /// `never`, it stays in an error union or a list, so a body written for a `T ! E` still sees
+    /// one there, until `settled` makes it `T`. The checker never sees it.
+    Type unfailing;
 
     this()
     {
@@ -48,6 +52,7 @@ final class TypeTable
         none = registerTypeData(TypeData(NoneType()));
         emptyArray = registerTypeData(TypeData(EmptyArrayType()));
         emptyDictionary = registerTypeData(TypeData(EmptyDictionaryType()));
+        unfailing = registerTypeData(TypeData(UnfailingType()));
     }
 
     /// Indexed by `Type.index`, handed out in order; slot 0 is unused, since no valid type has index 0.
@@ -71,9 +76,11 @@ final class TypeTable
         return registerTypeData(TypeData(OptionData(inner)));
     }
 
-    /// `success ! error`. The error side is a type, or a list made by `errorList`.
+    /// `success ! error`, where the error side is a type, or a list made by `errorList`. One whose
+    /// error is `Never` can't fail, so it's `success` itself.
     Type errorUnion(Type success, Type error)
     {
+        if (error == never) return success;
         return registerTypeData(TypeData(ErrorUnionData(success, error)));
     }
 
@@ -158,8 +165,8 @@ final class TypeTable
 
     /// The error list of `members`, which is its one member when there's only one. A member that's
     /// a list itself, as a type parameter can become, contributes its own members, order and
-    /// repeats don't matter, and a member of a declared sum that's listed too is left out, so
-    /// however a list was built it has one form.
+    /// repeats don't matter, and a member of a declared sum that's listed too is left out, as is
+    /// a `Never`, so however a list was built it has one form.
     Type errorList(const(Type)[] members)
     {
         import std.algorithm : filter, sort, uniq;
@@ -168,8 +175,9 @@ final class TypeTable
         Type[] flat;
         foreach (member; members)
         {
-            flat ~= listed(member);
+            if (member != never) flat ~= listed(member);
         }
+        if (flat.length == 0) return never;
         auto sorted = std.array.array(flat.sort!((a, b) => a.index < b.index).uniq);
         if (_namedMembers.length > 0 && sorted.length > 1)
         {
@@ -335,6 +343,23 @@ final class TypeTable
         );
     }
 
+    /// Whether `t` has the type parameter `param` after a `!`, as one of the errors there.
+    bool isErrorParameter(Type t, Id!TypeParam param) const
+    {
+        bool any(const(Type)[] inner) => inner.any!(i => isErrorParameter(i, param));
+        return _types[t.index].match!(
+            (const ErrorUnionData u) => listed(u.error).any!(e => _types[e.index].match!(
+                (const TypeParamData p) => p.param == param, _ => false)) || any([u.success, u.error]),
+            (const OptionData o) => isErrorParameter(o.inner, param),
+            (const ErrorListData l) => any(l.members),
+            (const ArrayData a) => isErrorParameter(a.element, param),
+            (const FunctionData f) => any(f.params) || isErrorParameter(f.ret, param),
+            (const TupleData tuple) => any(tuple.elements),
+            (const NominalData nominal) => any(nominal.args),
+            _ => false,
+        );
+    }
+
     /// Whether `t` is or holds `error`, which stands for a type that's already been reported.
     bool mentionsError(Type t) const
     {
@@ -398,23 +423,34 @@ final class TypeTable
     Type substitute(Type t, const Substitution substitution)
     {
         if (substitution.length == 0) return t;
+        return replaced(t, (leaf) => _types[leaf.index].match!(
+            (const TypeParamData p) => substitution.get(p.param, leaf),
+            _ => leaf,
+        ));
+    }
+
+    /// `t` as it is once lowering is done with it: with each `unfailing` in it `never`.
+    Type settled(Type t)
+    {
+        return replaced(t, (leaf) => leaf == unfailing ? never : leaf);
+    }
+
+    /// `t` with each type in it that has none inside it as `leaf` gives it.
+    private Type replaced(Type t, scope Type delegate(Type) leaf)
+    {
+        Type inner(Type i) => replaced(i, leaf);
         return _types[t.index].match!(
-            (const TypeParamData p) {
-                auto replaced = p.param in substitution;
-                return replaced is null ? t : *replaced;
-            },
-            (const OptionData o) => option(substitute(o.inner, substitution)),
-            (const ErrorUnionData u) => errorUnion(substitute(u.success, substitution), substitute(u.error, substitution)),
-            (const ErrorListData l) => errorList(std.array.array(l.members.map!(m => substitute(m, substitution)))),
-            (const FailureData f) => failure(substitute(f.error, substitution)),
-            (const ArrayData a) => array(substitute(a.element, substitution)),
-            (const FunctionData f) => function_(std.array.array(f.params.map!(p => substitute(p, substitution))),
-                substitute(f.ret, substitution), f.mutables),
-            (const TupleData tuple) => this.tuple(std.array.array(tuple.elements.map!(e => substitute(e, substitution)))),
+            (const OptionData o) => option(inner(o.inner)),
+            (const ErrorUnionData u) => errorUnion(inner(u.success), inner(u.error)),
+            (const ErrorListData l) => errorList(std.array.array(l.members.map!(m => inner(m)))),
+            (const FailureData f) => failure(inner(f.error)),
+            (const ArrayData a) => array(inner(a.element)),
+            (const FunctionData f) => function_(std.array.array(f.params.map!(p => inner(p))), inner(f.ret), f.mutables),
+            (const TupleData tuple) => this.tuple(std.array.array(tuple.elements.map!(e => inner(e)))),
             (const NominalData nominal) => nominal.args.length == 0 ? t
                 : registerTypeData(TypeData(NominalData(nominal.decl,
-                    std.array.array(nominal.args.map!(a => substitute(a, substitution))).idup))),
-            _ => t,
+                    std.array.array(nominal.args.map!(a => inner(a))).idup))),
+            _ => leaf(t),
         );
     }
 
@@ -520,6 +556,7 @@ final class TypeTable
                 : _nominalNames[nd.decl] ~ (nd.args.length == 0 ? "" : "<" ~ nd.args.map!(a => describe(a)).join(", ") ~ ">"),
             (const TypeParamData p) => _parameterNames[p.param],
             (const ErrorType e) => "Error",
+            (const UnfailingType _) => "Never",
         );
     }
 
@@ -651,6 +688,10 @@ struct EmptyArrayType
 {
 }
 
+struct UnfailingType
+{
+}
+
 struct EmptyDictionaryType
 {
 }
@@ -680,4 +721,4 @@ struct FailureData
 }
 
 alias TypeData = SumType!(Primitive, OptionData, NoneType, ArrayData, EmptyArrayType, EmptyDictionaryType, FunctionData, NominalData, TupleData,
-    ErrorType, TypeParamData, ErrorUnionData, ErrorListData, FailureData);
+    ErrorType, TypeParamData, ErrorUnionData, ErrorListData, FailureData, UnfailingType);

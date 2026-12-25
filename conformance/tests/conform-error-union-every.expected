@@ -1,0 +1,8 @@
+error Bad(1)
+ok 3
+ok Some(3)
+ok s
+error Worse
+bad 1
+error Worse
+unknown

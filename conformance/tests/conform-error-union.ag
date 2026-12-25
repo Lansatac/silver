@@ -1,0 +1,18 @@
+// A conformance for error unions is for plain types too where `Never` could be the error, and
+// one that needs the error to conform is not.
+interface Show { def show(x: Self): String }
+def show(x: Int): String => "int {x}"
+conform Int: Show
+type Bad(n: Int)
+def show(b: Bad): String => "bad {b.n}"
+conform Bad: Show
+def show<T: Show, E: Show>(x: T ! E): String => match x { Ok(v) => "ok {show(v)}"; Error(e) => "error {show(e)}" }
+conform<T, E> (T ! E): Show when T: Show, E: Show
+def tell<T>(x: T): String => if type T: Show => show(x) else "no"
+def all<T: Show>(x: T): String => show(x)
+def wrap<T, E>(x: T ! E): String => tell(x)
+def either<T: Show, E: Show>(x: T ! E): String => all(x)
+def main() {
+    val e: Int ! Bad = Error(Bad(1)); print(tell(e)); print(tell(3)); print(tell("s")); print(wrap(5)); print(wrap(e))
+    print(either(e)); print(either<Int, Bad>(5))
+}

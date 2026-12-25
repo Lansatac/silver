@@ -1,0 +1,8 @@
+// An Int is an `Int ! Never`, so a conformance for every `T ! E` whose value conforms is for it too.
+interface Show { def show(x: Self): String }
+def show(x: Int): String => "int"
+conform Int: Show
+def show<T: Show, E>(x: T ! E): String => "either"
+conform<T, E> (T ! E): Show when T: Show
+
+def main(): Unit => ()

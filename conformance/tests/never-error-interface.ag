@@ -1,0 +1,42 @@
+// A type whose functions cannot fail conforms with `Never` as the error, and its functions return plain values.
+interface Reader<E> { def read(mutable r: Self): Int? ! E }
+type Memory(data: [Int], at: Int)
+def read(mutable r: Memory): Int? { if r.at >= length(r.data) => None else { r.at += 1; r.data[r.at - 1] } }
+conform Memory: Reader<Never>
+type Broken(left: Int)
+type Snapped(n: Int)
+def read(mutable r: Broken): Int? ! Snapped { r.left -= 1; if r.left < 0 => Error(Snapped(r.left)) else Ok(r.left) }
+conform Broken: Reader<Snapped>
+def sum<R: Reader<E>, E>(r: R): Int ! E {
+    mutable val from = r
+    mutable val total = 0
+    while true {
+        val n = from&.read()?
+        match n { Some(k) => { total += k }; None => return total }
+    }
+    total
+}
+def first<R: Reader<E>, E>(r: R): String {
+    mutable val from = r
+    val got = from&.read()
+    val s = match got { Ok(Some(n)) => "got {n}"; Ok(None) => "end"; Error(e) => "failed {e}" }
+    "{s} {got} {got == got}"
+}
+type ZipError<E> = BadHeader(at: Int) | Inner(cause: E)
+def zip<R: Reader<E>, E>(r: R): Int ! ZipError<E> {
+    mutable val from = r
+    match from&.read() {
+        Ok(Some(n)) => if n == 1 => Ok(n) else Error(BadHeader(n))
+        Ok(None) => Error(BadHeader(-1))
+        Error(e) => Error(Inner(e))
+    }
+}
+def main() {
+    print(sum(Memory([1, 2, 3], 0)))
+    print(sum(Broken(3)))
+    print(first(Memory([1], 0))); print(first(Memory([], 0))); print(first(Broken(0))); print(first(Broken(1)))
+    print(zip(Memory([1], 0))); print(zip(Memory([2], 0))); print(zip(Broken(0)))
+    val z: Int ! ZipError<Never> = zip(Memory([], 0))
+    match z { Ok(n) => print(n); Error(BadHeader(k)) => print("bad {k}"); Error(Inner(_)) => print("inner") }
+    print(z == zip(Memory([], 0)))
+}

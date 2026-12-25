@@ -1,0 +1,30 @@
+Ok(5)
+5
+[2, 1]
+15
+a9
+one
+b
+(5, [5, 5], Some(5))
+([1], [[1], [1]], Some([1]))
+Ok(5)
+Ok(5)
+Some(5)
+true
+true
+5
+-1
+7
+5
+3
+Ok(3)
+Error(Worse)
+one 5
+4
+5
+[1]
+(1, x)
+Error(Bad(1))
+Error(Bad(1))
+Error(Worse)
+Error(Bad(1))

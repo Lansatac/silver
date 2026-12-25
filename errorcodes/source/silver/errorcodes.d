@@ -141,7 +141,7 @@ enum DiagnosticCode : string
     DuplicateOverload = "AG0082",
     /// `expect` outside a test.
     ExpectOutsideTest = "AG0083",
-    /// An error list that repeats a type or lists one that can't be an error.
+    /// An error list that repeats a type.
     InvalidErrorType = "AG0084",
     /// `Ok(x)` or `Error(e)` where nothing says which error union it is.
     UntypedErrorUnion = "AG0085",

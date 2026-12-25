@@ -27,6 +27,8 @@ val size = if isValid => compute() else return None
 val (first, rest) = items.next() ?? return []
 ```
 
+As the error of an error union it means that there isn't one: an `Int ! Never` can't fail, and is an `Int`. See [Errors](errors.md#never-as-an-error).
+
 ## Promotion
 
 Values do not convert implicitly, with a small number of exceptions called *promotions*. Each happens where a known type is expected, and a value promotes through every option and error-union layer the expected type has, so `val a: (Int?)? = 1` is `Some(Some(1))` and `val b: Int? ! Oops = 1` is `Ok(Some(1))`:

@@ -36,6 +36,7 @@ private string shape(TypeTable table, Type type)
         (const ErrorUnionData _) => "ErrorUnion",
         (const ErrorListData l) => "ErrorList/" ~ l.members.length.to!string,
         (const FailureData _) => "Failure",
+        (const UnfailingType _) => "Unfailing",
     );
 }
 

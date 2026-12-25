@@ -1,0 +1,34 @@
+// A conformance for every error union, with nothing asked of the error, is for every type, and one
+// for a list of errors is for the lists that have it.
+interface Show { def show(x: Self): String }
+def show<T, E>(x: T ! E): String => match x {
+    Ok(v) => "ok {v}"
+    Error(e) => "error {e}"
+}
+conform<T, E> (T ! E): Show
+interface Known { def known(x: Self): String }
+type Bad(n: Int)
+type Worse
+def known<T, E>(x: T ! E | Bad): String => match x {
+    Ok(v) => "ok {v}"
+    Error(Bad(n)) => "bad {n}"
+    Error(e) => "error {e}"
+}
+conform<T, E> (T ! E | Bad): Known
+def all<T: Show>(x: T): String => show(x)
+def tell<T>(x: T): String => if type T: Show => show(x) else "no"
+def ask<T>(x: T): String => if type T: Known => known(x) else "unknown"
+
+def main() {
+    val bad: Int ! Bad = Error(Bad(1))
+    val worse: Int ! Bad | Worse = Error(Worse)
+    val some: Int? = 3
+    print(all(bad))
+    print(all(3))
+    print(all(some))
+    print(tell("s"))
+    print(tell(worse))
+    print(ask(bad))
+    print(ask(worse))
+    print(ask(3))
+}

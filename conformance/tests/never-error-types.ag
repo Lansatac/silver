@@ -1,0 +1,16 @@
+// Types with an error among their type arguments, where it is `Never`.
+type Bad(n: Int)
+type Pair<T, E>(a: T ! E, b: E?, f: () -> T ! E)
+type Tree<T, E>(value: T ! E, kids: [Tree<T, E>])
+type Res<T, E> = Done(v: T ! E) | Later(e: E) | Never2
+def mk<T, E>(x: T ! E): Pair<T, E> => Pair(x, None, () => x)
+def total<E>(t: Tree<Int, E>): Int ! E { mutable val n = t.value?; for k in t.kids { n += total(k)? }; n }
+def res<T, E>(x: T ! E): Res<T, E> => match x { Ok(v) => Done(Ok(v)); Error(e) => Later(e) }
+def main(): Unit ! Never {
+    val p = mk(5); print(p.a); print(p.b); print(p.f()); print(p.a == 5)
+    val q: Pair<Int, Never> = Pair(3, None, () => 4); print(q.a); print(q.f())
+    val t: Tree<Int, Never> = Tree(1, [Tree(2, []), Tree(3, [Tree(4, [])])]); print(total(t)); print(t); print(t == t)
+    print(res(5)); print(res<Int, Never>(5) == res(5))
+    val d: [Int ! Never: String] = [1: "a"]; print(d[1])
+    val m: Int ! Never = 5; val k: Int = m; print(k + m)
+}
