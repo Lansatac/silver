@@ -1,0 +1,14 @@
+// The function of a conformance for a plain type can be one for error unions, whose error is then
+// `Never` and meets its bound by a conformance of its own.
+interface Tag { def tag(x: Self): String }
+def tag(x: Never): String => "never"
+conform Never: Tag
+interface Show { def show(x: Self): String }
+def show<T, E: Tag>(x: T ! E): String => match x { Ok(_) => "ok"; Error(e) => tag(e) }
+conform Int: Show
+def all<T: Show>(x: T): String => show(x)
+
+def main() {
+    print(show(3))
+    print(all(3))
+}

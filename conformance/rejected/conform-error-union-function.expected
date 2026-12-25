@@ -1,0 +1,2 @@
+AG0095: `Int` can't be a `Show`: no `show` in scope takes `Int`
+    show<T, E: Tag>(T ! E) needs `E` to be a `Tag`, and `Never` isn't one: no conformance says so

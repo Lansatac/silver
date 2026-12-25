@@ -1,0 +1,14 @@
+// A bound on the error of a function for error unions is asked of `Never` where a plain type is
+// conformed by it, as it is where the function is called.
+type Bad
+interface Tag { def tag(x: Self): String }
+def tag(x: Bad): String => "bad"
+conform Bad: Tag
+interface Show { def show(x: Self): String }
+def show<T, E: Tag>(x: T ! E): String => match x { Ok(_) => "ok"; Error(e) => tag(e) }
+conform Int: Show
+def all<T: Show>(x: T): String => show(x)
+
+def main() {
+    print(all(3))
+}

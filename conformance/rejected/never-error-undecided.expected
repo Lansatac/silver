@@ -1,4 +1,4 @@
 AG0085: This `Error` has no error union to take its type from; annotate one, as in `val x: Int ! E = Error(...)`
 AG0085: This `Error` has no error union to take its type from; annotate one, as in `val x: Int ! E = Error(...)`
-AG0088: `all` needs `T` to be a `Show`, and `String` isn't one: no conformance says so; it has the functions, so `conform String: Show` is all that's missing
+AG0088: `all` needs `T` to be a `Show`, and `String` isn't one: no conformance says so
 AG0088: `logged` needs `E` to be a `Show`, and `Never` isn't one: no conformance says so

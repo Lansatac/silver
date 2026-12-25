@@ -7428,6 +7428,14 @@ private final class TypeChecker
                 }
             }
             auto needs = conformanceOf(f, tried.binding, site);
+            // Its other bounds can say what an error is, and with nothing to it's a `Never`, which
+            // has to meet its own.
+            auto undecided = params.filter!(p => p.id !in tried.binding && isErrorParameter(signature, signature.ret, p.id)).array;
+            if (needs.failure is null && undecided.length > 0)
+            {
+                foreach (p; undecided) tried.binding[p.id] = _types.never;
+                needs = conformanceOf(f, tried.binding, site);
+            }
             tried.witnesses = needs.witnesses;
             tried.tooDeep = needs.tooDeep;
             if (needs.failure !is null) tried.trial.fails(Misfit.bound, needs.tooDeep ? needs.failure : needs.failure.replace("\n", "\n    "));
@@ -7454,7 +7462,6 @@ private final class TypeChecker
             settleResult(best.trial.candidate.func);
             auto signature = signatureOf(best.trial.candidate.func);
             auto params = _resolutions.typeParamsOf(best.trial.candidate.func);
-            foreach (p; params) if (p.id !in best.binding && isErrorParameter(signature, signature.ret, p.id)) best.binding[p.id] = _types.never;
             auto missing = params.filter!(p => p.id !in best.binding);
             if (!missing.empty)
             {
