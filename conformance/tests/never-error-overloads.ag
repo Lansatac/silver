@@ -1,0 +1,47 @@
+// Reaching a `T ! E` from something that can't fail is a promotion, so a function that takes it as
+// it is wins, whatever is expected of the call.
+type Bad
+def f<T>(x: T): String => "T"
+def f<T, E>(x: T ! E): String => "T ! E"
+def pass<T>(x: T): T {
+    print("pass T")
+    x
+}
+def pass<T, E>(x: T ! E): T ! E {
+    print("pass T ! E")
+    x
+}
+def run<T>(work: (Int) -> T): String => "can't fail"
+def run<T, E>(work: (Int) -> T ! E): String => "can fail"
+def listed<T, E>(xs: [T ! E]): String => "[T ! E]"
+def listed<T>(xs: [T]): String => "[T]"
+type Box<T>(value: T)
+def held<T, E>(b: Box<T ! E>): String => "Box<T ! E>"
+def held<T>(b: Box<T>): String => "Box<T>"
+def paired<T, E>(p: (T ! E, Int)): String => "(T ! E, Int)"
+def paired<T, U>(p: (T, U)): String => "(T, U)"
+def plain(n: Int): Int => n
+def failing(n: Int): Int ! Bad => Error(Bad)
+
+def main() {
+    val n = 3
+    val bad: Int ! Bad = Error(Bad)
+    print(f(n))
+    print(f(3))
+    print(f(bad))
+    val a: Int ! Bad = pass(n)
+    val b: Int ! Bad = pass(3)
+    val c: Int ! Bad = pass(bad)
+    print((a, b, c))
+    print(run(plain))
+    print(run(failing))
+    print(listed([n]))
+    print(listed([bad]))
+    print(listed([3]))
+    val box = Box(n)
+    print(held(box))
+    print(held(Box(3)))
+    print(held(Box(bad)))
+    print(paired((n, 1)))
+    print(paired((bad, 1)))
+}

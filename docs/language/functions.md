@@ -316,7 +316,7 @@ A call chooses among the functions of its name like this:
 
 When more than one fits, imported ones included, an argument whose type a lambda's body decides, as `apply(4, n => n * 2)`, is typed by itself, with nothing expected, and the choice is made by that type. One function beats another like this:
 
-- The one that takes as it is every argument the other does, and one that the other [promotes](types.md#promotion), wins. When each takes one that the other promotes, neither does. A literal is as it is at its own type, `Int` or `Float`.
+- The one that takes as it is every argument the other does, and one that the other [promotes](types.md#promotion), wins. When each takes one that the other promotes, neither does. A literal is as it is at its own type, `Int` or `Float`. A `T ! E` promotes what can't fail, although with an `E` of `Never` the two are one type, so with `f<T>(x: T)` beside `f<T, E>(x: T ! E)`, `f(n)` is the first, whatever is expected of it. That goes for any part of a type: `run<T>(work: (Int) -> T)` takes a function that can't fail as it is, and `run<T, E>(work: (Int) -> T ! E)` promotes it.
 - When they take the same ones, the narrower parameters win: `f` beats `g` when `g` could be called with `f`'s parameters as its arguments, and `f` couldn't be called with `g`'s. That's asked with nothing promoted, and with promotions only if that doesn't decide. For this an integer type goes where a `Float` is wanted, and a `Float` where a `Float32` is, and every part of a type counts, so an `[Int8]` is narrower than a `[Float]`.
 
 ```silver

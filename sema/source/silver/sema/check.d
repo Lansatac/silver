@@ -5817,7 +5817,11 @@ private final class TypeChecker
             foreach (i, arg; call.args)
             {
                 if (!tried(i) || passedMutable(i) != signature.isMutable(i)) continue;
-                fits[i] = fitOf(arg, _types.substitute(signature.params[i], open), ctx);
+                auto declared = signature.params[i];
+                fits[i] = fitOf(arg, _types.substitute(declared, open), ctx);
+                // A lambda's body isn't looked at.
+                auto canFail = !isLambda(arg) && params.any!(p => _types.isErrorParameter(declared, p.id));
+                if (fits[i] == Fit.asIs && canFail && cannotFail(declared, alone(arg, ctx))) fits[i] = Fit.promoted;
             }
         });
         takeBack(begun);
@@ -5826,7 +5830,11 @@ private final class TypeChecker
         {
             // A promotion into a sum binds nothing, so a parameter that still mentions a type
             // parameter takes no member of a sum.
-            if (!tried(i)) fits[i] = typedFit(typed[i], param, params, passedMutable(i), false);
+            if (!tried(i))
+            {
+                fits[i] = typedFit(typed[i], param, params, passedMutable(i), false);
+                if (fits[i] == Fit.asIs && cannotFail(signature.params[i], typed[i])) fits[i] = Fit.promoted;
+            }
             if (fits[i] != Fit.none) continue;
             trial.fails(Misfit.type, misfit(i, param));
             return;
@@ -5846,6 +5854,27 @@ private final class TypeChecker
             return couldBe(param, actual, params, injects) ? Fit.asIs : Fit.none;
         }
         return !mutable && isAssignable(actual, param) ? Fit.promoted : Fit.none;
+    }
+
+    /// Whether `declared` has an error union where `actual`, which fits it, has something that can't
+    /// fail, as `() -> T ! E` does for a `() -> Int`. They're the same type when the error is a
+    /// `Never`, but to choose a function, going from one to the other is a promotion, as `Int` to
+    /// `Int?` is.
+    private bool cannotFail(Type declared, Type actual)
+    {
+        if (actual == Type.init || actual == _types.error || actual == _types.never) return false;
+        bool any(const(Type)[] xs, const(Type)[] ys) => xs.length == ys.length && xs.length.iota.any!(i => cannotFail(xs[i], ys[i]));
+        auto data = _types[actual];
+        return _types[declared].match!(
+            (const ErrorUnionData u) => _types.isErrorUnion(actual) ? cannotFail(u.success, _types.successOf(actual))
+                : !_types.isFailure(actual),
+            (const OptionData o) => _types.isOption(actual) && cannotFail(o.inner, _types.optionInner(actual)),
+            (const ArrayData a) => _types.isArray(actual) && cannotFail(a.element, _types.arrayElement(actual)),
+            (const TupleData t) => _types.isTuple(actual) && any(t.elements, _types.tupleElements(actual)),
+            (const FunctionData f) => data.match!((const FunctionData g) => any(f.params ~ f.ret, g.params ~ g.ret), _ => false),
+            (const NominalData n) => data.match!((const NominalData m) => m.decl == n.decl && any(n.args, m.args), _ => false),
+            _ => false,
+        );
     }
 
     private bool mentionsAny(Type type, const(TypeParam)[] params)
@@ -7388,6 +7417,7 @@ private final class TypeChecker
                 if (!known[i]) continue;
                 auto param = _types.substitute(signature.params[i], tried.binding);
                 tried.trial.fits[i] = typedFit(type, param, params, wanted.isMutable(i));
+                if (tried.trial.fits[i] == Fit.asIs && cannotFail(signature.params[i], type)) tried.trial.fits[i] = Fit.promoted;
                 if (tried.trial.fits[i] == Fit.none)
                 {
                     tried.trial.fails(Misfit.type, "takes `%s` there, not `%s`".format(_types.describe(param), _types.describe(type)));
