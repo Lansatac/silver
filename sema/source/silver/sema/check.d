@@ -8149,6 +8149,8 @@ private final class TypeChecker
         Id!TypeParam[] undecided;
         /// Those left waiting for a lambda that needs another of them first.
         Id!TypeParam[] waiting;
+        /// The error types that would be found with a value's type that nothing in the call says.
+        Id!TypeParam[] unknownErrors;
         /// Those that are a `Never` because no part that reaches them can finish, so the call is
         /// never made and their bounds hold.
         Id!TypeParam[] unfinished;
@@ -8789,6 +8791,11 @@ private final class TypeChecker
                 && !takes(functionAt(i), param) && !writesResult(i));
         }
 
+        // An error that nothing decides is a `Never`, unless something the call takes a value of isn't
+        // found either: that's then what it has to say, and what fails with it isn't known.
+        bool isError(const TypeParam p) => isErrorParameter(signature, result, p.id);
+        bool lacksValue() => params.any!(p => !isError(p) && p.id !in b.bound && !b.undecided.canFind(p.id));
+
         bool[Id!TypeParam] asked;
         bool pending(const TypeParam param) => param.id !in b.bound && param.id !in asked && !b.undecided.canFind(param.id);
         // Finds `param`.
@@ -8836,7 +8843,11 @@ private final class TypeChecker
                 found = _types.never;
                 b.unfinished ~= param.id;
             }
-            if (found == Type.init && !form && !b.leavesErrors && isErrorParameter(signature, result, param.id)) found = _types.never;
+            if (found == Type.init && !form && !b.leavesErrors && isError(param))
+            {
+                if (lacksValue()) b.unknownErrors ~= param.id;
+                else found = _types.never;
+            }
             if (found != Type.init) b.bound[param.id] = found;
         }
 
@@ -8856,7 +8867,13 @@ private final class TypeChecker
             auto ready = open.filter!(p => !waits(p)).array;
             if (ready.empty)
             {
-                b.waiting = open.map!(p => cast() p.id).array;
+                auto lacking = open;
+                if (lacksValue())
+                {
+                    lacking = open.filter!(p => !isError(p)).array;
+                    b.unknownErrors ~= open.filter!(p => isError(p)).map!(p => cast() p.id).array;
+                }
+                b.waiting = lacking.map!(p => cast() p.id).array;
                 break;
             }
             // An error comes last, since it's what the values, whose type is then known, are beside.
@@ -8946,6 +8963,7 @@ private final class TypeChecker
                     .format(names.join(" and "), names.length == 1 ? "is" : "are", names.length == 1 ? "it waits" : "each waits"));
             foreach (p; params) binding.bound.require(p.id, _types.error);
         }
+        foreach (param; binding.unknownErrors) binding.bound.require(param, _types.error);
         reportUnbound(expr, g, params, sum, signature, args, typed, hasReceiver, binding.bound, expected, ctx);
         auto bound = binding.bound;
         Conformance conformance;

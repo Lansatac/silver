@@ -1,11 +1,18 @@
 // A start that says nothing of its type is what's reported, whether or not the work beside it is allowed to
-// fail: the error the work could fail with is never what a caller has to write.
+// fail: the error the work could fail with is never what a caller has to write. Nor is it when what's wrong
+// is that a value doesn't meet a bound.
 def fold<T, A>(xs: [T], initial: A, combine: (A, T) -> A): A => combine(initial, xs[0])
 def foldAll<T, A, E>(xs: [T], initial: A, combine: (A, T) -> A ! E): A ! E => combine(initial, xs[0])?
+interface Many<T> { def first(xs: Self): T }
+def first(xs: [Int]): Int => xs[0]
+conform [Int]: Many<Int>
+def any<C: Many<T>, T, E>(xs: C, test: (T) -> Bool ! E): Bool ! E => test(first(xs))?
 
 def main() {
     val a = fold([1, 2], [], (items, x) => items ~ [x])
     val b = foldAll([1, 2], [], (items, x) => items ~ [x])
     val c = fold([1, 2], None, (last, x) => x)
     val d = foldAll([1, 2], None, (last, x) => x)
+    val e = any([1, 2], x => true)
+    val f = any(5, x => true)
 }
