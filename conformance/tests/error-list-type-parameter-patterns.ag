@@ -1,0 +1,58 @@
+// A pattern on a list of errors that names a type parameter finds each member by its type, whatever
+// the type argument makes of the list.
+type A
+type B(n: Int)
+type C
+type Both = :B | :C
+
+def f<E>(x: Int ! E | B): String => match x {
+    Ok(n) => "ok {n}"
+    Error(B(n)) => "b {n}"
+    Error(e) => "other {e}"
+}
+
+def g<E>(x: Int ! E | B | C): String => match x {
+    Ok(n) => "ok {n}"
+    Error(B(n)) => "b {n}"
+    Error(C) => "c"
+    Error(e: E) => "other {e}"
+}
+
+def first<E>(x: Int ! E | B): String => match x {
+    Error(e: E) => "e {e}"
+    Error(B(n)) => "b {n}"
+    Ok(n) => "ok {n}"
+}
+
+def through<E>(x: Int ! E | Both): String => match x {
+    Error(B(n)) => "b {n}"
+    Error(C) => "c"
+    Error(e: E) => "other {e}"
+    Ok(n) => "ok {n}"
+}
+
+def main() {
+    val b: Int ! A | B = Error(B(3))
+    val a: Int ! A | B = Error(A)
+    print(f(b))
+    print(f(a))
+    val cb: Int ! C | B = Error(B(3))
+    val c: Int ! C | B = Error(C)
+    print(f(cb))
+    print(f(c))
+    val abcA: Int ! A | B | C = Error(A)
+    val abcC: Int ! A | B | C = Error(C)
+    print(g(abcA))
+    print(g(abcC))
+    // The list becomes one type, or has the type argument's members among its own.
+    val only: Int ! B = Error(B(4))
+    print(f<B>(only))
+    print(g<B>(cb))
+    print(g<C>(c))
+    print(first<B>(only))
+    // The type argument is a list.
+    print(first(abcA))
+    print(first(abcC))
+    val ab: Int ! A | Both = Error(C)
+    print(through(ab))
+}

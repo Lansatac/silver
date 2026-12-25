@@ -2521,13 +2521,17 @@ private final class Lowering
         Type list;
         if (auto through = _analysis.listMemberThrough(pattern.id, list))
         {
-            tests ~= isMember(value, *through);
-            value = payload(value, *through);
+            value = listMember(value, _analysis.concrete(types.listed(list)[*through]), tests);
         }
         if (auto index = _analysis.memberTestOf(pattern.id))
         {
-            tests ~= isMember(value, *index);
-            value = payload(value, *index);
+            auto subject = _analysis.subjectOf(pattern.id);
+            if (types.isErrorList(subject)) value = listMember(value, _analysis.concrete(types.listed(subject)[*index]), tests);
+            else
+            {
+                tests ~= isMember(value, *index);
+                value = payload(value, *index);
+            }
         }
         pattern.kind.match!(
             (const ast.VarDecl binding) {
@@ -2582,6 +2586,36 @@ private final class Lowering
                 tests ~= anyOf(each, alternatives.alternatives[0].span);
             },
         );
+    }
+
+    /// `value`, of a list of errors, as the `member` of it that a pattern names, with what it has to
+    /// pass to be one appended to `tests`. They're matched by type, not by place: filling in a type
+    /// parameter that the list names can reorder the list, make it one type, or make `member` a list.
+    private Expr listMember(Expr value, Type member, ref Expr[] tests)
+    {
+        if (value.type == member) return value;
+        auto members = _analysis.membersOf(value.type);
+        auto index = members.countUntil(member);
+        // One that the list also names a sum of is left out of it, and is found in the sum.
+        if (index < 0) index = members.countUntil!(m => _analysis.membersOf(m).canFind(member));
+        if (index >= 0)
+        {
+            tests ~= isMember(value, index);
+            return listMember(payload(value, index), member, tests);
+        }
+        assert(types.isErrorList(member), "sema only lets a pattern name what the list does");
+        Expr[] each;
+        Expr chain;
+        foreach_reverse (i, part; types.listed(member))
+        {
+            Expr[] own;
+            auto held = promote(listMember(value, part, own), part, member);
+            chain = each.length == 0 ? held
+                : Expr(member, value.span, ExprKind(If(boxed(allOf(own, value.span)), boxed(held), boxed(chain))));
+            each ~= allOf(own, value.span);
+        }
+        tests ~= anyOf(each, value.span);
+        return chain;
     }
 
     /// `tests` joined with `||`; there is at least one.
