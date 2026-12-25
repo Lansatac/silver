@@ -678,6 +678,7 @@ private final class Lowering
         {
             if (type in seen) return;
             seen[type] = true;
+            assert(type != types.unfailing, "settling leaves no stand-in for `Never`");
             if (types.depth(type) > instanceNestingLimit) reportTypeNesting(type);
             types[type].match!(
                 (const NominalData nominal) {
