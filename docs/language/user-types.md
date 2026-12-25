@@ -185,7 +185,7 @@ The patterns are:
 | Pattern | Matches |
 | --- | --- |
 | `Member(p, q)` | a member, with nested positional patterns |
-| `Member`, `Type` | a member, whatever it holds |
+| `Member`, `Type` | a member, or any value of the type, whatever it holds |
 | `name: Type` | a member by type, bound to `name` |
 | `name` | anything, bound to `name` |
 | `_` | anything |
@@ -199,7 +199,7 @@ A match must be exhaustive, and the error names what's missing, including throug
 
 Bindings are immutable and in scope only in their arm.
 
-A member's name alone matches any value of that member, so `Circle` is `Circle(_)` and `Int` is `_: Int`, for an arm that needs nothing from the value. `Some`, `Ok` and `Error` work the same way. The name has to be a member of the value's type, so a type's own name alone on a value of exactly that type is an error (`Int` on an `Int`, `Box` or `Box<Int>` on a `Box<Int>`, `Shape` on a `Shape`, a marker `Earth` on an `Earth`): use `_`, or a name to bind it.
+A type's name alone matches any value of that type, so `Circle` is `Circle(_)` and `Int` is `_: Int`, for an arm that needs nothing from the value. `Some`, `Ok` and `Error` work the same way. The type can be a member of the value's type or the whole of it: `Shape` on a `Shape`, `Int` on an `Int`, and `Box` or `Box<Int>` on a `Box<Int>` match every value, so `f(1) catch { Odd => 0 }` handles the only error of an `f` that returns an `Int ! Odd`.
 
 ```silver
 val round = match shape {
@@ -223,7 +223,7 @@ def describe(up: Trace?): String => match up {
 if count is 0 { ... }                  // count: Int?, as `count is Some(0)`
 ```
 
-Such a pattern covers what it would inside `Some`, so the match above still needs its `None` arm, and `Some(Damaged)` after an arm for `Damaged` is an unreachable arm. The type's own name alone is `Some(_)`: `up is Trace` is whether there's a value. Through an option of an option the pattern is inside both `Some`s.
+Such a pattern covers what it would inside `Some`, so the match above still needs its `None` arm, and `Some(Damaged)` after an arm for `Damaged` is an unreachable arm. The name of the type it holds is `Some(_)`: `up is Trace` is whether there's a value. Through an option of an option the pattern is inside both `Some`s.
 
 A name without a type and `_` match the whole option, as they do any value, and a tuple pattern isn't read inside `Some`. Only an option does this: a member of a sum that is itself a member of another is matched through the outer sum's own member, and a success value through `Ok`.
 
@@ -313,7 +313,7 @@ if shape is Circle || shape is Square { ... } // fine, and so is `shape is Circl
 
 An `if` or `while` inside any of those has a condition of its own, so `if val y = (if opt is Some(x) => lookup(x) else None) { ... }` is fine, with `x` in scope in the inner `if`'s true branch.
 
-A pattern that can't fail, as in `shape is _`, `shape is s` or `shape is Circle | Square`, is an error, like an unreachable arm: there is nothing to test. So is a type's own name alone on a value of exactly that type, as in `n is Int` for an `Int` or `e is Earth` for an `Earth`, which is always true here rather than the error it is in a `match`; inside a pattern, as in `o is Some(Int)` for an `Int?`, it is the error a `match` gives. That holds when the pattern binds names in a chain too: `if pair is (a, b) && a < b` is an error, and `val (a, b) = pair` before the `if`, a field, or a `match` names the parts. A pattern the value can never match is an error too.
+A pattern that can't fail, as in `shape is _`, `shape is s` or `shape is Circle | Square`, is an error, like an unreachable arm: there is nothing to test. So is the name of the value's own type, as in `n is Int` for an `Int` or `e is Earth` for an `Earth`, though `o is Some(Int)` for an `Int?` tests whether there's a value. That holds when the pattern binds names in a chain too: `if pair is (a, b) && a < b` is an error, and `val (a, b) = pair` before the `if`, a field, or a `match` names the parts. A pattern the value can never match is an error too.
 
 On an option, [a pattern for what it holds](#patterns-on-an-option) tests for a value as well, so `found is Circle` is `found is Some(Circle)`.
 
@@ -334,7 +334,7 @@ An option or error union is more often unwrapped with [`if val`](control-flow.md
 
 ## Current implementation
 
-[`is`](#is) is built as described, in `if`, `else if` and `while` conditions and as a `Bool` anywhere else, and `if val` takes only a name. A name bound where it isn't allowed is `AG0052`, reported at the name; a pattern that can't fail is `AG0106`, which suggests the `val` for one a `val` takes when it binds names; `!value is P` on a value that isn't a `Bool` is one `AG0053` that says where the `!` applies; `is` in a top-level constant is `AG0059`; and `if val x = a && b` is a syntax error that points at `is`. A member's name alone is a pattern, as designed: the parser reads a bare `Some`, `Ok` or `Error` as `Some(_)` and so on, and sema takes any other bare name as the member with `_` for each field, or as `_: Type` for a built-in, native or intrinsic type. A type's own name alone on a value of exactly that type is `AG0067`, a marker's included, except at the top of an `is`, where it is `AG0106`.
+[`is`](#is) is built as described, in `if`, `else if` and `while` conditions and as a `Bool` anywhere else, and `if val` takes only a name. A name bound where it isn't allowed is `AG0052`, reported at the name; a pattern that can't fail is `AG0106`, which suggests the `val` for one a `val` takes when it binds names; `!value is P` on a value that isn't a `Bool` is one `AG0053` that says where the `!` applies; `is` in a top-level constant is `AG0059`; and `if val x = a && b` is a syntax error that points at `is`. A type's name alone is a pattern, as designed: the parser reads a bare `Some`, `Ok` or `Error` as `Some(_)` and so on, and sema takes any other bare name as `_: Type`.
 
 [A pattern for what an option holds](#patterns-on-an-option) is built as described: sema records how many options such a pattern is read inside, and lowering tests each for a value before the rest of the pattern, so neither backend has anything of its own for it. A pattern that fits neither the option nor what it holds is reported against what it holds, as ``AG0067: `Trace` can't be a `Left` `` for a `Trace?`.
 

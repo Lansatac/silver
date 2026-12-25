@@ -1,0 +1,74 @@
+// A type's name alone matches any value of the type, also where that's the value's whole type and not
+// one member of it, as `_: Type` does.
+import lang.ref
+
+type Big(n: Int)
+type Odd
+type Earth
+type Box<T>(value: T)
+type Shape = Circle(radius: Int) | Dot
+type Held = :Shape | :Int
+alias IntBox = Box<Int>
+alias Count = Int
+alias Maybe = Int?
+
+def f(n: Int): Int ! Odd => if n == 1 => fail Odd else n
+def g(n: Int): Int ! Shape => if n == 1 => fail Dot else n
+def h(n: Int): Int ! Odd | Shape => if n == 1 => fail Odd else if n == 2 => fail Dot else n
+
+def product(b: Big): Int => match b { Big => 1 }
+def marker(e: Earth): String => match e { Earth => "home" }
+def builtIn(n: Int): Int => match n { Int => 1 }
+def generic(b: Box<Int>): Int => match b { Box => 1 }
+def withArguments(b: Box<Int>): Int => match b { Box<Int> => 1 }
+def ofParameter<T>(b: Box<T>): Int => match b { Box<T> => 1 }
+def reference(r: Ref<Int>): Int => match r { Ref => 1 }
+def aliased(b: Box<Int>, n: Int, m: Int?): (Int, Int, Int) =>
+    (match b { IntBox => 1 }, match n { Count => 2 }, match m { Maybe => 3 })
+def sum(s: Shape): Int => match s { Shape => 1 }
+def parameter<T>(x: T): Int => match x { T => 1 }
+
+// After an arm for some of the values it's the rest, and it's an alternative like any other.
+def rest(s: Shape): String => match s { Circle(r) => "circle {r}"; Shape => "shape" }
+def few(n: Int): String => match n { 0 | 1 => "few"; Int => "many" }
+def either(n: Int): String => match n { 0 | Int => "any" }
+
+// Inside a pattern.
+def inOption(o: Int?): Int => match o { Some(Int) => 1; None => 0 }
+def onOption(o: Int?): Int => match o { Int => 1; None => 0 }
+def twoOptions(o: (Int?)?): String => match o { Some(Some(Int)) => "value"; Some(None) => "inner"; None => "outer" }
+def inTuple(p: (Int, Shape)): String => match p { (0, Shape) => "zero"; (Int, Circle) => "circle"; (Int, Dot) => "dot" }
+def inFields(b: Box<Shape>): String => match b { Box(Circle) => "circle"; Box(Shape) => "shape" }
+def inMember(x: Held): String => match x { Shape => "shape"; Int => "int" }
+def inResult(r: Int ! Odd): String => match r { Ok(Int) => "ok"; Error(Odd) => "odd" }
+def throughSum(r: String ! Odd | Held): String => match r { Ok(_) => "ok"; Error(Int) => "int"; Error(Shape) => "shape"; Error(Odd) => "odd" }
+def inParameter<T>(o: T?): String => match o { Some(T) => "some"; None => "none" }
+
+def main(): Unit {
+    print(f(1) catch { Odd => 0 })
+    print(f(5) catch { Odd => 0 })
+    print(g(1) catch { Shape => 0 })
+    print(g(1) catch { Circle => 1; Shape => 2 })
+    print([h(1) catch { Odd => -1; Shape => -2 }, h(2) catch { Odd => -1; Shape => -2 }])
+
+    print([product(Big(3)), builtIn(4), generic(Box(1)), withArguments(Box(1)), ofParameter(Box("s"))])
+    print([reference(Ref(1)), sum(Dot), parameter(2.5), parameter(Dot)])
+    print(marker(Earth))
+    print(aliased(Box(1), 2, None))
+
+    print([rest(Circle(2)), rest(Dot), few(1), few(2), either(0), either(1)])
+
+    print([inOption(3), inOption(None), onOption(3), onOption(None)])
+    print([twoOptions(Some(Some(1))), twoOptions(Some(None)), twoOptions(None)])
+    print([inTuple((0, Dot)), inTuple((1, Circle(1))), inTuple((1, Dot))])
+    print([inFields(Box(Circle(1))), inFields(Box(Dot)), inMember(Dot), inMember(1)])
+    val three: Held = 3
+    print([throughSum(Error(three)), throughSum(Error(Odd)), throughSum("s")])
+    print([inResult(1), inResult(Error(Odd)), inParameter(Some("s"))])
+
+    // Inside the pattern of an `is` it tests for what's around it.
+    val some: Int? = 3
+    val none: Int? = None
+    print([some is Some(Int), none is Some(Int), some is Int, none is Int])
+    print((1, Circle(2)) is (Int, Circle))
+}

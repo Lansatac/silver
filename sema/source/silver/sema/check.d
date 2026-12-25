@@ -11003,7 +11003,7 @@ private final class TypeChecker
         _unresolvedPattern = false;
         scope (exit) _unresolvedPattern = outer;
         reportAlternativeBindings(*test.pattern, false);
-        auto pattern = checkArmPattern(*test.pattern, subject, ctx, true, true);
+        auto pattern = checkArmPattern(*test.pattern, subject, ctx);
         if (isUnknown(subject) || _collector.diagnostics.length > reported || _unresolvedPattern) return _types.bool_;
         if (matchesEverything(pattern, subject, _types, _declarer, _collector))
         {
@@ -11060,14 +11060,11 @@ private final class TypeChecker
         return CoveragePattern.init;
     }
 
-    /// Checks `pattern` against a value of `subject`, giving each binding its type. `isTop` says it's the
-    /// whole pattern of an `is`, or an alternative of that, where a type's own name alone matches any
-    /// value of it, rather than being an error, so that it's reported as a pattern that can't fail.
-    private CoveragePattern checkArmPattern(const Pattern pattern, Type subject, BodyContext ctx, bool throughLists = true,
-        bool isTop = false)
+    /// Checks `pattern` against a value of `subject`, giving each binding its type.
+    private CoveragePattern checkArmPattern(const Pattern pattern, Type subject, BodyContext ctx, bool throughLists = true)
     {
         auto alternatives = pattern.kind.match!((ref const AlternativesPattern a) => &a, _ => null);
-        if (alternatives !is null) return checkAlternatives(pattern, *alternatives, subject, ctx, throughLists, isTop);
+        if (alternatives !is null) return checkAlternatives(pattern, *alternatives, subject, ctx, throughLists);
         if (throughLists && _types.isErrorList(subject)) return checkListPattern(pattern, subject, ctx);
         _typing.patternSubjects[pattern.id] = subject;
         if (_types.isParameter(subject))
@@ -11077,6 +11074,13 @@ private final class TypeChecker
                     auto type = binding.type is null ? subject : _declarer.resolveType(*binding.type);
                     _typing.symbolTypes[SymbolId(binding.id)] = type;
                     return type == subject || type == _types.error;
+                },
+                (const ConstructorPattern constructor) {
+                    // Its name alone, which is `_: T`.
+                    if (constructor.arguments.length == 0 && quietlyResolved(constructor.type) == subject) return true;
+                    checkArmPattern(pattern, _types.error, ctx);
+                    _typing.patternSubjects[pattern.id] = subject;
+                    return false;
                 },
                 (_) {
                     checkArmPattern(pattern, _types.error, ctx);
@@ -11089,14 +11093,12 @@ private final class TypeChecker
         }
         if (_types.isOption(subject) && standsInsideOption(pattern))
         {
-            // The type's own name alone is `Some(_)` here, which tests something.
-            auto inner = checkArmPattern(pattern, _types.optionInner(subject), ctx, throughLists, true);
-            return promoted(pattern, inner);
+            return promoted(pattern, checkArmPattern(pattern, _types.optionInner(subject), ctx, throughLists));
         }
         return pattern.kind.match!(
             (const VarDecl binding) => checkArmBinding(pattern, binding, subject),
             (const TuplePattern tuple) => checkArmTuple(pattern, tuple, subject, ctx),
-            (const ConstructorPattern constructor) => checkArmConstructor(pattern, constructor, subject, ctx, isTop),
+            (const ConstructorPattern constructor) => checkArmConstructor(pattern, constructor, subject, ctx),
             (const SomePattern some) {
                 if (_types.isOption(subject))
                 {
@@ -11173,13 +11175,13 @@ private final class TypeChecker
 
     /// `p | q`: each alternative is checked against the whole subject, as a lone pattern would be.
     private CoveragePattern checkAlternatives(const Pattern pattern, const AlternativesPattern alternatives, Type subject,
-        BodyContext ctx, bool throughLists, bool isTop)
+        BodyContext ctx, bool throughLists)
     {
         _typing.patternSubjects[pattern.id] = subject;
         CoveragePattern[] parts;
         foreach (ref alternative; alternatives.alternatives)
         {
-            auto part = checkArmPattern(alternative, subject, ctx, throughLists, isTop);
+            auto part = checkArmPattern(alternative, subject, ctx, throughLists);
             part.span = alternative.span;
             parts ~= part;
         }
@@ -11263,7 +11265,7 @@ private final class TypeChecker
                         (const Id!AliasDecl a) { written = _declarer.aliasType(a); },
                         (_) {
                             expandAlias(*symbol, _resolutions.declarations.aliases, _resolutions.typeResolutions)
-                                .match!((const Id!TypeDecl t) { decl = t; }, (_) {});
+                                .match!((const Id!TypeDecl t) { decl = t; }, (_) { written = quietlyResolved(c.type); });
                         },
                     );
                 }
@@ -11353,7 +11355,7 @@ private final class TypeChecker
         return checkTypedBinding(pattern, type, subject);
     }
 
-    /// What a binding of `type` covers in `subject`, read inside each option that isn't `type` itself.
+    /// What a binding of `type`, or its name alone, covers in `subject`, read inside each option that isn't `type` itself.
     private CoveragePattern checkTypedBinding(const Pattern pattern, Type type, Type subject)
     {
         if (type != _types.error && type != subject && _types.isOption(subject))
@@ -11400,7 +11402,7 @@ private final class TypeChecker
     }
 
     private CoveragePattern checkArmConstructor(const Pattern pattern, const ConstructorPattern constructor,
-        Type subject, BodyContext ctx, bool isTop)
+        Type subject, BodyContext ctx)
     {
         void checkArgumentsAsUnknown()
         {
@@ -11474,18 +11476,11 @@ private final class TypeChecker
                 type = instance.length > 0 ? instance[0] : _types.substitute(type, unknown);
             }
         }
-        // A member's name alone takes nothing apart, so it is `_: Type` whatever the type is. It has
-        // to be a member of the value's type, so a value that is exactly that type has no use for it.
+        // A type's name alone takes nothing apart, so it is `_: Type` whatever the type is.
         if (bare)
         {
-            if (type == subject && isTop) return CoveragePattern.init;
-            if (type == subject)
-            {
-                return reportPattern(pattern.span, "`%s` alone stands for a member of the value's type, but the value is a `%s` itself; use `_`, or a name to bind it"
-                    .format(printTypeExpr(constructor.type), _types.describe(type)));
-            }
             if (decl.isValid) _typing.patternConstructors[pattern.id] = decl;
-            return testsForMember(pattern, type, subject);
+            return checkTypedBinding(pattern, type, subject);
         }
         if (!decl.isValid || members > 0)
         {
