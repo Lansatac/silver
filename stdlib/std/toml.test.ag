@@ -17,35 +17,53 @@ def error(text: String): TomlError? => match parse(text) {
 test "basic strings and their escapes" {
     expect(value("\"hello\"") == Some("hello"))
     expect(value("\"\"") == Some(""))
-    expect(value("\"a\\\"b\\\\c\\b\\t\\n\\f\\r\\e\"") == Some("a\"b\\c\u{8}\t\n\u{c}\r\u{1b}"))
-    expect(value("\"\\x41\\u00e9\\U0001F600\"") == Some("A\u{e9}\u{1f600}"))
+    expect(value(r#""a\"b\\c\b\t\n\f\r\e""#) == Some("a\"b\\c\u{8}\t\n\u{c}\r\u{1b}"))
+    expect(value(r#""\x41\u00e9\U0001F600""#) == Some("A\u{e9}\u{1f600}"))
     expect(value("\"caf\u{e9}\"") == Some("caf\u{e9}"))
 }
 
 test "literal strings have no escapes" {
-    expect(value("'C:\\Users\\nodejs'") == Some("C:\\Users\\nodejs"))
-    expect(value("'<\\i\\c*\\s*>'") == Some("<\\i\\c*\\s*>"))
+    expect(value(r"'C:\Users\nodejs'") == Some(r"C:\Users\nodejs"))
+    expect(value(r"'<\i\c*\s*>'") == Some(r"<\i\c*\s*>"))
 }
 
 test "multi-line strings" {
-    expect(value("\"\"\"\nRoses\nViolets\"\"\"") == Some("Roses\nViolets"))
+    expect(value(r#"""
+        """
+        Roses
+        Violets"""
+        """#) == Some("Roses\nViolets"))
     expect(value("\"\"\"\r\none\r\ntwo\"\"\"") == Some("one\ntwo"))
-    expect(value("\"\"\"The quick \\\n\n   brown \\\n   fox.\"\"\"") == Some("The quick brown fox."))
-    expect(value("\"\"\"Here are two quotation marks: \"\". Simple.\"\"\"") == Some("Here are two quotation marks: \"\". Simple."))
-    expect(value("\"\"\"\"This,\" she said, \"is just a pointless statement.\"\"\"\"") == Some("\"This,\" she said, \"is just a pointless statement.\""))
-    expect(value("'''\nThe first newline is\ntrimmed in raw strings.\n'''") == Some("The first newline is\ntrimmed in raw strings.\n"))
+    expect(value(r#"""
+        """The quick \
+
+           brown \
+           fox."""
+        """#) == Some("The quick brown fox."))
+    expect(value(r#"""
+        """Here are two quotation marks: "". Simple."""
+        """#) == Some(r#"Here are two quotation marks: "". Simple."#))
+    expect(value(r#"""
+        """"This," she said, "is just a pointless statement.""""
+        """#) == Some(r#""This," she said, "is just a pointless statement.""#))
+    expect(value("""
+        '''
+        The first newline is
+        trimmed in raw strings.
+        '''
+        """) == Some("The first newline is\ntrimmed in raw strings.\n"))
     expect(value("''''That,' she said, 'is still pointless.'''''") == Some("'That,' she said, 'is still pointless.''"))
 }
 
 test "bad strings" {
-    expect(error("v = \"abc") == Some(TomlError("missing closing quote", 1, 5)))
+    expect(error(r#"v = "abc"#) == Some(TomlError("missing closing quote", 1, 5)))
     expect(error("v = \"a\nb\"") == Some(TomlError("missing closing quote", 1, 5)))
     expect(error("v = 'abc") == Some(TomlError("missing closing apostrophe", 1, 5)))
-    expect(error("v = \"a\\qb\"") == Some(TomlError("invalid escape", 1, 7)))
-    expect(error("v = \"\\ud800\"") == Some(TomlError("escape for a surrogate or past U+10FFFF, which isn't a character", 1, 6)))
-    expect(error("v = \"\\x4\"") == Some(TomlError("expected 2 hex digits", 1, 6)))
+    expect(error(r#"v = "a\qb""#) == Some(TomlError("invalid escape", 1, 7)))
+    expect(error(r#"v = "\ud800""#) == Some(TomlError("escape for a surrogate or past U+10FFFF, which isn't a character", 1, 6)))
+    expect(error(r#"v = "\x4""#) == Some(TomlError("expected 2 hex digits", 1, 6)))
     expect(error("v = \"a\u{7f}\"") == Some(TomlError("control character 127 in a string", 1, 7)))
-    expect(error("v = \"\"\"a\"\"\"\"\"\"") == Some(TomlError("too many quotes at the end of a multi-line string", 1, 9)))
+    expect(error(r#"v = """a"""""""#) == Some(TomlError("too many quotes at the end of a multi-line string", 1, 9)))
     expect(error("v = '''abc") == Some(TomlError("missing closing '''", 1, 5)))
 }
 
@@ -142,7 +160,7 @@ test "bad dates and times" {
 test "arrays" {
     expect(value("[]") == Some([]))
     expect(value("[1, 2, 3,]") == Some([1, 2, 3]))
-    expect(value("[ \"a\", 1, [true], ]") == Some(["a", 1, [true]]))
+    expect(value(r#"[ "a", 1, [true], ]"#) == Some(["a", 1, [true]]))
     expect(value("[\n  1, # one\n  2\n\n]") == Some([1, 2]))
     expect(error("v = [1 2]") == Some(TomlError("expected , or ] but found 2", 1, 8)))
     expect(error("v = [,]") == Some(TomlError("expected a value but found ,", 1, 6)))
@@ -151,25 +169,38 @@ test "arrays" {
 
 test "inline tables can span lines and end with a comma since TOML 1.1" {
     val point: [String: Toml] = ["x": 1, "y": 2]
-    expect(value("\{ x = 1, y = 2 }") == Some(point))
-    expect(value("\{\n  x = 1, # the first\n  y = 2,\n}") == Some(point))
+    expect(value(r"{ x = 1, y = 2 }") == Some(point))
+    expect(value(r"""
+        {
+          x = 1, # the first
+          y = 2,
+        }
+        """) == Some(point))
     val nested: [String: Toml] = ["a": point]
-    expect(value("\{ a.x = 1, a.y = 2 }") == Some(nested))
+    expect(value(r"{ a.x = 1, a.y = 2 }") == Some(nested))
     val empty: [String: Toml] = [:]
-    expect(value("\{}") == Some(empty))
+    expect(value(r"{}") == Some(empty))
 }
 
 test "an inline table is closed when it ends" {
     expect(error("a = \{ b = 1 }\na.c = 2") == Some(TomlError("a is an inline table, which can't be added to", 2, 1)))
     expect(error("a = \{ b = 1 }\n[a.c]") == Some(TomlError("a is an inline table, which can't be added to", 2, 2)))
-    expect(error("a = \{ b = \{ c = 1 }, b.d = 2 }") == Some(TomlError("b is an inline table, which can't be added to", 1, 22)))
-    expect(error("a = \{ b = 1, b = 2 }") == Some(TomlError("b is already defined", 1, 14)))
-    expect(error("a = \{ b = 1 c = 2 }") == Some(TomlError("expected , or \} but found c", 1, 13)))
-    expect(error("a = \{ , }") == Some(TomlError("expected a key but found ,", 1, 7)))
+    expect(error(r"a = { b = { c = 1 }, b.d = 2 }") == Some(TomlError("b is an inline table, which can't be added to", 1, 22)))
+    expect(error(r"a = { b = 1, b = 2 }") == Some(TomlError("b is already defined", 1, 14)))
+    expect(error(r"a = { b = 1 c = 2 }") == Some(TomlError(r"expected , or } but found c", 1, 13)))
+    expect(error(r"a = { , }") == Some(TomlError("expected a key but found ,", 1, 7)))
 }
 
 test "keys bare, quoted and dotted" {
-    val doc = parse("bare_key-1 = 1\n\"quoted key\" = 2\n'lit.eral' = 3\n\"\" = 4\nphysical.color = \"orange\"\nsite.\"google.com\" = true\na . b = 5")!
+    val doc = parse("""
+        bare_key-1 = 1
+        "quoted key" = 2
+        'lit.eral' = 3
+        "" = 4
+        physical.color = "orange"
+        site."google.com" = true
+        a . b = 5
+        """)!
     expect(doc["bare_key-1"] == Some(1))
     expect(doc["quoted key"] == Some(2))
     expect(doc["lit.eral"] == Some(3))
@@ -192,7 +223,17 @@ test "tables keep their keys in the order the text gives them" {
 }
 
 test "headers, and tables they make on the way" {
-    val doc = parse("top = 1\n[a.b]\nx = 1\n[a]\ny = 2\n[x]\nd.e = 1\n[x.d.f]\ng = 2")!
+    val doc = parse("""
+        top = 1
+        [a.b]
+        x = 1
+        [a]
+        y = 2
+        [x]
+        d.e = 1
+        [x.d.f]
+        g = 2
+        """)!
     expect(doc["a"]["b"]["x"].asInt() == Some(1))
     expect(doc["a"]["y"].asInt() == Some(2))
     expect(doc["x"]["d"]["e"].asInt() == Some(1))
@@ -211,12 +252,27 @@ test "dotted keys and headers can't add to each other's tables" {
     expect(error("a.b = 1\n[a]") == Some(TomlError("a is a table that dotted keys made, which a header can't define again", 2, 2)))
     expect(error("[fruit]\napple.color = 1\n[fruit.apple]") == Some(TomlError("fruit.apple is a table that dotted keys made, which a header can't define again", 3, 8)))
     expect(error("[a.b.c]\n[a]\nb.d = 1") == Some(TomlError("a.b is a table that a header made, which a dotted key can't add to", 3, 1)))
-    val doc = parse("[fruit]\napple.color = \"red\"\n[fruit.apple.texture]\nsmooth = true")!
+    val doc = parse("""
+        [fruit]
+        apple.color = "red"
+        [fruit.apple.texture]
+        smooth = true
+        """)!
     expect(doc["fruit"]["apple"]["texture"]["smooth"].asBool() == Some(true))
 }
 
 test "arrays of tables" {
-    val doc = parse("[[p]]\nname = \"Hammer\"\n[[p]]\n[[p]]\nname = \"Nail\"\n[p.extra]\nz = 3\n[[p.sub]]\nq = 1")!
+    val doc = parse("""
+        [[p]]
+        name = "Hammer"
+        [[p]]
+        [[p]]
+        name = "Nail"
+        [p.extra]
+        z = 3
+        [[p.sub]]
+        q = 1
+        """)!
     expect(length(asArray(doc["p"])!) == 3)
     expect(doc["p"][0]["name"].asString() == Some("Hammer"))
     expect(doc["p"][1].asTable()!.isEmpty())
@@ -265,11 +321,15 @@ test "nesting is limited to 512, as an error rather than a stack overflow" {
     val deepest = "[".repeat().take(512).join("") ~ "]".repeat().take(512).join("")
     _ = parse("v = " ~ deepest)?
     expect(error("v = [" ~ deepest ~ "]") == Some(TomlError("nested more than 512 deep", 1, 517)))
-    expect(error("v = " ~ "\{a = ".repeat().take(600).join("")) == Some(TomlError("nested more than 512 deep", 1, 2565)))
+    expect(error("v = " ~ r"{a = ".repeat().take(600).join("")) == Some(TomlError("nested more than 512 deep", 1, 2565)))
 }
 
 test "indexing chains through missing keys" {
-    val doc = parse("[server]\nport = 8080\nhosts = [\"a\", \"b\"]")!
+    val doc = parse("""
+        [server]
+        port = 8080
+        hosts = ["a", "b"]
+        """)!
     expect(doc["server"]["port"].asInt() == Some(8080))
     expect(doc["server"]["hosts"][1].asString() == Some("b"))
     expect(doc["server"]["hosts"][2] == None)
@@ -279,7 +339,18 @@ test "indexing chains through missing keys" {
 }
 
 test "typed accessors" {
-    val doc = parse("s = 'x'\ni = 3\nf = 2.5\nb = true\no = 1979-05-27T07:32:00Z\nl = 1979-05-27T07:32:00\nd = 1979-05-27\nt = 07:32:00\na = [1]\nn = \{}")!
+    val doc = parse(r"""
+        s = 'x'
+        i = 3
+        f = 2.5
+        b = true
+        o = 1979-05-27T07:32:00Z
+        l = 1979-05-27T07:32:00
+        d = 1979-05-27
+        t = 07:32:00
+        a = [1]
+        n = {}
+        """)!
     expect(doc["s"].asString() == Some("x"))
     expect(doc["i"].asInt() == Some(3))
     expect(doc["f"].asInt() == None)
