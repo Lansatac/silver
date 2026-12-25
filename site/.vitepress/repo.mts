@@ -62,15 +62,20 @@ function readme(heading: string): string {
     .trim()
 }
 
-/** The README's introduction, in its three parts: the paragraph, the program and what it prints. */
+/**
+ * The README's introduction, in its three parts: the paragraph, the program and what it prints. The program is
+ * examples/shapes.ag too, which the tests run, and the two have to be the same.
+ */
 function introduction(part: string): string {
   const [text, program, output] = readme('Introduction').split(/^```.*\n/m).filter((s) => s.trim() !== '')
   if (part === 'text') return text.trim()
+  for (const [shown, path] of [[program, 'examples/shapes.ag'], [output.replace(/^\$.*\n/, ''), 'examples/shapes.expected']])
+    if (shown !== read(path)) throw new Error(`The README's introduction and ${path} differ`)
   if (part === 'program') return `${fence('silver', program)}\n${fence('txt', output)}`
   throw new Error(`The README's introduction has no "${part}"`)
 }
 
-/** A program of the conformance tests, with its input and what the tests hold it to printing. */
+/** A program of examples/ or the conformance tests, with its input and what the tests hold it to printing. */
 function program(path: string): string {
   const input = path.replace(/\.ag$/, '.stdin')
   const output = path.replace(/\.ag$/, '.expected')
@@ -102,7 +107,7 @@ function declarations(path: string, starts: string[]): string {
  *
  *   <!-- readme: Status -->                       a section of README.md
  *   <!-- readme-introduction: text -->            or `program`
- *   <!-- program: conformance/tests/ufcs.ag -->   a program and what it prints
+ *   <!-- program: examples/life.ag -->            a program and what it prints
  *   <!-- tests: stdlib/std/range.test.ag          declarations of a test file, one a line
  *   test "flatten"
  *   -->

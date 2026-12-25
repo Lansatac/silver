@@ -3,7 +3,8 @@
 # Conformance runs each compiled program optimized as well; SILVER_CONFORMANCE_UNOPTIMIZED=1 skips that.
 # SILVER_CONFORMANCE_CASES="glob,glob" limits conformance to the cases whose name (or directory/name) matches.
 # Then the standard library's tests run (stdlib/tests/run.sh), unless SILVER_STDLIB_STAGE=no, and the
-# compiler written in Silver's (compiler/tests/run.sh), unless SILVER_COMPILER_STAGE=no.
+# compiler written in Silver's (compiler/tests/run.sh), unless SILVER_COMPILER_STAGE=no, and the example
+# programs (examples/run.sh), unless SILVER_EXAMPLES_STAGE=no.
 # Packages are named relative to this directory (`:sema`, not `silver:sema`): dub can resolve a
 # qualified name to another checkout of the package, such as a git worktree.
 #
@@ -59,9 +60,16 @@ if [ "$SILVER_COMPILER_STAGE" != no ]; then
     ./compiler/tests/run.sh || failed+=(compiler)
 fi
 
+# And the programs the site shows, held to the output it shows with them.
+if [ "$SILVER_EXAMPLES_STAGE" != no ]; then
+    echo "=== examples"
+    ./examples/run.sh || failed+=(examples)
+fi
+
 stages=""
 [ "$SILVER_STDLIB_STAGE" != no ] && stages=" the standard library"
 [ "$SILVER_COMPILER_STAGE" != no ] && stages="${stages:+$stages and} the compiler in Silver"
+[ "$SILVER_EXAMPLES_STAGE" != no ] && stages="${stages:+$stages and} the examples"
 echo
 if [ ${#failed[@]} -eq 0 ]; then
     echo "All $(( ${#packages[@]} + 1 )) packages passed${stages:+, and$stages}."

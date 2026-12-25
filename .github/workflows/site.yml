@@ -1,4 +1,4 @@
-# Builds the site in site/ from docs/, README.md and the tests it takes its examples from, and checks its links.
+# Builds the site in site/ from docs/, README.md, examples/ and the tests it takes examples from, and checks its links.
 # On master it's then published with GitHub Pages, which has to have "GitHub Actions" as its source in the
 # repository's settings.
 name: site
@@ -6,9 +6,9 @@ name: site
 on:
   push:
     branches: [master]
-    paths: ['docs/**', 'README.md', 'site/**', 'conformance/tests/**', 'stdlib/std/*.test.ag', '.github/workflows/site.yml']
+    paths: ['docs/**', 'README.md', 'site/**', 'examples/**', 'conformance/tests/**', 'stdlib/std/*.test.ag', '.github/workflows/site.yml']
   pull_request:
-    paths: ['docs/**', 'README.md', 'site/**', 'conformance/tests/**', 'stdlib/std/*.test.ag', '.github/workflows/site.yml']
+    paths: ['docs/**', 'README.md', 'site/**', 'examples/**', 'conformance/tests/**', 'stdlib/std/*.test.ag', '.github/workflows/site.yml']
   workflow_dispatch:
 
 concurrency:

@@ -1,0 +1,32 @@
+import std.math
+import std.string
+
+type Shape = Circle(radius: Float) | Rect(width: Float, height: Float)
+type BadInput(text: String)
+
+def number(text: String): Float ! BadInput => parseFloat(text) ?? fail BadInput(text)
+
+def parse(line: String): Shape ! BadInput {
+    val words = line.split(" ")
+    match (words[0], length(words)) {
+        ("circle", 2) => Circle(number(words[1])?)
+        ("rect", 3) => Rect(number(words[1])?, number(words[2])?)
+        _ => fail BadInput(line)
+    }
+}
+
+def area(shape: Shape) => match shape {
+    Circle(r) => pi * r * r
+    Rect(w, h) => w * h
+}
+
+def main(): Unit ! BadInput {
+    val input = ["circle 1.5", "rect 2 3", "circle 0.5", "rect 1 0.5"]
+    mutable val shapes: [Shape] = []
+    for line in input { shapes ~= [parse(line)?] }
+
+    val total = shapes.map(area).fold(0.0, (a, b) => a + b)
+    val big = shapes.filter(s => area(s) > 1.0).array()
+    print("{length(shapes)} shapes, {length(big)} bigger than 1, total area {total}")
+    print(big)
+}

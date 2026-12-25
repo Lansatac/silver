@@ -1,0 +1,21 @@
+// A range of its own: the Fibonacci numbers, which never end, each worked out when it's asked for.
+type Fibonacci(current: Int, following: Int)
+
+def next(f: Fibonacci): (Int, Fibonacci)? =>
+    (f.current, Fibonacci(f.following, f.current + f.following))
+
+conform Fibonacci: Range<Int>
+
+def main() {
+    val numbers = Fibonacci(0, 1)
+
+    print(numbers.take(10).array())
+    print(numbers.first(n => n > 1000))
+
+    val even = numbers.filter(n => n % 2 == 0).takeWhile(n => n < 4000000)
+    print("{even.count()} even ones below four million add up to {even.fold(0, (a, b) => a + b)}")
+
+    for (i, n) in numbers.enumerate().drop(20).take(3) {
+        print("number {i} is {n}")
+    }
+}

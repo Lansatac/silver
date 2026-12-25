@@ -1,0 +1,37 @@
+// Conway's Game of Life on a board without edges: only the live cells are kept.
+import std.set
+import std.string
+
+alias Cell = (Int, Int)
+
+def neighbours(cell: Cell): [Cell] {
+    val (x, y) = cell
+    (-1..2).flatMap(dx => (-1..2).map(dy => (x + dx, y + dy)))
+        .filter(other => other != cell)
+        .array()
+}
+
+def step(live: Set<Cell>): Set<Cell> {
+    val touched = live.flatMap(neighbours).groupBy(cell => cell)
+    val next = touched.filter(((cell, times)) => match length(times) {
+        3 => true
+        2 => live.contains(cell)
+        _ => false
+    })
+    set(next.map(((cell, _)) => cell))
+}
+
+def draw(live: Set<Cell>, width: Int, height: Int) {
+    for y in 0..height {
+        print((0..width).map(x => if live.contains((x, y)) => "#" else ".").join(""))
+    }
+}
+
+def main() {
+    mutable val live = set([(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)])
+    for generation in 0..5 {
+        print("generation {generation}")
+        draw(live, 5, 5)
+        live = step(live)
+    }
+}

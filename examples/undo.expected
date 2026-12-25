@@ -1,0 +1,8 @@
+Set(rice, 2): [rice: 2]
+Set(eggs, 6): [rice: 2, eggs: 6]
+Set(rice, 1): [rice: 1, eggs: 6]
+Remove(eggs): [rice: 1]
+Undo: [rice: 1, eggs: 6]
+Undo: [rice: 2, eggs: 6]
+Undo: [rice: 2]
+Undo: [:]

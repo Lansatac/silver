@@ -1,0 +1,84 @@
+// Works out arithmetic by building a tree of the expression and walking it.
+import std.char
+import std.string
+
+type Expr =
+    Number(value: Float)
+    | Add(left: Expr, right: Expr)
+    | Subtract(left: Expr, right: Expr)
+    | Multiply(left: Expr, right: Expr)
+    | Divide(left: Expr, right: Expr)
+
+type SyntaxError(message: String)
+type DivideByZero
+
+// Each parser takes the text that's left, and gives what it read and the text after it.
+def number(text: String): (Expr, String) ! SyntaxError {
+    val (digits, rest) = text.trimStart().splitWhile(c => isDigit(c) || c == '.')
+    val value = parseFloat(digits) ?? fail SyntaxError("expected a number at `{text.trim()}`")
+    (Number(value), rest)
+}
+
+def factor(text: String): (Expr, String) ! SyntaxError {
+    val inside = text.trimStart().stripPrefix("(") ?? return number(text)
+    val (expr, rest) = sum(inside)?
+    val after = rest.trimStart().stripPrefix(")") ?? fail SyntaxError("expected `)`")
+    (expr, after)
+}
+
+// Reads operands with any of `operators` between them, which group to the left.
+def chain(
+    text: String,
+    operand: (String) -> (Expr, String) ! SyntaxError,
+    operators: [Char: (Expr, Expr) -> Expr]
+): (Expr, String) ! SyntaxError {
+    mutable val (left, rest) = operand(text)?
+    while next(rest.trimStart()) is Some((symbol, after)) && operators[symbol] is Some(build) {
+        val (right, remaining) = operand(after)?
+        left = build(left, right)
+        rest = remaining
+    }
+    (left, rest)
+}
+
+def product(text: String): (Expr, String) ! SyntaxError =>
+    chain(text, factor, ['*': (a, b) => Multiply(a, b), '/': (a, b) => Divide(a, b)])
+
+def sum(text: String): (Expr, String) ! SyntaxError =>
+    chain(text, product, ['+': (a, b) => Add(a, b), '-': (a, b) => Subtract(a, b)])
+
+def parse(text: String): Expr ! SyntaxError {
+    val (expr, rest) = sum(text)?
+    if rest.trim() != "" { fail SyntaxError("unexpected `{rest.trim()}`") }
+    expr
+}
+
+def evaluate(expr: Expr): Float ! DivideByZero => match expr {
+    Number(value) => value
+    Add(a, b) => evaluate(a)? + evaluate(b)?
+    Subtract(a, b) => evaluate(a)? - evaluate(b)?
+    Multiply(a, b) => evaluate(a)? * evaluate(b)?
+    Divide(a, b) => {
+        val divisor = evaluate(b)?
+        if divisor == 0.0 { fail DivideByZero }
+        evaluate(a)? / divisor
+    }
+}
+
+def calculate(text: String): Float ! SyntaxError | DivideByZero => evaluate(parse(text)?)?
+
+def main() {
+    for text in ["1 + 2 * 3", "(1 + 2) * 3", "10 / 4 - 1", "2 * (3 + 4", "1 / (2 - 2)", "7 & 3"] {
+        val answer = match calculate(text) {
+            Ok(value) => "{value}"
+            Error(SyntaxError(message)) => message
+            Error(DivideByZero) => "can't divide by zero"
+        }
+        print("{text} = {answer}")
+    }
+}
+
+test "operators of one kind group to the left" {
+    expect(calculate("10 - 3 - 2") == 5.0)
+    expect(calculate("12 / 3 / 2") == 2.0)
+}

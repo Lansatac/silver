@@ -1,0 +1,57 @@
+// Finds the shortest way through a maze with a breadth-first search.
+import std.set
+import std.string
+
+alias Place = (Int, Int)
+
+type Missing(mark: Char)
+type NoWay
+
+def find(maze: [[Char]], mark: Char): Place ! Missing {
+    for (y, row) in maze.enumerate() {
+        if val x = row.indexOf(mark) { return (x, y) }
+    }
+    fail Missing(mark)
+}
+
+def neighbours((x, y): Place): [Place] => [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+
+// The places from `start` to `end`. The maze has a wall all the way round, so no step leaves it.
+def path(maze: [[Char]], start: Place, end: Place): [Place] ! NoWay {
+    mutable val seen = set([start])
+    mutable val paths = [[start]]
+    while !paths.isEmpty() {
+        mutable val longer: [[Place]] = []
+        for path in paths {
+            val here = path.last()!
+            if here == end { return path }
+            for (x, y) in neighbours(here) {
+                if maze[y][x] != '#' && !seen.contains((x, y)) {
+                    seen&.add((x, y))
+                    longer ~= [path ~ [(x, y)]]
+                }
+            }
+        }
+        paths = longer
+    }
+    fail NoWay
+}
+
+def main(): Unit ! Missing | NoWay {
+    val maze = """
+        ###########
+        #A  #     #
+        # # # ### #
+        # #   #   #
+        # ##### ###
+        #   #    B#
+        ###########
+        """.lines().map(line => line.array()).array()
+
+    val route = path(maze, find(maze, 'A')?, find(maze, 'B')?)?
+    print("{length(route) - 1} steps")
+
+    mutable val drawn = maze
+    for (x, y) in route.drop(1).take(length(route) - 2) { drawn[y][x] = '.' }
+    for row in drawn { print(row.map(c => String(c)).join("")) }
+}

@@ -2,7 +2,8 @@
 # Conformance runs each compiled program optimized as well; SILVER_CONFORMANCE_UNOPTIMIZED=1 skips that.
 # $env:SILVER_CONFORMANCE_CASES = "glob,glob" limits conformance to the cases whose name (or directory/name) matches.
 # Then the standard library's tests run (stdlib\tests\run.ps1), unless $env:SILVER_STDLIB_STAGE = "no", and
-# the compiler written in Silver's (compiler\tests\run.ps1), unless $env:SILVER_COMPILER_STAGE = "no".
+# the compiler written in Silver's (compiler\tests\run.ps1), unless $env:SILVER_COMPILER_STAGE = "no", and
+# the example programs (examples\run.ps1), unless $env:SILVER_EXAMPLES_STAGE = "no".
 # Packages are named relative to this directory (`:sema`, not `silver:sema`): dub can resolve a
 # qualified name to another checkout of the package, such as a git worktree.
 #
@@ -56,6 +57,13 @@ try
         & (Join-Path $PSScriptRoot 'compiler\tests\run.ps1')
         if ($LASTEXITCODE -ne 0) { $failed += 'compiler' }
     }
+    # And the programs the site shows, held to the output it shows with them.
+    if ($env:SILVER_EXAMPLES_STAGE -ne 'no')
+    {
+        Write-Host "=== examples"
+        & (Join-Path $PSScriptRoot 'examples\run.ps1')
+        if ($LASTEXITCODE -ne 0) { $failed += 'examples' }
+    }
 }
 finally
 {
@@ -65,6 +73,7 @@ finally
 $stages = @()
 if ($env:SILVER_STDLIB_STAGE -ne 'no') { $stages += 'the standard library' }
 if ($env:SILVER_COMPILER_STAGE -ne 'no') { $stages += 'the compiler in Silver' }
+if ($env:SILVER_EXAMPLES_STAGE -ne 'no') { $stages += 'the examples' }
 Write-Host
 if ($failed.Count -eq 0)
 {

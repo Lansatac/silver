@@ -1,0 +1,24 @@
+// Keeps every earlier version of some data, to step back to. Values never change behind a name that holds
+// them, so a version is kept by naming it: nothing is copied by hand, and nothing can spoil it later.
+type Command = Set(name: String, amount: Int) | Remove(name: String) | Undo
+
+type Pantry(amounts: [String: Int], earlier: Pantry?)
+
+def apply(pantry: Pantry, command: Command): Pantry => match command {
+    Set(name, amount) => {
+        mutable val amounts = pantry.amounts
+        amounts[name] = amount
+        Pantry(amounts, pantry)
+    }
+    Remove(name) => Pantry(pantry.amounts.remove(name), pantry)
+    Undo => pantry.earlier ?? pantry
+}
+
+def main() {
+    val commands = [Set("rice", 2), Set("eggs", 6), Set("rice", 1), Remove("eggs"), Undo, Undo, Undo, Undo]
+    mutable val pantry = Pantry([:], None)
+    for command in commands {
+        pantry = pantry.apply(command)
+        print("{command}: {pantry.amounts}")
+    }
+}
