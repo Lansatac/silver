@@ -5,13 +5,13 @@
 # LLVM's versions from the same Dockerfile.
 name: test
 
-# A change that touches only the documentation doesn't run it: nothing built or tested reads docs/.
+# A change that touches only the documentation or the site doesn't run it: nothing built or tested reads them.
 on:
   push:
     branches: [master]
-    paths-ignore: ['docs/**', 'README.md']
+    paths-ignore: ['docs/**', 'README.md', 'site/**', '.github/workflows/site.yml']
   pull_request:
-    paths-ignore: ['docs/**', 'README.md']
+    paths-ignore: ['docs/**', 'README.md', 'site/**', '.github/workflows/site.yml']
   workflow_dispatch:
 
 concurrency:
