@@ -8841,6 +8841,7 @@ private final class TypeChecker
                 if (checked[i]) continue;
                 auto reported = _collector.diagnostics.length;
                 auto fit = typed[i] != Type.init ? coerced(arg, typed[i], paramTypes[i], ctx.site)
+                    : bareError(arg, signature.params[i], paramTypes[i], bound, ctx) ? Fitted(_types.error)
                     : decidedBefore(i, args, signature.params, typed, bound, params, binding.fromValues,
                         binding.fromExpected, expected, paramTypes[i], ctx)
                         ? Fitted(_types.error)
@@ -8878,6 +8879,22 @@ private final class TypeChecker
         if (sum) _typing.constructedMembers[expr.id] = _types.substitute(g.member, bound);
         // With its error not known, a `T ! E` can turn out to be a plain `T`.
         return _types.unsettled(_types.substitute(signature.ret, bound));
+    }
+
+    /// Whether `arg`, passed for a parameter of type `declared` whose error `bound` has as a `Never`,
+    /// doesn't fit `type`, what that became, and is a bare `Error(e)` or holds one, so that it's the
+    /// call that doesn't say what the error is. It's then reported as it would be by itself.
+    private bool bareError(const Expr arg, Type declared, Type type, const Substitution bound, BodyContext ctx)
+    {
+        if (_trials > 0 || !arg.id.isValid || hasOwnType(arg) || isLambda(arg)) return false;
+        if (!bound.byKeyValue.any!(p => p.value == _types.never && _types.isErrorParameter(declared, p.key))) return false;
+        if (!tried(Asked(arg.id, type, false), ctx, () => checkArgument(arg, type, ctx)).failed) return false;
+        auto itself = triedAlone(arg, ctx);
+        if (!itself.failed && !_types.isFailure(itself.fitted.type)) return false;
+        auto reported = _collector.diagnostics.length;
+        auto own = synthesize(arg, ctx);
+        if (_collector.diagnostics.length == reported) _declarer.requireTyped(own, arg.span);
+        return _collector.diagnostics.length > reported;
     }
 
     /// Whether `arg`, a lambda passed for a parameter of type `declared` and checked against `type`,
