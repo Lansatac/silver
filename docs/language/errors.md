@@ -212,7 +212,7 @@ It's how a caller says that a failure here would be a bug in their own code. So 
 
 ### What's expected of the operand
 
-Where a type `X` is expected of `x!`, `x?` or `x catch { ... }`, `x` is typed toward `X ! E`, or `X?` for `?` in a function returning an option. For `?`, `E` is the error the function returns. For `!` and `catch` any error will do, so `E` isn't known, and for `!` `x` may be an option as well. Where what's expected is itself a `T ! E`, as it is of the last expression of a function that can fail, `X` is its `T`, since the value is what's promoted. This only binds type arguments, as an expected type does elsewhere; it never chooses between overloads, and `x` isn't converted to it. It reaches through `if`, `match` and a block's value, and through another `!` or `?`:
+Where a type `X` is expected of `x!`, `x?` or `x catch { ... }`, `x` is typed toward `X ! E`, or `X?` for `?` in a function returning an option. For `?`, `E` is the error the function returns. For `!` and `catch` any error will do, so `E` isn't known, and for `!` `x` may be an option as well. Where what's expected is itself a `T ! E`, as it is of the last expression of a function that can fail, `X` is its `T`, since the value is what's promoted. The value lands where it's expected as a plain call's does, so one that becomes an option or a member of a sum there is typed toward what it is in it. This only binds type arguments, as an expected type does elsewhere; it never chooses between overloads, and `x` isn't converted to it. It reaches through `if`, `match` and a block's value, and through another `!` or `?`:
 
 ```silver
 def mk<T>(): T ! Oops => ...
@@ -222,6 +222,8 @@ def none<T>(): T => ...
 val y: Int = none()!                                      // error: T could be Int? or Int ! E
 val z: Int = none()?                                      // none<Int ! Oops>, in a function returning Int ! Oops
 def last(): Int ! Oops => mk()?                           // mk<Int>
+def list<T>(): [T] ! Oops => ...
+def maybeLast(): [Int]? ! Oops => list()?                 // list<Int>, and the value becomes an option
 def other(): Int ! Odd => mk() catch { _ => fail Odd }    // mk<Int>
 ```
 

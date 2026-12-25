@@ -1,0 +1,37 @@
+// What's expected of the value that `!`, `?` or `catch` takes from a call says what the call's type arguments
+// are as it would for a plain call there, also where the value becomes an option or a member of a sum.
+type Bad(n: Int)
+type Holds = :Int | :String | :[Int]
+
+def list<T>(n: Int): [T] ! Bad => if n == 1 => fail Bad(1) else []
+def maybe<T>(n: Int): [T]? => if n == 1 => None else []
+def mk<T>(n: Int, x: T): T ! Bad => if n == 1 => fail Bad(1) else x
+
+def passed(n: Int): [Int]? ! Bad => list(n)?
+def caught(n: Int): [Int]? => list(n) catch { _ => None }
+def branch(n: Int): [Int]? ! Bad => if n == 3 => None else list(n)?
+def member(n: Int): Holds ! Bad => list(n)?
+def small(n: Int): Int8? ! Bad => mk(n, 5)?
+// `x` becomes the value of the outer option, and a `None` with no type of its own is the outer one.
+def nested(n: Int, x: Int?): (Int?)? ! Bad => mk(n, x)?
+def bare(n: Int): (Int?)? ! Bad => mk(n, None)?
+
+def listed(n: Int): [Int]? => list(n)!
+def there(n: Int): [Int]? => { maybe(n)! }
+def held(n: Int): Holds => list(n)!
+
+def main() {
+    for n in [1, 2, 3] {
+        print(passed(n))
+        print(caught(n))
+        print(branch(n))
+        print(member(n))
+        print(small(n))
+        print(nested(n, 3))
+        print(nested(n, None))
+        print(bare(n))
+    }
+    print(listed(2))
+    print(there(2))
+    print(held(2))
+}

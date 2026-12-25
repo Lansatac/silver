@@ -7946,13 +7946,24 @@ private final class TypeChecker
 
     /// Binds from where a use's result is expected to land: a result that is only a type parameter
     /// takes it whole, any other result binds inside an option or error union it can't be itself,
-    /// and at the member of a sum that the result names.
-    private void bindExpected(Type result, Type expected, const(TypeParam)[] params, ref Substitution bound)
+    /// and at the member of a sum that the result names. With `toward`, the value is taken out of
+    /// both (`BodyContext.toward`) and lands as any other does.
+    private void bindExpected(Type result, Type expected, const(TypeParam)[] params, ref Substitution bound, bool toward = false)
     {
         if (expected == Type.init || expected == _types.error && _trials == 0) return;
         // What `!` unwraps, when the result isn't something it can unwrap.
         auto unwrapped = _types.isErrorUnion(expected) && _types.errorOf(expected) == _types.error;
         if (unwrapped && !_types.isOption(result) && !_types.isErrorUnion(result)) return;
+        auto payload = toward ? payloadOf(expected) : Type.init;
+        // Under another `!`, what `!` takes out is an option or error union too, and not known to be either.
+        auto known = payload != Type.init && !(_types.isErrorUnion(payload) && _types.errorOf(payload) == _types.error);
+        if (known && payloadOf(result) != Type.init)
+        {
+            bindExpected(payloadOf(result), payload, params, bound);
+            if (_types.isErrorUnion(result) && _types.isErrorUnion(expected))
+                bindParams(_types.errorOf(result), _types.errorOf(expected), params, bound);
+            return;
+        }
         auto bare = _types.isParameter(result);
         if (!bare && _types.isOption(expected) && !_types.isOption(result)) expected = _types.optionInner(expected);
         if (!bare && _types.isErrorUnion(expected) && !_types.isErrorUnion(result)) expected = _types.successOf(expected);
@@ -7972,6 +7983,12 @@ private final class TypeChecker
             if (alike.length == 1) expected = alike[0];
         }
         bindParams(result, expected, params, bound);
+    }
+
+    /// What an option or error union holds, or `Type.init` for any other type.
+    private Type payloadOf(Type type)
+    {
+        return _types.isOption(type) ? _types.optionInner(type) : _types.isErrorUnion(type) ? _types.successOf(type) : Type.init;
     }
 
     private bool isBound(Type declared, const(TypeParam)[] params, const Substitution bound)
@@ -8536,8 +8553,14 @@ private final class TypeChecker
         {
             if (expected == Type.init || _types.mentionsError(expected) || !_types.mentionsParameter(result, param.id)) return true;
             auto whole = cast(Substitution) chosen.dup;
-            bindExpected(result, expected, params, whole);
-            return !isBound(result, params, whole) || isAssignable(_types.substitute(result, whole), expected);
+            bindExpected(result, expected, params, whole, ctx.toward);
+            if (!isBound(result, params, whole)) return true;
+            auto lands = _types.substitute(result, whole);
+            auto unwraps = ctx.toward && (_types.isOption(lands) && _types.isOption(expected)
+                || _types.isErrorUnion(lands) && _types.isErrorUnion(expected));
+            if (!unwraps) return isAssignable(lands, expected);
+            return isAssignable(payloadOf(lands), payloadOf(expected))
+                && (_types.isOption(lands) || errorFits(_types.errorOf(lands), _types.errorOf(expected)));
         }
 
         // Whether `candidate` can be `param`: the result then fits what's expected, every part
@@ -8700,7 +8723,7 @@ private final class TypeChecker
             auto lands = plain ? _types.successOf(result) : result;
             if (expected == Type.init || !_types.mentionsParameter(lands, param.id)) return null;
             Substitution only;
-            bindExpected(lands, expected, (&param)[0 .. 1], only);
+            bindExpected(lands, expected, (&param)[0 .. 1], only, ctx.toward);
             auto whole = param.id in only;
             if (whole is null) return null;
             // A result that isn't converted has to be the whole of it.
