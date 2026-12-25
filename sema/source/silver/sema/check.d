@@ -2305,7 +2305,7 @@ private final class TypeChecker
             foreach (none; inferred.nones)
             {
                 _collector.reportError(DiagnosticCode.InvalidPropagation, none,
-                    "`?` would return `None`, but this function returns `%s`, so it needs a reason; write `?? { return Error(...) }`"
+                    "`?` would return `None`, but this function returns `%s`, so it needs a reason; write `?? fail ...`"
                         .format(_types.describe(floored.written)));
                 failed = true;
             }
@@ -4779,7 +4779,7 @@ private final class TypeChecker
         else if (checked && _types.isErrorUnion(returnType))
         {
             _collector.reportError(DiagnosticCode.InvalidPropagation, span,
-                "`?` would return `None`, but this function returns `%s`, so it needs a reason; write `?? { return Error(...) }`"
+                "`?` would return `None`, but this function returns `%s`, so it needs a reason; write `?? fail ...`"
                     .format(_types.describe(returnType)));
         }
         else if (checked && !_types.isOption(returnType))

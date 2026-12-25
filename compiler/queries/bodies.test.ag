@@ -819,7 +819,7 @@ test "x! and x? need an option, and x? a function that returns one" {
         """)
     expect(found == ["14: `!` needs an option or an error union, got `Int`", "15: `?` needs an option or an error union, got `Int`",
         "16: `?` returns `None` when there's no value, but this function returns `Int`; it could return `Int?`",
-        "17: `?` would return `None`, but this function returns `Int ! Oops`, so it needs a reason; write `?? \{ return Error(...) }`",
+        "17: `?` would return `None`, but this function returns `Int ! Oops`, so it needs a reason; write `?? fail ...`",
         "18: `?` returns `None` when there's no value, but this function returns `Unit`; it could return `Unit?`",
         "20: `?` returns `None` when there's no value, but this function returns `Int`; it could return `Int?`",
         "23: Type `Int` is not assignable to type `String`",
@@ -1266,7 +1266,7 @@ test "parts whose shared type a later layer's expected type could give aren't re
         def parse(s: String): J ! String => parse(s)
         def a1(): Bool => id(big()) == 12157665459056928801
         def a2(): [UInt64]? => Some([18446744073709551615])
-        def a3(): Bool => parse("x") == Ok([[1, 2], "a,b", []])
+        def a3(): Bool => parse("x")! == [[1, 2], "a,b", []]
         def a4(n: Int): [W]? => Some([n, "s"])
         def a5(n: Int): [W] => id([n, "s"])
         def a6(c: Bool, n: Int): W? => Some(if c => n else "s")

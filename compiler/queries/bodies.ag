@@ -14,8 +14,8 @@
 // reruns the bodies that use what it declares.
 //
 // What this layer doesn't type yet (calls of generic or overloaded functions, method calls but one
-// through `?.` of the only function of its name, operator functions, `Ok`, `Error`, `??`, `!`, `?` and
-// `?.` on an error union, `~`, patterns, lambdas without written types) has the
+// through `?.` of the only function of its name, operator functions, `Ok`, `Error`, `??`, `!`, `?`,
+// `catch` and `?.` on an error union, `~`, patterns, lambdas without written types) has the
 // unknown type, which fits everything and is never reported again, so a later layer's error is never
 // reported as another here. What such a call or form is given is checked against the unknown type,
 // which asks nothing of it: `None` and `[]` there are left for that layer to type.
@@ -2746,7 +2746,7 @@ private def returnsNone<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
         }
         AUnion => {
             cx.problem(&c, InvalidPropagation, "`?` would return `None`, but this function returns `{db&.typeTextIn(cx.file, result)}`, " ~
-                "so it needs a reason; write `?? \{ return Error(...) }`", n)
+                "so it needs a reason; write `?? fail ...`", n)
         }
         _ => ()
     }
