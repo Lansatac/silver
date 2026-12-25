@@ -1,0 +1,12 @@
+true
+false
+true
+false
+[Some(Bad(1)), Some(Bad(2))]
+Some(Bad(1))
+[Some(1), Some(1)]
+Some(1)
+[[Some(1)], [Some(1)]]
+false
+[1.0, 2.5]
+false

@@ -1,0 +1,34 @@
+// A call whose type comes from a lambda's body doesn't take a type it can't be, so a value beside one
+// that gives an option is wrapped to meet it.
+type Bad(n: Int)
+
+def attempt<T>(work: () -> T): T? => work()
+def through<T, U>(x: T, work: (T) -> U): U? => work(x)
+def same<T>(work: () -> T): T => work()
+def choose<T>(a: T, b: T): T => a
+def pair<T>(a: T, b: T): [T] => [a, b]
+
+def main() {
+    val bad = Bad(1)
+    val n = 1
+    val x = 2.5
+
+    print(attempt(() => bad) == bad)
+    print(Bad(2) == attempt(() => bad))
+    print(through(n, m => Bad(m)) == Bad(1))
+    print(attempt(() => n) != n)
+
+    val beside = [attempt(() => bad), Bad(2)]
+    print(beside)
+    print(choose(bad, attempt(() => Bad(3))))
+    print(pair(attempt(() => n), n))
+    val either = if n == 1 => attempt(() => n) else n
+    print(either)
+    val nested = [[attempt(() => n)], [n]]
+    print(nested)
+
+    // One it can be, it takes, and what's in the lambda with it.
+    print(same(() => 1) == x)
+    print([same(() => 1), x])
+    print(attempt(() => 1) == Some(x))
+}

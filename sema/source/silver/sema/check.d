@@ -8392,7 +8392,7 @@ private final class TypeChecker
             auto arg = args[i];
             auto type = _types.substitute(signature.params[i], chosen);
             auto whole = isBound(signature.params[i], params, chosen);
-            if (b.offered(i) || byBody[i] && group < 3) return true;
+            if (b.offered(i)) return true;
             auto inside = ctx;
             if (b.returns) inside.returnType = type;
             if (b.typed[i] != Type.init)
@@ -8441,11 +8441,14 @@ private final class TypeChecker
             auto found = itself[i];
             if (!b.returns && found != Type.init && gives(found) && (found == type || fallsBack(arg) && isAssignable(found, type)))
                 return true;
-            auto test = unlooked(i)
+            // A part whose type comes from a lambda's body is a candidate of group 3, and before that
+            // isn't looked in.
+            auto inTrial = unlooked(i) || byBody[i] && group < 3;
+            auto test = inTrial
                 ? tried(Asked(arg.id, type, true), inside, () => asTrial(() => checkArgument(arg, type, inside)))
                 : tried(Asked(arg.id, type, trial), inside, () => checkArgument(arg, type, inside));
             // Where a trial left its type to a lambda, what it is by itself says whether it fits.
-            if (!b.returns && !test.failed && (trial || unlooked(i)) && _types.mentionsError(test.fitted.type))
+            if (!b.returns && !test.failed && (trial || inTrial) && _types.mentionsError(test.fitted.type))
             {
                 found = aloneAt(i);
                 return !gives(found) || isAssignable(found, type);
