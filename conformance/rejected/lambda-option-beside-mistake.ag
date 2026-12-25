@@ -1,0 +1,16 @@
+// A mistake in the work of a call that gives an option is all that's reported, when a value beside the call
+// would be made an option to meet it.
+type Bad(n: Int)
+
+def f(n: Int): Int ! Bad => if n < 0 => fail Bad(n) else n
+def failing<T, E>(work: () -> T ! E): E? {
+    _ = work() catch { e => return Some(e) }
+    None
+}
+def first<T>(work: () -> T): T? => work()
+
+def main() {
+    val n = 1
+    print(failing(() => f("one")?) == Bad(1))
+    print(first(() => n + "one") == n)
+}
