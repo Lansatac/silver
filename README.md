@@ -66,7 +66,7 @@ Silver is young. The language may still change in ways that break existing progr
 Download the archive for your platform from the [latest release](https://github.com/Lansatac/silver/releases/latest). Unpack it and put the directory on your `PATH`.
 
 - **Windows:** the archive includes the clang and lld-link that compiled programs need.
-- **Linux:** install clang and the C development files yourself (on Debian or Ubuntu, `clang` and `build-essential`).
+- **Linux:** it runs on Ubuntu 22.04 or later, or another Linux with glibc 2.35 or later. Compiled programs need clang 16 or later and the C development files, which you install yourself (on Debian or Ubuntu, `clang` and `build-essential`; Ubuntu 22.04's own clang is too old).
 
 Here's a program to try it out with:
 
