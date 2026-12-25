@@ -145,6 +145,13 @@ val n: Int ! Bad = attempt(() => fail Bad)   // T is Int, from what's expected
 attempt(() => fail Bad)                      // error: nothing says what T is
 ```
 
+One that returns only a bare `None`, `[]` or `[:]` doesn't say what `T` is either, and it can't fail, so `E` is [`Never`](#an-error-type-nothing-decides) when nothing else says:
+
+```silver
+val xs: [Int] = attempt(() => [])            // T is [Int], from what's expected
+attempt(() => [])                            // error: nothing says what the [] is
+```
+
 [Overload choice](functions.md#overloading) finds each candidate's type parameters in this same way, as a trial that records nothing, so the function chosen is bound as the call then binds it.
 
 Once the parameters are known, every argument is checked against its parameter type with the ordinary [fit](types.md#what-fits), so literals adapt and values promote there, and only there:

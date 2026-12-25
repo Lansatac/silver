@@ -1,0 +1,30 @@
+// A lambda whose result has a type only where it lands doesn't fail, whatever the order the type
+// parameters are declared in, and one that also fails says with what.
+type Bad
+def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def swapped<E, T>(work: () -> T ! E): T ! E => work()
+def orElse<T, E>(work: () -> T ! E, other: T): T => work() ?? other
+def two<T, E>(a: () -> T ! E, b: () -> T ! E): T ! E { _ = a()?; b() }
+def listed<T, E>(a: () -> T ! E | Bad): T ! E | Bad => a()
+def main() {
+    val a: [Int?] = attempt(() => [None])
+    print(a)
+    val b: [Int?] = swapped(() => [None])
+    print(b)
+    val c: ([Int], Int?) = attempt(() => ([], None))
+    print(c)
+    val d: [Int] = swapped(() => [])
+    print(d)
+    print(orElse(() => { if 1 < 2 { fail Bad }; [] }, [1]))
+    val e = two(() => { if 1 > 2 { fail Bad }; [] }, () => [1])
+    val e2: [Int] ! Bad = e
+    print(e2)
+    print(two(() => None, () => 1))
+    print(two(() => 1, () => None))
+    print(two(() => [], () => [1]))
+    print(two(() => [], () => { if 1 < 2 { fail Bad }; [1] }))
+    val l: [Int] ! Bad = listed(() => [])
+    print(l)
+    val m: [Int] ! Bad = attempt(() => [])
+    print(m)
+}
