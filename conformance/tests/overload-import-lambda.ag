@@ -1,0 +1,34 @@
+// An argument whose type a lambda's body decides is typed by itself where more than one function fits, the imported ones
+// counted, so a module's own function takes only what it's for (docs/language/functions.md, "Overloading").
+import overloading_support.nearer
+
+type File(name: String)
+
+// Beside `lang`'s `print<T>(value: T)`.
+def print(f: File): Unit => print("file {f.name}")
+// Beside the imported `wide([Int])`.
+def wide(xs: [UInt8]): String => "own wide([UInt8])"
+
+def apply<T, U>(x: T, f: (T) -> U): U => f(x)
+def mp<T, U>(xs: [T], f: (T) -> U): [U] {
+    mutable val made: [U] = []
+    for x in xs { made ~= [f(x)] }
+    made
+}
+
+def main(): Unit {
+    print(apply(4, n => n * 2))
+    print(apply("a", s => File(s)))
+    apply(5, n => n * 2).print()
+    apply("b", s => File(s)).print()
+
+    print(mp([1, 2], x => x + 1).wide())
+    print(mp([1, 2], x => UInt8(x)).wide())
+
+    // Nested defs are the only functions of their name a call considers, so nothing else is counted.
+    def exact(xs: [UInt8]): String => "nested exact([UInt8])"
+    print(exact(mp([1, 2], x => 1)))
+    def alike(xs: [UInt8]): String => "nested alike([UInt8])"
+    def alike(x: String): String => "nested alike(String)"
+    print(alike(mp([1, 2], x => 1)))
+}

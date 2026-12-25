@@ -1,0 +1,9 @@
+// The sum would take the literal as its `Int8`, but the sum could be a `String`, so it goes where no `Float` is wanted.
+type Sum = :Int8 | :String
+
+def w(x: Sum): String => "Sum"
+def w(x: Float): String => "Float"
+
+def main(): Unit {
+    print(w(1))
+}

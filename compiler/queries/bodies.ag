@@ -2718,7 +2718,8 @@ private def returnsNone<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
 }
 
 // `x?.f`, and `x?.f(args)`, node `n`: what the field or call gives on `x`'s value, as an option unless it
-// is one. One that gives `Unit` drops only whether it ran where its value is dropped, so it's used.
+// is one. One that gives `Unit`, or can't finish, drops only whether it ran where its value is dropped, so
+// it's used.
 private def checkSafe<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
     val callee = safeCallee(cx.t, n)
     val member = callee ?? n
@@ -2741,7 +2742,7 @@ private def checkSafe<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
         OptionOf(_) | UnresolvedType => gives
         _ => db.tables&.typeNumber(OptionOf(gives))
     }
-    if gives == cx.unit && want == Dropped {
+    if (gives == cx.unit || gives == cx.never) && want == Dropped {
         c.types[n.n] = own
         return cx.unit
     }

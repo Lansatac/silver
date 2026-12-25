@@ -2508,8 +2508,9 @@ private final class Generator
                 break;
         }
 
-        // `()` has one value, so comparing two is a constant.
-        if (operandType == types.unit) return arguments.then(Fragment.constant(prim.op == PrimOp.Equal ? "true" : "false"));
+        // `()` has one value, so comparing two is a constant. A `Never`, which `None` can be an option of,
+        // has none, so two are never compared.
+        if (operandType == types.unit || operandType == types.never) return arguments.then(Fragment.constant(prim.op == PrimOp.Equal ? "true" : "false"));
         if (types.isFunction(operandType) || operandType in _program.cellContents || operandType in _program.nativeTypes)
         {
             assert(prim.op == PrimOp.Equal || prim.op == PrimOp.NotEqual,

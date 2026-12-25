@@ -1,0 +1,21 @@
+// A lambda fits only a function parameter that takes as many parameters as it does, so a function taking an array or
+// another generic type isn't one its call could mean.
+type Box<T>(value: T)
+
+def on(f: (Int) -> Int): String => "function {f(1)}"
+def on<T>(xs: [T]): String => "array"
+def make(f: () -> Int): String => "function {f()}"
+def make<T>(b: Box<T>): String => "box"
+def each<T>(f: (T) -> T, x: T): String => "function {f(x)}"
+def each<T>(xs: [T], x: T): String => "array"
+def pair(f: (Int) -> Int): String => "function {f(1)}"
+def pair<T>(p: (T, Int)): String => "tuple"
+
+def main(): Unit {
+    print(on(x => x + 1))
+    print(on([1]))
+    print(make(() => 3))
+    print(make(Box(1)))
+    print(each(x => x, 4))
+    print(pair(x => x))
+}

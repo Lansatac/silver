@@ -1,0 +1,7 @@
+// Each function takes as it is the argument the other promotes, so neither beats the other.
+def s(x: Int, y: Int?): String => "Int, Int?"
+def s(x: Int?, y: Int): String => "Int?, Int"
+
+def main(): Unit {
+    print(s(1, 2))
+}

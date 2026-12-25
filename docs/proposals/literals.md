@@ -64,7 +64,7 @@ mutable val seen = set<String>()                             // the type is writ
 
 Where a product with two or more fields is expected, a tuple literal with as many parts builds it. Each part is checked against its field, as a constructor's argument is, so `(1, 2)` against `Point` means `Point(1, 2)`.
 
-- It's one [step](../language/types.md#steps), as any literal taking a type other than its default is. So with `norm(p: Point)` and `norm(t: (Int, Int))`, `norm((1, 2))` calls the second, and with `f(p: Point)` and `f(s: Size)`, `f((1, 2))` is an error that names both.
+- It's a [promotion](../language/types.md#promotion), as any literal taking a type other than its default is. So with `norm(p: Point)` and `norm(t: (Int, Int))`, `norm((1, 2))` calls the second, and with `f(p: Point)` and `f(s: Size)`, `f((1, 2))` is an error that names both.
 - With nothing expected the literal is a tuple, as now.
 - It promotes on through options, error unions and sums as a constructor's value does: `val p: Point? = (1, 2)`. Against a sum, each product member it could build is a candidate, chosen as [overloaded functions](../language/functions.md#overloading) taking each would be.
 - Parts nest: `val l: Line = ((0, 0), (10, 10))`.
@@ -108,7 +108,7 @@ tags&.union(["red", "orange"])              // the parameter is a Set<String>
 val warm = tags & ["red", "orange"]         // opAnd's second parameter is a Set<String>
 ```
 
-- It's one step, so with `f(xs: [Int])` and `f(s: Set<Int>)`, `f([1, 2])` calls the first.
+- It's a promotion, so with `f(xs: [Int])` and `f(s: Set<Int>)`, `f([1, 2])` calls the first.
 - With nothing expected the literal is an array or a dictionary, as now. `val s = [1, 2, 3]` is an `[Int]`, and `set([1, 2, 3])` is still how a set is made without writing its type.
 - A type has [one conformance](../language/interfaces.md#one-conformance-for-a-type-and-an-interface) to each interface, so the expected type alone says what the elements are.
 - `FromPairs` takes pairs and not a dictionary, so a type that keeps repeated keys or its own order sees what was written.

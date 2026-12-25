@@ -1,5 +1,5 @@
 // A function over a sum, beside the imported functions of the same name for its members: a call
-// with a member reaches the member's, which takes it in fewer steps.
+// with a member reaches the member's, which takes it as it is.
 
 import overloading_sum_support.store
 

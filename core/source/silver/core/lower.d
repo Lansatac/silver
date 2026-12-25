@@ -802,12 +802,7 @@ private final class Lowering
         // as the first such one.
         if (type == types.never)
         {
-            if (auto parts = asFarAsUnfinished(_analysis.partsInRunOrder(e)))
-            {
-                auto before = parts[0 .. $ - 1].map!(p => eval(lowerExpr(p))).array;
-                auto last = lowerExpr(parts[$ - 1]);
-                return before.length == 0 ? last : make(ExprKind(Block(before, boxed(last))));
-            }
+            if (auto parts = asFarAsUnfinished(_analysis.partsInRunOrder(e))) return lowerUnfinished(parts, span);
         }
 
         return e.kind.match!(
@@ -1809,6 +1804,14 @@ private final class Lowering
         return unfinished < 0 ? null : parts[0 .. unfinished + 1];
     }
 
+    /// `parts` run in order, the last of which can't finish.
+    private Expr lowerUnfinished(const(ast.Expr)[] parts, Span span)
+    {
+        auto before = parts[0 .. $ - 1].map!(p => eval(lowerExpr(p))).array;
+        auto last = lowerExpr(parts[$ - 1]);
+        return before.length == 0 ? last : Expr(types.never, span, ExprKind(Block(before, boxed(last))));
+    }
+
     private Stmt[] lowerAssign(const ast.AssignStmt assign, Span span)
     {
         // An assignment given a part that can't finish is never made.
@@ -2748,20 +2751,30 @@ private final class Lowering
         {
             if (safe.promotion != Type.init) value = promote(value, value.type, safe.promotion);
             _lowered[receiver.id] = value;
-            called = lowerDirectCall(e, call.receiverFirst, safe.called);
+            called = lowerCallOnValue(e, call.receiverFirst, safe.called);
             _lowered.remove(receiver.id);
         }
         else
         {
             auto index = _analysis.fieldIndexOf(call.callee.id);
             _lowered[call.callee.id] = field(value, index, fieldTypes(value.type)[index]);
-            called = lowerDirectCall(e, call.asWritten, safe.called);
+            called = lowerCallOnValue(e, call.asWritten, safe.called);
             _lowered.remove(call.callee.id);
         }
         auto present = promote(called, called.type, type);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), 1)), boxed(present),
             boxed(absentOf(use(held, span), type, span)))));
         return Expr(type, span, ExprKind(Block([let(held, object)], boxed(choice))));
+    }
+
+    /// The call that `x?.f(y)` or `x?&.f(y)` makes on `x`'s value, giving a `type`. Given an argument
+    /// that can't finish it's never made, as any other call isn't (`lowerRaw`), and then it may have
+    /// no function: where several fit equally well, none is chosen.
+    private Expr lowerCallOnValue(const ast.Expr e, const ast.CallExpr call, Type type)
+    {
+        auto given = call.args.length.iota.filter!(i => !call.isMarked(i)).map!(i => call.args[i]).array;
+        if (auto parts = asFarAsUnfinished(given)) return lowerUnfinished(parts, e.span);
+        return lowerDirectCall(e, call, type);
     }
 
     /// `x?&.f(y)`: nothing, and `x` not written, if `x` is `None` or an error. Otherwise the value
@@ -2780,7 +2793,7 @@ private final class Lowering
         // any place; what it reads of `x` before then is `x`'s value, which is the payload.
         _places[receiver.id] = PlaceOf(root, steps ~ Step(1, inner.type, true));
         _lowered[receiver.id] = inner;
-        auto called = lowerDirectCall(e, call.receiverFirst, safe.called);
+        auto called = lowerCallOnValue(e, call.receiverFirst, safe.called);
         _lowered.remove(receiver.id);
         _places.remove(receiver.id);
         auto present = promote(called, called.type, type);

@@ -1,0 +1,4 @@
+// An empty line to a named stream can fail, as any other write to it can.
+def main(): Unit {
+    stderr.print()
+}

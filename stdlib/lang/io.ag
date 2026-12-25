@@ -88,6 +88,9 @@ def write<W: Writer<E>, T, E>(sink: W, value: T): Unit ! E => sink.writeBytes(by
 // `write` with the end of a line after `value`.
 def print<W: Writer<E>, T, E>(sink: W, value: T): Unit ! E => sink.writeBytes(bytes("{value}\n"))
 
+// An empty line. A form for any `Writer` would clash with `print<T>(value: T)`.
+def print(sink: StandardStream): Unit ! WriteFailed => print(sink, "")
+
 def readBytes(source: StandardInput, count: Int): [UInt8] ! InputFailed {
     val (status, data) = readCount(count)
     if status == 0 => bytes(data) else fail InputFailed(data)

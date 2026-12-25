@@ -1,0 +1,32 @@
+// A call through `?&.` whose argument can't finish is never made, so it's no matter which
+// `add` it would call: `x` is read, and the argument runs only when it has a value.
+type Counter(n: Int)
+
+def add(c: Counter, by: Int): Counter => Counter(c.n + by)
+def add(c: Counter, by: String): Counter => c
+
+def note(n: Int): Int {
+    print("note {n}")
+    n
+}
+def join(c: Counter, by: Int, with_: Int): Counter => c
+def join(c: Counter, by: Int, with_: String): Counter => c
+
+def joined(x: Counter?): String {
+    mutable val c = x
+    c?&.join(note(1), return "joined")
+    "none"
+}
+
+def changed(x: Counter?): String {
+    mutable val c = x
+    c?&.add(return "left")
+    "none"
+}
+
+def main() {
+    print(changed(Some(Counter(1))))
+    print(changed(None))
+    print(joined(Some(Counter(1))))
+    print(joined(None))
+}

@@ -1,0 +1,8 @@
+8
+file a
+10
+file b
+imported wide([Int])
+own wide([UInt8])
+nested exact([UInt8])
+nested alike([UInt8])

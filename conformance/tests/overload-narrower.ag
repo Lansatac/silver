@@ -1,0 +1,79 @@
+// When more than one function fits and they take the same arguments as they are, the one whose parameters
+// could be passed to the others is called (docs/language/functions.md, "Overloading").
+type Box<T>(value: T)
+type Held = :Box<Int> | :Box<String>
+type Mine = :Int | :String
+type Real = :Float | :String
+type A
+type B
+type V(x: Float)
+
+// With nothing promoted.
+def g<T>(x: T): String => "T"
+def g<T>(x: T?): String => "T?"
+def g<T>(x: [T]): String => "[T]"
+def s<T>(a: T, b: T): String => "T, T"
+def s<T, U>(a: T, b: U): String => "T, U"
+def t<T>(x: (T, Int)): String => "(T, Int)"
+def t<T, U>(x: (T, U)): String => "(T, U)"
+def d<T>(x: [String: T]): String => "[String: T]"
+def d<K, T>(x: [K: T]): String => "[K: T]"
+def f<T>(run: (T) -> T, x: T): String => "(T) -> T"
+def f<T, U>(run: (T) -> U, x: T): String => "(T) -> U"
+def r<T>(x: Int ! T): String => "Int ! T"
+def r<T, U>(x: U ! T): String => "U ! T"
+
+// With promotions.
+def held(x: Held?): String => "Held?"
+def held(x: Box<Int>?): String => "Box<Int>?"
+def m(x: Mine?): String => "Mine?"
+def m(x: Int?): String => "Int?"
+def o(x: (Int?)?): String => "Int??"
+def o(x: Int?): String => "Int?"
+def e(x: Int ! A | B): String => "Int ! A | B"
+def e(x: Int ! A): String => "Int ! A"
+def n(x: Float): String => "Float"
+def n(x: Int8): String => "Int8"
+def n(x: Float32): String => "Float32"
+def k(x: Real): String => "Real"
+def k(x: Int8): String => "Int8"
+def p(x: (Float, Mine?)): String => "(Float, Mine?)"
+def p(x: (Int8, Int?)): String => "(Int8, Int?)"
+def b(x: Box<Float>?): String => "Box<Float>?"
+def b(x: Box<Int8>): String => "Box<Int8>"
+def c(make: () -> Float): String => "() -> Float"
+def c(make: () -> Int8): String => "() -> Int8"
+
+def opMul(a: Int8, b: V): String => "Int8 * V"
+def opMul(a: Float, b: V): String => "Float * V"
+
+def main(): Unit {
+    val i = 1
+    print("{g(i)} {g(Some(i))} {g([i])}")
+    print("{s(1, 2)} {s(1, "a")}")
+    print("{t((1, 2))} {t((1, "a"))}")
+    print("{d(["a": 1])} {d([1: 1])}")
+    print("{f((x: Int) => x, 1)} {f((x: Int) => "a", 1)}")
+    val fine: Int ! A = 1
+    print(r(fine))
+
+    print("{held(Box(1))} {held(Box("s"))}")
+    print("{m(i)} {m(1)} {m("t")}")
+    print("{o(i)} {o(1)}")
+    print("{e(i)} {e(1)}")
+    print("{n(1)} {n(300)} {n(1.5)}")
+    print("{k(1)} {k(300)}")
+    print("{p((1, 2))} {p((1.5, 2))}")
+    print("{b(Box(1))} {b(Box(1.5))}")
+    print(c(() => 1))
+
+    // The same rule for a method call, an operator, nested defs and a function used as a value.
+    print("{i.m()} {Some(i).g()} {(1).n()}")
+    print(1 * V(1.0))
+    def inner(x: Float): String => "Float"
+    def inner(x: Int8): String => "Int8"
+    print("{inner(1)} {inner(300)}")
+    val value: (Int?) -> String = g
+    val pair: (Int, Int) -> String = s
+    print("{value(None)} {pair(1, 2)}")
+}

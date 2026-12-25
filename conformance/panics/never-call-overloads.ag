@@ -1,0 +1,10 @@
+// The argument that can't finish runs, whichever functions it could be passed to.
+def todo(): Never => panic("todo")
+def print(xs: [Int]): Unit => ()
+def show(x: Int): Unit => ()
+def show(x: String): Unit => ()
+
+def main(): Unit {
+    print("before")
+    show(todo())
+}

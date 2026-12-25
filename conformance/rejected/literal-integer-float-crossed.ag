@@ -1,4 +1,4 @@
-// Each function reads one literal as an integer and the other as a float, so neither reads them earlier.
+// Each function takes one literal as an integer and the other as a float, so neither has the narrower parameters.
 def r(x: Int8, y: Float): String => "Int8, Float"
 def r(x: Float, y: Int8): String => "Float, Int8"
 

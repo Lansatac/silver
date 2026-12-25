@@ -540,26 +540,17 @@ private final class TypeChecker
         InferredReturn added;
     }
 
-    /// What checking an expression against a type gave it: the type it has there, in how many
-    /// steps it fitted, and what the number literals that make its value became there.
+    /// What checking an expression against a type gave it: the type it has there, whether it or a
+    /// part of its value was promoted to be that, a number literal that isn't its default type
+    /// included, and whether a literal of its value holds no value of the type it became.
     private struct Fitted
     {
         Type type;
-        int steps;
-        /// The latest an integer literal of its value reads, by `reading`.
-        int reading;
-        /// Whether a literal of its value holds no value of the type it became.
+        bool promoted;
         bool misfit;
 
-        /// This, counting `part` of its value: the steps of whichever took more, and its literals.
-        Fitted and(const Fitted part) const => Fitted(type, max(steps, part.steps), max(reading, part.reading),
-            misfit || part.misfit);
-        /// This, as a whole of `type` taking `more` steps after it.
-        Fitted then(Type whole, int more) const => Fitted(whole, steps + more, reading, misfit);
-        /// This, a call's result fitted where it goes, after its arguments took `within`'s steps
-        /// to fit their parameters.
-        Fitted after(const Fitted within) const => Fitted(type, steps + within.steps, max(reading, within.reading),
-            misfit || within.misfit);
+        /// This, counting `part`, a part of its value.
+        Fitted and(const Fitted part) const => Fitted(type, promoted || part.promoted, misfit || part.misfit);
     }
 
     /// Where an attempt began, which is everything `takeBack` needs to undo it.
@@ -1008,7 +999,7 @@ private final class TypeChecker
     /// Notes a function that syntax uses, as `noteUse` does.
     private void noteSyntaxUse(Site site, Span span, const SyntaxUse use)
     {
-        noteUse(site, span, use.use.func, use.use.typeArgs, use.use.witnesses);
+        if (use.use.found) noteUse(site, span, use.use.func, use.use.typeArgs, use.use.witnesses);
     }
 
     /// Reports a constant whose type isn't one a constant can have, which uses then don't report
@@ -2223,7 +2214,7 @@ private final class TypeChecker
             // The lambdas in it are checked as its parts would be with nothing expected, which
             // may not be how they stand once the type they share is found.
             forgettingStands(() => tried(Asked(body.id, Type.init, false), ctx, () {
-                auto found = Fitted(synthesize(body, ctx), 0);
+                auto found = Fitted(synthesize(body, ctx));
                 seen = inferred;
                 return found;
             }));
@@ -2425,6 +2416,7 @@ private final class TypeChecker
                 return type;
             },
         );
+        if (type != _types.error && unfinishedPart(expr)) type = _types.never;
         _typing.exprTypes[expr.id] = type;
         return type;
     }
@@ -2450,7 +2442,7 @@ private final class TypeChecker
             reportUnhandled(expr.span, type);
         }
         else if (type != _types.unit && type != _types.never
-            && !(type == _types.option(_types.unit) && givesUnit(expr)))
+            && !(_types.isOption(type) && givesUnit(expr)))
         {
             _collector.reportError(DiagnosticCode.UnusedValue, expr.span,
                 "This value of type `%s` is unused; bind it with `val`, or drop it with `_ = ...`%s"
@@ -3339,7 +3331,7 @@ private final class TypeChecker
         }
         auto params = write.signature.params;
         string problem;
-        if (params[0] != objectType || write.signature.ret != objectType)
+        if (write.use.found && (params[0] != objectType || write.signature.ret != objectType))
         {
             problem = "`x[i] = v` assigns what `opIndexAssign` returns back to `x`, so it has to take and return `%s`, but `%s` doesn't"
                 .format(_types.describe(objectType), describeUse("opIndexAssign", write));
@@ -3355,7 +3347,7 @@ private final class TypeChecker
                 .format(_types.describe(objectType), _types.describe(indexType),
                     describeUse("opIndexAssign", write), _types.describe(params[1]));
         }
-        else if (value is null && params[2] != type)
+        else if (value is null && params[2] != type && type != _types.never)
         {
             problem = "`%s` writes back a `%s`, but `%s` takes `%s`".format(_types.describe(objectType),
                 _types.describe(type), describeUse("opIndexAssign", write), _types.describe(params[2]));
@@ -3501,8 +3493,15 @@ private final class TypeChecker
         // A value that isn't a literal: each place takes its part, which has to be exactly its type.
         void takeParts(const Expr t, Type type)
         {
-            if (type == _types.error || type == _types.never || isDiscard(t)) return;
+            if (type == _types.error || isDiscard(t)) return;
             auto parts = partsOf(t);
+            // A value that never arrives leaves only the targets' indices to check.
+            if (type == _types.never)
+            {
+                foreach (part; parts) takeParts(part, type);
+                if (parts is null && placeTypes[t.id] == Type.init) writeIndexed(t, null, type, false, ctx);
+                return;
+            }
             if (parts is null)
             {
                 auto expected = placeTypes[t.id];
@@ -3543,7 +3542,7 @@ private final class TypeChecker
                     types ~= _typing.promotions.get(literal[i].id, _typing.exprTypes.get(literal[i].id, _types.error));
                 }
                 // Never built, as with a `val` pattern's literal.
-                _typing.exprTypes[v.id] = types.any!(t => isBareLiteralType(t))
+                _typing.exprTypes[v.id] = unfinishedPart(v) ? _types.never : types.any!(t => isBareLiteralType(t))
                     ? _types.error : _declarer.tupleOf(types);
                 return;
             }
@@ -3594,7 +3593,7 @@ private final class TypeChecker
         if (_testing == 0 || !expr.id.isValid) return synthesizeNow(expr, ctx);
         auto asked = Asked(expr.id, Type.init, _trials > 0);
         if (auto known = recall(asked, ctx)) return again(*known, expr, ctx).type;
-        return remembering(asked, expr, ctx, inside => Fitted(synthesizeNow(expr, inside), 0)).type;
+        return remembering(asked, expr, ctx, inside => Fitted(synthesizeNow(expr, inside))).type;
     }
 
     /// `within`, when it's given, is as for `synthesizeExact`.
@@ -5333,11 +5332,10 @@ private final class TypeChecker
             {
                 auto asked = Asked(expr.id, against, _trials > 0, 0, cast(ubyte) (k + 1));
                 auto test = tried(asked, ctx, () => remembering(asked, expr, ctx, (inside) {
-                    Fitted fitted;
-                    auto type = formParts(expr.id, row, formBinding(expr.id, expr.span, row, against, inside), inside, &fitted);
+                    auto type = formParts(expr.id, row, formBinding(expr.id, expr.span, row, against, inside), inside);
                     if (!unpromoted(*binary.left)) _collector.reportError(DiagnosticCode.InvalidOperand, expr.span, "inexact");
                     // A literal out of range is reported by the range check, and refuses no row.
-                    return Fitted(type, fitted.steps, fitted.reading);
+                    return Fitted(type);
                 }));
                 if (!test.failed) return k;
             }
@@ -5478,19 +5476,20 @@ private final class TypeChecker
         {
             typed = new Type[call.args.length];
             auto choice = chooseFunction(*call.callee, spelled, written, distinct(*candidates), call, typed, false, ctx);
-            if (!choice.candidate.isValid) return Chosen.failed(choice.misfit);
+            if (!choice.found) return Chosen.failed(choice.misfit);
+            if (!choice.candidate.isValid) return Chosen.neverMade(choice.neverMade, spelled);
             _typing.chosenSymbols[call.callee.id] = choice.candidate.symbol;
             // A nested def is a local, called as any function value is.
             if (choice.candidate.local.isValid)
             {
-                chosen.nestedDef = true;
+                chosen.asValue = true;
                 chosen.type = namedValue(*call.callee, choice.candidate.symbol, Type.init, ctx.site);
             }
             else _typing.chosenCallees[expr.id] = choice.candidate.func;
         }
         chosen.written = written;
         chosen.info = CalleeInfo(Id!FunctionDecl.init, spelled, false, candidates !is null && distinct(*candidates).count > 1);
-        if (!chosen.nestedDef)
+        if (!chosen.asValue)
         {
             chosen.generic = genericUse(expr);
             auto function_ = chosen.generic.found ? null : calleeOf(expr.id);
@@ -5523,24 +5522,8 @@ private final class TypeChecker
         return call in _resolutions.callees;
     }
 
-    /// How well an argument fits a parameter: not at all, or in some number of promotion steps,
-    /// fewer being better.
-    private struct Fit
-    {
-        /// 0 when it doesn't fit, and otherwise `int.max` less the steps.
-        int rank;
-
-        enum none = Fit(0);
-        enum exact = Fit(int.max);
-        enum converted = promoted(1);
-
-        static Fit promoted(int steps) => steps < 0 ? none : Fit(int.max - steps);
-
-        /// This fit with `more` steps after it, as a layer around what fits adds one.
-        Fit then(int more) const => this == none ? none : Fit(rank - more);
-
-        int opCmp(const Fit other) const => rank < other.rank ? -1 : rank > other.rank ? 1 : 0;
-    }
+    /// How an argument fits a parameter: not at all, by being promoted, or as it is.
+    private enum Fit { none, promoted, asIs }
 
     /// What kind of thing keeps a function from fitting a call.
     private enum Misfit
@@ -5566,8 +5549,8 @@ private final class TypeChecker
     {
         Candidate candidate;
         Fit[] fits;
-        /// How each argument's integer literals read, from what the trial made them.
-        int[] readings;
+        /// Its parameters' types, with the type parameters the trial found.
+        Type[] params;
         /// What kind of thing keeps it from fitting, with `problem` saying it.
         Misfit misfit;
         string problem;
@@ -5584,11 +5567,16 @@ private final class TypeChecker
     /// The function an overloaded call chooses, and `misfit` when the call is left for its caller
     /// to finish: `unmarkedReceiver`, with no function, when only functions that change the
     /// receiver fit, and `markedReceiver`, with the function, when only functions that don't change
-    /// a receiver marked `&` fit, so the call means `x = f(x, args)`.
+    /// a receiver marked `&` fit, so the call means `x = f(x, args)`. A call given an argument that
+    /// can't finish isn't made, so where several functions fit it equally well none is chosen: it has
+    /// only the type of a function to check it against, `neverMade`, which gives a `Never`.
     private struct Choice
     {
         Candidate candidate;
         Misfit misfit;
+        Type neverMade;
+
+        bool found() const => candidate.isValid || neverMade != Type.init;
     }
 
     /// How argument `i` of `call` meets its parameter, `mutable` or not, by its `&` mark: `none`
@@ -5643,79 +5631,74 @@ private final class TypeChecker
             if (typed[i] == Type.init && (call.isMarked(i) || hasOwnType(arg))) typed[i] = synthesize(arg, ctx);
         }
         auto writtenTypes = written.map!(w => quietlyResolved(w)).array;
-        Trial[][] fitAll()
+        Trial[][] tried;
+        // The functions that fit, or failing that the ones not changing the receiver of `x&.f()`,
+        // which then means `x = f(x)`, chosen among them as `x.f()` would be.
+        const(Trial)[] among;
+        void fitAll()
         {
-            auto tried = groups.map!(g => g.dup).array;
-            foreach (ref group; tried)
+            tried = groups.map!(g => g.dup).array;
+            foreach (group; tried)
             {
                 foreach (ref trial; group)
                 {
                     if (trial.fitsAll) fitTrial(trial, call, typed, writtenTypes, method, ctx);
                 }
             }
-            return tried;
+            among = ranked(tried, Misfit.none);
+            if (among.length == 0) among = ranked(tried, Misfit.markedReceiver);
         }
-        // Whether the last ranking left more than one function fitting.
-        auto tied = false;
-        Choice ranked(bool report)
+        fitAll();
+        // What a lambda's body decides, as the result of `mp(xs, x => x + 1)`, fits whatever the
+        // rest of its type does, so it's what it is with nothing expected, and chooses by that:
+        // among every function that fits, or the module's own would take what an import is for.
+        // What can't finish or was already reported fits everything, so it's typed so too.
+        if (among.length > 0 && tried.joiner.count!(t => t.misfit == among[0].misfit) > 1)
         {
-            auto tried = fitAll();
-            // An argument whose type is already an error fits anything, so it would only add to it.
-            auto reportable = report && !typed.any!(t => t != Type.init && _types.mentionsError(t));
-
-            // The nearest group, the block's nested defs or else the module's own functions, comes
-            // first, unless an imported one takes the arguments in fewer steps than each of them.
-            const(Trial)[] amongFitting(Misfit misfit)
+            bool byItself(const Expr arg)
             {
-                auto own = tried[0].filter!(t => t.misfit == misfit).array;
-                auto imported = mergedImports(tried[1 .. $], misfit);
-                auto nearer = imported.any!(t => own.all!(u => fitsNearer(t, u)));
-                return own.length > 0 && !nearer ? own : imported;
+                if (!arg.id.isValid || isLambda(arg)) return false;
+                auto type = partAlone(arg, ctx);
+                if (decidedByBody(arg, ctx)) return !isBareLiteralType(type);
+                return type == _types.never || type == _types.error && !triedAlone(arg, ctx).failed;
             }
-            auto among = amongFitting(Misfit.none);
-            tied = among.length > 1;
-            if (among.length > 0) return Choice(bestTrial(among, name.span, spelled, reportable));
-            // `x&.f()` that only functions not changing `x` fit is `x = f(x)`, chosen
-            // among them as `x.f()` would be.
-            among = amongFitting(Misfit.markedReceiver);
-            tied = among.length > 1;
-            if (among.length > 0)
+            auto open = args.length.iota.filter!(i => typed[i] == Type.init && byItself(args[i])).array;
+            foreach (i; open) typed[i] = synthesize(args[i], ctx);
+            if (open.length > 0) fitAll();
+        }
+        // An argument that was already reported fits anything, so it says nothing of which was meant or
+        // what that gives, and an error here would only add to its own.
+        if (among.length != 1 && typed.any!(t => t != Type.init && _types.mentionsError(t))) return Choice.init;
+        if (among.length > 0)
+        {
+            const(Trial)[] unbeaten;
+            auto chosen = best(among, unbeaten);
+            if (chosen.isValid) return Choice(chosen, among[0].misfit);
+            if (typed.canFind(_types.never) && args.length.iota.all!(i => typed[i] != Type.init
+                || unbeaten.all!(t => t.params[i] == unbeaten[0].params[i])))
             {
-                auto best = bestTrial(among, name.span, spelled, reportable);
-                return best.isValid ? Choice(best, Misfit.markedReceiver) : Choice.init;
+                auto params = args.length.iota.map!(i => typed[i] != Type.init ? typed[i] : unbeaten[0].params[i]).array;
+                return Choice(Candidate.init, among[0].misfit,
+                    _types.function_(params, _types.never, signatureOf(unbeaten[0].candidate).mutables));
             }
-            // `x.f()` that only a function changing `x` would fit is left to say to write `x&.f()`.
-            if (reportable && tried.joiner.any!(t => t.misfit == Misfit.unmarkedReceiver)) return Choice(Candidate.init, Misfit.unmarkedReceiver);
-            if (reportable && !brokenArgument(call, typed, ctx)) reportNoOverload(name.span, spelled, tried);
+            reportTie(unbeaten, name.span, spelled);
             return Choice.init;
         }
-        auto chosen = ranked(false);
-        if (chosen.candidate.isValid) return chosen;
-        // What a trial left open for a lambda's body to decide, as the result of `mp(xs, x => x + 1)`,
-        // can leave functions fitting alike. Such an argument is then what it is with nothing
-        // expected, as an inner call of an overloaded function is, and the choice is made by that.
-        if (tied)
-        {
-            foreach (i, arg; args)
-            {
-                if (typed[i] != Type.init || !arg.id.isValid || isLambda(arg)) continue;
-                if (!decidedByBody(arg, ctx)) continue;
-                if (gives(partAlone(arg, ctx))) typed[i] = synthesize(arg, ctx);
-            }
-        }
-        return ranked(true);
+        // `x.f()` that only a function changing `x` would fit is left to say to write `x&.f()`.
+        if (tried.joiner.any!(t => t.misfit == Misfit.unmarkedReceiver)) return Choice(Candidate.init, Misfit.unmarkedReceiver);
+        if (!brokenArgument(call, typed, ctx)) reportNoOverload(name.span, spelled, tried);
+        return Choice.init;
     }
 
-    /// The trials of the imported groups that fit, or that miss by `misfit`, each function once,
-    /// ranked together whichever import brings it.
-    private const(Trial)[] mergedImports(const(Trial[])[] groups, Misfit misfit = Misfit.none)
+    /// The trials to choose among, of those that fit, or that miss by `misfit`: the nearest group's,
+    /// the block's nested defs or else the module's own functions, unless none of them does or an
+    /// imported one takes more as it is than each of them. The imported ones are then ranked together,
+    /// whichever import brings each.
+    private const(Trial)[] ranked(const(Trial[])[] groups, Misfit misfit)
     {
-        const(Trial)[] merged;
-        foreach (trial; groups.joiner)
-        {
-            if (trial.misfit == misfit && !merged.canFind!(t => t.candidate == trial.candidate)) merged ~= trial;
-        }
-        return merged;
+        auto own = groups[0].filter!(t => t.misfit == misfit).array;
+        auto imported = groups[1 .. $].joiner.filter!(t => t.misfit == misfit).array;
+        return imported.any!(t => own.all!(u => takesMoreAsIs(t, u, false))) ? imported : own;
     }
 
     /// Whether `functions` are declared in more than one module, so a message has to say which.
@@ -5723,11 +5706,6 @@ private final class TypeChecker
     {
         auto homes = functions.map!(f => _resolutions.declarations.functionModules.get(f, null).idup).array;
         return homes.sort.uniq.array.length > 1;
-    }
-
-    private bool fitsExactly(const Trial trial)
-    {
-        return trial.fits.all!(f => f == Fit.exact) && !isGenericFunction(trial.candidate);
     }
 
     /// `c` as a candidate for a call with `count` arguments and `written` type arguments, failed
@@ -5755,21 +5733,20 @@ private final class TypeChecker
     {
         auto begun = beginAttempt(ctx);
         scope (exit) takeBack(begun);
-        typeUnchosen(call, typed, ctx);
-        return failed(begun);
+        return typeUnchosen(call, typed, ctx).misfit || failed(begun);
     }
 
-    /// How well `arg`, which has no type of its own, fits `param`: whether checking it against
-    /// `param` passes, with every literal holding a value of the type it became, and in how many
-    /// steps, in a trial that's taken back. `reading` is how its integer literals read.
-    private Fit fitOf(const Expr arg, Type param, BodyContext ctx, out int reading)
+    /// How `arg`, which has no type of its own, fits `param`, in a trial that's taken back: it fits
+    /// when checking it against `param` passes with every literal holding a value of the type it
+    /// became, and as it is when nothing in it was promoted or it's a `param` with nothing expected.
+    private Fit fitOf(const Expr arg, Type param, BodyContext ctx)
     {
-        if (param == _types.error) return Fit.exact;
+        if (param == _types.error) return Fit.asIs;
         auto begun = beginAttempt(ctx);
         scope (exit) takeBack(begun);
         auto fit = asTrial(() => checkArgument(arg, param, ctx));
-        reading = fit.reading;
-        return failed(begun) || fit.misfit ? Fit.none : Fit.promoted(fit.steps);
+        if (failed(begun) || fit.misfit) return Fit.none;
+        return fit.promoted && asTrial(() => alone(arg, ctx)) != param ? Fit.promoted : Fit.asIs;
     }
 
     /// Fills in how well each argument fits `trial`'s function, or why one doesn't, binding its
@@ -5791,43 +5768,6 @@ private final class TypeChecker
         bool passedMutable(size_t i) => i == 0 && (unmarked || assigned) ? unmarked : call.isMarked(i);
         // An integer literal is tried even when it's been synthesized, so it still adapts.
         bool tried(size_t i) => typed[i] == Type.init || isIntLiteral(call.args[i]) && call.args[i].id.isValid;
-        /// What binding found, and how each tried argument then fitted and read.
-        static struct Tried
-        {
-            Binding binding;
-            Fit[] fits;
-            int[] readings;
-        }
-        Tried bind()
-        {
-            Tried found;
-            foreach (i, type; written) found.binding.bound[params[i].id] = type;
-            found.binding.typed = typed.dup;
-            found.fits = new Fit[call.args.length];
-            found.readings = new int[call.args.length];
-            auto begun = beginAttempt(ctx);
-            scope (exit) takeBack(begun);
-            asTrial(() {
-                // A nested def isn't generic, so there's nothing to bind.
-                if (func.isValid)
-                {
-                    bindCall(found.binding, signature, signature.ret, params, func, assigned ? call.firstUnmarked : call,
-                        Type.init, ctx, Span.init);
-                    // Bounds don't rule a function out, but one that holds binds what its interface says.
-                    conformanceOf(func, found.binding.bound, ctx.site, 0, found.binding.unfinished);
-                }
-                // A type parameter nothing has decided could be anything, so what's passed for it fits.
-                auto open = found.binding.bound.dup;
-                foreach (param; params) open.require(param.id, _types.error);
-                foreach (i, arg; call.args)
-                {
-                    if (!tried(i) || passedMutable(i) != signature.isMutable(i)) continue;
-                    found.fits[i] = fitOf(arg, _types.substitute(signature.params[i], open), ctx, found.readings[i]);
-                }
-            });
-            return found;
-        }
-
         string argument(size_t i) => method && i == 0 ? "the receiver" : "argument %s".format(method ? i : i + 1);
         string misfit(size_t i, Type param)
         {
@@ -5841,8 +5781,6 @@ private final class TypeChecker
                 : "%s is `%s`, not `%s`".format(argument(i), _types.describe(type), _types.describe(param));
         }
 
-        trial.fits = new Fit[call.args.length];
-        trial.readings = new int[call.args.length];
         foreach (i; 0 .. call.args.length)
         {
             if (markMeets(call, i, signature.isMutable(i), method) != Misfit.mark) continue;
@@ -5851,46 +5789,55 @@ private final class TypeChecker
                 : "%s has to be marked `&`".format(argument(i)));
             return;
         }
-        auto plain = bind();
-        foreach (i, arg; call.args)
-        {
-            auto param = _types.substitute(signature.params[i], plain.binding.bound);
-            auto fit = tried(i) ? plain.fits[i] : typedFit(typed[i], param, params, passedMutable(i));
-            if (fit == Fit.none)
+        Binding binding;
+        foreach (i, type; written) binding.bound[params[i].id] = type;
+        binding.typed = typed.dup;
+        auto fits = new Fit[call.args.length];
+        auto begun = beginAttempt(ctx);
+        asTrial(() {
+            // A nested def isn't generic, so there's nothing to bind.
+            if (func.isValid)
             {
-                trial.fails(Misfit.type, misfit(i, param));
-                return;
+                bindCall(binding, signature, signature.ret, params, func, assigned ? call.firstUnmarked : call,
+                    Type.init, ctx, Span.init);
+                // Bounds don't rule a function out, but one that holds binds what its interface says.
+                conformanceOf(func, binding.bound, ctx.site, 0, binding.unfinished);
             }
-            trial.fits[i] = fit;
-            if (tried(i)) trial.readings[i] = plain.readings[i];
-        }
-
-        // A promotion into a sum binds nothing, so a parameter that still mentions a type parameter
-        // takes no member of a sum here.
-        foreach (i; 0 .. call.args.length)
+            // A type parameter nothing has decided could be anything, so what's passed for it fits.
+            auto open = binding.bound.dup;
+            foreach (param; params) open.require(param.id, _types.error);
+            foreach (i, arg; call.args)
+            {
+                if (!tried(i) || passedMutable(i) != signature.isMutable(i)) continue;
+                fits[i] = fitOf(arg, _types.substitute(signature.params[i], open), ctx);
+            }
+        });
+        takeBack(begun);
+        trial.params = signature.params.map!(p => _types.substitute(p, binding.bound)).array;
+        foreach (i, param; trial.params)
         {
-            if (tried(i)) continue;
-            auto param = _types.substitute(signature.params[i], plain.binding.bound);
-            if (typedFit(typed[i], param, params, passedMutable(i), false) != Fit.none) continue;
+            // A promotion into a sum binds nothing, so a parameter that still mentions a type
+            // parameter takes no member of a sum.
+            if (!tried(i)) fits[i] = typedFit(typed[i], param, params, passedMutable(i), false);
+            if (fits[i] != Fit.none) continue;
             trial.fails(Misfit.type, misfit(i, param));
             return;
         }
+        trial.fits = fits;
         if (unmarked) trial.fails(Misfit.unmarkedReceiver, "it changes the receiver, which is then marked: `x&.f()`");
         if (assigned) trial.fails(Misfit.markedReceiver, "%s is marked `&`, and its parameter isn't `mutable`".format(argument(0)));
     }
 
-    /// How well an argument of type `actual` fits `param`, which may still mention some of the
+    /// How an argument of type `actual` fits `param`, which may still mention some of the
     /// candidate's own `params`.
     private Fit typedFit(Type actual, Type param, const(TypeParam)[] params, bool mutable, bool injects = true)
     {
-        if (actual == _types.error || actual == _types.never || param == _types.error) return Fit.exact;
+        if (isAsIs(actual, param)) return Fit.asIs;
         if (mentionsAny(param, params) || _types.mentionsError(param) || _types.mentionsError(actual))
         {
-            return couldBe(param, actual, params, injects) ? Fit.exact : Fit.none;
+            return couldBe(param, actual, params, injects) ? Fit.asIs : Fit.none;
         }
-        if (actual == param) return Fit.exact;
-        if (mutable) return Fit.none;
-        return Fit.promoted(fitSteps(actual, param));
+        return !mutable && isAssignable(actual, param) ? Fit.promoted : Fit.none;
     }
 
     private bool mentionsAny(Type type, const(TypeParam)[] params)
@@ -5959,18 +5906,6 @@ private final class TypeChecker
         );
     }
 
-    /// Whether `a` reads every argument's integer literals no later than `b` and one of them earlier.
-    private static bool readsEarlier(const Trial a, const Trial b)
-    {
-        bool earlier, later;
-        foreach (i; 0 .. a.readings.length)
-        {
-            if (a.readings[i] < b.readings[i]) earlier = true;
-            if (a.readings[i] > b.readings[i]) later = true;
-        }
-        return earlier && !later;
-    }
-
     /// The type of a literal that has only one, or `Type.init` for anything else.
     private Type literalType(const Expr arg)
     {
@@ -5985,15 +5920,18 @@ private final class TypeChecker
         );
     }
 
-    /// The one of `trials` that beats each of the others, reporting it when there isn't one.
-    private Candidate bestTrial(const(Trial)[] trials, Span span, string spelled, bool reportable)
+    /// The one of `trials` that no other beats, or none when there are several, the `unbeaten`. One
+    /// already reported for taking the same parameters as an earlier function doesn't count.
+    private Candidate best(const(Trial)[] trials, out const(Trial)[] unbeaten)
     {
-        auto winners = trials.filter!(t => trials.all!(u => u.candidate == t.candidate || beats(t, u))).array;
-        if (winners.length == 1) return winners[0].candidate;
-        if (!reportable) return Candidate.init;
-        auto unbeaten = trials.filter!(t => !trials.any!(u => beats(u, t))).array;
-        auto decided = leftByDuplicates(unbeaten.map!(t => t.candidate).array);
-        if (decided.isValid) return decided;
+        unbeaten = trials.filter!(t => !trials.any!(u => beats(u, t))).array;
+        auto undecided = unbeaten.filter!(t => (t.candidate.symbol in _sameAsEarlier) is null).array;
+        return undecided.length == 1 ? undecided[0].candidate : Candidate.init;
+    }
+
+    /// Reports a call of `spelled` that `unbeaten` fit and none of them is the best for.
+    private void reportTie(const(Trial)[] unbeaten, Span span, string spelled)
+    {
         auto tied = unbeaten.map!(t => "`" ~ overloadLabel(t.candidate) ~ "`").array;
         // Functions of different modules tie where a blanket forward brings them together.
         auto homes = unbeaten.map!(t => _resolutions.declarations.functionModules.get(t.candidate.func, null).idup).array.sort.uniq.array;
@@ -6004,75 +5942,98 @@ private final class TypeChecker
                     ~ "and qualify it, as in `%s.%s(...)`").format(spelled, homes,
                     unbeaten.map!(t => "`" ~ overloadLabel(t.candidate, true) ~ "`").join(" and "), homes[0],
                     _resolutions.declarations.functions[unbeaten[0].candidate.func].name));
-            return Candidate.init;
+            return;
         }
         _collector.reportError(DiagnosticCode.AmbiguousOverload, span,
             "This call fits more than one `%s` equally well: %s; convert an argument, or annotate it, to choose one"
                 .format(spelled, tied.join(" and ")));
-        return Candidate.init;
     }
 
-    /// The one of the tied `candidates` that wasn't reported for taking the same parameters as an
-    /// earlier one, when there's exactly one, or none: a tie only with such duplicates is left to
-    /// their report.
-    private Candidate leftByDuplicates(const(Candidate)[] candidates)
-    {
-        auto undecided = candidates.filter!(c => (c.symbol in _sameAsEarlier) is null).array;
-        return undecided.length == 1 ? undecided[0] : Candidate.init;
-    }
-
-    /// Whether `a` fits a call better than `b`: at least as well for every argument and better for
-    /// one, or, when they fit every argument alike, by being the more specific function, and
-    /// last by reading its integer literals earlier.
+    /// Whether `a` is chosen over `b`, of two functions that fit a call: it takes more of the
+    /// arguments as they are, or, taking the same ones, its parameters are narrower.
     private bool beats(const Trial a, const Trial b)
     {
-        if (fitsBetter(a, b)) return true;
-        if (a.fits != b.fits) return false;
-        auto aGeneric = isGenericFunction(a.candidate), bGeneric = isGenericFunction(b.candidate);
-        if (aGeneric != bGeneric) return bGeneric;
-        if (aGeneric)
-        {
-            auto aTakes = accepts(a.candidate.func, b.candidate.func), bTakes = accepts(b.candidate.func, a.candidate.func);
-            if (aTakes != bTakes) return bTakes;
-        }
-        return readsEarlier(a, b);
+        if (a.fits != b.fits) return takesMoreAsIs(a, b);
+        return areNarrower(signatureOf(a.candidate).params, typeParamsOf(a.candidate),
+            signatureOf(b.candidate).params, typeParamsOf(b.candidate));
     }
 
-    /// Whether `a` fits every argument at least as well as `b` and one of them better.
-    private static bool fitsBetter(const Trial a, const Trial b)
-    {
-        bool better, worse;
-        foreach (i; 0 .. a.fits.length)
-        {
-            if (a.fits[i] > b.fits[i]) better = true;
-            if (a.fits[i] < b.fits[i]) worse = true;
-        }
-        return better && !worse;
-    }
-
-    /// Whether the imported `a` takes the arguments in fewer steps than the module's own `b`. A
-    /// parameter that is only a type parameter takes anything, so it's never the nearer one.
-    private bool fitsNearer(const Trial a, const Trial b)
+    /// Whether `a` takes as it is every argument of a call that `b` does, and at least one more.
+    /// Unless `anyType`, a parameter that is only a type parameter, which takes anything, isn't
+    /// enough to be that one.
+    private bool takesMoreAsIs(const Trial a, const Trial b, bool anyType = true)
     {
         auto params = signatureOf(a.candidate).params;
         auto typeParams = typeParamsOf(a.candidate);
-        bool better, worse;
-        foreach (i; 0 .. a.fits.length)
-        {
-            auto bare = _types[params[i]].match!((const TypeParamData p) => typeParams.canFind!(q => q.id == p.param), _ => false);
-            if (a.fits[i] > b.fits[i] && !bare) better = true;
-            if (a.fits[i] < b.fits[i]) worse = true;
-        }
-        return better && !worse;
+        bool counts(size_t i) => anyType || !_types[params[i]].match!((const TypeParamData p) => typeParams.canFind!(q => q.id == p.param), _ => false);
+        return a.fits.length.iota.all!(i => a.fits[i] >= b.fits[i]) && a.fits.length.iota.any!(i => a.fits[i] > b.fits[i] && counts(i));
     }
 
-    /// Whether `a` is the more specific of two functions that fit alike: it isn't generic and `b`
-    /// is, or `b` takes everything it takes and more.
-    private bool moreSpecific(Candidate a, Candidate b)
+    /// Whether the parameters `a`, of a function with the type parameters `aParams`, are narrower
+    /// than `b`: values of the types `a` could be passed for `b`, and not the other way round. It's
+    /// asked with nothing promoted, and with promotions only when that doesn't decide.
+    private bool areNarrower(const(Type)[] a, const(TypeParam)[] aParams, const(Type)[] b, const(TypeParam)[] bParams)
     {
-        auto aGeneric = isGenericFunction(a), bGeneric = isGenericFunction(b);
-        if (aGeneric != bGeneric) return bGeneric;
-        return aGeneric && accepts(b.func, a.func) && !accepts(a.func, b.func);
+        foreach (promoting; [false, true])
+        {
+            Substitution forA, forB;
+            auto there = goWhere(a, b, bParams, forB, promoting), back = goWhere(b, a, aParams, forA, promoting);
+            if (there != back) return there;
+        }
+        return false;
+    }
+
+    /// Whether each of `from` goes where the one of `to` beside it is wanted, for `areNarrower`:
+    /// part by part, with `params` standing for what `bound` says or is given to say. With
+    /// `promoting`, an integer goes where a `Float` is wanted, and that where a `Float32` is.
+    private bool goWhere(const(Type)[] from, const(Type)[] to, const(TypeParam)[] params, ref Substitution bound, bool promoting)
+    {
+        return from.length == to.length && from.length.iota.all!(i => goesWhere(from[i], to[i], params, bound, promoting));
+    }
+
+    private bool goesWhere(Type from, Type to, const(TypeParam)[] params, ref Substitution bound, bool promoting)
+    {
+        bool goes(Type a, Type b) => goesWhere(a, b, params, bound, promoting);
+        auto before = bound.dup;
+        auto data = _types[from];
+        auto alike = from == to || _types[to].match!(
+            (const TypeParamData p) {
+                if (!params.canFind!(q => q.id == p.param)) return false;
+                Substitution none;
+                auto known = bound.get(p.param, from);
+                // It can stand for the wider of two types that reach it.
+                auto widens = promoting && goesWhere(known, from, null, none, true);
+                if (known == from || widens) bound[p.param] = from;
+                return known == from || widens || promoting && goesWhere(from, known, null, none, true);
+            },
+            (const OptionData o) => _types.isOption(from) && goes(_types.optionInner(from), o.inner),
+            (const ErrorUnionData u) => _types.isErrorUnion(from) && goes(_types.successOf(from), u.success)
+                && goes(_types.errorOf(from), u.error),
+            (const ErrorListData l) {
+                bindListed(l.members, from, params, bound);
+                auto listed = _types.substitute(to, bound);
+                return promoting ? errorFits(from, listed) : from == listed;
+            },
+            (const ArrayData a) => _types.isArray(from) && goes(_types.arrayElement(from), a.element),
+            (const TupleData t) => _types.isTuple(from) && goWhere(_types.tupleElements(from), t.elements, params, bound, promoting),
+            (const FunctionData f) => data.match!(
+                (const FunctionData g) => g.mutables == f.mutables && goWhere(g.params ~ g.ret, f.params ~ f.ret, params, bound, promoting),
+                _ => false,
+            ),
+            (const NominalData n) => data.match!(
+                (const NominalData m) => m.decl == n.decl && goWhere(m.args, n.args, params, bound, promoting),
+                _ => false,
+            ),
+            _ => false,
+        );
+        if (alike || !promoting) return alike;
+        if (isNumeric(from) && isNumeric(to)) return reading(from) < reading(to);
+        auto inside = _types.isOption(to) ? [_types.optionInner(to)] : _types.isErrorUnion(to) ? [_types.successOf(to)]
+            : _declarer.membersOf(to);
+        return inside.any!((t) {
+            bound = before.dup;
+            return goes(from, t);
+        });
     }
 
     private bool isGenericFunction(Id!FunctionDecl f)
@@ -6080,27 +6041,10 @@ private final class TypeChecker
         return _resolutions.typeParamsOf(f).length > 0;
     }
 
-    private bool isGenericFunction(Candidate c)
-    {
-        return typeParamsOf(c).length > 0;
-    }
-
     /// The type parameters of `c`, of which a nested def has none.
     private const(TypeParam)[] typeParamsOf(Candidate c)
     {
         return c.func.isValid ? _resolutions.typeParamsOf(c.func) : null;
-    }
-
-    /// Whether the generic `wider` takes every list of arguments that `narrower` does: its type
-    /// parameters can be bound so its parameters are exactly `narrower`'s.
-    private bool accepts(Id!FunctionDecl wider, Id!FunctionDecl narrower)
-    {
-        auto widerParams = signatureOf(wider).params;
-        auto narrowerParams = signatureOf(narrower).params;
-        auto typeParams = _resolutions.typeParamsOf(wider);
-        Substitution bound;
-        foreach (i, param; widerParams) bindParams(param, narrowerParams[i], typeParams, bound);
-        return widerParams.length.iota.all!(i => _types.substitute(widerParams[i], bound) == narrowerParams[i]);
     }
 
     /// `type` resolved without reporting anything, to look ahead at a type that's resolved again,
@@ -6247,12 +6191,14 @@ private final class TypeChecker
 
 
     /// Gives each argument of a call that couldn't be chosen a type, without reporting it again.
-    private void typeUnchosen(const CallExpr call, const(Type)[] typed, BodyContext ctx)
+    private Fitted typeUnchosen(const CallExpr call, const(Type)[] typed, BodyContext ctx)
     {
+        Fitted all;
         foreach (i, arg; call.args)
         {
-            if (typed[i] == Type.init) checkArgument(arg, _types.error, ctx);
+            if (typed[i] == Type.init) all = all.and(checkArgument(arg, _types.error, ctx));
         }
+        return all;
     }
 
     private const(Lambda) lambdaOf(Id!VarDecl local)
@@ -6287,24 +6233,15 @@ private final class TypeChecker
             return _types.error;
         }
 
-        Candidate[][] matching;
+        Trial[][] matching;
         foreach (group; groups)
         {
-            matching ~= group.filter!(c => valueFits(c, typeArgsOf(name), expected, site)).array;
+            matching ~= group.filter!(c => valueFits(c, typeArgsOf(name), expected, site)).map!(c => Trial(c)).array;
         }
-        Candidate[] fits = matching[0];
-        if (fits.length == 0)
-        {
-            foreach (c; matching[1 .. $].joiner) if (!fits.canFind(c)) fits ~= c;
-        }
-        if (fits.length > 1)
-        {
-            auto best = fits.filter!(c => fits.all!(d => d == c || moreSpecific(c, d))).array;
-            if (best.length == 1) fits = best;
-            auto decided = leftByDuplicates(fits);
-            if (decided.isValid) fits = [decided];
-        }
-        if (fits.length != 1)
+        auto fits = ranked(matching, Misfit.none);
+        const(Trial)[] unbeaten;
+        auto chosen = best(fits, unbeaten);
+        if (!chosen.isValid)
         {
             auto across = acrossModules(groups.joiner.map!(c => c.func));
             auto all = groups.joiner.map!(c => "`" ~ overloadLabel(c, across) ~ "`").array;
@@ -6313,8 +6250,8 @@ private final class TypeChecker
                     _types.describe(expected), all.join(", ")));
             return _types.error;
         }
-        _typing.chosenSymbols[name.id] = fits[0].symbol;
-        return namedValue(name, fits[0].symbol, expected, site);
+        _typing.chosenSymbols[name.id] = chosen.symbol;
+        return namedValue(name, chosen.symbol, expected, site);
     }
 
     /// Whether `c`, given the type arguments `written`, can be a value of `expected`.
@@ -7406,8 +7343,6 @@ private final class TypeChecker
         Substitution binding;
         Witness[] witnesses;
         bool tooDeep;
-        /// Which group of candidates it's in: 0 for the current module's.
-        size_t group;
     }
 
     /// The function a call of `name` from `site`, with arguments of `wanted`'s parameter types,
@@ -7426,10 +7361,9 @@ private final class TypeChecker
             return wanted.params.length == 1 ? "`%-(%s%)`".format(shown) : "`(%-(%s, %))`".format(shown);
         }
 
-        Attempt attempt(Id!FunctionDecl f, size_t group)
+        Attempt attempt(Id!FunctionDecl f)
         {
             auto tried = Attempt(Trial(Candidate(f)));
-            tried.group = group;
             auto signature = signatureOf(f);
             auto params = _resolutions.typeParamsOf(f);
             if (signature.params.length != wanted.params.length)
@@ -7451,7 +7385,7 @@ private final class TypeChecker
                         : "takes argument %s as `mutable`".format(i + 1));
                     return tried;
                 }
-                tried.trial.fits[i] = Fit.exact;
+                tried.trial.fits[i] = Fit.asIs;
                 if (!known[i]) continue;
                 auto param = _types.substitute(signature.params[i], tried.binding);
                 tried.trial.fits[i] = typedFit(type, param, params, wanted.isMutable(i));
@@ -7470,7 +7404,7 @@ private final class TypeChecker
 
         auto candidates = candidatesFrom(site, name);
         Attempt[][] groups;
-        foreach (g, group; candidates.groups) groups ~= group.map!(f => attempt(f, g)).array;
+        foreach (group; candidates.all) groups ~= group.map!(c => attempt(c.func)).array;
         foreach (tried; groups.joiner)
         {
             if (!tried.tooDeep) continue;
@@ -7529,15 +7463,7 @@ private final class TypeChecker
             return finished;
         }
 
-        Attempt[] fitting(Attempt[] group) => group.filter!(t => t.trial.fitsAll).array;
-        auto pool = groups.length > 0 ? fitting(groups[0]) : null;
-        if (pool.length == 0 && groups.length > 1)
-        {
-            foreach (each; groups[1 .. $].map!(g => fitting(g)).joiner)
-            {
-                if (!pool.canFind!(t => t.trial.candidate.func == each.trial.candidate.func)) pool ~= each;
-            }
-        }
+        auto pool = ranked(groups.map!(g => g.map!(t => t.trial).array).array, Misfit.none);
         if (pool.length == 0)
         {
             string[] lines;
@@ -7554,22 +7480,18 @@ private final class TypeChecker
             result.pending = true;
             return result;
         }
-        auto winners = pool.filter!(t => pool.all!(u => u.trial.candidate.func == t.trial.candidate.func || beats(t.trial, u.trial))).array;
-        if (winners.length != 1)
+        const(Trial)[] unbeaten;
+        auto chosen = best(pool, unbeaten);
+        if (!chosen.isValid)
         {
-            auto unbeatenAttempts = pool.filter!(t => !pool.any!(u => beats(u.trial, t.trial))).array;
-            auto decided = leftByDuplicates(unbeatenAttempts.map!(t => t.trial.candidate).array);
-            if (decided.isValid) return finish(unbeatenAttempts.find!(t => t.trial.candidate == decided).front, bound);
-            auto unbeaten = unbeatenAttempts.map!(t => t.trial.candidate.func).array;
-            auto across = acrossModules(unbeaten);
-            auto tied = unbeaten.map!(f => "`" ~ overloadLabel(f, across) ~ "`").array;
+            auto across = acrossModules(unbeaten.map!(t => t.candidate.func));
+            auto tied = unbeaten.map!(t => "`" ~ overloadLabel(t.candidate, across) ~ "`").array;
             result.failure = "more than one `%s` takes %s equally well: %-(%s and %)".format(name, arguments(), tied)
                 ~ (across ? "; declare one in this module that calls the one you mean" : "");
             result.ambiguous = true;
             return result;
         }
-
-        return finish(winners[0], bound);
+        return finish(groups.joiner.find!(t => t.trial.candidate == chosen).front, bound);
     }
 
     /// The functions a call of `name` from `site` chooses from: the current module's, with those
@@ -8024,8 +7946,13 @@ private final class TypeChecker
     /// an error when it's nothing, as a `Box([])` is.
     private Type alone(const Expr expr, BodyContext ctx)
     {
-        auto found = tried(Asked(expr.id, Type.init, _trials > 0), ctx, () => Fitted(synthesize(expr, ctx), 0));
+        auto found = triedAlone(expr, ctx);
         return found.failed ? _types.error : found.fitted.type;
+    }
+
+    private Tried triedAlone(const Expr expr, BodyContext ctx)
+    {
+        return tried(Asked(expr.id, Type.init, _trials > 0), ctx, () => Fitted(synthesize(expr, ctx)));
     }
 
     /// Whether what `expr`, which has no type of its own, is with nothing expected comes from a
@@ -8282,7 +8209,7 @@ private final class TypeChecker
             auto shape = _types.function_(expectation.params, _types.error, expectation.mutables);
             auto asked = Asked(arg.id, shape, false, optional ? 2 : 1);
             auto found = tried(asked, ctx, () => remembering(asked, arg, ctx,
-                inside => Fitted(typeLambda(arg, *lambdaAt(i), expectation, inside.site, optional), 0)));
+                inside => Fitted(typeLambda(arg, *lambdaAt(i), expectation, inside.site, optional))));
             return openType[i] = found.failed ? _types.error : found.fitted.type;
         }
 
@@ -8751,12 +8678,12 @@ private final class TypeChecker
         // An argument whose parameter mentions no type parameter is checked first: nothing the
         // binding finds changes it, and what's wrong with it is then found before what the
         // binding reads, which is what a failed check is remembered by.
-        auto first = new Fitted*[args.length];
+        auto checked = new bool[args.length];
         foreach (i, arg; args)
         {
             if (typed[i] != Type.init || call.isMarked(i) || signature.isMutable(i) || mentionsAny(signature.params[i], params)) continue;
-            auto fit = checkArgument(arg, signature.params[i], ctx);
-            first[i] = new Fitted(fit.type, fit.steps);
+            checkArgument(arg, signature.params[i], ctx);
+            checked[i] = true;
         }
 
         Binding binding;
@@ -8798,7 +8725,8 @@ private final class TypeChecker
         auto paramTypes = signature.params.map!(p => _types.substitute(p, bound)).array;
         string[][] places;
         Span[] placeSpans;
-        // The call fits where it goes as its worst-fitting argument fitted its parameter.
+        // The call fits where it goes as the arguments that reach a type parameter fitted theirs:
+        // what any other became is the same wherever the call goes.
         Fitted worst;
         scope (exit) if (within !is null) *within = worst;
         auto checkedFrom = _collector.diagnostics.length;
@@ -8809,20 +8737,13 @@ private final class TypeChecker
             if (!call.isMarked(i))
             {
                 reportMarkMismatch(call, i, signature.isMutable(i));
-                if (first[i] !is null)
-                {
-                    worst = worst.and(*first[i]);
-                    continue;
-                }
+                if (checked[i]) continue;
                 auto fit = typed[i] != Type.init ? coerced(arg, typed[i], paramTypes[i], ctx.site)
                     : decidedBefore(i, args, signature.params, typed, bound, params, binding.fromValues,
                         binding.fromExpected, expected, paramTypes[i], ctx)
-                        ? Fitted(_types.error, 0)
+                        ? Fitted(_types.error)
                     : checkArgument(arg, paramTypes[i], ctx);
-                // What a literal becomes for a parameter with a type of its own is the same
-                // wherever the call goes, so only its steps count there.
-                if (!mentionsAny(signature.params[i], params)) fit = Fitted(fit.type, fit.steps);
-                worst = worst.and(fit);
+                if (mentionsAny(signature.params[i], params)) worst = worst.and(fit);
                 continue;
             }
             if (!signature.isMutable(i))
@@ -8880,7 +8801,7 @@ private final class TypeChecker
         auto shape = _types.function_(wanted.params, _types.error, wanted.mutables);
         auto expectation = new const FunctionData(wanted.params, Type.init, wanted.mutables);
         auto open = tried(Asked(arg.id, shape, false, 1), ctx,
-            () => Fitted(typeLambda(arg, lambda, expectation, ctx.site), 0));
+            () => Fitted(typeLambda(arg, lambda, expectation, ctx.site)));
         if (open.failed || _types.mentionsError(open.fitted.type)) return false;
         auto returns = signatureOf(open.fitted.type).ret;
         if (isAssignable(returns, wanted.ret)) return false;
@@ -8923,11 +8844,11 @@ private final class TypeChecker
     /// found, and a lambda then has nothing more to say.
     private Fitted checkArgument(const Expr arg, Type type, BodyContext ctx)
     {
-        if (isLambda(arg) && !_types.isFunction(type) && _types.mentionsError(type))
+        if (isLambda(arg) && layerCore(type) == _types.error)
         {
             auto lambda = arg.kind.match!((const Lambda l) => l, (_) => Lambda.init);
             auto unknown = FunctionData(_types.error.repeat(lambda.params.length).array.idup, _types.error);
-            return Fitted(typeLambda(arg, lambda, &unknown, ctx.site), 0);
+            return Fitted(typeLambda(arg, lambda, &unknown, ctx.site));
         }
         return fitted(arg, type, ctx);
     }
@@ -9126,11 +9047,11 @@ private final class TypeChecker
         );
     }
 
-    /// Whether `expr` is `a?.b` or `a?.f(...)` with the field or call a `Unit`, which as a
-    /// statement drops only whether it ran.
+    /// Whether `expr` is `a?.b` or `a?.f(...)` with the field or call a `Unit`, or a call that can't
+    /// finish, which as a statement drops only whether it ran.
     private bool givesUnit(const Expr expr)
     {
-        if (auto safe = expr.id in _typing.safeCalls) return safe.called == _types.unit;
+        if (auto safe = expr.id in _typing.safeCalls) return safe.called == _types.unit || safe.called == _types.never;
         return expr.kind.match!(
             (const SafeMemberAccess access) {
                 auto held = _typing.exprTypes.get(access.object.id, _types.error);
@@ -9289,7 +9210,7 @@ private final class TypeChecker
             return _types.error;
         }
         _typing.exprTypes[call.callee.id] = chosen.type;
-        _typing.methodCallees[expr.id] = chosen.info.func;
+        if (chosen.info.func.isValid) _typing.methodCallees[expr.id] = chosen.info.func;
         if (!receiverFits(member, chosen.type, receiver, call.callee.span))
         {
             return applyCallee(_types.error, made, expr.span, ctx, typed);
@@ -9311,7 +9232,13 @@ private final class TypeChecker
         else if (typed[0] != _types.error)
         {
             auto choice = chooseFunction(callee, name, typeArgs, lookup, made, typed, true, ctx);
-            if (!choice.candidate.isValid) return Chosen.failed(choice.misfit);
+            if (!choice.found) return Chosen.failed(choice.misfit);
+            if (!choice.candidate.isValid)
+            {
+                auto unmade = Chosen.neverMade(choice.neverMade, name);
+                unmade.first = choice.misfit;
+                return unmade;
+            }
             function_ = choice.candidate.func;
         }
         if (!function_.isValid) return Chosen.failed(Misfit.none);
@@ -9351,8 +9278,9 @@ private final class TypeChecker
         Type type;
         /// Found for a generic function or constructor.
         Generic generic;
-        /// A nested `def`, called as a function value is.
-        bool nestedDef;
+        /// Called as a function value is: a nested `def`, or what a call that's never made is
+        /// checked against.
+        bool asValue;
         /// The type arguments written on the callee.
         const(TypeExpr)[] written;
         /// `info.func` is valid for a module-level function.
@@ -9365,6 +9293,9 @@ private final class TypeChecker
         bool unchosen;
 
         static Chosen failed(Misfit first) => Chosen(Type.init, Generic.init, false, null, CalleeInfo.init, first, true);
+
+        static Chosen neverMade(Type type, string spelled) =>
+            Chosen(type, Generic.init, true, null, CalleeInfo(Id!FunctionDecl.init, spelled));
     }
 
     /// Checks `call` against what it chose, as `chosen.first` says: `x = f(x, args)` for
@@ -9397,7 +9328,7 @@ private final class TypeChecker
     private Type applyChosen(const Expr expr, const Chosen chosen, const CallExpr call, Type expected, BodyContext ctx,
         const(Type)[] typed, Fitted* within)
     {
-        if (chosen.nestedDef)
+        if (chosen.asValue)
         {
             _typing.exprTypes[call.callee.id] = chosen.type;
             return applyCallee(chosen.type, call, expr.span, ctx, typed);
@@ -9808,13 +9739,14 @@ private final class TypeChecker
     /// A function that syntax calls, as `syntaxFunction` finds it.
     private struct SyntaxUse
     {
+        /// Not found for a call that's never made, which `signature` alone says how to check.
         FunctionUse use;
         /// With the type arguments filled in.
         FunctionData signature;
         /// Whether finding it was reported as an error.
         bool failed;
 
-        bool found() const => use.found;
+        bool found() const => signature.ret != Type.init;
     }
 
     /// What `for` yields from a `type` that isn't an array or an interval: the element of the
@@ -9898,8 +9830,7 @@ private final class TypeChecker
             if (params.length != args.length) return false;
             Substitution open;
             foreach (param; typeParams) open[param.id] = _types.error;
-            int reading;
-            auto fit = typed[0] == Type.init ? fitOf(args[0], _types.substitute(params[0], open), ctx, reading)
+            auto fit = typed[0] == Type.init ? fitOf(args[0], _types.substitute(params[0], open), ctx)
                 : typedFit(typed[0], params[0], typeParams, false);
             return fit != Fit.none;
         }
@@ -9922,6 +9853,16 @@ private final class TypeChecker
         // An operator whose function is the only one taking as many operands calls it as if there
         // were no others, as a call of it would, so what's wrong is reported at the operand.
         auto taking = lookup.groups.joiner.filter!(f => signatureOf(f).params.length == args.length).array;
+        SyntaxUse passed(SyntaxUse found)
+        {
+            foreach (i, arg; args)
+            {
+                if (!arg.id.isValid) continue;
+                if (typed[i] != Type.init) coerce(arg, typed[i], found.signature.params[i], ctx.site);
+                else checkArgument(arg, found.signature.params[i], ctx);
+            }
+            return found;
+        }
         Id!FunctionDecl function_;
         if (shown !is null && taking.length == 1) function_ = cast() taking[0];
         else
@@ -9953,7 +9894,9 @@ private final class TypeChecker
             }
 
             auto named = Expr(Id!Expr.init, span, ExprKind(Identifier(name)));
-            function_ = chooseFunction(named, name, null, fitting, call, typed, false, ctx).candidate.func;
+            auto choice = chooseFunction(named, name, null, fitting, call, typed, false, ctx);
+            if (choice.neverMade != Type.init) return passed(SyntaxUse(FunctionUse.init, signatureOf(choice.neverMade)));
+            function_ = choice.candidate.func;
         }
         if (!function_.isValid)
         {
@@ -9991,16 +9934,8 @@ private final class TypeChecker
                 "%s calls `%s`, and `%s` %s".format(syntax, name, overloadLabel(function_), conformance.failure));
             return failed;
         }
-        SyntaxUse found;
-        found.use = FunctionUse(function_, params.map!(p => bound[p.id]).array, conformance.witnesses);
-        found.signature = signatureOf(_types.substitute(symbolType(SymbolId(function_)), bound));
-        foreach (i, arg; args)
-        {
-            if (!arg.id.isValid) continue;
-            if (typed[i] != Type.init) coerce(arg, typed[i], found.signature.params[i], ctx.site);
-            else checkArgument(arg, found.signature.params[i], ctx);
-        }
-        return found;
+        return passed(SyntaxUse(FunctionUse(function_, params.map!(p => bound[p.id]).array, conformance.witnesses),
+            signatureOf(_types.substitute(symbolType(SymbolId(function_)), bound))));
     }
 
     /// A function that syntax uses, as an error message names it, with its signature.
@@ -10265,8 +10200,7 @@ private final class TypeChecker
         return fitted(expr, expected, ctx).type;
     }
 
-    /// `check`, with the steps `expr` took to fit: those of its type into `expected`, and for
-    /// what's passed down, those of the part that took most.
+    /// `check`, with whether `expr`, or a part of it that the type is passed down to, was promoted.
     private Fitted fitted(const Expr expr, Type expected, BodyContext ctx)
     {
         ctx.toward = false;
@@ -10300,7 +10234,7 @@ private final class TypeChecker
         {
             Fitted within;
             auto type = synthesizeNow(expr, ctx, &within);
-            return coerced(expr, type, expected, ctx.site).after(within);
+            return coerced(expr, type, expected, ctx.site).and(within);
         }
         if (known !is null) return known.own ? asItself() : fittedTo(expr, expected, ctx);
 
@@ -10332,10 +10266,10 @@ private final class TypeChecker
             remember(asked, expr, ctx, reading, Remembered(fitted, false, true));
             return fitted;
         }
-        remember(asked, expr, ctx, reading, Remembered(Fitted(_types.error, 0), true, false, problems));
+        remember(asked, expr, ctx, reading, Remembered(Fitted(_types.error), true, false, problems));
         if (_trying == 0) return fittedTo(expr, expected, ctx);
         foreach (problem; problems) _collector.report(problem);
-        return Fitted(_types.error, 0);
+        return Fitted(_types.error);
     }
 
     private Fitted fittedTo(const Expr expr, Type expected, BodyContext ctx)
@@ -10349,7 +10283,7 @@ private final class TypeChecker
         Fitted promoted(Fitted inner)
         {
             _typing.promotions[expr.id] = expected;
-            return inner.then(expected, 1);
+            return Fitted(expected, true, inner.misfit);
         }
         if (isLambda(expr) && _types.isFunction(expected))
         {
@@ -10372,7 +10306,7 @@ private final class TypeChecker
         {
             Fitted within;
             auto type = synthesizeExact(expr, ctx, expected, &within);
-            return coerced(expr, type, expected, ctx.site).after(within);
+            return coerced(expr, type, expected, ctx.site).and(within);
         }
         auto constructed = constructedDecl(expr);
         if (auto owner = _declarer.ownerOf(constructed))
@@ -10391,12 +10325,12 @@ private final class TypeChecker
             auto written = expr.kind.match!(
                 (const OkExpr ok) => fitted(*ok.value, _types.successOf(expected), ctx),
                 (const ErrorExpr error) => fitted(*error.value, _types.errorOf(expected), ctx),
-                _ => Fitted(Type.init, -1),
+                _ => Fitted.init,
             );
-            if (written.steps >= 0)
+            if (written.type != Type.init)
             {
                 _typing.exprTypes[expr.id] = expected;
-                return written.then(expected, 0);
+                return Fitted(expected).and(written);
             }
             // Written out as what the success side takes its type from, then promoted.
             if (isOptionSyntax(expr) || isArraySyntax(expr) || isTupleLiteral(expr) || isLambda(expr) || isDictionaryLiteral(expr))
@@ -10423,14 +10357,13 @@ private final class TypeChecker
             );
             if (passedDown)
             {
-                auto worst = Fitted(expected);
                 auto whole = expr.kind.match!(
-                    (const ArrayLiteral _) => worst,
-                    (const MapLiteral literal) => worst.then(builtDictionary(expr, literal, expected, ctx), 0),
+                    (const ArrayLiteral _) => expected,
+                    (const MapLiteral literal) => builtDictionary(expr, literal, expected, ctx),
                     (_) => assert(0, "only an empty array or dictionary is passed down"),
                 );
-                _typing.exprTypes[expr.id] = whole.type;
-                return whole;
+                _typing.exprTypes[expr.id] = whole;
+                return Fitted(whole);
             }
         }
 
@@ -10445,28 +10378,22 @@ private final class TypeChecker
         return coerced(expr, type, expected, site).type;
     }
 
-    /// `coerce`, with the steps it took.
+    /// `coerce`, with whether it was promoted.
     private Fitted coerced(const Expr expr, Type type, Type expected, Site site = Site.init)
     {
         if (isIntLiteral(expr) || isFloatLiteral(expr)) return coercedLiteral(expr, type, expected, site);
-        return Fitted(fitTo(expr, type, expected, site), max(0, fitSteps(type, expected)));
+        return Fitted(fitTo(expr, type, expected, site), !isAsIs(type, expected));
     }
 
     /// A number literal, of `type` by itself, where `expected` is: it becomes the number that
-    /// `literalTarget` finds inside `expected`'s option and error-union layers. Each layer is a
-    /// step, as are going into a sum and becoming other than its default type.
+    /// `literalTarget` finds inside `expected`'s option and error-union layers.
     private Fitted coercedLiteral(const Expr expr, Type type, Type expected, Site site)
     {
         if ((_types.isOption(expected) || _types.isErrorUnion(expected)) && isBothSides(expr, type, expected))
         {
-            return Fitted(_types.error, 0);
+            return Fitted(_types.error);
         }
-        auto steps = 0;
-        auto core = expected;
-        for (; _types.isOption(core) || _types.isErrorUnion(core); steps++)
-        {
-            core = _types.isOption(core) ? _types.optionInner(core) : _types.successOf(core);
-        }
+        auto core = layerCore(expected);
         const(Type)[] tied;
         auto number = literalTarget(expr, core, tied);
         if (tied.length > 0)
@@ -10474,7 +10401,7 @@ private final class TypeChecker
             _collector.reportError(DiagnosticCode.TypeMismatch, expr.span,
                 "This literal could be %-(`%s`%| or %) in `%s`, and none is its default; convert it to the one you mean, as in `%s(...)`"
                     .format(tied.map!(t => _types.describe(t)), _types.describe(core), _types.describe(tied[0])));
-            return Fitted(_types.error, 0);
+            return Fitted(_types.error);
         }
         if (number == Type.init)
         {
@@ -10483,16 +10410,14 @@ private final class TypeChecker
                 auto hint = _declarer.membersOf(core).any!(m => _types.isOption(m) && isNumeric(innermost(m))) ? "; write `Some(...)`" : "";
                 _collector.reportError(DiagnosticCode.TypeMismatch, expr.span,
                     "An integer isn't a member of `%s`%s".format(_types.describe(core), hint));
-                return Fitted(_types.error, 0);
+                return Fitted(_types.error);
             }
             requireAssignable(type, expected, expr.span, site);
-            return Fitted(type, max(0, fitSteps(type, expected)));
+            return Fitted(type);
         }
         adaptLiteral(expr, number);
         if (number != expected) _typing.promotions[expr.id] = expected;
-        if (_declarer.isSum(core)) steps++;
-        return Fitted(expected, steps + (number == literalDefault(expr) ? 0 : 1), isIntLiteral(expr) ? reading(number) : 0,
-            outOfRange(expr, number) !is null);
+        return Fitted(expected, expected != literalDefault(expr), outOfRange(expr, number) !is null);
     }
 
     /// What a number literal is with nothing expected.
@@ -10503,11 +10428,10 @@ private final class TypeChecker
 
     /// The number type the number literal `literal` becomes where `target` is expected, inside any
     /// option and error-union layers: `target` when it's a number the literal can be, and in a sum
-    /// the number member that overloaded functions taking each would be chosen by. That's one its
-    /// value fits, in the fewest steps, and then an integer before `Float` before `Float32`. When
-    /// its value fits none, they're ranked as if it fitted, so the range check reports it against
-    /// the one a lone function would be. `Type.init` when nothing there takes the literal, or when
-    /// members tie, which are then `tied`.
+    /// the number member that overloaded functions taking each would be chosen by, of those its
+    /// value fits. When its value fits none, it's as if it fitted all, so the range check reports
+    /// it against the one a lone function would be. `Type.init` when nothing there takes the
+    /// literal, or when members tie, which are then `tied`.
     private Type literalTarget(const Expr literal, Type target, out const(Type)[] tied)
     {
         auto integer = isIntLiteral(literal);
@@ -10516,18 +10440,15 @@ private final class TypeChecker
         auto numbers = _declarer.membersOf(target).filter!(m => takes(m)).array;
         auto fitting = numbers.filter!(m => outOfRange(literal, m) is null).array;
         if (fitting.length > 0) numbers = fitting;
-        if (numbers.length == 0) return Type.init;
-        // A step for becoming other than its default type, then how it reads.
-        int rank(Type t) => (t == literalDefault(literal) ? 0 : 3) + reading(t);
-        auto best = numbers.map!(m => rank(m)).minElement;
-        auto chosen = numbers.filter!(m => rank(m) == best).array;
-        if (chosen.length == 1) return chosen[0];
-        tied = chosen;
+        if (numbers.canFind(literalDefault(literal))) return literalDefault(literal);
+        auto unbeaten = numbers.filter!(m => !numbers.any!(n => areNarrower([n], null, [m], null))).array;
+        if (unbeaten.length == 1) return unbeaten[0];
+        tied = unbeaten;
         return Type.init;
     }
 
-    /// How a number literal reads as the number type `type`, for overload choice's last tie-break:
-    /// 0 as an integer, 1 as a `Float` and 2 as a `Float32`.
+    /// The order of number types where one has to be chosen: 0 for an integer, 1 for `Float` and
+    /// 2 for `Float32`.
     private int reading(Type type)
     {
         return type == _types.float32 ? 2 : _types.isFloat(type) ? 1 : 0;
@@ -11297,46 +11218,38 @@ private final class TypeChecker
         return type;
     }
 
-    private bool isAssignable(Type from, Type to)
+    /// Whether a value of type `from` is a `to` as it is, with nothing promoted.
+    private bool isAsIs(Type from, Type to)
     {
-        return fitSteps(from, to) >= 0;
+        if (from == to) return true;
+        if (from == _types.error || to == _types.error) return true;  // already reported
+        if (from == _types.never) return true;                         // no value ever arrives
+        // `None` is the option it lands in, and `[]` and `[:]` the array and dictionary.
+        return from == _types.none && _types.isOption(to) || from == _types.emptyArray && _types.isArray(to)
+            || from == _types.emptyDictionary && isDictionary(to);
     }
 
-    /// The fit relation: in how many promotion steps a value of type `from` becomes a `to`, or -1
-    /// when it can't. Each layer of option or error union it's promoted through is a step, and so
-    /// are the widening of an error union and the injection of a member into its sum, so `Box(7)`
-    /// into `Held?` is 2. Checking, inference and overload choice all ask this.
-    private int fitSteps(Type from, Type to)
+    /// The fit relation: whether a value of type `from` can go where a `to` is expected, promoted
+    /// through as many layers as it takes. Checking, inference and overload choice all ask this.
+    private bool isAssignable(Type from, Type to)
     {
-        if (from == to) return 0;
-        if (from == _types.error || to == _types.error) return 0;  // already reported
-        if (from == _types.never) return 0;                         // no value ever arrives
-        // `None` is the option it lands in, and `[]` and `[:]` the array and dictionary, in no steps.
-        if (from == _types.none)
-        {
-            return _types.isOption(to) ? 0 : _types.isErrorUnion(to) && _types.isOption(_types.successOf(to)) ? 1 : -1;
-        }
-        if (from == _types.emptyArray && _types.isArray(to) || from == _types.emptyDictionary && isDictionary(to)) return 0;
+        if (isAsIs(from, to)) return true;
+        if (from == _types.none) return _types.isErrorUnion(to) && _types.isOption(_types.successOf(to));
         if (_types.isFailure(from))
         {
-            return (_types.isErrorUnion(to) || _types.isFailure(to)) && errorFits(_types.errorOf(from), _types.errorOf(to)) ? 1 : -1;
+            return (_types.isErrorUnion(to) || _types.isFailure(to)) && errorFits(_types.errorOf(from), _types.errorOf(to));
         }
-        int layer(int inner) => inner < 0 ? -1 : inner + 1;
         return _types[to].match!(
-            // T -> T?, through every layer, ending at most in one step into a sum.
-            (const OptionData o) => layer(fitSteps(from, o.inner)),
+            // T -> T?, through every layer, ending at most in a sum.
+            (const OptionData o) => isAssignable(from, o.inner),
             // Widening, or T -> T ! E as for an option.
-            (const ErrorUnionData u) {
-                if (_types.isErrorUnion(from) && _types.successOf(from) == u.success) return errorFits(_types.errorOf(from), u.error) ? 1 : -1;
-                return layer(fitSteps(from, u.success));
-            },
-            (const ErrorListData _) => errorFits(from, to) ? 1 : -1,
-            (const NominalData _) => _declarer.membersOf(to).canFind(from)
-                || from == _types.emptyDictionary && isDictionary(to) ? 1 : -1,
+            (const ErrorUnionData u) => _types.isErrorUnion(from) && _types.successOf(from) == u.success
+                ? errorFits(_types.errorOf(from), u.error) : isAssignable(from, u.success),
+            (const ErrorListData _) => errorFits(from, to),
+            (const NominalData _) => _declarer.membersOf(to).canFind(from),
             // Both have the layout of an array with no elements, so no conversion hides here.
-            (const ArrayData a) => from == _types.emptyArray
-                || (_types.isArray(from) && _types.arrayElement(from) == _types.never) ? 1 : -1,
-            _ => -1,
+            (const ArrayData _) => _types.isArray(from) && _types.arrayElement(from) == _types.never,
+            _ => false,
         );
     }
 

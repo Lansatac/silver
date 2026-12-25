@@ -92,13 +92,14 @@ sink.print("{count} files")?
 | Over any stream to write | Writes, giving `Unit ! E` |
 | --- | --- |
 | `print(sink, value)` | The value as `print(value)` shows it, and the end of a line |
+| `print(sink)` | An empty line, where `sink` is a `StandardStream` |
 | `write(sink, value)` | The value alone |
 | `writeBytes(sink, data)` | The bytes of a `[UInt8]` |
 | `flush(sink)` | What's been held back so far |
 
 `E` is what the stream fails with: `InputFailed` for `stdin`, and `WriteFailed` for `stdout` and `stderr`, with `standard output` or `standard error` as its path. All are members of [`IoError`](errors.md#ioerror).
 
-- `print()` prints an empty line to standard output, and `sink.print("")` prints one to a stream, as in `stderr.print("")!`. `stderr.print()` is `print(stderr)`, which prints the stream itself as a value, to standard output.
+- `print()`, `stdout.print()` and `stderr.print()` print an empty line. For [a stream of the program's own](#streams-of-your-own) that's `sink.print("")`, since `sink.print()` is `print(sink)`, which prints the stream itself as a value to standard output. So does `print(value)` in generic code, whatever stream `value` turns out to be.
 - Bytes go out and come in as they are, on every system. The end of a line is written as `\n`, on Windows too, by `print(value)` as by the rest.
 - Lines and counted bytes can be read from one stream in any order. Each goes on from where the last one stopped.
 - `readBytes` with a count of 0 or less reads nothing.

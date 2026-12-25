@@ -37,22 +37,22 @@ Values do not convert implicitly, with a small number of exceptions called *prom
 
 Expected types flow through assignments, arguments, returns, `if` arms, block values, constructor fields and collection elements. A number literal adapts to its expected type in the same way (see [Numbers](numbers.md)).
 
-### Steps
+### What fits
 
-Each promotion is a *step*, and a value fits where a type is expected in some number of them. `S` fits `S` in none. Wrapping in an option, wrapping in an error union, widening an error union and making a member its sum are one step each, and so is a literal taking a type other than its default. Steps add up through layers, outermost last:
+A value *fits* where a type is expected when it has that type, or when promotions make it one, through as many layers as that takes, outermost last:
 
 ```silver
 type Box(value: Int)
 type Held = :Box | :String
 
 val n = 3
-val a: Int? = n            // 1 step
-val b: (Int?)? = 1         // 2: two layers
-val c: Held? = Box(7)      // 2: into the sum, then the option
-val d: UInt8? = 1          // 2: the literal takes UInt8, then the option
+val a: Int? = n
+val b: (Int?)? = 1         // two layers
+val c: Held? = Box(7)      // into the sum, then the option
+val d: UInt8? = 1          // the literal takes UInt8, then the option
 ```
 
-This one relation is what checking, [inference](generics.md#inference) and [overload choice](functions.md#overloading) all ask. Checking only needs to know that a value fits; overload choice prefers the function an argument reaches in fewer steps.
+This one relation is what checking, [inference](generics.md#inference) and [overload choice](functions.md#overloading) all ask.
 
 A value whose type could reach the expected type by two different routes doesn't fit, and is an error. The one case is a value that's one of an error union's errors and could also become its success, as an `Oops` against `H2 ! Oops` with `type H2 = :Oops | :Int`; it's written `Ok(...)` or `Error(...)` (see [Errors](errors.md#values)).
 
@@ -62,7 +62,7 @@ A conversion is implicit only if it works for every value, keeps the value's mea
 
 ## A type of its own
 
-Three things decide the type of every expression: whether a value [fits](#steps) where a type is expected, whether the expression has a type of its own, and the [type several things share](#a-shared-type). No form has rules beyond these.
+Three things decide the type of every expression: whether a value [fits](#what-fits) where a type is expected, whether the expression has a type of its own, and the [type several things share](#a-shared-type). No form has rules beyond these.
 
 Some expressions have a type of their own. They are what they are wherever they're written, and are typed once:
 
@@ -81,7 +81,7 @@ With nothing expected, such an expression is what its parts make it by the share
 
 A form that can't finish is a `Never`. One that builds a value of its parts, as an array, a dictionary, a tuple, a range, `Some`, `Ok` and `Error` do, can't finish when any part can't, since it's never built: `(1, panic("no"))` is a `Never`, and its parts run in order as far as the one that doesn't finish. One that's one of its parts, as an `if`, a `match` and a block are, can't finish when none of them can.
 
-A call can't finish when an argument it's given can't, since it's never made, and so neither can an operator, which is [typed as one](#forms-are-calls): `f(1, panic("no"))` is a `Never` whatever `f` returns, and so are `[n, return 4].count()`, `(return 4) + 1` and `Some(return 4) ?? 3`. Its receiver and arguments run in order as far as that one. The others are still checked against their parameters, where one that can't finish fits any type, so `add("one", return 1)` is an error when `add` takes an `Int`. A type parameter that only such arguments reach is a `Never`, which meets any bound, since nothing is called. Anything else the call needs is still decided by the arguments that finish, so a call that fits two overloads equally well is an error, as `ov(add(1, todo()))` is with `todo(): Never` and overloads `ov(Int)` and `ov(String)`, and so is a type parameter nothing gives, as `U` in `load(todo()).map(x => x * 2)`. The right of `??`, `&&` and `||` and the arguments of `x?.f(y)` run only when the left says to, so `o ?? return 0` is a value.
+A call can't finish when an argument it's given can't, since it's never made, and so neither can an operator, which is [typed as one](#forms-are-calls): `f(1, panic("no"))` is a `Never` whatever `f` returns, and so are `[n, return 4].count()`, `(return 4) + 1` and `Some(return 4) ?? 3`. Its receiver and arguments run in order as far as that one. The others are still checked against their parameters, where one that can't finish fits any type, so `add("one", return 1)` is an error when `add` takes an `Int`. A type parameter that only such arguments reach is a `Never`, which meets any bound, since nothing is called. More than one overload fitting it equally well is no error either, as `ov(todo())` with `todo(): Never` and overloads `ov(Int)` and `ov(String)`, unless they'd type another argument differently, as a lambda that writes no parameter types. Anything else the call needs is still decided by the arguments that finish, so a type parameter nothing gives is an error, as `U` in `load(todo()).map(x => x * 2)`. The right of `??`, `&&` and `||` and the arguments of `x?.f(y)` run only when the left says to, so `o ?? return 0` is a value.
 
 The same holds for anything that uses the value of a part that always runs: it can't finish when that part can't. That's the object of a field read, with `.` or `?.`, a `with`'s object and new values, the operand of `!` and `?`, an index's object and index (a slice's bounds), what an interpolated string holds, a value taken apart by `val (a, b) = ...`, an assignment's indices and value, an `if`'s or `while`'s condition, a `match`'s subject and what a `for` loops over. So `Box(todo()).value`, `opt(todo())!`, `xs[return 4]`, `if todo() => 1 else 2` and `match todo() { ... }` are all `Never`s, and their parts run in order as far as the one that doesn't finish. Checking stops at a value that never arrives: nothing is looked up on it, so `(return 1).foo` is a `Never` too, whatever `foo` is, and `val (a, b) = todo()` binds `a` and `b` as `Never`s. That reaches through names, so with `load(s: String): Config`, `val cfg = load(todo())` makes `cfg` a `Never`, and `cfg.prot` isn't reported until `load` is given a value.
 
@@ -89,7 +89,7 @@ An overloaded function's call is [chosen by its own arguments](functions.md#over
 
 ### Where a type is expected
 
-An expression with a type of its own is accepted where that type [fits](#steps).
+An expression with a type of its own is accepted where that type [fits](#what-fits).
 
 One without has the expected type passed into it, and its parts are checked against that type's parts. If that fails, and the expression has a type with nothing expected that fits, it's accepted as that. So an expected type never refuses an expression that would fit by itself, but for one holding a lambda that writes no parameter types, which refuses none its parameters take (see [A shared type](#a-shared-type)):
 

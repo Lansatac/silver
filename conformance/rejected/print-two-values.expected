@@ -1,1 +1,1 @@
-AG0088: `print` needs `W` to be a `Writer<E>`, and `String` isn't one: no conformance says so; there's also `print<T>(T)`, which takes 1 argument, and `print()`, which takes 0 arguments
+AG0088: `print` needs `W` to be a `Writer<E>`, and `String` isn't one: no conformance says so; there's also `print<T>(T)`, which takes 1 argument, and `print()`, which takes 0 arguments, and `print(StandardStream)`, which takes 1 argument

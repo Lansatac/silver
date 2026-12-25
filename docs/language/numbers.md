@@ -37,23 +37,23 @@ val tooBig: UInt8 = 256    // error
 val next = byte + 1        // UInt8
 ```
 
-Where an integer literal could become more than one type, as an argument of overloaded functions or a value of a sum, it's an integer first: an `Int` if an `Int` fits, otherwise another integer type, and only where no integer type fits is it read as the float literal of the same value, `1` as `1.0`, which is a `Float` before a `Float32`. A negated literal is read the same way.
+Where an integer literal could become more than one type, as an argument of [overloaded functions](functions.md#overloading) or a value of a sum, it's an `Int` if that's one of them, since that's what it is by itself. Otherwise the narrower type is chosen, and an integer type is narrower than `Float` and `Float` than `Float32`. As either of those it's the float literal of the same value, `1` as `1.0`. A negated literal is read the same way.
 
 ```silver
 def f(x: Int): String     def f(x: Float): String
 f(1)                      // f(Int)
 
 def h(x: Int8): String    def h(x: Float): String
-h(1)                      // h(Int8): both take it in one step, and an integer is read first
+h(1)                      // h(Int8): neither is an Int, and an Int8 is narrower than a Float
 
 def k(x: Float32): String def k(x: Float): String
 k(1)                      // k(Float), as k(1.0) is
 
 def g(x: Int8): String    def g(x: Int16): String
-g(1)                      // error: two integer types, and neither is the default
+g(1)                      // error: two integer types, and neither is narrower
 ```
 
-Overload choice [counts steps](functions.md#overloading) first, so how a literal is read is the last tie-break, deciding only between functions that fit a call equally well otherwise: with `m(x: Int8?)` and `m(x: Float)`, `m(1)` calls `m(Float)`, a step fewer than the option, and `m(Int8(1))` says the other.
+That's between the types themselves, the `Int` included. With `m(x: Int8?)` and `m(x: Float)`, `m(1)` is an error, since neither goes where the other is wanted, and `m(1.0)` or `m(Int8(1))` says which; so is `n(1)` with `n(x: Int?)` and `n(x: Int8?)`.
 
 A type fits a literal by its value, since a literal is checked to fit wherever it goes: `300` isn't an `Int8`, so a function that takes one isn't a candidate for it.
 
@@ -82,7 +82,7 @@ val a: M = 1              // the Int8
 val b: M = 300            // the Float
 
 type P = :Int8 | :Int16
-val p: P = 1              // error: two integer members, and neither is the default
+val p: P = 1              // error: two integer members, and neither is narrower
 ```
 
 An integer literal too large for every integer type fits no integer type, so it's the float literal of its value wherever a float can take it: `val x: Float = 99999999999999999999` is `1e20`, and `h(99999999999999999999)` calls `h(Float)`. Where only an integer type is expected, or nothing is, it's too large.

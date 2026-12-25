@@ -1,0 +1,33 @@
+// `print` with no value prints an empty line, on standard output or on the standard stream it's given. In a generic
+// function a stream is a value like any other, and prints as one.
+def show<T>(value: T): Unit => print(value)
+
+// Standard output and standard error have one type, so which to write to can be chosen as the program runs.
+def report(failed: Bool): Unit ! WriteFailed {
+    val sink = if failed => stderr else stdout
+    sink.print()?
+    sink.print("{failed}")?
+    sink.flush()
+}
+
+def main(): Unit {
+    print("a")
+    print()
+    print("b")
+    stdout.print()!
+    print("c")
+    print(stdout)!
+    stderr.print("d")!
+    stderr.print()!
+    stderr.print("e")!
+    print(stderr)!
+    show(stdout)
+    show(stderr)
+    print("{stdout}")
+    val line: (StandardStream) -> Unit ! WriteFailed = print
+    line(stdout)!
+    print("f")
+    report(false)!
+    report(true)!
+    print(stdout == stderr)
+}

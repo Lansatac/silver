@@ -1,0 +1,32 @@
+// A tuple's targets are checked, and their indices run, also when the value never arrives.
+type Row(n: Int)
+type Held(row: Row)
+
+def opIndex(r: Row, i: Int): Int => r.n
+def opIndexAssign(r: Row, i: Int, v: Int): Row => Row(v)
+def opIndexAssign(r: Row, i: Interval<Int>, v: Int): Row => Row(v)
+
+def note(n: Int): Int {
+    print("note {n}")
+    n
+}
+
+def whole(): String {
+    mutable val row = Row(1)
+    mutable val n = 1
+    (row[0], n) = return "whole"
+    "after"
+}
+
+def nested(): String {
+    mutable val held = Held(Row(1))
+    mutable val row = Row(1)
+    mutable val n = 1
+    ((n, held.row[note(1)]), row[note(2)..3]) = (return "nested", note(4))
+    "after"
+}
+
+def main(): Unit {
+    print(whole())
+    print(nested())
+}

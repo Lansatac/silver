@@ -1,0 +1,64 @@
+// A call given an argument that can't finish isn't made, so which of several functions it means is never settled: they may
+// give different types, or have bounds that don't hold, in whatever order they're declared. Each form that calls a
+// function is one.
+type Bag(xs: [Int])
+type P(x: Int)
+
+interface Shown {
+    def shown(x: Self): String
+}
+
+def opIndex(b: Bag, i: Int): Int => b.xs[i]
+def opIndex(b: Bag, key: String): String => key
+def opIndexAssign(b: Bag, i: Int, v: Int): Bag => b
+def opIndexAssign(b: Bag, key: String, v: Int): Bag => b
+def opAdd(a: P, b: Int): P => a
+def opAdd(a: P, b: String): String => b
+
+def gives(a: Int, b: String): String => b
+def gives(a: Int, b: Int): Int => a
+def bounded<T: Shown>(a: T, b: Int): Int => b
+def bounded<T>(a: T, b: String): Int => 0
+def on(p: P, n: Int): Int => n
+def on(p: P, s: String): String => s
+def change(mutable p: P, n: Int): Unit { p = P(n) }
+def change(mutable p: P, s: String): Int { 1 }
+
+def stop(p: P, c: Bool): Never => exit(c)
+def exit(c: Bool): Never => panic("{c}")
+
+def note(n: Int): Int {
+    print("note {n}")
+    n
+}
+
+def index(c: Bool): String { if c { return "" }; val b = Bag([1]); b[return "index"]; "" }
+def write(c: Bool): String { if c { return "" }; mutable val b = Bag([1]); b[return "write"] = note(1); "" }
+def written(c: Bool): String { if c { return "" }; mutable val b = Bag([1]); b[note(0)] = return "written"; "" }
+def plus(c: Bool): String { if c { return "" }; P(note(1)) + (return "plus"); "" }
+def result(c: Bool): String { if c { return "" }; gives(note(2), return "result") }
+def fallback(c: Bool): String { if c { return "" }; mutable val m = 1; m&.gives(return "fallback"); "{m}" }
+def bound(c: Bool): String { if c { return "" }; bounded(note(3), return "bound"); "" }
+def safely(p: P?): String { val r = p?.on(return "safely"); "none" }
+def marked(c: Bool): String { if c { return "" }; mutable val p = P(1); change(&p, return "marked"); "" }
+def receiver(c: Bool): String { if c { return "" }; mutable val p = P(1); p&.change(return "receiver"); "" }
+def safeChange(q: P?): String { mutable val p = q; p?&.change(return "safe change"); "none" }
+
+def lone(p: P?): String { p?.stop(true); "none" }
+
+def main(): Unit {
+    print(index(false))
+    print(write(false))
+    print(written(false))
+    print(plus(false))
+    print(result(false))
+    print(fallback(false))
+    print(bound(false))
+    print(safely(Some(P(1))))
+    print(safely(None))
+    print(marked(false))
+    print(receiver(false))
+    print(safeChange(Some(P(1))))
+    print(safeChange(None))
+    print(lone(None))
+}

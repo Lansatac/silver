@@ -866,6 +866,10 @@ test "x?.f is one option deep, whatever the field or the call gives" {
     expect(db&.hover(file, "f7", "k?&.bump()", 0) == "Int?")
 }
 
+test "a call through ?. that can't finish is used as a statement" {
+    expect(said("module a\ndef stop(x: Int): Never => stop(x)\ndef f(m: Int?): Unit \{ m?.stop() }") == [])
+}
+
 test "?. is reported on a value that isn't an option, for a name it doesn't have, and unused unless it gives Unit" {
     val found = said("{throughValues}\n" ~ r"""
         def g1(o: Outer): Inner? => o?.plain
