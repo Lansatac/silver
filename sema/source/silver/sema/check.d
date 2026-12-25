@@ -138,6 +138,7 @@ private final class TypeChecker
         Id!Expr lambda;
         size_t typing;
         bool optional;
+        bool keepsErrors;
     }
     /// What that typing found, and what it reported, which is reported again in its place.
     private struct InferredResult
@@ -683,7 +684,7 @@ private final class TypeChecker
 
     /// A check of an expression: against `expected`, or with nothing expected, in a trial or not.
     /// `open` is for a lambda whose parameters are `expected`'s and whose result is left to its
-    /// body: 1, or 2 when that result is made an option.
+    /// body: 1, or 2 when that result is made an option, or 3 when it can be only errors.
     private struct Asked
     {
         Id!Expr expr;
@@ -2031,8 +2032,10 @@ private final class TypeChecker
 
     /// The function type of `lambda`, checking its body. `expected` supplies what it leaves out.
     /// `optional` says the return it's expected to have is an option whose type isn't known yet, so
-    /// an inferred return that isn't one is promoted to one.
-    private Type typeLambda(const Expr expr, const Lambda lambda, const(FunctionData)* expected, Site site, bool optional = false)
+    /// an inferred return that isn't one is promoted to one, and `keepsErrors` that it's an error
+    /// union, so that one that's only errors is a bare `Error`.
+    private Type typeLambda(const Expr expr, const Lambda lambda, const(FunctionData)* expected, Site site, bool optional = false,
+        bool keepsErrors = false)
     {
         if (_trials > 0) return lambdaShape(expr, lambda, expected);
         auto wrongCount = expected !is null && expected.params.length != lambda.params.length;
@@ -2102,7 +2105,7 @@ private final class TypeChecker
             // What it was found to return is remembered where the typing stands and no check
             // around it is being remembered: a statement that holds it is typed again for each
             // type the lambda around it is asked to return, none of which changes this.
-            auto key = Inferred(expr.id, _lambdaTyping[expr.id], optional);
+            auto key = Inferred(expr.id, _lambdaTyping[expr.id], optional, keepsErrors);
             auto standing = _trying == 0 && _reading.length == 0;
             auto known = key in _inferredResults;
             if (standing && known !is null)
@@ -2118,7 +2121,7 @@ private final class TypeChecker
                     : Span.init, site.unsettled);
                 auto inside = site;
                 if (lambda.self.isValid) inside.unsettled = &self;
-                ret = inferReturn(*lambda.body, inside, optional, Floored.init, lambda.self.isValid ? lambda.name : null);
+                ret = inferReturn(*lambda.body, inside, optional, Floored.init, lambda.self.isValid ? lambda.name : null, keepsErrors);
                 if (self.usedItself) ret = _types.error;
                 if (standing) _inferredResults[key] = InferredResult(ret, _collector.diagnostics[reported .. $].dup);
             }
@@ -2198,9 +2201,10 @@ private final class TypeChecker
     /// option counting as a bare `None` and one on an error union as a bare `Error`. With
     /// `optional`, that type is an option, so a body that returns `(a, b)` returns `(a, b)?`.
     /// With `floored`, it's the type written there, with its floors as what the body returns.
-    /// `named` is the function's name when it's a `def` whose result type is left out.
+    /// `named` is the function's name when it's a `def` whose result type is left out. With
+    /// `keepsErrors`, a body that returns only errors returns a bare `Error`.
     private Type inferReturn(const Expr body, Site site, bool optional = false, const Floored floored = Floored.init,
-        string named = null)
+        string named = null, bool keepsErrors = false)
     {
         InferredReturn inferred;
         auto fallible = floored.floors.length > 0 && _types.isErrorUnion(floored.written);
@@ -2260,6 +2264,7 @@ private final class TypeChecker
             form.onlyErrors = named is null ? "Nothing this lambda returns says what its value is; write its return type"
                 : "Nothing `%s` returns says what its value is; write its result type".format(named);
             form.untyped = named;
+            form.keepsErrors = keepsErrors;
         }
         auto reported = _collector.diagnostics.length;
         if (!fallible && seen.errors.length > 0 && (floored.floors.length > 0 || seen.nones.length > 0))
@@ -2312,7 +2317,7 @@ private final class TypeChecker
             promoteParts(values, result);
             return failed ? _types.error : result;
         }
-        if (joined == _types.error) return joined;
+        if (joined == _types.error || _types.isFailure(joined)) return joined;
 
         auto result = joined;
         if (floored.floors.length > 0) result = settleFloors(floored, joined, site, body.span, values);
@@ -3757,6 +3762,8 @@ private final class TypeChecker
         /// What's reported when every part is an error, so nothing says what the value is.
         DiagnosticCode onlyErrorsCode;
         string onlyErrors;
+        /// Whether that's a bare `Error` of them all, and nothing is reported.
+        bool keepsErrors;
         /// The name of the function whose result type, left out, the parts are, for a bare `None`,
         /// `[]` or `[:]` among them to ask for it; otherwise null.
         string untyped;
@@ -3871,6 +3878,7 @@ private final class TypeChecker
         auto reported = _collector.diagnostics.length;
         auto found = _types.never;
         auto fails = false;
+        Type errors;
         foreach (i, part; form.parts)
         {
             if (!_types.mentionsParameter(form.taking[i], param.id)) continue;
@@ -3879,6 +3887,7 @@ private final class TypeChecker
             if (form.onlyErrors.length > 0 && _types.isFailure(type))
             {
                 fails = true;
+                errors = errors == Type.init ? _types.errorOf(type) : mergedErrors(errors, _types.errorOf(type));
                 continue;
             }
             if (_collector.diagnostics.length > reported || type == _types.never || found != _types.never) continue;
@@ -3889,6 +3898,7 @@ private final class TypeChecker
         if (_collector.diagnostics.length > reported) return _types.error;
         if (fails && found == _types.never)
         {
+            if (form.keepsErrors) return _types.failure(errors);
             _collector.reportError(form.onlyErrorsCode, at, form.onlyErrors);
             return _types.error;
         }
@@ -8083,6 +8093,8 @@ private final class TypeChecker
         bool returns;
         /// The type parameters that parts with a type of their own gave.
         Id!TypeParam[] fromValues;
+        /// The lambdas whose bodies, wrong by themselves, left a type parameter unknown.
+        size_t[] wrongBodies;
 
         bool offered(size_t i) const => i < offers.length && offers[i];
     }
@@ -8259,16 +8271,18 @@ private final class TypeChecker
             }
         }
         // A lambda's type with its parameters as `expectation` says and its result left to its
-        // body, which is kept in `openType`.
+        // body, which is kept in `openType`. One that returns only errors says so where its
+        // parameter's result is an error union.
         auto openType = new Type[args.length];
         Type opened(size_t i, const(FunctionData)* expectation)
         {
             auto arg = args[i];
-            auto optional = _types.isOption(signatureOf(signature.params[i]).ret);
+            auto ret = signatureOf(signature.params[i]).ret;
+            auto optional = _types.isOption(ret), keepsErrors = _types.isErrorUnion(ret);
             auto shape = _types.function_(expectation.params, _types.error, expectation.mutables);
-            auto asked = Asked(arg.id, shape, false, optional ? 2 : 1);
+            auto asked = Asked(arg.id, shape, false, optional ? 2 : keepsErrors ? 3 : 1);
             auto found = tried(asked, ctx, () => remembering(asked, arg, ctx,
-                inside => Fitted(typeLambda(arg, *lambdaAt(i), expectation, inside.site, optional))));
+                inside => Fitted(typeLambda(arg, *lambdaAt(i), expectation, inside.site, optional, keepsErrors))));
             return openType[i] = found.failed ? _types.error : found.fitted.type;
         }
 
@@ -8543,8 +8557,8 @@ private final class TypeChecker
 
         // What every part is with nothing expected, then each of those as an option, then, when
         // parts are error unions or a bare `Error`, each with all their errors together.
-        // `failed` says a lambda's body was wrong, which is then the report.
-        Type[] byThemselves(const TypeParam param, out Type[] bases, out bool failed, out Type[Type] added)
+        // `failed` are the lambdas whose bodies were wrong, which is then the report.
+        Type[] byThemselves(const TypeParam param, out Type[] bases, out size_t[] failed, out Type[Type] added)
         {
             Type errors;
             void fails(Type error)
@@ -8565,7 +8579,7 @@ private final class TypeChecker
                     auto expectation = lambdaExpectation(*lambdaAt(i), signature.params[i], params, b.bound);
                     if (expectation is null) continue;
                     found = opened(i, expectation);
-                    if (found == _types.error) failed = true;
+                    if (found == _types.error) failed ~= i;
                 }
                 else found = aloneAt(i);
                 if (_types.isFailure(found))
@@ -8661,12 +8675,16 @@ private final class TypeChecker
                 _leftToLambdas++;
                 return;
             }
-            bool failed;
+            size_t[] failed;
             Type[Type] added;
             if (found == Type.init) found = least(param, byThemselves(param, alone, failed, added), 3, added);
             if (found == Type.init && unbounded != Type.init) found = unbounded;
             if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
-            if (found == Type.init && failed) found = _types.error;
+            if (found == Type.init && failed.length > 0)
+            {
+                found = _types.error;
+                b.wrongBodies ~= failed;
+            }
             // What a trial left open stays open in what takes its type from it.
             if (found == Type.init && leftOpen) found = _types.error;
             if (found == Type.init && unfinished(param))
@@ -8803,11 +8821,20 @@ private final class TypeChecker
             {
                 reportMarkMismatch(call, i, signature.isMutable(i));
                 if (checked[i]) continue;
+                auto reported = _collector.diagnostics.length;
                 auto fit = typed[i] != Type.init ? coerced(arg, typed[i], paramTypes[i], ctx.site)
                     : decidedBefore(i, args, signature.params, typed, bound, params, binding.fromValues,
                         binding.fromExpected, expected, paramTypes[i], ctx)
                         ? Fitted(_types.error)
                     : checkArgument(arg, paramTypes[i], ctx);
+                if (binding.wrongBodies.canFind(i) && _collector.diagnostics.length == reported)
+                {
+                    // Nothing is wrong inside it, so it's what it returns that has no type.
+                    auto lambda = arg.kind.match!((const Lambda l) => l, (_) => Lambda.init);
+                    auto f = signatureOf(paramTypes[i]);
+                    auto open = FunctionData(f.params, Type.init, f.mutables);
+                    typeLambda(arg, lambda, &open, ctx.site, _types.isOption(f.ret));
+                }
                 if (mentionsAny(signature.params[i], params)) worst = worst.and(fit);
                 continue;
             }

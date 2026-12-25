@@ -136,6 +136,15 @@ same(n, 2.5)                     // error: n is an Int
 
 When the parameter returns an option, as in `(S) -> (T, S)?`, a lambda's return type is an option too, so a body ending in `(a, b)` returns `Some((a, b))`, just as it would if the type were written out.
 
+When it returns an error union, as in `() -> T ! E`, a lambda that returns only errors says what `E` is and nothing of `T`, which the rest of the call or the expected type then has to say:
+
+```silver
+def attempt<T, E>(work: () -> T ! E): T ! E => work()
+
+val n: Int ! Bad = attempt(() => fail Bad)   // T is Int, from what's expected
+attempt(() => fail Bad)                      // error: nothing says what T is
+```
+
 [Overload choice](functions.md#overloading) finds each candidate's type parameters in this same way, as a trial that records nothing, so the function chosen is bound as the call then binds it.
 
 Once the parameters are known, every argument is checked against its parameter type with the ordinary [fit](types.md#what-fits), so literals adapt and values promote there, and only there:

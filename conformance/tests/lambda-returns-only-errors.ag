@@ -1,0 +1,40 @@
+// A lambda whose only results are errors says what the error type is, and nothing of the value.
+type Bad
+type Worse
+def one<E>(b: () -> Int ! E): Int ! E => b()
+def optional<E>(b: () -> Int? ! E): Int? ! E => b()
+def attempt<T, E>(b: () -> T ! E): T ! E => b()
+def listed<T, E>(b: () -> T ! E | Bad): T ! E | Bad => b()
+def retry<T, E>(x: T, work: (T) -> T ! E): T ! E => work(x)
+def either<T, E>(first: Bool, a: () -> T ! E, b: () -> T ! E): T ! E => if first => a() else b()
+type Source<E>(next: () -> Int ! E)
+
+def main() {
+    print(one(() => Error(Bad)))
+    print(one(() => fail Bad))
+    print(one(() => { return Error(Bad) }))
+    print(one(() => { if 1 > 2 { fail Bad }; fail Worse }))
+    print(one(() => { print("asked"); Error("text") }))
+    print(optional(() => Error(Bad)))
+
+    // The error is found from the lambda, not from what's expected.
+    val bad = one(() => fail Bad)
+    val same: Int ! Bad = bad
+    print(same)
+
+    val expected: String ! Bad = attempt(() => Error(Bad))
+    print(expected)
+    print(retry(3, n => Error(Bad)))
+    print(3.retry(n => fail Worse))
+    print(either(false, () => 1, () => Error(Bad)))
+    print(either(false, () => Error(Bad), () => 1))
+
+    val r: Int ! Bad = listed(() => Error(Bad))
+    print(r)
+    val w: Int ! Bad | Worse = listed(() => Error(Worse))
+    print(w)
+
+    val source = Source(() => fail Bad)
+    val kept: Source<Bad> = source
+    print((kept.next)())
+}
