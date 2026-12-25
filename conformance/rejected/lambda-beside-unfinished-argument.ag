@@ -1,0 +1,10 @@
+// A type parameter that only an argument that can't finish says is a `Never` for a lambda too, which is held to
+// returning one, unless it writes its parameter's type.
+def todo(): Never => panic("todo")
+def fold<T, A>(xs: [T], initial: A, combine: (A, T) -> A): A => combine(initial, xs[0])
+
+def main() {
+    val first = fold([1], todo(), (a, x) => x)
+    val second = fold([1], todo(), (a, x) => a)
+    val third = fold([1], todo(), (a: Int, x) => x)
+}
