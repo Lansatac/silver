@@ -22,37 +22,40 @@ For Linux and Windows on x64. Silver is young, and the language may still change
 
 <ExamplePicker :examples="[
   { id: 'shapes', title: 'Parse, match and add up' },
-  { id: 'interfaces', title: 'Take anything that fits an interface' },
-  { id: 'tuples', title: 'Take tuples apart in a loop' },
-  { id: 'json', title: 'Read JSON' },
-  { id: 'refs', title: 'Share one value between copies' },
+  { id: 'words', title: 'Count the words of a text' },
+  { id: 'orders', title: 'Read JSON into your own types' },
+  { id: 'html', title: 'Write an interface' },
+  { id: 'fibonacci', title: 'Make a range that never ends' },
+  { id: 'life', title: 'Play the Game of Life' },
 ]">
 <template #shapes>
 
 <!-- readme-introduction: program -->
 
 </template>
-<template #interfaces>
+<template #words>
 
-<!-- program: conformance/tests/interfaces-as-types.ag -->
-
-</template>
-<template #tuples>
-
-<!-- program: conformance/tests/for-tuple-patterns.ag -->
+<!-- program: examples/words.ag -->
 
 </template>
-<template #json>
+<template #orders>
 
-<!-- tests: stdlib/std/json.test.ag
-test "typed accessors"
-test "indexing chains through missing members"
--->
+<!-- program: examples/orders.ag -->
 
 </template>
-<template #refs>
+<template #html>
 
-<!-- program: conformance/tests/refs-sharing.ag -->
+<!-- program: examples/html.ag -->
+
+</template>
+<template #fibonacci>
+
+<!-- program: examples/fibonacci.ag -->
+
+</template>
+<template #life>
+
+<!-- program: examples/life.ag -->
 
 </template>
 </ExamplePicker>

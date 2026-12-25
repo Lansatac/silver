@@ -1,64 +1,72 @@
 # Examples
 
-These programs come from Silver's own tests, which run them with the interpreter and compiled, and compare what they print with what's shown here. They're written to cover a feature, so they go into corners that a program of yours might not.
+Small programs, each with what it prints. They're in the repository's [`examples`](https://github.com/Lansatac/silver/tree/master/examples) directory, and Silver's tests run every one with the interpreter and compiled, and hold it to the output shown here.
 
-## Values and copies
+## Count the words of a text
 
-Assigning to a field changes one binding and nothing else.
+`read()?` gives a line, or `None` at the end, or passes a failure on to `main`. The words go through a chain of [ranges](/docs/stdlib/range.md) and into a [dictionary](/docs/language/dictionaries.md).
 
-<!-- program: conformance/tests/types-value-semantics.ag -->
+<!-- program: examples/words.ag -->
 
-`with` makes a copy with some fields changed. See [User types](/docs/language/user-types.md).
+## Read JSON into your own types
 
-<!-- program: conformance/tests/with-expressions.ag -->
+`??` replaces what's missing, with a value or by failing with an [error](/docs/language/errors.md) that says what it was. `main` decides that a bad order is reported and skipped. See [std.json](/docs/stdlib/json.md).
 
-## Values that might be missing
+<!-- program: examples/orders.ag -->
 
-`if val` runs a branch when an option holds a value, and names the value there. See [Options](/docs/language/options.md).
+## Work out arithmetic
 
-<!-- program: conformance/tests/option-if-val.ag -->
+An expression is a [sum type](/docs/language/user-types.md#sums) that holds itself, so walking it is one `match`. The two ways to fail are in the function types, and the program declares a [test](/docs/language/testing.md) that `silver test` runs.
 
-## Errors
+<!-- program: examples/calculator.ag -->
 
-A function's return type says how it can fail. `fail` returns an error, `?` passes one on, and `??` replaces one. See [Errors](/docs/language/errors.md).
+## Write an interface
 
-<!-- program: conformance/tests/errors-fail.ag -->
+An [interface](/docs/language/interfaces.md) is a set of functions, and a `conform` declaration says that a type has them. Here `String` and `Int` do, and so does an array of anything that does.
 
-## Loops and tuples
+<!-- program: examples/html.ag -->
 
-A `for` takes each element apart as it goes. See [Control flow](/docs/language/control-flow.md) and [Tuples](/docs/language/tuples.md).
+## Make a range that never ends
 
-<!-- program: conformance/tests/for-tuple-patterns.ag -->
+A type with a `next` can be a [range](/docs/language/ranges.md), and then `for` and all of [std.range](/docs/stdlib/range.md) work on it.
 
-## Interfaces
+<!-- program: examples/fibonacci.ag -->
 
-A parameter whose type is an interface takes any type that conforms to it. See [Interfaces](/docs/language/interfaces.md).
+## Step back to an earlier version
 
-<!-- program: conformance/tests/interfaces-as-types.ag -->
+Values don't share changes, so keeping an old one takes no copying. See [Bindings](/docs/language/bindings.md) and [Options](/docs/language/options.md).
 
-## Functions called as methods
+<!-- program: examples/undo.ag -->
 
-`x.f(y)` means `f(x, y)`, for any function in sight. See [Functions](/docs/language/functions.md). The tests import `lang.math`, the part of the library that the compiler knows. A program of yours imports [`std.math`](/docs/stdlib/math.md).
+## Remember answers
 
-<!-- program: conformance/tests/ufcs.ag -->
+When something does have to be shared, a [`Ref`](/docs/language/refs.md) says so in its type. This one is captured by a [lambda](/docs/language/functions.md#lambdas).
 
-## Shared state
+<!-- program: examples/remember.ag -->
 
-Copies of a `Ref` are one cell. A program of yours imports it from `std.ref`. See [Shared references](/docs/language/refs.md).
+## Find a way through a maze
 
-<!-- program: conformance/tests/refs-sharing.ag -->
+Loops and `mutable val` are there when an algorithm wants them. See [Control flow](/docs/language/control-flow.md) and [std.set](/docs/stdlib/set.md).
 
-## Reading input
+<!-- program: examples/maze.ag -->
 
-`read()` gives a line, the end of the input, or an error. The second line of this input isn't text on purpose. See [Programs](/docs/language/programs.md).
+## Play the Game of Life
 
-<!-- program: conformance/tests/read-lines.ag -->
+The live cells are a [set](/docs/stdlib/set.md) of [tuples](/docs/language/tuples.md), so the board has no edges.
 
-## Calling C
+<!-- program: examples/life.ag -->
 
-A `native` declaration names a C function. See [Native functions](/docs/language/native.md).
+## Print a calendar
 
-<!-- program: conformance/tests/native-math.ag -->
+A program's [arguments](/docs/language/programs.md#arguments) are a parameter of `main`. See [std.time](/docs/stdlib/time.md).
+
+<!-- program: examples/calendar.ag -->
+
+## Call C
+
+See [Native functions](/docs/language/native.md) and [std.c](/docs/stdlib/c.md).
+
+<!-- program: examples/native.ag -->
 
 ## The standard library
 

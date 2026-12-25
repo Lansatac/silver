@@ -1,0 +1,17 @@
+// Calls the C library: a `native def` says what a C function takes and gives, and has no body.
+import std.c
+
+native def hypot(x: CDouble, y: CDouble): CDouble
+native def strlen(text: CString): CSize
+
+type Point(x: Float, y: Float)
+
+def distance(a: Point, b: Point): Float => hypot(b.x - a.x, b.y - a.y)
+
+def main() {
+    print(Point(1, 2).distance(Point(4, 6)))
+
+    // C counts bytes up to a zero, and Silver counts characters.
+    val word = "naïve"
+    print("{word}: {strlen(toCString(word))} bytes, {word.count()} characters")
+}

@@ -1,0 +1,31 @@
+// Makes a function remember its answers. The answers are in a `Ref`, a cell that every copy of it shares.
+import std.ref
+
+def remember<K, V>(work: (K) -> V): (K) -> V {
+    val answers: Ref<[K: V]> = Ref([:])
+    key => answers.get()[key] ?? {
+        val answer = work(key)
+        answers.update(known => {
+            mutable val more = known
+            more[key] = answer
+            more
+        })
+        answer
+    }
+}
+
+def isPrime(n: Int): Bool => n > 1 && (2..n).all(d => n % d != 0)
+
+def main() {
+    val worked = Ref(0)
+    val quick = remember((n: Int) => {
+        worked.update(times => times + 1)
+        isPrime(n)
+    })
+
+    val numbers = [7, 91, 7, 97, 91, 7]
+    for n in numbers {
+        print("{n} is {if quick(n) => "prime" else "not prime"}")
+    }
+    print("{length(numbers)} questions, worked out {worked.get()} times")
+}

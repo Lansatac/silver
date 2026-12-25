@@ -1,5 +1,5 @@
-# Runs the whole suite (runTests) on Linux and Windows, then the standard library's tests and the compiler
-# written in Silver's, each as a step of its own.
+# Runs the whole suite (runTests) on Linux and Windows, then the standard library's tests, the compiler
+# written in Silver's and the example programs, each as a step of its own.
 # Linux runs it in the `build` stage of the dev container's Dockerfile, which the dev container is
 # built on, so both use the same pinned dmd, clang and redub. Windows takes dmd's, redub's and
 # LLVM's versions from the same Dockerfile.
@@ -60,6 +60,7 @@ jobs:
             -e SILVER_REDUB_PARALLEL=no \
             -e SILVER_STDLIB_STAGE=no \
             -e SILVER_COMPILER_STAGE=no \
+            -e SILVER_EXAMPLES_STAGE=no \
             -v "$RUNNER_TEMP/home:/ci-home" \
             -v "$GITHUB_WORKSPACE:/code" \
             -w /code \
@@ -91,6 +92,19 @@ jobs:
             -w /code \
             --tmpfs /tmp:rw,exec,mode=1777,size=8g \
             silver-build:ci ./compiler/tests/run.sh
+
+      # The programs the site shows, held to the output it shows with them.
+      - name: Test the examples
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/ci-home \
+            -v "$RUNNER_TEMP/home:/ci-home" \
+            -v "$GITHUB_WORKSPACE:/code" \
+            -w /code \
+            --tmpfs /tmp:rw,exec,mode=1777,size=8g \
+            silver-build:ci ./examples/run.sh
 
   windows:
     runs-on: windows-latest
@@ -192,6 +206,7 @@ jobs:
           SILVER_REDUB_PARALLEL: "no"
           SILVER_STDLIB_STAGE: "no"
           SILVER_COMPILER_STAGE: "no"
+          SILVER_EXAMPLES_STAGE: "no"
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'clang.exe')) }) -join ';'
           if (Get-Command clang -ErrorAction SilentlyContinue) { throw 'clang is still on the PATH' }
@@ -210,3 +225,10 @@ jobs:
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'clang.exe')) }) -join ';'
           ./compiler/tests/run.ps1
+
+      # The programs the site shows, held to the output it shows with them.
+      - name: Test the examples
+        if: ${{ !cancelled() }}
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'clang.exe')) }) -join ';'
+          ./examples/run.ps1

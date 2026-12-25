@@ -1,0 +1,36 @@
+// Reads orders from JSON into types of its own, and says which ones it can't use and why.
+import std.json
+
+type Order(customer: String, item: String, price: Float, quantity: Int)
+type Missing(field: String)
+
+def order(json: Json): Order ! Missing => Order(
+    json["customer"]["name"].asString() ?? fail Missing("customer.name"),
+    json["item"].asString() ?? fail Missing("item"),
+    json["price"].asFloat() ?? fail Missing("price"),
+    json["quantity"].asInt() ?? 1
+)
+
+def main(): Unit ! JsonError {
+    val text = r"""
+        [
+          {"customer": {"name": "Ana"}, "item": "kettle", "price": 32.5},
+          {"customer": {"name": "Bo"}, "item": "cup", "price": 4, "quantity": 6},
+          {"customer": {}, "item": "teapot", "price": 21},
+          {"customer": {"name": "Ana"}, "item": "tea", "price": 5.25, "quantity": 2}
+        ]
+        """
+
+    val list = parse(text)?
+    mutable val orders: [Order] = []
+    for (i, json) in (list.asArray() ?? []).enumerate() {
+        match order(json) {
+            Ok(order) => { orders ~= [order] }
+            Error(Missing(field)) => print("order {i + 1} has no {field}")
+        }
+    }
+    for (customer, theirs) in orders.groupBy(order => order.customer) {
+        val total = theirs.fold(0.0, (sum, order) => sum + order.price * Float(order.quantity))
+        print("{customer}: {theirs.map(order => order.item).array()}, {total}")
+    }
+}

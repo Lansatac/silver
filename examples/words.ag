@@ -1,0 +1,19 @@
+// Counts the words of its input and prints the most common ones.
+import std.char
+import std.string
+
+def lettersOf(word: String) =>
+    word.filter(isAsciiLetter).map(c => String(toAsciiLower(c))).join("")
+
+def main(): Unit ! IoError {
+    mutable val counts: [String: Int] = [:]
+    while val line = read()? {
+        for word in line.split(" ").map(lettersOf).filter(word => word != "") {
+            counts[word] = (counts[word] ?? 0) + 1
+        }
+    }
+    val common = counts.sortBy(((word, count)) => (Descending(count), word))
+    for (word, count) in common.take(5) {
+        print("{count} {word}")
+    }
+}

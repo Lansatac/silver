@@ -1,0 +1,32 @@
+// Turns values into HTML. Any type can say how it's written, built-in ones and lists included.
+import std.string
+
+interface Html {
+    def toHtml(value: Self): String
+}
+
+def toHtml(text: String): String =>
+    text.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
+conform String: Html
+
+def toHtml(number: Int): String => "<b>{number}</b>"
+conform Int: Html
+
+def toHtml<T: Html>(items: [T]): String =>
+    "<ul>\n" ~ items.map(item => "  <li>{item.toHtml()}</li>\n").join("") ~ "</ul>"
+conform<T> [T]: Html when T: Html
+
+type Link(text: String, address: String)
+def toHtml(link: Link): String => "<a href=\"{link.address.toHtml()}\">{link.text.toHtml()}</a>"
+conform Link: Html
+
+def section(title: String, body: Html): String => "<h2>{title.toHtml()}</h2>\n{body.toHtml()}"
+
+def main() {
+    print(section("Scores", [31, 27, 40]))
+    print(section("Q & A", "Is 1 < 2? Yes."))
+    print(section("Links", [
+        Link("Silver", "https://github.com/Lansatac/silver"),
+        Link("D", "https://dlang.org")
+    ]))
+}

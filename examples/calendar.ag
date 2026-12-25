@@ -1,0 +1,31 @@
+// Prints the calendar of a month, given as a year and a month, or December 2026 without one.
+import std.string
+import std.time
+
+type Usage
+def opString(_: Usage): String => "usage: calendar [year month]"
+
+def pad(text: String, width: Int) => repeat(" ").take(width - text.count()).join("") ~ text
+
+def show(year: Int, month: Int) {
+    val first = Date(year, month, 1)
+    val blanks = first.daysSince(Date(1, 1, 1)) % 7       // 0001-01-01 was a Monday
+    val days = (1..daysInMonth(year, month) + 1).map(day => pad(String(day), 2)).array()
+    mutable val cells = repeat("  ").take(blanks).array() ~ days
+
+    print("Mo Tu We Th Fr Sa Su")
+    while !cells.isEmpty() {
+        val (week, rest) = cells.splitAt(7)
+        print(week.join(" "))
+        cells = rest
+    }
+}
+
+def main(args: [String]): Unit ! Usage {
+    if args.isEmpty() { return show(2026, 12) }
+    if length(args) != 2 { fail Usage }
+    val year = parseInt(args[0]) ?? fail Usage
+    val month = parseInt(args[1]) ?? fail Usage
+    val first = date(year, month, 1) ?? fail Usage
+    show(first.year, first.month)
+}
