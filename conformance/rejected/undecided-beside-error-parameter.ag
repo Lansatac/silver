@@ -1,0 +1,11 @@
+// A start that says nothing of its type is what's reported, whether or not the work beside it is allowed to
+// fail: the error the work could fail with is never what a caller has to write.
+def fold<T, A>(xs: [T], initial: A, combine: (A, T) -> A): A => combine(initial, xs[0])
+def foldAll<T, A, E>(xs: [T], initial: A, combine: (A, T) -> A ! E): A ! E => combine(initial, xs[0])?
+
+def main() {
+    val a = fold([1, 2], [], (items, x) => items ~ [x])
+    val b = foldAll([1, 2], [], (items, x) => items ~ [x])
+    val c = fold([1, 2], None, (last, x) => x)
+    val d = foldAll([1, 2], None, (last, x) => x)
+}
