@@ -8436,8 +8436,9 @@ private final class TypeChecker
         bool passes(Tried t) => !t.failed || reporting && t.onlyStands;
 
         // Whether the argument at `i` accepts its parameter's type with `chosen` for the type
-        // parameters, a candidate of `group`. A lambda taking `param` refuses none, nor does a
-        // part whose type comes from a lambda's body, except in group 3, which it's a candidate of.
+        // parameters, a candidate of `group`. A lambda taking `param` refuses none. A part whose
+        // type comes from a lambda's body is only tried before group 3, which it's a candidate of,
+        // and refuses one that the trial does, or that its own type doesn't fit.
         bool acceptsAs(size_t i, const TypeParam param, const Substitution chosen, int group)
         {
             auto arg = args[i];
