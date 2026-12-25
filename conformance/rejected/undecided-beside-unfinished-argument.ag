@@ -1,0 +1,10 @@
+// A start that says nothing of its type is reported beside an argument that can't finish too: that one says
+// nothing for it.
+def todo(): Never => panic("todo")
+def fold<T, A>(xs: [T], initial: A, combine: (A, T) -> A): A => combine(initial, xs[0])
+def foldAll<T, A, E>(xs: [T], initial: A, combine: (A, T) -> A ! E): A ! E => combine(initial, xs[0])?
+
+def main() {
+    val a = fold(todo(), [], (items, x) => items)
+    val b = foldAll(todo(), [], (items, x) => items)
+}
