@@ -3758,6 +3758,9 @@ private final class TypeChecker
         /// The name of the function whose result type, left out, the parts are, for a bare `None`,
         /// `[]` or `[:]` among them to ask for it; otherwise null.
         string untyped;
+        /// Whether the form is one of its parts though its result isn't a type parameter by itself, as
+        /// `T?` isn't.
+        bool chooses;
     }
 
     /// A type parameter of the function a form is typed as. `what` is what the parts that share
@@ -3806,7 +3809,7 @@ private final class TypeChecker
         // When the form can't finish, and so is a `Never`, by which of three kinds it is:
         // - one that builds a value of its parts, as an array, dictionary, tuple, range, `Some`
         //   and `Ok` do, can't when any part can't, since the value is never built;
-        // - one that's one of its parts, as an `if`, `match` and block are, can't when none of
+        // - one that's one of its parts, as an `if`, `match`, block and `??` are, can't when none of
         //   them can, since any that finishes gives it its value;
         // - a body with its `return`s can't when none of them can: a `return` is a part wherever
         //   it is, typed already, and the body's value is one only when it can finish. So the
@@ -3814,8 +3817,8 @@ private final class TypeChecker
         //   against, and never taken as what it is by itself (`Binding.returns`).
         // A body whose errors are written has the result written, whatever it does.
         enum Kind { builds, chooses, returns }
-        auto kind = form.returns ? Kind.returns : _types.isParameter(form.result) ? Kind.chooses : Kind.builds;
-        auto unfinished = kind == Kind.builds ? false : _types.isParameter(form.result) && form.parts.length > 0;
+        auto kind = form.returns ? Kind.returns : form.chooses || _types.isParameter(form.result) ? Kind.chooses : Kind.builds;
+        auto unfinished = form.parts.length > 0 && (kind == Kind.chooses || kind == Kind.returns && _types.isParameter(form.result));
         void finishes(bool does)
         {
             unfinished = kind == Kind.builds ? unfinished || !does : unfinished && !does;
@@ -5324,6 +5327,8 @@ private final class TypeChecker
         auto whole = option ? _types.option(type) : fallible;
         Form[2] rows = [Form(operands, [whole, type], type, params, own),
             Form(operands, [whole, _types.option(type)], _types.option(type), params, own)];
+
+        foreach (ref row; rows) row.chooses = true;
 
         // Each row is asked by a test, and the first that takes the operands is checked for real.
         ptrdiff_t takes(Type against)

@@ -1,0 +1,8 @@
+// `o ?? panic("no")` is what `o` holds when it holds something, so it's an `Int` whatever the right does.
+def returned(o: Int?): String => o ?? return "a"
+
+def main() {
+    val o: Int? = 1
+    val r: String = o ?? panic("no")
+    val f: (Int?) -> String = x => x ?? panic("no")
+}

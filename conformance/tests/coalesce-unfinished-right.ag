@@ -1,0 +1,67 @@
+// The right of `??` runs only when the left says to, so one that can't finish still leaves a value, also where an
+// option is taken too: beside another overload, or as an argument, an element or a value whose type is an option.
+type Bad
+
+def show(n: Int): String => "int {n}"
+def show(n: Int?): String => "option {n}"
+def opt(n: Int?): Int? => n
+
+def printed(o: Int?): Int {
+    print(o ?? return 0)
+    print("after")
+    1
+}
+def failing(o: Int?): Int ! Bad {
+    print(o ?? fail Bad)
+    print("after")
+    1
+}
+def shown(o: Int?): Int {
+    print(show(o ?? return 0))
+    1
+}
+def given(o: Int?): Int {
+    print(opt(o ?? return 0))
+    1
+}
+def held(o: Int?): Int {
+    val x: Int? = o ?? return 0
+    print(x)
+    1
+}
+def elements(o: Int?): Int {
+    val xs: [Int?] = [o ?? return 0, None]
+    print(xs)
+    1
+}
+def nested(o: Int?, p: Int?): Int {
+    print(o ?? p ?? return 0)
+    1
+}
+def branches(o: Int?, yes: Bool): Int {
+    print(if yes => 1 else return 0)
+    print(match o {
+        Some(n) => n
+        None => return 0
+    })
+    1
+}
+
+def main() {
+    val o: Int? = 5
+    print(printed(o))
+    print(printed(None))
+    print(failing(o) == 1)
+    print(shown(o))
+    print(given(o))
+    print(given(None))
+    print(held(o))
+    print(held(None))
+    print(elements(o))
+    print(elements(None))
+    print(nested(None, 6))
+    print(nested(None, None))
+    print(branches(o, true))
+    print(branches(None, true))
+    print(o ?? panic("no"))
+}
