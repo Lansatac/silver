@@ -20,7 +20,7 @@ def number(text: String): (Expr, String) ! SyntaxError {
 }
 
 def factor(text: String): (Expr, String) ! SyntaxError {
-    val inside = text.trimStart().stripPrefix("(") ?? return number(text)
+    val inside = text.trimStart().stripPrefix("(") ?? return number(text)?
     val (expr, rest) = sum(inside)?
     val after = rest.trimStart().stripPrefix(")") ?? fail SyntaxError("expected `)`")
     (expr, after)
@@ -42,10 +42,10 @@ def chain(
 }
 
 def product(text: String): (Expr, String) ! SyntaxError =>
-    chain(text, factor, ['*': (a, b) => Multiply(a, b), '/': (a, b) => Divide(a, b)])
+    chain(text, factor, ['*': (a, b) => Multiply(a, b), '/': (a, b) => Divide(a, b)])?
 
 def sum(text: String): (Expr, String) ! SyntaxError =>
-    chain(text, product, ['+': (a, b) => Add(a, b), '-': (a, b) => Subtract(a, b)])
+    chain(text, product, ['+': (a, b) => Add(a, b), '-': (a, b) => Subtract(a, b)])?
 
 def parse(text: String): Expr ! SyntaxError {
     val (expr, rest) = sum(text)?
@@ -67,18 +67,22 @@ def evaluate(expr: Expr): Float ! DivideByZero => match expr {
 
 def calculate(text: String): Float ! SyntaxError | DivideByZero => evaluate(parse(text)?)?
 
+// The value of `text`, or why it has none.
+def answer(text: String): String {
+    val value = calculate(text) catch {
+        SyntaxError(message) => return message
+        DivideByZero => return "can't divide by zero"
+    }
+    "{value}"
+}
+
 def main() {
     for text in ["1 + 2 * 3", "(1 + 2) * 3", "10 / 4 - 1", "2 * (3 + 4", "1 / (2 - 2)", "7 & 3"] {
-        val answer = match calculate(text) {
-            Ok(value) => "{value}"
-            Error(SyntaxError(message)) => message
-            Error(DivideByZero) => "can't divide by zero"
-        }
-        print("{text} = {answer}")
+        print("{text} = {answer(text)}")
     }
 }
 
 test "operators of one kind group to the left" {
-    expect(calculate("10 - 3 - 2") == 5.0)
-    expect(calculate("12 / 3 / 2") == 2.0)
+    expect(calculate("10 - 3 - 2")? == 5.0)
+    expect(calculate("12 / 3 / 2")? == 2.0)
 }
