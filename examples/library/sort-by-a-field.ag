@@ -1,0 +1,10 @@
+type Player(name: String, score: Int)
+
+def main() {
+    val players = [Player("Cy", 30), Player("Ana", 12), Player("Bo", 30)]
+
+    for player in players.sortBy(p => p.name) { print(player) }
+
+    print("Highest score first, then by name:")
+    for player in players.sortBy(p => (Descending(p.score), p.name)) { print(player) }
+}

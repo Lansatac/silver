@@ -11,9 +11,9 @@ name: test
 on:
   push:
     branches: [master]
-    paths-ignore: ['docs/**', 'README.md', 'site/**', '.github/workflows/site.yml', 'examples/*.ag', 'examples/*.expected', 'examples/*.stdin', '.github/workflows/examples.yml']
+    paths-ignore: ['docs/**', 'README.md', 'site/**', '.github/workflows/site.yml', 'examples/**/*.ag', 'examples/**/*.expected', 'examples/**/*.stdin', '.github/workflows/examples.yml']
   pull_request:
-    paths-ignore: ['docs/**', 'README.md', 'site/**', '.github/workflows/site.yml', 'examples/*.ag', 'examples/*.expected', 'examples/*.stdin', '.github/workflows/examples.yml']
+    paths-ignore: ['docs/**', 'README.md', 'site/**', '.github/workflows/site.yml', 'examples/**/*.ag', 'examples/**/*.expected', 'examples/**/*.stdin', '.github/workflows/examples.yml']
   workflow_dispatch:
 
 concurrency:

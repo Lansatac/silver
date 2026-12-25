@@ -1,0 +1,11 @@
+import std.string
+
+def main() {
+    val fields = "Ana, 31, Oslo".split(",").map(field => field.trim()).array()
+    print(fields)
+
+    match "colour = dark blue".splitOnce("=") {
+        Some((name, value)) => print("{name.trim()} is {value.trim()}")
+        None => print("There's no = in it")
+    }
+}

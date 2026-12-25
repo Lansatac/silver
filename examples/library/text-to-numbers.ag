@@ -1,0 +1,13 @@
+import std.string
+
+def main() {
+    for text in ["42", "-7", "4x"] {
+        match parseInt(text) {
+            Some(number) => print("{text} doubled is {number * 2}")
+            None => print("{text} isn't a whole number")
+        }
+    }
+
+    print(parseFloat("2.5") ?? 0.0)
+    print(parseInt("none") ?? 10)      // a default
+}

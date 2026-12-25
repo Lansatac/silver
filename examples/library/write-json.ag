@@ -1,0 +1,9 @@
+import std.json
+
+def main(): Unit ! NotFinite {
+    val sizes: [Json] = [1, 2.5]
+    val item: [String: Json] = ["name": "desk \"Oak\"", "sizes": sizes, "sold": false]
+
+    print(toJson(item)?)
+    print(toJson(item, Pretty)?)
+}

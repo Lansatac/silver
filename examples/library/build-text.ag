@@ -1,0 +1,14 @@
+import std.string
+
+def invitation(name: String, guests: [String]): String {
+    """
+    Dear {name},
+
+    You're invited to dinner with {guests.join(" and ")}.
+      Dress: "casual"
+    """
+}
+
+def main() {
+    print(invitation("Ana", ["Bo", "Cy"]))
+}

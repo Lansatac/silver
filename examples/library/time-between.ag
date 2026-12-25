@@ -1,0 +1,10 @@
+import std.time
+
+def main() {
+    val leaves = parseOffsetDateTime("2026-12-25T09:30:00+01:00")!      // Oslo
+    val lands = parseOffsetDateTime("2026-12-25T11:15:00-05:00")!       // New York
+
+    print(lands.since(leaves))
+    print(leaves.add(minutes(90)))
+    print(leaves.toInstant())      // in UTC
+}

@@ -75,7 +75,7 @@ function introduction(part: string): string {
   throw new Error(`The README's introduction has no "${part}"`)
 }
 
-/** A program of examples/ or the conformance tests, with its input and what the tests hold it to printing. */
+/** A program of examples/, with its input and what the tests hold it to printing. */
 function program(path: string): string {
   const input = path.replace(/\.ag$/, '.stdin')
   const output = path.replace(/\.ag$/, '.expected')
@@ -88,45 +88,25 @@ function program(path: string): string {
   ].join('\n')
 }
 
-/** Some of a test file's declarations, found by the text their first line starts with, after its imports. */
-function declarations(path: string, starts: string[]): string {
-  const lines = read(path).split('\n')
-  const picked = starts.map((start) => {
-    const from = lines.findIndex((line) => line.startsWith(start))
-    if (from < 0) throw new Error(`${path} has no line that starts with ${start}`)
-    if (!lines[from].endsWith('{')) return lines[from]
-    const to = lines.indexOf('}', from)
-    return lines.slice(from, to + 1).join('\n')
-  })
-  const imports = lines.filter((line) => line.startsWith('import ')).join('\n')
-  return [fence('silver', [imports, ...picked].join('\n\n')), source(path)].join('\n')
-}
-
 /**
  * Replaces the directives of the site's own pages with what they name:
  *
  *   <!-- readme: Status -->                       a section of README.md
  *   <!-- readme-introduction: text -->            or `program`
  *   <!-- program: examples/life.ag -->            a program and what it prints
- *   <!-- tests: stdlib/std/range.test.ag          declarations of a test file, one a line
- *   test "flatten"
- *   -->
  */
 export function expand(markdown: string): string {
   // The badge that docs/README.md opens with is for GitHub.
   return markdown.replace(/^\[!\[Tests\].*$/m, '').replace(
-    /^<!-- (readme|readme-introduction|program|tests): (.*?)\s*-->$/gms,
+    /^<!-- (readme|readme-introduction|program): (.*?)\s*-->$/gm,
     (_, kind: string, argument: string) => {
-      const [first, ...rest] = argument.split('\n').map((line) => line.trim())
       switch (kind) {
         case 'readme':
-          return readme(first)
+          return readme(argument)
         case 'readme-introduction':
-          return introduction(first)
-        case 'program':
-          return program(first)
+          return introduction(argument)
         default:
-          return declarations(first, rest.filter((line) => line !== ''))
+          return program(argument)
       }
     },
   )

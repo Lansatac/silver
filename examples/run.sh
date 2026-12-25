@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.." || exit 1
 silver="${SILVER:-out/silver}"
 work=$(mktemp -d) || exit 1
 status=0
-for program in examples/*.ag; do
+for program in examples/*.ag examples/library/*.ag; do
     input="${program%.ag}.stdin"
     [ -e "$input" ] || input=/dev/null
     for options in "" "-b llvm" "-b llvm -O"; do

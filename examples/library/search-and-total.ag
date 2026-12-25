@@ -1,0 +1,12 @@
+def main() {
+    val prices = [12, 5, 30, 8]
+
+    print(prices.fold(0, (total, price) => total + price))
+    print(prices.max() ?? 0)
+    print(prices.count(price => price < 10))
+    print(prices.any(price => price > 20))
+
+    if val price = prices.first(price => price > 10) {
+        print("The first over 10 is {price}")
+    }
+}

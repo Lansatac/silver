@@ -12,16 +12,17 @@ Push-Location (Join-Path $PSScriptRoot '..')
 try
 {
     $silver = if ($env:SILVER) { $env:SILVER } else { Join-Path $PWD 'out\silver.exe' }
-    foreach ($program in Get-ChildItem examples\*.ag)
+    foreach ($program in Get-ChildItem examples\*.ag, examples\library\*.ag)
     {
+        $path = Resolve-Path -Relative $program.FullName
         $stdin = [IO.Path]::ChangeExtension($program.FullName, '.stdin')
         if (-not (Test-Path $stdin)) { $stdin = $empty }
         $expected = [IO.File]::ReadAllText([IO.Path]::ChangeExtension($program.FullName, '.expected'))
         foreach ($options in @(), @('-b', 'llvm'), @('-b', 'llvm', '-O'))
         {
-            $name = (@("examples\$($program.Name)") + $options) -join ' '
+            $name = (@($path) + $options) -join ' '
             # Redirected to a file, so the bytes compared are the ones the program wrote.
-            $run = Start-Process $silver (@('run') + $options + "examples\$($program.Name)") -NoNewWindow -Wait -PassThru `
+            $run = Start-Process $silver (@('run') + $options + $path) -NoNewWindow -Wait -PassThru `
                 -RedirectStandardInput $stdin -RedirectStandardOutput $output
             $got = [IO.File]::ReadAllText($output)
             if ($run.ExitCode -eq 0 -and $got -ceq $expected) { Write-Host "ok: $name" }

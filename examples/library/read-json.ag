@@ -1,0 +1,17 @@
+import std.json
+
+def main(): Unit ! JsonError {
+    val config = parse(r"""
+        {
+          "server": {"host": "localhost", "port": 8080},
+          "admins": ["ana", "bo"]
+        }
+        """)?
+
+    print(config["server"]["port"].asInt() ?? 80)
+    print(config["server"]["timeout"].asInt() ?? 30)      // it isn't there
+
+    for admin in config["admins"].asArray() ?? [] {
+        print("{admin.asString() ?? "?"} is an admin")
+    }
+}

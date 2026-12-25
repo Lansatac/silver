@@ -1,0 +1,9 @@
+import std.regex
+
+def main(): Unit ! RegexError {
+    val tag = regex(r"#(\w+)")?
+
+    for found in "Lunch #food with Bo #friends #oslo".findAll(tag) {
+        print(found[1]!)      // what's in the first parentheses
+    }
+}

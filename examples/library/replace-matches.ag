@@ -1,0 +1,8 @@
+import std.regex
+
+def main(): Unit ! RegexError {
+    print("too   many    spaces".replace(regex(r" +")?, " "))
+
+    val date = regex(r"(\d+)/(\d+)/(\d+)")?
+    print("Due 12/25/2026".replace(date, m => "{m[3]!}-{m[1]!}-{m[2]!}"))
+}
