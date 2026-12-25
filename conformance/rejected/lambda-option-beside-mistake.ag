@@ -1,5 +1,5 @@
-// A mistake in the work of a call that gives an option is all that's reported, when a value beside the call
-// would be made an option to meet it.
+// A mistake in a call that gives an option, in the work it's given or in any other argument, is all that's
+// reported, when a value beside the call would be made an option to meet it.
 type Bad(n: Int)
 
 def f(n: Int): Int ! Bad => if n < 0 => fail Bad(n) else n
@@ -9,8 +9,16 @@ def failing<T, E>(work: () -> T ! E): E? {
 }
 def first<T>(work: () -> T): T? => work()
 
+def over<T>(x: T, n: Int): T? => if n == 0 => None else x
+def same<T>(a: T, b: T): Bool => true
+
 def main() {
     val n = 1
     print(failing(() => f("one")?) == Bad(1))
     print(first(() => n + "one") == n)
+    print(failing(f(n)!) == Bad(1))
+    print(over(n, "one") == n)
+    val each = [over(n, "one"), n]
+    print(each[0] ?? n)
+    print(same(over(n, "one"), n))
 }

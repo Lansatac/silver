@@ -1,0 +1,13 @@
+// A call that would be a mistake with nothing expected of it can be right with the type that what's
+// beside it gives, so that type is what it takes.
+def choose<T>(a: T, b: T): T => a
+def apply<T, U>(x: T, f: (T) -> U): U? => f(x)
+def attempt<T>(work: () -> T): T? => work()
+
+def main() {
+    val n = 1
+    val both = [choose(Some(None), n), apply(1, q => q)]
+    print(both)
+    print([choose(Some(None), n), attempt(() => n)])
+    print(choose(choose(Some(None), n), attempt(() => n)))
+}

@@ -774,6 +774,8 @@ private final class TypeChecker
         /// Whether all that was wrong is that a lambda's body would have to be checked again
         /// with other parameter types.
         bool onlyStands;
+        /// Whether all that was wrong is that something in it needs a type from where it goes.
+        bool onlyUntyped;
     }
 
     private size_t resultWorkedOut(BodyContext ctx)
@@ -953,24 +955,28 @@ private final class TypeChecker
     /// it would find is remembered.
     private Tried tried(Asked asked, BodyContext ctx, scope Fitted delegate() work)
     {
-        static bool onlyStands(const(Diagnostic)[] problems)
+        static Tried found(Fitted fitted, bool failed, const(Diagnostic)[] problems)
         {
-            auto errors = problems.filter!(d => d.severity == Severity.Error);
-            return !errors.empty && errors.all!(d => d.code == DiagnosticCode.LambdaTypesStand);
+            bool only(const(DiagnosticCode)[] codes...)
+            {
+                auto errors = problems.filter!(d => d.severity == Severity.Error);
+                return !fitted.misfit && !errors.empty && errors.all!(d => codes.canFind(d.code));
+            }
+            with (DiagnosticCode) return Tried(fitted, failed || fitted.misfit, only(LambdaTypesStand),
+                only(UntypedNone, UntypedEmptyArray, CannotInferTypeArgument));
         }
         if (auto known = recall(asked, ctx))
         {
             readAround(known.seen, known.leaves, ctx);
-            return Tried(known.fitted, known.failed || known.fitted.misfit, !known.fitted.misfit && onlyStands(known.problems));
+            return found(known.fitted, known.failed, known.problems);
         }
         auto begun = beginAttempt(ctx);
         _testing++;
         auto fitted = work();
         _testing--;
-        auto wrong = failed(begun) || fitted.misfit;
-        auto stands = !fitted.misfit && onlyStands(_collector.diagnostics[begun.diagnostics .. $]);
+        auto tried = found(fitted, failed(begun), _collector.diagnostics[begun.diagnostics .. $]);
         takeBack(begun);
-        return Tried(fitted, wrong, stands);
+        return tried;
     }
 
     /// What `work` does in a trial: a test in which a lambda's body isn't looked at.
@@ -8100,8 +8106,15 @@ private final class TypeChecker
     /// with the type it's then given.
     private Type partAlone(const Expr expr, BodyContext ctx)
     {
-        if (_trials > 0 || isLambda(expr) || !holdsLambda(expr) || decidedByBody(expr, ctx)) return alone(expr, ctx);
-        return asTrial(() => alone(expr, ctx));
+        auto found = triedPart(expr, ctx);
+        return found.failed ? _types.error : found.fitted.type;
+    }
+
+    /// The test that `partAlone` does.
+    private Tried triedPart(const Expr expr, BodyContext ctx)
+    {
+        if (_trials > 0 || isLambda(expr) || !holdsLambda(expr) || decidedByBody(expr, ctx)) return triedAlone(expr, ctx);
+        return asTrial(() => triedAlone(expr, ctx));
     }
 
     /// What `expr`, which has no type of its own, is with nothing expected, or an error when
@@ -8333,12 +8346,20 @@ private final class TypeChecker
         // that holds a lambda is asked only in trials, which don't look in lambdas' bodies:
         // nothing that decides a type does.
         auto itself = new Type[args.length];
+        // The type of each that has a mistake in it with nothing expected, as far as it's known. It
+        // may be right with a type to go by, so what it gives counts only once no type suits, with
+        // `blaming`: the mistake is then what's reported, and not that the part doesn't fit.
+        auto mistaken = new Type[args.length];
+        bool blaming;
         auto byBody = new bool[args.length];
         bool unlooked(size_t i) => !trial && !byBody[i] && !isLambda(args[i]) && holdsLambda(args[i]);
         Type aloneAt(size_t i)
         {
-            if (itself[i] == Type.init) itself[i] = partAlone(args[i], ctx);
-            return itself[i];
+            if (blaming && mistaken[i] != Type.init && gives(mistaken[i])) return mistaken[i];
+            if (itself[i] != Type.init) return itself[i];
+            auto found = triedPart(args[i], ctx);
+            if (!trial && found.failed && !found.onlyUntyped && found.fitted.type != _types.error) mistaken[i] = found.fitted.type;
+            return itself[i] = found.failed ? _types.error : found.fitted.type;
         }
         if (!trial)
         {
@@ -8364,7 +8385,8 @@ private final class TypeChecker
             auto found = tried(asked, ctx, () => remembering(asked, arg, ctx,
                 inside => Fitted(typeLambda(arg, *lambdaAt(i), expectation, inside.site, optional, apart))));
             auto returned = _types.isFunction(found.fitted.type) ? signatureOf(found.fitted.type).ret : _types.error;
-            openErrors[i] = _types.isErrorUnion(returned) ? _types.errorOf(returned) : _types.never;
+            openErrors[i] = _types.isErrorUnion(returned) ? _types.errorOf(returned)
+                : found.failed && !found.onlyUntyped ? _types.error : _types.never;
             return openType[i] = found.failed ? _types.error : found.fitted.type;
         }
 
@@ -8452,6 +8474,7 @@ private final class TypeChecker
                 if (openType[i] == type) return true;
                 return passes(tried(Asked(arg.id, type, false), inside, () => checkArgument(arg, type, inside)));
             }
+            if (blaming && !b.returns && mistaken[i] != Type.init) return couldBe(type, mistaken[i], params);
             // One that reaches a type parameter that isn't found yet is checked once they all are.
             if (!whole)
             {
@@ -8813,13 +8836,19 @@ private final class TypeChecker
                 return;
             }
             auto fromParts = given(param);
-            auto found = least(param, fromParts, 1);
-            if (found != Type.init) b.fromValues ~= param.id;
-            else
+            Type fromKnown()
             {
+                auto found = least(param, fromParts, 1);
+                if (found != Type.init)
+                {
+                    b.fromValues ~= param.id;
+                    return found;
+                }
                 found = least(param, fromResult, 2);
                 if (found != Type.init) b.fromExpected ~= param.id;
+                return found;
             }
+            auto found = fromKnown();
             if (found == Type.init && leftToLambda(param))
             {
                 b.undecided ~= param.id;
@@ -8830,6 +8859,14 @@ private final class TypeChecker
             Type[Type] added;
             if (found == Type.init) found = least(param, byThemselves(param, alone, failed, added), 3, added);
             if (found == Type.init && unbounded != Type.init) found = unbounded;
+            if (found == Type.init && mistaken.any!(t => t != Type.init))
+            {
+                blaming = true;
+                found = fromKnown();
+                if (found == Type.init) found = least(param, byThemselves(param, alone, failed, added), 3, added);
+                if (found == Type.init && unbounded != Type.init) found = unbounded;
+            }
+            scope (exit) blaming = false;
             if (found == Type.init) found = nearest(param, [fromParts, fromResult, alone]);
             if (found == Type.init && failed.length > 0)
             {
