@@ -828,8 +828,9 @@ private final class Lowering
         scope (exit) _span = outer;
 
         auto type = _analysis.typeOf(e.id);
-        // A constructor of a member its sum owns builds the member, then becomes the sum.
-        auto member = _analysis.constructedMemberOf(e.id);
+        // A constructor of a member its sum owns builds the member, then becomes the sum, unless it's given
+        // something that can't finish.
+        auto member = type == types.never ? null : _analysis.constructedMemberOf(e.id);
         Type built = member is null ? type : *member;
         // A bare `Error(e)` is its error until the error union it lands in wraps it.
         if (types.isFailure(built)) built = types.errorOf(built);

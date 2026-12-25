@@ -79,7 +79,9 @@ private struct BodyContext
     string leftOut;
 }
 
-/// A use of a generic function from a body, with the witnesses checking found for it.
+/// A use of a generic function from a body, with the witnesses checking found for it. `name` is what it's
+/// written with, or invalid when syntax means it. One that builds a generic type has no `func`. A use that's
+/// typed again, as a `return`'s value is once what its body returns is known, is noted each time.
 private struct Reference
 {
     Site site;
@@ -87,6 +89,7 @@ private struct Reference
     Id!FunctionDecl func;
     Type[] typeArgs;
     Witness[] witnesses;
+    Id!Expr name;
 }
 
 /// What a lambda with no known return type was found to return.
@@ -272,7 +275,7 @@ private final class TypeChecker
     private Id!Expr[] _activeTests;
     /// Each `if type`, by its true branch.
     private Id!Expr[Id!Expr] _testsByBranch;
-    /// Every use of a generic function, for `rejectGrowingCalls`.
+    /// Every use of something generic, for `rejectGrowingCalls` and `rejectUnsaidCalls`.
     private Reference[] _references;
     /// For the type parameters a search makes up.
     private NodeIds _ids;
@@ -435,6 +438,7 @@ private final class TypeChecker
         _declarer.checkInhabited(programModules);
         _declarer.rejectGrowingTypes(programModules);
         rejectGrowingCalls();
+        rejectUnsaidCalls();
 
         // A literal is seen each time it's typed, and one typed only by an attempt has no type.
         bool[Id!Expr] rangeChecked;
@@ -489,6 +493,25 @@ private final class TypeChecker
                 "`%s` can't be instantiated, as it would need endlessly many instances, each needing a larger one: %-(%s, then %), and so on"
                     .format(name(cycle[0].from), instancesAround(cycle, &paramsOf, _types, &describeInstance)));
             uses = uses.filter!(u => !cycle.canFind!(c => c.from == u.from)).array;
+        }
+    }
+
+    /// Reports each name of something generic whose type arguments aren't all known, going by how it was last
+    /// typed, when nothing else has been reported: a call in a program with no errors has none unknown.
+    private void rejectUnsaidCalls()
+    {
+        if (_collector.diagnostics.any!(d => d.severity == Severity.Error)) return;
+        bool[Id!Expr] seen;
+        foreach (reference; _references)
+        {
+            if (!reference.name.isValid || reference.name in seen) continue;
+            seen[reference.name] = true;
+            auto k = _typing.typeArguments[reference.name].countUntil!(a => _types.mentionsError(a));
+            if (k < 0) continue;
+            auto params = reference.func.isValid ? _resolutions.typeParamsOf(reference.func) : null;
+            _collector.reportError(DiagnosticCode.CannotInferTypeArgument, reference.span,
+                "Nothing here says what %s; write the type arguments"
+                    .format(k < params.length ? "`%s` is".format(params[k].name) : "its type arguments are"));
         }
     }
 
@@ -992,18 +1015,20 @@ private final class TypeChecker
         return work();
     }
 
-    /// Notes a use of the generic `func` from `site`, for `rejectGrowingCalls`.
-    private void noteUse(Site site, Span span, Id!FunctionDecl func, const(Type)[] typeArgs, const(Witness)[] witnesses)
+    /// Notes a use of the generic `func` from `site`, for `rejectGrowingCalls` and `rejectUnsaidCalls`. For a
+    /// constructor or a marker, `func` isn't valid.
+    private void noteUse(Site site, Span span, Id!FunctionDecl func, const(Type)[] typeArgs, const(Witness)[] witnesses,
+        Id!Expr name = Id!Expr.init)
     {
-        if (!func.isValid || !isGenericFunction(func)) return;
+        if (func.isValid ? !isGenericFunction(func) : typeArgs.length == 0) return;
         site.unsettled = null;
-        _references ~= Reference(site, span, func, cast(Type[]) typeArgs, cast(Witness[]) witnesses);
+        _references ~= Reference(site, span, func, cast(Type[]) typeArgs, cast(Witness[]) witnesses, name);
     }
 
-    /// Notes a use of a generic function by the name `g` is written with.
-    private void noteNamed(Site site, const Generic g, const(Witness)[] witnesses)
+    /// Notes a use of something generic by the name `g` is written with. `sum` says it's what builds its sum.
+    private void noteNamed(Site site, const Generic g, bool sum, const(Witness)[] witnesses)
     {
-        noteUse(site, g.span, g.func, _typing.typeArguments[g.name], witnesses);
+        noteUse(site, g.span, sum ? Id!FunctionDecl.init : g.func, _typing.typeArguments[g.name], witnesses, g.name);
     }
 
     /// Notes a function that syntax uses, as `noteUse` does.
@@ -8676,10 +8701,11 @@ private final class TypeChecker
         // an argument, and what stands for a `?` counts as a bare `None` or `Error`.
         bool says(Type type) => type != _types.never && gives(type) && !_types.isFailure(type);
         // Whether every part that reaches `param` is known to be one that can't finish, which
-        // makes it a `Never`. With one that can, or may, a part that can't says nothing of it.
+        // makes it a `Never`. With one that can, or may, a part that can't says nothing of it. A
+        // lambda isn't counted: it has been asked by now, and doesn't say what `param` is.
         bool unfinished(const TypeParam param)
         {
-            auto reaching = args.length.iota.filter!(i => reaches(i, param));
+            auto reaching = args.length.iota.filter!(i => reaches(i, param) && functionAt(i) is null);
             return !reaching.empty && reaching.all!(i => (b.typed[i] != Type.init ? b.typed[i] : itself[i]) == _types.never);
         }
 
@@ -9083,7 +9109,7 @@ private final class TypeChecker
         _typing.exprTypes[g.name] = _types.substitute(shape, bound);
         _typing.typeArguments[g.name] = params.map!(p => bound[p.id]).array;
         if (conformance.witnesses.length > 0) _typing.witnesses[g.name] = conformance.witnesses;
-        if (g.func.isValid && !sum) noteNamed(ctx.site, g, conformance.witnesses);
+        noteNamed(ctx.site, g, sum, conformance.witnesses);
         if (sum) _typing.constructedMembers[expr.id] = _types.substitute(g.member, bound);
         // With its error not known, a `T ! E` can turn out to be a plain `T`.
         return _types.unsettled(_types.substitute(signature.ret, bound));
@@ -9218,12 +9244,13 @@ private final class TypeChecker
             // A number literal is what it is by default, when that's what couldn't say.
             Type seen(size_t i) => typed[i] != Type.init ? typed[i]
                 : isIntLiteral(args[i]) || isFloatLiteral(args[i]) ? literalDefault(args[i]) : Type.init;
-            auto culprit = args.length.iota.filter!(i => seen(i) != Type.init && mentions(i) && !isLambda(args[i]));
+            // One that can't finish says nothing, so it isn't the one that should have.
+            auto culprit = args.length.iota.filter!(i => seen(i) != Type.init && seen(i) != _types.never && mentions(i) && !isLambda(args[i]));
             if (!culprit.empty)
             {
                 auto i = culprit.front;
                 auto type = seen(i);
-                if (_types.mentionsError(type) || type == _types.never) continue;
+                if (_types.mentionsError(type)) continue;
                 if (_declarer.requireTyped(type, args[i].span) == _types.error) continue;
                 _collector.reportError(DiagnosticCode.TypeMismatch, args[i].span,
                     "`%s` takes `%s` %s, but this is `%s`".format(g.spelled, _types.describe(signature.params[i]),
@@ -9304,7 +9331,7 @@ private final class TypeChecker
         }
         if (conformance.witnesses.length > 0) _typing.witnesses[g.name] = conformance.witnesses;
         _typing.typeArguments[g.name] = params.map!(p => bound[p.id]).array;
-        if (g.func.isValid && !sum) noteNamed(site, g, conformance.witnesses);
+        noteNamed(site, g, sum, conformance.witnesses);
         if (sum) _typing.constructedMembers[expr.id] = _types.substitute(g.member, bound);
         // Without its type arguments the value has no type, rather than one made up from `error`.
         if (params.any!(p => bound[p.id] == _types.error)) return _types.error;

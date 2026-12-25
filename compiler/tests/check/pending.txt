@@ -81,6 +81,7 @@ rejected/untyped-alone-none
 rejected/untyped-alone-tuple-with-none
 rejected/untyped-lambda-return-range
 rejected/undecided-beside-error-parameter
+rejected/undecided-beside-unfinished-argument
 rejected/unused-value-unit-lambda
 #
 # Overload choice, method calls, indexing and operator functions, `~` among them, and what `for`
