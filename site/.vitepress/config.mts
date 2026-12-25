@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vitepress'
-import { commit, entries, expand, github, proposals, root } from './repo.mts'
+import { commit, entries, expand, github, proposals, read, root } from './repo.mts'
 
-const silver = JSON.parse(readFileSync(new URL('./silver.tmLanguage.json', import.meta.url), 'utf8'))
+// The grammar that editors use too. A code block names its language by the grammar's name, in lower case.
+const silver = { ...JSON.parse(read('syntax/silver.tmLanguage.json')), name: 'silver' }
 
 const all = entries()
 const drafts = proposals()

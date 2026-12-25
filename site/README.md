@@ -17,6 +17,6 @@ npm run check     # then checks every link and #section
 
 `.vitepress/repo.mts` does the reading, and describes the comments (`<!-- program: ... -->`) that the pages use for it.
 
-`.vitepress/silver.tmLanguage.json` highlights the samples. It's a TextMate grammar, the kind that VS Code uses, so one from an editor extension can take its place.
+`syntax/silver.tmLanguage.json`, beside the lexer, highlights the samples. It's a TextMate grammar, and the [VS Code plugin](https://github.com/Lansatac/silver-vscode-plugin) reads the same file.
 
 `.github/workflows/site.yml` builds the site for every change to those files, and publishes it from `master` with GitHub Pages. The address starts with `/silver/`. For a domain of its own, build with `SITE_BASE=/`.

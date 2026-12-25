@@ -5,15 +5,15 @@
 # LLVM's versions from the same Dockerfile.
 name: test
 
-# A change that touches only the documentation, the site or the example programs doesn't run it. Nothing built or
-# tested reads the first two, and examples.yml runs the programs. examples/run.sh and run.ps1 do run it, since this
-# is where Windows' is used.
+# A change that touches only the documentation, the site, the highlighting grammar or the example programs doesn't
+# run it. Nothing built or tested reads the first three, and examples.yml runs the programs. examples/run.sh and
+# run.ps1 do run it, since this is where Windows' is used.
 on:
   push:
     branches: [master]
-    paths-ignore: ['docs/**', 'README.md', 'site/**', '.github/workflows/site.yml', 'examples/**/*.ag', 'examples/**/*.expected', 'examples/**/*.stdin', '.github/workflows/examples.yml']
+    paths-ignore: ['docs/**', 'README.md', 'site/**', 'syntax/silver.tmLanguage.json', '.github/workflows/site.yml', 'examples/**/*.ag', 'examples/**/*.expected', 'examples/**/*.stdin', '.github/workflows/examples.yml']
   pull_request:
-    paths-ignore: ['docs/**', 'README.md', 'site/**', '.github/workflows/site.yml', 'examples/**/*.ag', 'examples/**/*.expected', 'examples/**/*.stdin', '.github/workflows/examples.yml']
+    paths-ignore: ['docs/**', 'README.md', 'site/**', 'syntax/silver.tmLanguage.json', '.github/workflows/site.yml', 'examples/**/*.ag', 'examples/**/*.expected', 'examples/**/*.stdin', '.github/workflows/examples.yml']
   workflow_dispatch:
 
 concurrency:
