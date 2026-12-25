@@ -6965,7 +6965,7 @@ private final class TypeChecker
             Substitution s;
             bindParams(entry.self, goal.self, params, s, true);
             if (_types.substitute(entry.self, s) != goal.self) continue;
-            if (!coversWithNever(entry, s, goal)) continue;
+            if (!coversWithNever(_typing, _types, entry.self, s)) continue;
             // A parameter that only a `when` bound decides is known once that bound is solved.
             foreach (k, arg; goal.args)
             {
@@ -7057,22 +7057,6 @@ private final class TypeChecker
         return result;
     }
 
-    /// Whether `entry`, whose type is `goal.self` with `s` for its type parameters, is for it where
-    /// one of them is an error that's a `Never` there: `conform<T, E> (T ! E): Show when E: Show`
-    /// isn't for an `Int`, unless a `Never` is a `Show`.
-    private bool coversWithNever(const Conforming entry, const Substitution s, const Goal goal)
-    {
-        foreach (param, type; s)
-        {
-            if (type != _types.never || !_types.isErrorParameter(entry.self, param)) continue;
-            foreach (needed; _typing.bounds.get(param, null).filter!(b => b.valid))
-            {
-                if (!_typing.conformances.get(needed.decl, null).any!(e => e.self == _types.never)) return false;
-            }
-        }
-        return true;
-    }
-
     /// `witness`, found for a conformance, as it is for its type parameters bound by `s`: what
     /// one of `holder`'s `when` bounds supplies is what `supplied` gives for it.
     private Witness given(const Witness witness, const Substitution s, const(Witness)[] supplied, Id!FunctionDecl holder)
@@ -7090,7 +7074,8 @@ private final class TypeChecker
     /// the function found is generic, the line is for every type it takes, with its bounds.
     private string conformHint(const Goal goal, const(TypeParam)[] open, ref Substitution bound, Site site)
     {
-        if (_hinting || _trials > 0) return "";
+        // One for `Never` can't be written once two types conform, whose functions both take it.
+        if (_hinting || _trials > 0 || goal.self == _types.never) return "";
         _hinting = true;
         scope (exit) _hinting = false;
         auto tried = bound.dup;
@@ -7145,6 +7130,10 @@ private final class TypeChecker
         if (at < 0 || at >= signature.params.length || declared.params[at] != _types.parameter(interface_.self.id, "Self")) return null;
         auto pattern = signature.params[at];
         if (!mentionsAny(pattern, funcParams) || _types.isParameter(pattern)) return null;
+        // One for error unions isn't for a type that can't fail where `Never` doesn't meet a bound.
+        Substitution covered;
+        bindParams(pattern, goal.self, funcParams, covered, true);
+        if (!coversWithNever(_typing, _types, pattern, covered)) return null;
         // What the interface's parameters are for that type, read off the function's signature.
         Substitution self;
         self[interface_.self.id] = pattern;
@@ -7174,7 +7163,7 @@ private final class TypeChecker
     {
         auto vars = (_resolutions.typeParamsOf(earlier.holder) ~ _resolutions.typeParamsOf(later.holder)).map!(p => cast() p.id).array;
         bool unify(Type a, Type b, const(Id!TypeParam)[] vars, ref Substitution s) =>
-            _declarer.unify(a, b, v => vars.canFind(v), v => neverCouldMeet(v), s);
+            _declarer.unify(a, b, v => vars.canFind(v), v => neverMeetsBounds(_typing, _types, v), s);
         // One for every type that meets a bound applies to another's type only if that type could meet it.
         if (_types.isParameter(earlier.self) != _types.isParameter(later.self))
         {
@@ -7216,13 +7205,6 @@ private final class TypeChecker
             : "`%s` already conforms to `%s`%s, and this conformance would apply to `%s` too; a type has one conformance to an interface"
                 .format(_types.describe(earlier.self), name, where, _types.describe(both)));
         return true;
-    }
-
-    /// Whether some conformance to each of the bounds of `param` has a type that could be `Never`.
-    private bool neverCouldMeet(Id!TypeParam param)
-    {
-        return _typing.bounds.get(param, null).filter!(b => b.valid)
-            .all!(b => _typing.conformances.get(b.decl, null).any!(e => e.self == _types.never));
     }
 
     /// The positions of the type parameters of `decl` that a parameter of one of its functions mentions.

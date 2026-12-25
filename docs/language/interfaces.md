@@ -122,9 +122,9 @@ conform<R, T> R: Iterable<R> when R: Range<T>   // every range is an `Iterable` 
 
 ### One conformance for a type and an interface
 
-Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as possibly met, so those two overlap whether or not an `Int` is a `Json`. In two places a bound is asked whether the type could meet it, in the sense given [above](#every-type-that-meets-a-bound), since otherwise the conformance would be for nearly everything: a conformance for every type that meets a bound, and the error of one for an error union, when the other is for a type that can't fail.
+Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as met, so those two overlap whether or not an `Int` is a `Json`. Two kinds of conformance would then be for nearly everything, so their bounds are looked at: one for every type that meets a bound is for a type that [could meet it](#every-type-that-meets-a-bound), and one for error unions is for a type that can't fail as below.
 
-- An `Int` is an [`Int ! Never`](errors.md#never-as-an-error), so a conformance for every `T ! E` is for the plain types too, unless `E` has a bound that `Never` couldn't meet:
+- An `Int` is an [`Int ! Never`](errors.md#never-as-an-error), so a conformance for every `T ! E` is for the plain types too, unless `E` has a bound that `Never` doesn't meet. `Never` meets one only through a conformance of its own, `conform Never: Show`: one for every type, as `conform<T> T: Show`, doesn't count, here or where a call or an `if type` looks for a conformance.
 
   ```silver
   conform Int: Show

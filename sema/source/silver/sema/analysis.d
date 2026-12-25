@@ -320,7 +320,7 @@ final class Analysis
         foreach (entry; _typing.conformances.get(decl, null))
         {
             Substitution s;
-            if (!matchType(entry.self, self, s)) continue;
+            if (!matchType(entry.self, self, s) || !coversWithNever(_typing, table, entry.self, s)) continue;
             // An argument already known says what the conformance's parameters in it are.
             auto fits = args.length.iota.all!((k) {
                 auto known = table.substitute(args[k], open);

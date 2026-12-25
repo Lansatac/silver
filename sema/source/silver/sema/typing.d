@@ -7,6 +7,7 @@ import silver.sema.resolve : Resolution, SymbolId;
 import silver.sema.table : SideTable;
 import silver.sema.type;
 import silver.sema.table : SideTable;
+import std.algorithm : all, any, filter;
 
 package struct Typing
 {
@@ -255,6 +256,23 @@ package BoundSlot[] boundSlots(const Resolution resolution, const ref Typing typ
     }
     assert(at == supplied.length, "every function a bound supplies is in a slot");
     return slots;
+}
+
+/// Whether `Never` meets each bound of `param`, by a conformance of its own. One for every type that
+/// meets a bound doesn't count, or nearly every bound would be met.
+package bool neverMeetsBounds(const ref Typing typing, const TypeTable types, Id!TypeParam param)
+{
+    return typing.bounds.get(param, null).filter!(b => b.valid)
+        .all!(b => typing.conformances.get(b.decl, null).any!(e => e.self == types.never));
+}
+
+/// Whether a conformance for `pattern` is for the type it is with `s` for its type parameters, where
+/// one of them is an error that's a `Never` there: `conform<T, E> (T ! E): Show when E: Show` isn't
+/// for an `Int`, unless a `Never` is a `Show`.
+package bool coversWithNever(const ref Typing typing, const TypeTable types, Type pattern, const Substitution s)
+{
+    return s.byKeyValue.all!(p => p.value != types.never || !types.isErrorParameter(pattern, p.key)
+        || neverMeetsBounds(typing, types, p.key));
 }
 
 /// The parts of `e` that run every time it does, before it uses their values, in the order they
