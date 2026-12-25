@@ -1,6 +1,9 @@
 # Two stages: `build` has only what building and testing Silver needs, and is what CI runs in;
 # `dev`, the dev container, adds the tools for working on it. A pin is set once, in `build`.
-FROM ubuntu:26.04 AS build
+# The Ubuntu the image is built on. A release is built on an older one (release.yml), since a program needs
+# at least the C library it was linked with.
+ARG UBUNTU=26.04
+FROM ubuntu:${UBUNTU} AS build
 ENV DEBIAN_FRONTEND=noninteractive
 
 # gnupg and xz-utils are for dlang's install.sh, which checks signatures and unpacks .tar.xz, and

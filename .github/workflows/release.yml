@@ -21,15 +21,17 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
+      # On an older Ubuntu than the tests and the dev container use, with the same tools: what's linked here
+      # needs at least this one's C library, so this is the oldest Ubuntu the archive runs on. Not cached, since a
+      # tag's run can read only its own caches and master's, and master doesn't build this one.
       - name: Build the image
         uses: docker/build-push-action@v7
         with:
           context: .devcontainer
           target: build
-          tags: silver-build:ci
+          build-args: UBUNTU=22.04
+          tags: silver-build:release
           load: true
-          cache-from: type=gha,scope=build
-          cache-to: type=gha,mode=max,scope=build
 
       # The version is the tag's, without its v.
       - name: Package
@@ -46,7 +48,16 @@ jobs:
             -v "$GITHUB_WORKSPACE:/code" \
             -w /code \
             --tmpfs /tmp:rw,exec,mode=1777,size=8g \
-            silver-build:ci release/package.sh
+            silver-build:release release/package.sh
+
+      # On the oldest Ubuntu it's for, with the pinned clang, since that Ubuntu's own is too old for Silver's IR.
+      - name: Smoke test on the oldest Ubuntu
+        run: |
+          docker run --rm \
+            -e PATH=/opt/llvm/bin:/usr/bin:/bin \
+            -v "$GITHUB_WORKSPACE:/code:ro" \
+            -w /code \
+            silver-build:release release/smoke.sh dist/silver-*-linux-x64.tar.gz
 
       # On the runner itself, which has clang and the C development files and not dmd, as a user does.
       - name: Smoke test
