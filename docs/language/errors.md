@@ -117,7 +117,7 @@ val bad: Int ! ParseError = Error(BadDigit(2))
 
 ## Failing: `fail`
 
-`fail e` leaves the enclosing function or lambda with the error `e`. It is `return Error(e)`, so `e` is checked against the errors the function returns, and like `return` it is an expression of type [`Never`](types.md#never) that can stand [wherever a value is expected](control-flow.md#jumps-are-expressions):
+`fail e` leaves the enclosing function or lambda with the error `e`. It is `return Error(e)`, so `e` is checked against the errors the function returns, which it has to [fit](#widening) as an error that `?` passes on does, and like `return` it is an expression of type [`Never`](types.md#never) that can stand [wherever a value is expected](control-flow.md#jumps-are-expressions):
 
 ```silver
 def half(n: Int): Int ! Negative => if n < 0 => fail Negative else n / 2

@@ -10471,9 +10471,11 @@ private final class TypeChecker
 
     /// Whether `expr` is a call with no type of its own, which is accepted where a type is
     /// expected as what it is with nothing expected, when it isn't by having the type passed in.
+    /// An `Error(e)` is one too: its error then fits as one that `?` passes on does.
     private bool fallsBack(const Expr expr)
     {
-        auto takes = isForm(expr) || isCall(expr) || unwrapsCall(expr);
+        auto isError = expr.kind.match!((const ErrorExpr _) => true, _ => false);
+        auto takes = isForm(expr) || isCall(expr) || unwrapsCall(expr) || isError;
         return takes && !hasOwnType(expr);
     }
 
