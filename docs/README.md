@@ -75,3 +75,4 @@ These areas are expected but have no settled design, so the documents mention th
 
 - Values as generic parameters, and the rest of what follows [compile-time evaluation](language/compile-time.md#open-questions)
 - Files held open, and directories
+- Running several things at once: the [actors proposal](proposals/actors.md) has the direction
