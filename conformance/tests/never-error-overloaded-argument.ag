@@ -1,0 +1,36 @@
+// A call whose lambda decides what `T` and `E` are is an argument, a receiver or an operand of an
+// overloaded function with the type it has by itself, which is a plain `T` when the lambda can't fail.
+type Bad
+type P(x: Int, y: Int)
+def opAdd(a: P, b: P): P => P(a.x + b.x, a.y + b.y)
+def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def opened<T, E>(path: String, work: (Int) -> T ! E): T ! E => work(1)
+def both<T, E, F>(a: () -> T ! E, b: (T) -> T ! F): T ! E | F => b(a()?)
+def either<T, E>(a: T ! E, b: T ! E): T ! E => if a is Ok(_) => a else b
+def plain(): Int => 5
+def fine(): Int ! Bad => 5
+
+def named(x: Int): String => "Int"
+def named(x: Int ! Bad): String => "Int ! Bad"
+def shape<T>(x: T): String => "T"
+def shape<T, E>(x: T ! E): String => "T ! E"
+def size(x: String): String => "String"
+def size(x: Int?): String => "Int?"
+
+def main() {
+    // A function that can't fail and a lambda that can't are passed alike.
+    print(named(attempt(plain)))
+    print(named(attempt(() => 5)))
+    print(named(attempt(() => fine())))
+    print(shape(attempt(plain)))
+    print(shape(attempt(() => 5)))
+    print(size(attempt(() => 5)))
+    print(named(attempt(() => attempt(() => 5))))
+    print(named(both(() => 5, n => n)))
+    print(named(either(attempt(() => 5), 3)))
+
+    print(length(opened("a", f => [f, 2])))
+    print(opened("a", f => [f, 2]).length())
+    print(opened("a", f => f + 1).named())
+    print(attempt(() => P(1, 2)) + P(1, 1))
+}

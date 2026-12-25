@@ -435,13 +435,21 @@ final class TypeTable
         return replaced(t, (leaf) => leaf == unfailing ? never : leaf);
     }
 
-    /// `t` with each type in it that has none inside it as `leaf` gives it.
-    private Type replaced(Type t, scope Type delegate(Type) leaf)
+    /// `t`, in which `error` stands for a type that isn't known yet, with each error union in it whose
+    /// error is `error` as `error` too: it's its success type if nothing fails.
+    Type unsettled(Type t)
     {
-        Type inner(Type i) => replaced(i, leaf);
+        return replaced(t, (leaf) => leaf, true);
+    }
+
+    /// `t` with each type in it that has none inside it as `leaf` gives it, and with `opens` as
+    /// `unsettled` says.
+    private Type replaced(Type t, scope Type delegate(Type) leaf, bool opens = false)
+    {
+        Type inner(Type i) => replaced(i, leaf, opens);
         return _types[t.index].match!(
             (const OptionData o) => option(inner(o.inner)),
-            (const ErrorUnionData u) => errorUnion(inner(u.success), inner(u.error)),
+            (const ErrorUnionData u) => opens && u.error == error ? error : errorUnion(inner(u.success), inner(u.error)),
             (const ErrorListData l) => errorList(std.array.array(l.members.map!(m => inner(m)))),
             (const FailureData f) => failure(inner(f.error)),
             (const ArrayData a) => array(inner(a.element)),

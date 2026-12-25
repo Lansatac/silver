@@ -5901,6 +5901,9 @@ private final class TypeChecker
         {
             return isAssignable(actual, declared);
         }
+        // An error list with one that's unknown is at least the others.
+        if (_types.isErrorList(actual))
+            return _types.listed(actual).all!(e => e == _types.error || couldBe(declared, e, params, injects));
         auto data = _types[actual];
         return _types[declared].match!(
             (const TypeParamData _) => true,
@@ -8858,7 +8861,9 @@ private final class TypeChecker
         if (conformance.witnesses.length > 0) _typing.witnesses[g.name] = conformance.witnesses;
         if (g.func.isValid && !sum) noteNamed(ctx.site, g, conformance.witnesses);
         if (sum) _typing.constructedMembers[expr.id] = _types.substitute(g.member, bound);
-        return _types.substitute(signature.ret, bound);
+        auto returned = _types.substitute(signature.ret, bound);
+        // With its error left open in a trial, a `T ! E` can turn out to be a plain `T`.
+        return _trials > 0 ? _types.unsettled(returned) : returned;
     }
 
     /// Whether `arg`, a lambda passed for a parameter of type `declared` and checked against `type`,
