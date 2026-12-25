@@ -1526,8 +1526,9 @@ private def checkCatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         _ => ()
     }
     _ = db&.checkArms(cx, &c, parts, if of == cx.never => Free else if want == Dropped => Dropped else later(cx))
-    c.types[n.n] = if of == cx.never => of else cx.unknown
-    if of != cx.never && want == Dropped => cx.unit else if of == cx.never => of else cx.unknown
+    val own = if of == cx.never => cx.never else if want == Dropped => cx.unit else cx.unknown
+    c.types[n.n] = own
+    own
 }
 
 // The body of each arm of a `match` or `catch`, with what its pattern binds.
