@@ -70,8 +70,9 @@ private struct BodyContext
     /// are, as for the operand of `!` and `?`, which isn't converted to it. It's for that
     /// expression alone, not its parts.
     bool toward;
-    /// Set when a `return` here doesn't fit what its lambda is being asked to return, for a block
-    /// to learn that of its statements, whose problems don't fail a check by themselves, or null.
+    /// Set when a `return` or a postfix `?` here doesn't fit what its lambda is being asked to
+    /// return, for a block to learn that of its statements, whose problems don't fail a check by
+    /// themselves, or null.
     bool* refused;
     /// The name of the function around this when it returns `Unit` because a block follows its
     /// parameters with no result type, for errors to say what to write; otherwise null.
@@ -2605,6 +2606,8 @@ private final class TypeChecker
         if (ctx.leaves !is null) *ctx.leaves = true;
         if (ctx.inferred is null)
         {
+            auto begun = _collector.diagnostics.length;
+            scope (exit) refuseSince(begun, ctx);
             if (returnsErrorToNowhere(*ret.value, ctx)) return _types.never;
             if (ctx.leftOut is null) check(*ret.value, ctx.returnType, ctx);
             else
@@ -2640,8 +2643,14 @@ private final class TypeChecker
         }
         auto begun = _collector.diagnostics.length;
         check(*ret.value, ctx.returnType, ctx);
-        if (ctx.refused !is null && _collector.diagnostics[begun .. $].any!(d => d.severity == Severity.Error)) *ctx.refused = true;
+        refuseSince(begun, ctx);
         return _types.never;
+    }
+
+    /// Notes in `ctx.refused` whether an error was reported since `begun`.
+    private void refuseSince(size_t begun, BodyContext ctx)
+    {
+        if (ctx.refused !is null && _collector.diagnostics[begun .. $].any!(d => d.severity == Severity.Error)) *ctx.refused = true;
     }
 
     /// What an error says to make the function around `ctx` return `type`.
@@ -2706,7 +2715,7 @@ private final class TypeChecker
         if (statements.length == 0) return;
         auto around = Around(_lambdaTypings.length == 0 ? 0 : _lambdaTypings[$ - 1], false, ctx.returnType,
             ctx.inferred is null || _resultsWorkedOut.length == 0 ? 0 : _resultsWorkedOut[$ - 1]);
-        // A `return` among them that doesn't fit fails the check around the block, where one is
+        // A `return` or `?` among them that doesn't fit fails the check around the block, where one is
         // being tried, though what's reported of statements otherwise never does.
         void refuse(bool refused)
         {
@@ -4721,8 +4730,16 @@ private final class TypeChecker
         if (ctx.leaves !is null) *ctx.leaves = true;
         auto operandType = _declarer.requireTyped(unwrapped(*propagate.operand, ctx, expected, true), propagate.operand.span);
         if (operandType == _types.error || operandType == _types.never) return operandType;
+        if (!_types.isErrorUnion(operandType) && !_types.isOption(operandType))
+        {
+            _collector.reportError(DiagnosticCode.InvalidOperand, propagate.operand.span,
+                "`?` needs an option or an error union, got `%s`".format(_types.describe(operandType)));
+            return _types.error;
+        }
         auto returnType = ctx.returnType;
         auto checked = ctx.inferred is null && !ctx.testBody && returnType != _types.error;
+        auto begun = _collector.diagnostics.length;
+        scope (exit) refuseSince(begun, ctx);
         if (_types.isErrorUnion(operandType))
         {
             auto reason = _types.errorOf(operandType);
@@ -4751,12 +4768,6 @@ private final class TypeChecker
                         .format(_types.describe(reason), _types.describe(_types.errorOf(returnType))));
             }
             return _types.successOf(operandType);
-        }
-        if (!_types.isOption(operandType))
-        {
-            _collector.reportError(DiagnosticCode.InvalidOperand, propagate.operand.span,
-                "`?` needs an option or an error union, got `%s`".format(_types.describe(operandType)));
-            return _types.error;
         }
         if (ctx.inferred !is null)
         {

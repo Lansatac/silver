@@ -1,0 +1,20 @@
+// `??` takes a call whose lambda returns a `None` early beside a value, and can fail, as it does a
+// variable of the same type.
+type Bad
+def check(n: Int): Int ! Bad => if n > 2 => Error(Bad) else n
+def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def small(n: Int): Int? {
+    val held = attempt(() => { val x = check(n)?; if x > 1 { return None }; x })
+    held ?? 5
+}
+def direct(n: Int): Int? {
+    val held = attempt(() => { val x = check(n)?; if x > 1 { return None }; x }) ?? 5
+    held
+}
+
+def main() {
+    for n in [1, 2, 3] {
+        print(small(n))
+        print(direct(n))
+    }
+}

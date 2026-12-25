@@ -1,0 +1,6 @@
+Ok(1)
+Ok(5)
+Ok(1)
+Error(WriteFailed)
+Error(TooLong(10))
+Error(WriteFailed)
