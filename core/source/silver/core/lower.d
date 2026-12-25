@@ -292,6 +292,8 @@ private final class Lowering
     private Local[SymbolId] _locals;
     /// The nested `def` being lowered, which can name itself.
     private Self[SymbolId] _selves;
+    /// What holds the call's result for each CaughtExpr being lowered.
+    private Local[Id!(ast.Expr)] _caught;
     /// What `return` and `?` return from in the function being lowered.
     private Type _returnType;
     /// Whether this is a test's own body, where `?` stops the test.
@@ -906,6 +908,8 @@ private final class Lowering
             (const ast.TupleLiteral literal) => make(ExprKind(Construct(literal.elements.map!(el => lowerExpr(el)).array))),
             (const ast.WithExpr with_) => lowerWith(e, with_, type),
             (const ast.MatchExpr match_) => lowerMatch(match_, type, span),
+            (const ast.CatchExpr catch_) => lowerCatch(catch_, type, span),
+            (const ast.CaughtExpr _) => payload(use(_caught[e.id], span), 1),
             (const ast.IsExpr test) => lowerIs(test, span),
             (const ast.Lambda lambda) => lowerLambda(e, lambda, type),
             // One with no type of its own is made where it's promoted, as a bare `None` is.
@@ -2480,20 +2484,38 @@ private final class Lowering
         ]);
     }
 
-    /// Tries the arms in order. Each arm's tests are joined with `&&`, so a payload is only read
-    /// once its tag has been checked, and the last arm needs none, since sema found the arms cover
-    /// every value.
     private Expr lowerMatch(const ast.MatchExpr match_, Type type, Span span)
     {
         auto subject = lowerExpr(*match_.subject);
         auto held = temp("subject", subject.type);
+        auto chain = lowerArms(match_.arms, armSpan => use(held, armSpan), type, span);
+        return Expr(type, span, ExprKind(Block([let(held, subject)], boxed(chain))));
+    }
+
+    /// The call's value, or what the arms make of its error.
+    private Expr lowerCatch(const ast.CatchExpr catch_, Type type, Span span)
+    {
+        auto call = lowerExpr(catch_.call);
+        auto held = temp("caught", call.type);
+        _caught[catch_.value.id] = held;
+        auto value = coerce(lowerExpr(*catch_.value), type);
+        auto handled = lowerArms(catch_.arms, armSpan => payload(use(held, armSpan), 0), type, span);
+        auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), 1)), boxed(value), boxed(handled))));
+        return Expr(type, span, ExprKind(Block([let(held, call)], boxed(choice))));
+    }
+
+    /// Tries the arms in order on `subject`, which is pure. Each arm's tests are joined with `&&`,
+    /// so a payload is only read once its tag has been checked, and the last arm needs none, since
+    /// sema found the arms cover every value.
+    private Expr lowerArms(const ast.MatchArm[] arms, scope Expr delegate(Span) subject, Type type, Span span)
+    {
         Expr[] conditions;
         Expr[] bodies;
-        foreach (ref arm; match_.arms)
+        foreach (ref arm; arms)
         {
             Expr[] tests;
             Stmt[] binds;
-            takeApart(arm.pattern, use(held, arm.span), tests, binds);
+            takeApart(arm.pattern, subject(arm.span), tests, binds);
             auto body = coerce(lowerExpr(arm.body), type);
             conditions ~= allOf(tests, arm.span);
             bodies ~= binds.length == 0 ? body : Expr(body.type, arm.span, ExprKind(Block(binds, boxed(body))));
@@ -2504,7 +2526,7 @@ private final class Lowering
         {
             chain = Expr(type, span, ExprKind(If(boxed(conditions[i]), boxed(bodies[i]), boxed(chain))));
         }
-        return Expr(type, span, ExprKind(Block([let(held, subject)], boxed(chain))));
+        return chain;
     }
 
     /// `value is pattern`, where it binds nothing.

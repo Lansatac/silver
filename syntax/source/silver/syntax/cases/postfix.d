@@ -108,3 +108,32 @@ immutable Case[] assertions = [
     parsesAs("a = b!?", "(assign a (? (! b)))"),
     parsesAs("a = b\n!c", ["(assign a b)", "(Not c)"]),
 ];
+
+/// `catch` takes the call right before it, as `?` and `!` do.
+immutable Case[] handling = [
+    parsesAs("a = f(1) catch { _ => 0 }", "(assign a (catch (call f 1) (_ 0)))"),
+    parsesAs("a = f(1) catch {\n    Bad(n) => n\n    Worse | Odd => { b; 0 }\n}",
+        "(assign a (catch (call f 1) (Bad(n) n) (Worse | Odd (block b => 0))))"),
+    parsesAs("a = f(1) catch { A => 1; B => 2 }", "(assign a (catch (call f 1) (A 1) (B 2)))"),
+    parsesAs("a = f(1)\n    catch { e => e }", "(assign a (catch (call f 1) (e e)))"),
+    parsesAs("a = f(1) catch\n{ e => e }", "(assign a (catch (call f 1) (e e)))"),
+    parsesAs("a = b + f(1) catch { e => 0 } * 2", "(assign a (Add b (Multiply (catch (call f 1) (e 0)) 2)))"),
+    parsesAs("a = b ?? f(1) catch { e => 0 }", "(assign a (Coalesce b (catch (call f 1) (e 0))))"),
+    parsesAs("a = f(1) catch { e => c } ?? 0", "(assign a (Coalesce (catch (call f 1) (e c)) 0))"),
+    parsesAs("a = f(1) catch { e => c }\n    ?? 0", "(assign a (Coalesce (catch (call f 1) (e c)) 0))"),
+    parsesAs("a = -f(1) catch { e => 0 }", "(assign a (Minus (catch (call f 1) (e 0))))"),
+    parsesAs("a = x.f(1)?.g() catch { e => 0 }.h", "(assign a (. (catch (call (?. (call (. x f) 1) g)) (e 0)) h))"),
+    parsesAs("a = f(1) catch { e => 0 } catch { e => 1 }", "(assign a (catch (catch (call f 1) (e 0)) (e 1)))"),
+    parsesAs("a = f(1) catch { e => g(e) catch { d => 0 } }", "(assign a (catch (call f 1) (e (catch (call g e) (d 0)))))"),
+    parsesAs("if f(1) catch { e => true } { b }", "(if (catch (call f 1) (e true)) (block => b))"),
+    parsesAs("a = if b => c else f(1) catch { e => 0 }", "(assign a (if b c (catch (call f 1) (e 0))))"),
+    parsesAs("match f(1) catch { e => 0 } { _ => b }", "(match (catch (call f 1) (e 0)) (_ b))"),
+    parsesAs("for x in f(1) catch { e => c } { x }", "(for x (catch (call f 1) (e c)) (block => x))"),
+    parsesAs("f(1) catch { e => b }\nc", ["(catch (call f 1) (e b))", "c"]),
+    rejects("a = f(1) catch"),
+    rejects("a = f(1) catch 0"),
+    rejects("a = f(1) catch { 0 }"),
+    rejects("a = f(1) catch { A => 1 B => 2 }"),
+    rejects("catch { e => 0 }"),
+    rejects("val catch = 1"),
+];

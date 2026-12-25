@@ -2351,20 +2351,7 @@ private final class TypeChecker
         void leaves(const Expr expr)
         {
             if (add(_typing.exprTypes.get(expr.id, _types.error)) || !isForm(expr) && add(alone(expr, ctx))) return;
-            expr.kind.match!(
-                (const IfExpr if_) {
-                    if (if_.falseBody is null) return;
-                    leaves(*if_.trueBody);
-                    leaves(*if_.falseBody);
-                },
-                (const MatchExpr match_) {
-                    foreach (arm; match_.arms) leaves(arm.body);
-                },
-                (const BlockExpr block) {
-                    if (block.value !is null) leaves(*block.value);
-                },
-                (const _) {},
-            );
+            eachOutcome(expr, (ref const Expr outcome) { leaves(outcome); });
         }
         foreach (type; seen.types) add(type);
         foreach (error; seen.errors) add(_types.failure(error));
@@ -2410,20 +2397,7 @@ private final class TypeChecker
     {
         if (expr.id in _besides) return;
         _besides[expr.id] = errors;
-        expr.kind.match!(
-            (const IfExpr if_) {
-                if (if_.falseBody is null) return;
-                besideErrors(*if_.trueBody, errors);
-                besideErrors(*if_.falseBody, errors);
-            },
-            (const MatchExpr match_) {
-                foreach (arm; match_.arms) besideErrors(arm.body, errors);
-            },
-            (const BlockExpr block) {
-                if (block.value !is null) besideErrors(*block.value, errors);
-            },
-            (const _) {},
-        );
+        eachOutcome(expr, (ref const Expr outcome) { besideErrors(outcome, errors); });
     }
 
     /// Checks a function or lambda body in a fresh context, against its return type. `leftOut` is
@@ -2462,7 +2436,16 @@ private final class TypeChecker
                 auto elseType = checkDiscarded(*if_.falseBody, ctx);
                 return thenType == _types.never && elseType == _types.never ? _types.never : _types.unit;
             },
-            (const MatchExpr match_) => checkDiscardedMatch(match_, expr.span, ctx),
+            (const MatchExpr match_) {
+                checkMatchHead(match_, expr.span, ctx);
+                return checkDiscardedArms(match_.arms, ctx);
+            },
+            (const CatchExpr catch_) {
+                auto value = checkCatchHead(catch_, expr.span, ctx);
+                reportDropped(*catch_.value, value, ctx);
+                auto arms = checkDiscardedArms(catch_.arms, ctx);
+                return value == _types.never ? arms : _types.unit;
+            },
             (_) {
                 auto type = synthesize(expr, ctx);
                 reportDropped(expr, type, ctx);
@@ -2478,7 +2461,7 @@ private final class TypeChecker
     private void reportUnhandled(Span span, Type type)
     {
         _collector.reportError(DiagnosticCode.UnusedValue, span,
-            "This `%s` could be an error, which would be lost here; pass it on with `?`, assert that it worked with `!`, or drop it with `_ = ...`"
+            "This `%s` could be an error, which would be lost here; pass it on with `?`, handle it with `catch`, assert that it worked with `!`, or drop it with `_ = ...`"
                 .format(_types.describe(type)));
     }
 
@@ -2486,8 +2469,9 @@ private final class TypeChecker
     /// or any other value but `Unit`, `Never` and the `Unit?` of a `?.` call.
     private void reportDropped(const Expr expr, Type type, BodyContext ctx)
     {
-        // `givesUnit` knows one `?.` node, so a whole `if`, `match` or block is split into its leaves first.
-        assert(!expr.kind.match!((const IfExpr _) => true, (const MatchExpr _) => true, (const BlockExpr _) => true, _ => false));
+        // `givesUnit` knows one `?.` node, so a whole `if`, `match`, `catch` or block is split into its leaves first.
+        assert(!expr.kind.match!((const IfExpr _) => true, (const MatchExpr _) => true, (const CatchExpr _) => true,
+            (const BlockExpr _) => true, _ => false));
         // What went wrong in it is already reported.
         if (_types.mentionsError(type)) return;
         if (_types.isErrorUnion(type))
@@ -3779,6 +3763,8 @@ private final class TypeChecker
             (const RangeExpr _) => assert(0, "a range with a bound left out is only an index"),
             (const TupleLiteral _) => assert(0, "typed as a form"),
             (const MatchExpr _) => assert(0, "typed as a form"),
+            (const CatchExpr _) => assert(0, "typed as a form"),
+            (const CaughtExpr caught) => synthesizeCaught(caught, ctx, expected),
             (const IsExpr test) => synthesizeIs(test, ctx),
             (const Lambda lambda) => typeLambda(expr, lambda, null, ctx.site),
         );
@@ -4036,6 +4022,11 @@ private final class TypeChecker
             (const MatchExpr match_) {
                 checkMatchHead(match_, expr.span, ctx);
                 return chosen("Match arms", match_.arms.map!(arm => arm.body).array);
+            },
+            (const CatchExpr catch_) {
+                auto value = checkCatchHead(catch_, expr.span, ctx, expected);
+                return chosenAt(expr, "The call and the arms of its `catch`", *catch_.value ~ catch_.arms.map!(arm => arm.body).array,
+                    [value], expected, ctx, within);
             },
             (const BlockExpr block) {
                 if (block.value is null) return Type.init;
@@ -4800,12 +4791,26 @@ private final class TypeChecker
         return _types.error;
     }
 
-    /// The operand of `!` or `?` (`propagates`), typed toward an option or error union of `expected`,
+    /// The value of the call before a `catch`, whose errors the arms take.
+    private Type synthesizeCaught(const CaughtExpr caught, BodyContext ctx, Type expected = Type.init)
+    {
+        auto type = _declarer.requireTyped(unwrapped(*caught.call, ctx, expected), caught.call.span);
+        if (type == _types.error || type == _types.never) return type;
+        if (_types.isErrorUnion(type)) return _types.successOf(type);
+        _collector.reportError(DiagnosticCode.InvalidOperand, caught.call.span, _types.isOption(type)
+            ? "`catch` handles an error, and this `%s` is an option; `??` gives a value in place of `None`".format(_types.describe(type))
+            : "`catch` handles the error of a call that can fail, and this `%s` can't".format(_types.describe(type)));
+        return _types.error;
+    }
+
+    /// The operand of `!`, `?` (`propagates`) or `catch`, typed toward an option or error union of `expected`,
     /// what's expected of the value it unwraps. For `?` that's the one the function can return;
     /// otherwise its error isn't known, and stands as `error`, which nothing binds to.
     private Type unwrapped(const Expr operand, BodyContext ctx, Type expected, bool propagates = false)
     {
         if (expected == Type.init || expected == _types.error) return synthesize(operand, ctx);
+        // The value is promoted into an error union that's expected of it, so it isn't one itself.
+        if (!ctx.toward && _types.isErrorUnion(expected)) expected = _types.successOf(expected);
         auto ret = ctx.returnType;
         auto returns = propagates && ctx.inferred is null && !ctx.testBody;
         auto toward = returns && _types.isOption(ret) ? _types.option(expected)
@@ -4820,7 +4825,7 @@ private final class TypeChecker
     {
         auto isMethod = expr.kind.match!((const MethodCall call) => isMethodCall(expr.id, call),
             (const SafeMemberAccess _) => true, _ => false);
-        auto unwraps = expr.kind.match!((const AssertExpr _) => true, (const PropagateExpr _) => true, _ => false);
+        auto unwraps = unwrapsCall(expr);
         if (isForm(expr) || isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
         {
             auto unconverted = ctx;
@@ -8015,6 +8020,7 @@ private final class TypeChecker
             (const MapLiteral _) => false,
             (const AssertExpr assertion) => hasOwnType(*assertion.operand),
             (const PropagateExpr propagate) => hasOwnType(*propagate.operand),
+            (const CaughtExpr caught) => hasOwnType(*caught.call),
             (const Lambda lambda) => lambda.params.all!(p => p.annotated)
                 && (lambda.returnType !is null || hasOwnType(*lambda.body)),
             _ => !isCall(expr) || callHasOwnType(expr),
@@ -8210,6 +8216,14 @@ private final class TypeChecker
         return _givenByBound[param.id];
     }
 
+    /// Whether `expr` is the value of what `!`, `?` or `catch` follows, which is typed toward what's
+    /// expected of that value.
+    private static bool unwrapsCall(const Expr expr)
+    {
+        return expr.kind.match!((const AssertExpr _) => true, (const PropagateExpr _) => true, (const CaughtExpr _) => true,
+            _ => false);
+    }
+
     /// Whether `expr` is a form that a type expected of it is passed into, for its parts to be
     /// checked against that type's.
     private static bool isForm(const Expr expr)
@@ -8217,6 +8231,7 @@ private final class TypeChecker
         return expr.kind.match!(
             (const IfExpr if_) => if_.falseBody !is null,
             (const MatchExpr _) => true,
+            (const CatchExpr _) => true,
             (const BlockExpr block) => block.value !is null,
             (const SomeExpr _) => true,
             (const ArrayLiteral literal) => literal.elements.length > 0,
@@ -10449,8 +10464,7 @@ private final class TypeChecker
     /// expected as what it is with nothing expected, when it isn't by having the type passed in.
     private bool fallsBack(const Expr expr)
     {
-        auto takes = isForm(expr) || isCall(expr) || expr.kind.match!((const AssertExpr _) => true,
-            (const PropagateExpr _) => true, _ => false);
+        auto takes = isForm(expr) || isCall(expr) || unwrapsCall(expr);
         return takes && !hasOwnType(expr);
     }
 
@@ -10530,7 +10544,7 @@ private final class TypeChecker
         // What's expected can say what a generic use's type arguments are, also through `!` and `?`.
         auto isMethod = expr.kind.match!((const MethodCall call) => isMethodCall(expr.id, call),
             (const SafeMemberAccess _) => true, _ => false);
-        auto unwraps = expr.kind.match!((const AssertExpr _) => true, (const PropagateExpr _) => true, _ => false);
+        auto unwraps = unwrapsCall(expr);
         auto ok = expr.kind.match!((const OkExpr _) => (expr.id in _besides) is null, _ => false);
         if (isForm(expr) || ok || isMethod || unwraps || genericUse(expr).found || isOverloadedUse(expr))
         {
@@ -10840,17 +10854,34 @@ private final class TypeChecker
     private void checkMatchHead(const MatchExpr match_, Span span, BodyContext ctx)
     {
         auto subject = _declarer.requireTyped(synthesize(*match_.subject, ctx), match_.subject.span);
+        checkArmPatterns(match_.arms, subject, "match", span, ctx);
+    }
+
+    /// As `checkMatchHead`, for a `catch`, with the type the call gives when it doesn't fail, of
+    /// which `expected` is expected.
+    private Type checkCatchHead(const CatchExpr catch_, Span span, BodyContext ctx, Type expected = Type.init)
+    {
+        auto value = synthesizeExact(*catch_.value, ctx, expected);
+        auto held = _typing.exprTypes.get(catch_.call.id, _types.error);
+        auto fails = value != _types.error && _types.isErrorUnion(held);
+        checkArmPatterns(catch_.arms, fails ? _types.errorOf(held) : _types.error, "catch", span, ctx);
+        return value;
+    }
+
+    /// The patterns of the arms of a `match` or `catch` (`keyword`) at `span`, against a `subject`.
+    private void checkArmPatterns(const MatchArm[] arms, Type subject, string keyword, Span span, BodyContext ctx)
+    {
         auto reported = _collector.diagnostics.length;
         auto outer = _unresolvedPattern;
         _unresolvedPattern = false;
         scope (exit) _unresolvedPattern = outer;
-        foreach (ref arm; match_.arms) reportAlternativeBindings(arm.pattern, false);
-        auto patterns = match_.arms.map!(arm => checkArmPattern(arm.pattern, subject, ctx)).array;
+        foreach (ref arm; arms) reportAlternativeBindings(arm.pattern, false);
+        auto patterns = arms.map!(arm => checkArmPattern(arm.pattern, subject, ctx)).array;
         if (subject == _types.error || subject == _types.never) return;
         // A pattern that's already wrong would only be reported again as a gap in the coverage, or
         // make the arms after it look unreachable.
         if (_collector.diagnostics.length > reported || _unresolvedPattern) return;
-        checkCoverage(match_, patterns, subject, span, _types, _declarer, _collector);
+        checkCoverage(arms, patterns, subject, keyword, span, _types, _declarer, _collector);
     }
 
     /// `value is pattern`. Unlike an arm's, the pattern needn't cover the value, and has to be able to
@@ -10922,10 +10953,9 @@ private final class TypeChecker
         );
     }
 
-    private Type checkDiscardedMatch(const MatchExpr match_, Span span, BodyContext ctx)
+    private Type checkDiscardedArms(const MatchArm[] arms, BodyContext ctx)
     {
-        checkMatchHead(match_, span, ctx);
-        auto types = match_.arms.map!(arm => checkDiscarded(arm.body, ctx)).array;
+        auto types = arms.map!(arm => checkDiscarded(arm.body, ctx)).array;
         return types.all!(t => t == _types.never) ? _types.never : _types.unit;
     }
 

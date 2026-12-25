@@ -32,7 +32,7 @@ Silver is designed to be compiled a package at a time. A package compiles to its
 | [Functions](language/functions.md) | Declarations, lambdas, mutable parameters, method-call syntax, overloading, operator functions | Partial: no tail calls |
 | [Control flow](language/control-flow.md) | Blocks, `if`, `while`, `for`, jumps, panics | Implemented |
 | [Options](language/options.md) | `T?`, `Some`, `None` and their operators | Implemented |
-| [Errors](language/errors.md) | `T ! E`, `fail`, `?` and `!` on errors, what panics, `main` | Implemented |
+| [Errors](language/errors.md) | `T ! E`, `fail`, `?`, `catch` and `!` on errors, what panics, `main` | Implemented |
 | [Arrays](language/arrays.md) | Arrays, slices, concatenation, `a..b` as an `Interval` | Implemented; element assignment still copies in [some cases](language/arrays.md#current-implementation) where nothing else holds the array |
 | [Ranges](language/ranges.md) | `Range`, `Iterable`, sources of your own, what `for` steps | Implemented |
 | [Dictionaries](language/dictionaries.md) | `[K: V]`, lookup and update, insertion order, keys | Implemented |

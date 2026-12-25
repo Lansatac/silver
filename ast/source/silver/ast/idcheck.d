@@ -202,6 +202,9 @@ private final class IdCheck
             (const MatchExpr m) {
                 foreach (arm; m.arms) visit(arm.pattern);
             },
+            (const CatchExpr c) {
+                foreach (arm; c.arms) visit(arm.pattern);
+            },
             (const IsExpr i) => visit(*i.pattern),
             (const Lambda l) {
                 foreach (p; l.params)

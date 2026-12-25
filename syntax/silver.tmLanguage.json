@@ -324,7 +324,7 @@
     "keywords": {
       "patterns": [
         {
-          "match": "\\b(if|else|while|for|in|match|return|fail|break|continue)\\b",
+          "match": "\\b(if|else|while|for|in|match|catch|return|fail|break|continue)\\b",
           "name": "keyword.control.silver"
         },
         { "match": "\\b(is)\\b", "name": "keyword.operator.is.silver" },

@@ -139,7 +139,7 @@ val number = parseInt(text) ?? fail JsonError("invalid number", line, column)
 
 ## Using an error union
 
-An error union can't be used where a `T` is wanted, and can't be left unused. Every use says what happens to the error, and `_ = save(config)` says it's dropped on purpose.
+An error union can't be used where a `T` is wanted, and can't be left unused. Every use says what happens to the error: `?` passes it on, `catch` handles it, `!` stops the program, `??` replaces it, and `_ = save(config)` says it's dropped on purpose.
 
 ### Passing it on: `?`
 
@@ -164,6 +164,36 @@ val number = parseInt(raw) ?? return None           // an error union, in a func
 
 A lambda's return type is inferred from its `?`s and its value, so `line => parseInt(line)? * 2` is a `(String) -> Int ! ParseError`. Its `?`s on different error types are [listed together](#where-errors-meet).
 
+### Handling it: `catch`
+
+`f(x) catch { ... }` is the value of `f(x)`. If the call fails, the arms take the error, and the one that matches gives the value instead, or leaves:
+
+```silver
+val table = parseTable(text) catch {
+    Clash(message, at) => fail TomlError(message, at)
+}
+
+for path in paths {
+    val source = readFile(path) catch {
+        e => {
+            print("skipped: {e}")
+            continue
+        }
+    }
+    print(source.length())
+}
+
+val port = parseInt(setting) catch { _ => 8080 }
+```
+
+- The arms are a [`match`](user-types.md#match)'s, with patterns on the error itself, and have to cover every error the call can fail with. A name takes the error as it is, so with `f(x): Int ! Bad | Worse`, the `e` in `e => ...` is a `Bad | Worse`, which can be printed, compared, matched and given to `fail`.
+- It takes the call right before it, as `?` and `!` do. `total + parseInt(s) catch { ... }` handles `parseInt`'s error, `x ?? load() catch { ... }` handles `load`'s, and `load() catch { ... } ?? x` uses `x` where `load` gives `None`.
+- It can start a line, since no statement starts with it.
+- The call's value and the arms' values [share a type](types.md#a-shared-type), as the arms of a `match` do. The call is typed first, so what an arm gives never says what the call's type arguments are, though [what's expected](#whats-expected-of-the-operand) does.
+- What isn't used has to be `()` in each of them, so `save(config) catch { e => print(e) }` is a statement when `save` gives a `Unit`.
+- After anything that can't fail it's an error, and so it is after an option, which `??` is for.
+- In a lambda whose return type is inferred, the errors that are caught aren't among those it returns, and what an arm fails with is: `n => f(n) catch { Bad(_) => 0; Worse => fail Odd }` is an `(Int) -> Int ! Odd`.
+
 ### Asserting it worked: `!`
 
 `x!` is the value of `x`. If `x` is an error, the program panics at that line, showing the expression and the error.
@@ -182,7 +212,7 @@ It's how a caller says that a failure here would be a bug in their own code. So 
 
 ### What's expected of the operand
 
-Where a type `X` is expected of `x!` or `x?`, `x` is typed toward `X ! E`, or `X?` for `?` in a function returning an option. For `?`, `E` is the error the function returns. For `!` any error will do, so `E` isn't known, and `x` may be an option as well. This only binds type arguments, as an expected type does elsewhere; it never chooses between overloads, and `x` isn't converted to it. It reaches through `if`, `match` and a block's value, and through another `!` or `?`:
+Where a type `X` is expected of `x!`, `x?` or `x catch { ... }`, `x` is typed toward `X ! E`, or `X?` for `?` in a function returning an option. For `?`, `E` is the error the function returns. For `!` and `catch` any error will do, so `E` isn't known, and for `!` `x` may be an option as well. Where what's expected is itself a `T ! E`, as it is of the last expression of a function that can fail, `X` is its `T`, since the value is what's promoted. This only binds type arguments, as an expected type does elsewhere; it never chooses between overloads, and `x` isn't converted to it. It reaches through `if`, `match` and a block's value, and through another `!` or `?`:
 
 ```silver
 def mk<T>(): T ! Oops => ...
@@ -191,6 +221,8 @@ val o: Int? = maybe()!!                                   // maybe<Int?>, an Int
 def none<T>(): T => ...
 val y: Int = none()!                                      // error: T could be Int? or Int ! E
 val z: Int = none()?                                      // none<Int ! Oops>, in a function returning Int ! Oops
+def last(): Int ! Oops => mk()?                           // mk<Int>
+def other(): Int ! Odd => mk() catch { _ => fail Odd }    // mk<Int>
 ```
 
 ### The option operators

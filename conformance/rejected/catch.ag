@@ -1,0 +1,25 @@
+type Bad(n: Int)
+type Worse
+
+def f(n: Int): Int ! Bad | Worse => n
+def g(n: Int): Int => n
+def save(): Unit ! Bad { }
+
+def main() {
+    val a = g(1) catch { _ => 1 }
+    val o: Int? = 3
+    val b = o catch { _ => 1 }
+    val c = f(1)! catch { _ => 4 }
+    val d = f(1) catch { Bad(_) => 1 }
+    val e1 = f(1) catch { Bad(_) => 1; _ => 2; Worse => 3 }
+    val h = f(1) catch { }
+    val i = f(1) catch { _ => "a" }
+    val j: String = f(1) catch { _ => "a" }
+    f(1) catch { _ => () }
+    save() catch { _ => 5 }
+    save() catch { Worse => () }
+    val k = f(1) catch { Bad(q) => q; Worse => None }
+    val l: Int = k
+    val m = () => f(1) catch { Bad(q) => q; e => fail e }
+    val n: () -> Int = m
+}

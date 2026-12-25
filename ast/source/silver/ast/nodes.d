@@ -197,7 +197,7 @@ struct Expr
 alias ExprKind = SumType!(BoolLiteral, IntLiteral, FloatLiteral, StringLiteral, CharLiteral, InterpolatedString, Identifier,
     UnaryExpr, BinaryExpr, CallExpr, MethodCall, MemberAccess, WhileExpr, ForExpr, IfExpr, BlockExpr, UnitLiteral,
     SomeExpr, NoneLiteral, PropagateExpr, SafeMemberAccess, ArrayLiteral, MapLiteral, IndexExpr, RangeExpr,
-    TupleLiteral, WithExpr, MatchExpr, IsExpr, Lambda, OkExpr, ErrorExpr, AssertExpr, ReturnExpr, BreakExpr, ContinueExpr);
+    TupleLiteral, WithExpr, MatchExpr, CatchExpr, CaughtExpr, IsExpr, Lambda, OkExpr, ErrorExpr, AssertExpr, ReturnExpr, BreakExpr, ContinueExpr);
 
 /// `(x, y) => body`. A `def` inside a block is one of these bound to a local.
 struct Lambda
@@ -603,6 +603,25 @@ struct MatchExpr
     MatchArm[] arms;
 }
 
+/// `call catch { pattern => body ... }`. Its value is `value`, a CaughtExpr that holds the call,
+/// unless the call fails, and then the body of the first arm whose pattern takes the error.
+struct CatchExpr
+{
+    Expr* value;
+    MatchArm[] arms;
+
+    const(Expr) call() const => value.kind.match!(
+        (const CaughtExpr caught) => *caught.call,
+        (_) => assert(0, "a catch's value is a CaughtExpr"),
+    );
+}
+
+/// The value of `call`, before a `catch`, where it hasn't failed.
+struct CaughtExpr
+{
+    Expr* call;
+}
+
 /// `value is pattern`, a `Bool`. The names the pattern binds are in scope only when it is an operand
 /// of the `&&` chain at the top of an `if` or `while` condition: in the operands after it and in the
 /// true branch or body.
@@ -741,6 +760,9 @@ string printExpr(const Expr e)
         (const Lambda l) => format("(lambda (%-(%s %)) %s)", l.params.map!(p => p.name), printExpr(*l.body)),
         (const MatchExpr m) => format("(match %s%s)", printExpr(*m.subject),
             m.arms.map!(a => format(" (%s %s)", printPattern(a.pattern), printExpr(a.body))).join),
+        (const CatchExpr c) => format("(catch %s%s)", printExpr(*c.value),
+            c.arms.map!(a => format(" (%s %s)", printPattern(a.pattern), printExpr(a.body))).join),
+        (const CaughtExpr c) => printExpr(*c.call),
         (const IsExpr i) => format("(is %s %s)", printExpr(*i.value), printPattern(*i.pattern)),
     );
 }

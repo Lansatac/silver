@@ -2619,13 +2619,13 @@ private final class NameResolver
             },
             (const MatchExpr match_) {
                 resolveExpr(*match_.subject, scopeTable);
-                foreach (ref arm; match_.arms)
-                {
-                    auto armScope = new Scope(scopeTable);
-                    declarePattern(arm.pattern, armScope);
-                    resolveExpr(arm.body, armScope);
-                }
+                resolveArms(match_.arms, scopeTable);
             },
+            (const CatchExpr catch_) {
+                resolveExpr(*catch_.value, scopeTable);
+                resolveArms(catch_.arms, scopeTable);
+            },
+            (const CaughtExpr _) => plain(),
             (const BoolLiteral _) => plain(),
             (const IntLiteral _) => plain(),
             (const FloatLiteral _) => plain(),
@@ -2652,6 +2652,16 @@ private final class NameResolver
             (const TupleLiteral _) => plain(),
             (const WithExpr _) => plain(),
         );
+    }
+
+    private void resolveArms(const MatchArm[] arms, Scope scopeTable)
+    {
+        foreach (ref arm; arms)
+        {
+            auto armScope = new Scope(scopeTable);
+            declarePattern(arm.pattern, armScope);
+            resolveExpr(arm.body, armScope);
+        }
     }
 
     /// Records the function or type `callee`, the callee of the call `expr`, names, if it names one.

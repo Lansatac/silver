@@ -1587,6 +1587,9 @@ private final class Parser
             case TokenKind.kwWith:
                 lhs = parseWith(lhs);
                 break;
+            case TokenKind.kwCatch:
+                lhs = parseCatch(lhs);
+                break;
             case TokenKind.less:
                 size_t i = pos;
                 if (!scanTypeArguments(i)) break loop;
@@ -2153,6 +2156,21 @@ private final class Parser
         pos++;
         auto subject = parseCondition();
         skipNewlineBefore(TokenKind.leftBrace);
+        auto arms = parseArms();
+        return Expr(ids.next!Expr, spanFrom(start), ExprKind(MatchExpr(boxed(subject), arms)));
+    }
+
+    /// `call catch { pattern => body ... }`.
+    private Expr parseCatch(Expr call)
+    {
+        pos++;
+        auto value = Expr(ids.next!Expr, call.span, ExprKind(CaughtExpr(boxed(call))));
+        auto arms = parseArms();
+        return Expr(ids.next!Expr, Span(file, call.span.start, lastEnd()), ExprKind(CatchExpr(boxed(value), arms)));
+    }
+
+    private MatchArm[] parseArms()
+    {
         expect(TokenKind.leftBrace, "`{`");
         skipSeparators();
         MatchArm[] arms;
@@ -2167,7 +2185,7 @@ private final class Parser
             requireSeparator();
         }
         pos++;
-        return Expr(ids.next!Expr, spanFrom(start), ExprKind(MatchExpr(boxed(subject), arms)));
+        return arms;
     }
 
     /// One or more patterns joined by `|`, which binds loosest. A line break either side of the `|`

@@ -357,6 +357,8 @@ string dumpExpr(Expr e)
         (RangeExpr r) => "(range%s %s %s)".format(where, optional(r.start, &dumpExpr), optional(r.end, &dumpExpr)),
         (TupleLiteral t) => "(tuplelit%s %s)".format(where, each(t.elements, &dumpExpr)),
         (WithExpr w) => "(with%s %s %s)".format(where, dumpExpr(*w.object), each(w.updates, &dumpUpdate)),
+        (CatchExpr c) => "(catch%s %s %s)".format(where, dumpExpr(*c.value), each(c.arms, &dumpArm)),
+        (CaughtExpr c) => dumpExpr(*c.call),
         (MatchExpr m) => "(match%s %s %s)".format(where, dumpExpr(*m.subject), each(m.arms, &dumpArm)),
         (IsExpr i) => "(is%s %s %s)".format(where, dumpExpr(*i.value), dumpPattern(*i.pattern)),
         (Lambda l) => "(lambda%s %s %s %s %s block=%s)".format(where, each(l.params, &dumpParam), optional(l.returnType, &dumpType),

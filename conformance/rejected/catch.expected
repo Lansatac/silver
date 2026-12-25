@@ -1,0 +1,13 @@
+AG0056: `catch` handles the error of a call that can fail, and this `Int` can't
+AG0056: `catch` handles an error, and this `Int?` is an option; `??` gives a value in place of `None`
+AG0056: `catch` handles the error of a call that can fail, and this `Int` can't
+AG0072: This `catch` doesn't cover `Worse`; add it, or a `_` arm
+AG0073: This arm can never run, because the arms before it cover everything it matches
+AG0072: This `catch` doesn't cover `Bad(_)`, `Worse`; add them, or a `_` arm
+AG0053: The call and the arms of its `catch` have different types `Int` and `String`
+AG0053: Type `Int` is not assignable to type `String`
+AG0066: This value of type `Int` is unused; bind it with `val`, or drop it with `_ = ...`
+AG0066: This value of type `Int` is unused; bind it with `val`, or drop it with `_ = ...`
+AG0067: `Bad` can't be a `Worse`
+AG0053: Type `Int?` is not assignable to type `Int`
+AG0053: Type `() -> Int ! Bad | Worse` is not assignable to type `() -> Int`

@@ -486,6 +486,15 @@ private final class Indexer
                     visit(arm.body);
                 }
             },
+            (const CatchExpr c) {
+                visit(c.value);
+                foreach (arm; c.arms)
+                {
+                    visit(arm.pattern);
+                    visit(arm.body);
+                }
+            },
+            (const CaughtExpr c) => visit(c.call),
             (const IsExpr i) {
                 visit(i.value);
                 visit(*i.pattern);
