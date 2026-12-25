@@ -55,11 +55,11 @@ def splitOnce(text: String, separator: String): (String, String)? {
 }
 
 // The characters at the beginning of `text` that `keep` accepts, and everything after them.
-def splitWhile(text: String, keep: (Char) -> Bool): (String, String) {
+def splitWhile<E>(text: String, keep: (Char) -> Bool ! E): (String, String) ! E {
     mutable val rest = text
     while val step = next(rest) {
         val (c, after) = step
-        if !keep(c) {
+        if !keep(c)? {
             break
         }
         rest = after

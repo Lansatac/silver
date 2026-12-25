@@ -62,7 +62,7 @@ inner["b"] = 1
 graph["a"] = inner
 ```
 
-`update` does the same with a function, where one is already at hand: `counts = counts.update(word, 0, n => n + 1)`.
+`update` does the same with a function, where one is already at hand: `counts = counts.update(word, 0, n => n + 1)`. When the function can [fail](errors.md), so can `update`, with its error.
 
 ## Functions
 

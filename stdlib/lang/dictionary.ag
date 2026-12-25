@@ -251,8 +251,8 @@ def remove<K, V>(d: Dictionary<K, V>, key: K): Dictionary<K, V> {
 }
 
 // `d` with the value for `key` replaced by `change` of it, or of `default` when `d` has no such key.
-def update<K, V>(d: Dictionary<K, V>, key: K, default: V, change: (V) -> V): Dictionary<K, V> =>
-    opIndexAssign(d, key, change(d[key] ?? default))
+def update<K, V, E>(d: Dictionary<K, V>, key: K, default: V, change: (V) -> V ! E): Dictionary<K, V> ! E =>
+    opIndexAssign(d, key, change(d[key] ?? default)?)
 
 private type Entry<K, V>(code: UInt, held: Held<K, V>)
 private type SortKey(rev: UInt, index: Int)

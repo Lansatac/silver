@@ -112,7 +112,7 @@ Where a match is in its text is found from `before`: its line is one more than t
 
 - `splitOnce(text, re): (String, String)?` is the text before the first match and the text after it, or `None` when there is none.
 - `split(text, re): [String]` is the pieces between matches. It agrees with [`std.string`'s `split`](string.md) wherever the pattern matches only a fixed string: `split(text, regex(escape(s))!)` is `split(text, s)` for every `s`. So an empty match at the start or the end of the text makes no piece, and `"aé".split(regex("")!)` is `["a", "é"]`.
-- `replace(text, re, replacement)` replaces every match and `replaceFirst(text, re, replacement)` the first. `replacement` is a `String`, put in as it is, or a function `(Match) -> String`. There's no template language: `$1` is a dollar sign and a one, and a group goes in through a function and a hole, `m => "{m[1]!}"`.
+- `replace(text, re, replacement)` replaces every match and `replaceFirst(text, re, replacement)` the first. `replacement` is a `String`, put in as it is, or a function `(Match) -> String`. When the function can fail, so can the call, and the first error ends it. There's no template language: `$1` is a dollar sign and a one, and a group goes in through a function and a hole, `m => "{m[1]!}"`.
 
 `std.string` has `replace` and `replaceFirst` for a fixed string too.
 

@@ -135,6 +135,14 @@ test "splitWhile keeps the characters accepted at the beginning" {
     expect(splitWhile("\u{e9}\u{e9}x\u{e9}", c => c == '\u{e9}') == ("\u{e9}\u{e9}", "x\u{e9}"))
 }
 
+type Unexpected(c: Char)
+
+test "splitWhile fails with the error its function fails with" {
+    val digit = (c: Char): Bool ! Unexpected => if c == '!' => fail Unexpected(c) else isDigit(c)
+    expect("12ab!".splitWhile(digit)? == ("12", "ab!"))
+    expect(fails(() => "12!".splitWhile(c => digit(c)?)?) == Unexpected('!'))
+}
+
 test "trimming removes white space at the ends only" {
     expect(trim("  hi  ") == "hi")
     expect(trim("\t\n hi there \r\n") == "hi there")

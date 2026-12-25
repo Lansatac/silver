@@ -1138,7 +1138,7 @@ def split(text: String, re: Regex): [String] {
 }
 
 // `text` with every match replaced by what `replacement` gives for it.
-def replace(text: String, re: Regex, replacement: (Match) -> String): String {
+def replace<E>(text: String, re: Regex, replacement: (Match) -> String ! E): String ! E {
     val data = bytes(text)
     mutable val result = ""
     mutable val last = 0
@@ -1146,7 +1146,7 @@ def replace(text: String, re: Regex, replacement: (Match) -> String): String {
     mutable val s = searcher(re.program, re.program.slots)
     while val slots = nextMatch(&s, re.program, data, last, previous) {
         result ~= slice(text, last, slots[0])
-        result ~= replacement(toMatch(text, re.program, slots))
+        result ~= replacement(toMatch(text, re.program, slots))?
         last = slots[1]
         previous = last
     }
@@ -1170,9 +1170,9 @@ def replace(text: String, re: Regex, replacement: String): String {
 }
 
 // `text` with the first match replaced by what `replacement` gives for it.
-def replaceFirst(text: String, re: Regex, replacement: (Match) -> String): String =>
+def replaceFirst<E>(text: String, re: Regex, replacement: (Match) -> String ! E): String ! E =>
     match find(text, re) {
-        Some(m) => m.before ~ replacement(m) ~ m.after
+        Some(m) => m.before ~ replacement(m)? ~ m.after
         None => text
     }
 

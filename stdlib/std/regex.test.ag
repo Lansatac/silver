@@ -419,6 +419,17 @@ test "an empty match where the last one ended doesn't count" {
     expect(all("abaabb", "a|b*") == ["a", "b", "a", "a", "bb"])
 }
 
+type Unknown(name: String)
+
+test "replace fails with the first error its function fails with" {
+    val lookup = (m: Match): String ! Unknown => if m.text == "ada" => "Ada" else fail Unknown(m.text)
+    expect("ada and ada".replace(re("ada"), lookup)? == "Ada and Ada")
+    expect("ada and bob".replaceFirst(re("ada|bob"), m => "<{lookup(m)?}>")? == "<Ada> and bob")
+    expect(fails(() => "ada, bob, cy".replace(re("ada|bob|cy"), lookup)?) == Unknown("bob"))
+    expect(fails(() => "cy".replaceFirst(re("cy"), lookup)?) == Unknown("cy"))
+    expect("bob".replaceFirst(re("ada"), lookup)? == "bob")
+}
+
 test "replace and the empty match rule" {
     expect("".replace(re(""), "-") == "-")
     expect("abc".replace(re(""), "-") == "-a-b-c-")
