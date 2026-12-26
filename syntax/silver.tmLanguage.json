@@ -1,0 +1,659 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "$comment": "Highlights Silver in the site's samples and in editors, whose plugins read this file rather than keep a copy. It follows source/silver/syntax/lexer.d and parser.d, so a change to the syntax changes it too. It holds nothing that belongs to one editor.",
+  "name": "Silver",
+  "scopeName": "source.silver",
+  "fileTypes": ["ag"],
+  "patterns": [
+    { "include": "#shebang" },
+    { "include": "#comments" },
+    { "include": "#module-import" },
+    { "include": "#test-declaration" },
+    { "include": "#conform-declaration" },
+    { "include": "#interface-declaration" },
+    { "include": "#function-declaration" },
+    { "include": "#type-declaration" },
+    { "include": "#value-declaration" },
+    { "include": "#expressions" }
+  ],
+  "repository": {
+    "shebang": {
+      "comment": "Only a first line starting with #! is skipped",
+      "match": "\\A#!.*$",
+      "name": "comment.line.shebang.silver"
+    },
+
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.silver",
+          "begin": "//",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.silver" } },
+          "end": "$"
+        },
+        { "include": "#block-comment" }
+      ]
+    },
+    "block-comment": {
+      "comment": "Block comments nest",
+      "name": "comment.block.silver",
+      "begin": "/\\*",
+      "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.silver" } },
+      "end": "\\*/",
+      "endCaptures": { "0": { "name": "punctuation.definition.comment.end.silver" } },
+      "patterns": [{ "include": "#block-comment" }]
+    },
+
+    "module-import": {
+      "patterns": [
+        {
+          "match": "\\b(module)\\b\\s+([a-z_][A-Za-z0-9_]*(?:\\s*\\.\\s*[a-z_][A-Za-z0-9_]*)*)",
+          "captures": {
+            "1": { "name": "keyword.control.import.silver" },
+            "2": { "name": "entity.name.namespace.silver" }
+          }
+        },
+        {
+          "comment": "import a.b, import a.b: c, D, and either after the contextual word forward",
+          "begin": "\\b(?:(forward)\\s+)?(import)\\b",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.import.forward.silver" },
+            "2": { "name": "keyword.control.import.silver" }
+          },
+          "end": "$|(?=;)",
+          "patterns": [
+            { "include": "#comments" },
+            {
+              "match": "\\G\\s*([a-z_][A-Za-z0-9_]*(?:\\s*\\.\\s*[a-z_][A-Za-z0-9_]*)*)",
+              "captures": { "1": { "name": "entity.name.namespace.silver" } }
+            },
+            { "match": ":", "name": "punctuation.separator.colon.silver" },
+            { "match": ",", "name": "punctuation.separator.comma.silver" },
+            { "match": "\\b[A-Z][A-Za-z0-9_]*\\b", "name": "entity.name.type.silver" },
+            { "match": "\\b[a-z_][A-Za-z0-9_]*\\b", "name": "variable.other.silver" }
+          ]
+        },
+        {
+          "match": "\\b(module|import)\\b",
+          "name": "keyword.control.import.silver"
+        }
+      ]
+    },
+
+    "test-declaration": {
+      "comment": "`test` is reserved only at the top level, followed by a string",
+      "match": "^\\s*(test)(?=\\s*\")",
+      "captures": { "1": { "name": "keyword.other.test.silver" } }
+    },
+
+    "conform-declaration": {
+      "comment": "conform<T> Box<T>: Json & Ord when T: Json. `conform` and `when` are contextual; `when` may start the next line.",
+      "patterns": [
+        {
+          "begin": "^\\s*(?:(private)\\s+)?(conform)\\b",
+          "beginCaptures": {
+            "1": { "name": "storage.modifier.silver" },
+            "2": { "name": "keyword.declaration.conform.silver storage.type.silver" }
+          },
+          "end": "$|(?=;)",
+          "patterns": [{ "include": "#conform-body" }]
+        },
+        {
+          "begin": "^\\s*(when)\\b(?=\\s+[A-Z])",
+          "beginCaptures": { "1": { "name": "keyword.other.when.silver" } },
+          "end": "$|(?=;)",
+          "patterns": [{ "include": "#conform-body" }]
+        }
+      ]
+    },
+    "conform-body": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#type-parameters" },
+        { "match": "\\b(when)\\b", "name": "keyword.other.when.silver" },
+        { "match": ":", "name": "punctuation.separator.type.silver" },
+        { "match": ",", "name": "punctuation.separator.comma.silver" },
+        { "include": "#type-expression" }
+      ]
+    },
+
+    "interface-declaration": {
+      "comment": "interface Name<T>: Other & Another { def f(a: Self): Int }",
+      "begin": "\\b(interface)\\s+([A-Z][A-Za-z0-9_]*)",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.interface.silver storage.type.interface.silver" },
+        "2": { "name": "entity.name.type.interface.silver" }
+      },
+      "end": "(?=\\{)|$",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#type-parameters" },
+        { "match": ":", "name": "punctuation.separator.type.silver" },
+        { "include": "#type-expression" }
+      ]
+    },
+
+    "function-declaration": {
+      "comment": "def name<T: Bound>(params): Type ! Error. Modifiers before it (private, native, intrinsic) are plain keywords. Ends at the body, or at the line's end for a native, intrinsic or interface function.",
+      "begin": "\\b(def)\\s+([a-z_][A-Za-z0-9_]*)",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.function.silver storage.type.function.silver" },
+        "2": { "name": "entity.name.function.silver" }
+      },
+      "end": "(?=[{};]|=>|\\bdef\\b)|$",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#type-parameters" },
+        {
+          "comment": "The return type",
+          "begin": "(?<=\\))\\s*(:)",
+          "beginCaptures": { "1": { "name": "punctuation.separator.type.silver" } },
+          "end": "(?=[{};]|=>|\\bdef\\b)|$",
+          "patterns": [{ "include": "#type-expression" }]
+        },
+        {
+          "begin": "\\(",
+          "beginCaptures": { "0": { "name": "punctuation.definition.parameters.begin.silver" } },
+          "end": "\\)",
+          "endCaptures": { "0": { "name": "punctuation.definition.parameters.end.silver" } },
+          "patterns": [{ "include": "#params" }]
+        }
+      ]
+    },
+
+    "type-parameters": {
+      "comment": "<T, U: Ord & Hash> right after a declared function, type or interface name",
+      "begin": "\\G\\s*(<)",
+      "beginCaptures": { "1": { "name": "punctuation.definition.typeparameters.begin.silver" } },
+      "end": ">",
+      "endCaptures": { "0": { "name": "punctuation.definition.typeparameters.end.silver" } },
+      "patterns": [{ "include": "#type-parameter-list" }]
+    },
+    "type-parameter-list": {
+      "patterns": [
+        { "include": "#comments" },
+        {
+          "match": "(?<=[<,])\\s*([A-Z][A-Za-z0-9_]*)",
+          "captures": { "1": { "name": "entity.name.type.parameter.silver" } }
+        },
+        { "match": ":", "name": "punctuation.separator.type.silver" },
+        { "match": ",", "name": "punctuation.separator.comma.silver" },
+        { "include": "#type-expression" }
+      ]
+    },
+
+    "type-declaration": {
+      "comment": "type Name<T>, type Name<T>(fields), type Name<T> = A(fields) | :Imported | B, a sum with shared fields that its markers give values, type Planet(mass: Float) = Mercury(3.3e23) | Earth(5.97e24), native type Handle, alias Name<T> = Type. Sum members may continue on lines starting with `=` or `|`. Not `if type T: Bound`.",
+      "begin": "(?<!\\bif\\s)\\b(type|alias)\\s+([A-Z][A-Za-z0-9_]*)",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.type.silver storage.type.silver" },
+        "2": { "name": "entity.name.type.silver" }
+      },
+      "end": "(?=;)|^(?!\\s*(?:\\|(?![|>])|=(?![=>])))",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#type-parameters" },
+        {
+          "comment": "Fields of a product type or of an inline sum member, or the values a marker gives a sum's shared fields",
+          "begin": "\\(",
+          "beginCaptures": { "0": { "name": "punctuation.definition.parameters.begin.silver" } },
+          "end": "(\\))(\\?(?![?.]))?",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.parameters.end.silver" },
+            "2": { "name": "keyword.operator.optional.silver" }
+          },
+          "patterns": [
+            { "include": "#params" },
+            { "include": "#expressions" }
+          ]
+        },
+        { "match": "=", "name": "keyword.operator.assignment.silver" },
+        { "match": "\\|", "name": "punctuation.separator.sum.silver" },
+        {
+          "comment": "`:Name` makes a member of a type of its own",
+          "match": ":(?=\\s*[A-Za-z_(\\[])",
+          "name": "punctuation.separator.member.silver"
+        },
+        { "include": "#type-expression" }
+      ]
+    },
+
+    "params": {
+      "comment": "The inside of a parameter or field list",
+      "patterns": [
+        { "include": "#comments" },
+        { "match": "\\b(mutable)\\b", "name": "storage.modifier.mutable.silver" },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(:)",
+          "captures": {
+            "1": { "name": "variable.parameter.silver" },
+            "2": { "name": "punctuation.separator.type.silver" }
+          }
+        },
+        { "match": ",", "name": "punctuation.separator.parameter.silver" },
+        { "include": "#type-expression" }
+      ]
+    },
+
+    "type-expression": {
+      "comment": "What can be written where a type goes: A & B, T ! E | F, [T], [K: V], tuples and function types",
+      "patterns": [
+        { "include": "#comments" },
+        { "match": "\\b(mutable)\\b", "name": "storage.modifier.mutable.silver" },
+        { "match": "!", "name": "keyword.operator.error.silver" },
+        { "match": "&", "name": "keyword.operator.type.intersection.silver" },
+        { "match": "\\|", "name": "keyword.operator.type.union.silver" },
+        { "include": "#types" },
+        { "include": "#type-parens" },
+        { "include": "#type-brackets" }
+      ]
+    },
+
+    "type-parens": {
+      "comment": "Parenthesized types: tuples `(Int, String)` and function types `(mutable Int) -> Int`",
+      "begin": "\\(",
+      "beginCaptures": { "0": { "name": "punctuation.section.parens.begin.silver" } },
+      "end": "(\\))(\\?(?![?.]))?",
+      "endCaptures": {
+        "1": { "name": "punctuation.section.parens.end.silver" },
+        "2": { "name": "keyword.operator.optional.silver" }
+      },
+      "patterns": [
+        { "match": ",", "name": "punctuation.separator.comma.silver" },
+        { "include": "#type-expression" }
+      ]
+    },
+
+    "type-brackets": {
+      "comment": "Array types `[T]` and dictionary types `[K: V]`",
+      "begin": "\\[",
+      "beginCaptures": { "0": { "name": "punctuation.section.brackets.begin.silver" } },
+      "end": "(\\])(\\?(?![?.]))?",
+      "endCaptures": {
+        "1": { "name": "punctuation.section.brackets.end.silver" },
+        "2": { "name": "keyword.operator.optional.silver" }
+      },
+      "patterns": [
+        { "match": ":", "name": "punctuation.separator.type.silver" },
+        { "include": "#type-expression" }
+      ]
+    },
+
+    "value-declaration": {
+      "patterns": [
+        {
+          "match": "\\b(?:(mutable)\\s+)?(val)\\s+(?:(_)\\b|([a-z_][A-Za-z0-9_]*))",
+          "captures": {
+            "1": { "name": "storage.modifier.mutable.silver" },
+            "2": { "name": "keyword.declaration.silver storage.type.silver" },
+            "3": { "name": "variable.language.wildcard.silver" },
+            "4": { "name": "variable.other.declaration.silver" }
+          }
+        },
+        {
+          "comment": "val (a, b) = ... and mutable val (a, (b, c)) = ...",
+          "match": "\\b(?:(mutable)\\s+)?(val)\\b",
+          "captures": {
+            "1": { "name": "storage.modifier.mutable.silver" },
+            "2": { "name": "keyword.declaration.silver storage.type.silver" }
+          }
+        }
+      ]
+    },
+
+    "expressions": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#chars" },
+        { "include": "#keywords" },
+        { "include": "#lambda-params" },
+        { "include": "#constants" },
+        { "include": "#numbers" },
+        { "include": "#type-annotation" },
+        { "include": "#types" },
+        { "include": "#function-call" },
+        { "include": "#range-operator" },
+        { "include": "#member-access" },
+        { "include": "#operators" },
+        { "include": "#punctuation" },
+        { "include": "#identifiers" }
+      ]
+    },
+
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(if|else|while|for|in|match|return|fail|break|continue)\\b",
+          "name": "keyword.control.silver"
+        },
+        { "match": "\\b(is)\\b", "name": "keyword.operator.is.silver" },
+        { "match": "\\b(def)\\b", "name": "keyword.declaration.function.silver storage.type.function.silver" },
+        { "match": "\\b(type|alias)\\b", "name": "keyword.declaration.type.silver storage.type.silver" },
+        { "match": "\\b(interface)\\b", "name": "keyword.declaration.interface.silver storage.type.interface.silver" },
+        { "match": "\\b(val)\\b", "name": "keyword.declaration.silver storage.type.silver" },
+        { "match": "\\b(mutable|native|intrinsic|private)\\b", "name": "storage.modifier.silver" },
+        { "match": "(?<=\\bnative\\s)library\\b", "name": "storage.modifier.silver" },
+        { "match": "\\b(with)\\b", "name": "keyword.other.with.silver" },
+        { "match": "\\b(module|import)\\b", "name": "keyword.control.import.silver" },
+        { "include": "#test-declaration" },
+        { "match": "\\b_\\b", "name": "variable.language.wildcard.silver" }
+      ]
+    },
+
+    "lambda-params": {
+      "comment": "(a: Int, mutable b) => ... The lookahead wants `=>` after the closing paren, and the lookbehind skips call arguments and constructor patterns such as `Ok(value) =>`. A tuple pattern such as `(\"circle\", 2) =>` looks the same, so literals are matched too.",
+      "begin": "(?<![A-Za-z0-9_)\\]>?!])(?<!\\bif\\s)(?<!\\bwhile\\s)(\\()(?=[^()]*\\)\\s*(?::[^=]*)?=>)",
+      "beginCaptures": { "1": { "name": "punctuation.definition.parameters.begin.silver" } },
+      "end": "\\)",
+      "endCaptures": { "0": { "name": "punctuation.definition.parameters.end.silver" } },
+      "patterns": [
+        { "include": "#strings" },
+        { "include": "#chars" },
+        { "include": "#constants" },
+        { "include": "#numbers" },
+        { "include": "#params" },
+        { "match": "\\b_\\b", "name": "variable.language.wildcard.silver" },
+        { "match": "\\b[a-z_][A-Za-z0-9_]*\\b", "name": "variable.parameter.silver" }
+      ]
+    },
+
+    "constants": {
+      "patterns": [
+        { "match": "\\b(true|false)\\b", "name": "constant.language.boolean.silver" },
+        { "match": "\\bNone\\b", "name": "constant.language.none.silver" },
+        { "match": "\\b(Some|Ok|Error)\\b", "name": "support.function.constructor.silver" },
+        {
+          "comment": "Empty parens right after a callee are call arguments, not the unit value",
+          "match": "(?<=[A-Za-z0-9_)\\]?>!])(?<!\\breturn)(?<!\\bfail)(?<!\\bis)(?<!\\bif)(?<!\\belse)(?<!\\bwhile)(?<!\\bin)(?<!\\bmatch)(?<!=>)(?<!->)\\s*(\\()\\s*(\\))",
+          "captures": {
+            "1": { "name": "punctuation.section.parens.silver" },
+            "2": { "name": "punctuation.section.parens.silver" }
+          }
+        },
+        { "match": "\\(\\s*\\)", "name": "constant.language.unit.silver" }
+      ]
+    },
+
+    "numbers": {
+      "patterns": [
+        { "match": "\\b0x[0-9a-fA-F]+\\b", "name": "constant.numeric.hex.silver" },
+        { "match": "\\b0b[01][01_]*\\b", "name": "constant.numeric.binary.silver" },
+        {
+          "match": "\\b[0-9]+(?:\\.[0-9]+)?[eE][+-]?[0-9]+\\b",
+          "name": "constant.numeric.float.scientific.silver"
+        },
+        { "match": "\\b[0-9]+\\.[0-9]+\\b", "name": "constant.numeric.float.silver" },
+        { "match": "\\b[0-9]+\\b", "name": "constant.numeric.integer.silver" }
+      ]
+    },
+
+    "strings": {
+      "comment": "A `\"\"\"` (with its `r` and `#`s) opens a multi-line string only when nothing but spaces and tabs follow it on its line; anywhere else it's the one-line string it would otherwise be",
+      "patterns": [
+        { "include": "#raw-multiline-string" },
+        { "include": "#multiline-string" },
+        { "include": "#raw-string" },
+        { "include": "#string" }
+      ]
+    },
+
+    "raw-multiline-string": {
+      "comment": "r\"\"\" ... \"\"\" and r#\"\"\" ... \"\"\"#: no escapes or holes, closed by a `\"\"\"` and the same `#`s on a line of its own",
+      "name": "string.quoted.triple.raw.silver",
+      "begin": "(?<![A-Za-z0-9_])(r)(#*)(\"\"\")(?=[ \\t]*$)",
+      "beginCaptures": {
+        "1": { "name": "storage.type.string.silver" },
+        "2": { "name": "punctuation.definition.string.begin.silver" },
+        "3": { "name": "punctuation.definition.string.begin.silver" }
+      },
+      "end": "^[ \\t]*(\"\"\"\\2)",
+      "endCaptures": { "1": { "name": "punctuation.definition.string.end.silver" } }
+    },
+
+    "multiline-string": {
+      "comment": "\"\"\" ... \"\"\" with a string's escapes and holes, closed by a `\"\"\"` on a line of its own; a `\"` needs no escape",
+      "name": "string.quoted.triple.silver",
+      "begin": "\"\"\"(?=[ \\t]*$)",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.silver" } },
+      "end": "^[ \\t]*(\"\"\")",
+      "endCaptures": { "1": { "name": "punctuation.definition.string.end.silver" } },
+      "patterns": [
+        { "match": "\\\\(?:[\"\\\\nrt0{}]|u\\{[0-9a-fA-F]{1,6}\\})", "name": "constant.character.escape.silver" },
+        { "match": "\\\\.?", "name": "invalid.illegal.unknown-escape.silver" },
+        { "include": "#string-hole" }
+      ]
+    },
+
+    "raw-string": {
+      "comment": "r\"...\" and r#\"...\"#: one line, no escapes or holes, ending at a `\"` followed by the opening's `#`s",
+      "name": "string.quoted.double.raw.silver",
+      "begin": "(?<![A-Za-z0-9_])(r)(#*)(\")",
+      "beginCaptures": {
+        "1": { "name": "storage.type.string.silver" },
+        "2": { "name": "punctuation.definition.string.begin.silver" },
+        "3": { "name": "punctuation.definition.string.begin.silver" }
+      },
+      "end": "(\"\\2)|$",
+      "endCaptures": { "1": { "name": "punctuation.definition.string.end.silver" } }
+    },
+
+    "string": {
+      "comment": "Single-line; escapes are \\\" \\\\ \\n \\r \\t \\0 \\{ \\} \\u{hex} and anything else is an error",
+      "name": "string.quoted.double.silver",
+      "begin": "\"",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.silver" } },
+      "end": "\"|$",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.silver" } },
+      "patterns": [
+        { "match": "\\\\(?:[\"\\\\nrt0{}]|u\\{[0-9a-fA-F]{1,6}\\})", "name": "constant.character.escape.silver" },
+        { "match": "\\\\.?", "name": "invalid.illegal.unknown-escape.silver" },
+        { "include": "#string-hole" }
+      ]
+    },
+
+    "chars": {
+      "comment": "'a', '\\'' and '\\u{e9}'; a character's escapes are a string's, with \\' in place of \\\" \\{ \\}",
+      "name": "string.quoted.single.char.silver",
+      "begin": "'",
+      "beginCaptures": { "0": { "name": "punctuation.definition.char.begin.silver" } },
+      "end": "'|$",
+      "endCaptures": { "0": { "name": "punctuation.definition.char.end.silver" } },
+      "patterns": [
+        { "match": "\\\\(?:['\\\\nrt0]|u\\{[0-9a-fA-F]{1,6}\\})", "name": "constant.character.escape.silver" },
+        { "match": "\\\\.?", "name": "invalid.illegal.unknown-escape.silver" }
+      ]
+    },
+
+    "string-hole": {
+      "comment": "{expression} in a string. Also ends at the end of the line, so an unclosed hole being typed doesn't swallow the rest of the file; a block inside a hole can still span lines.",
+      "name": "meta.interpolation.silver",
+      "contentName": "meta.embedded.line.silver",
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.silver" } },
+      "end": "\\}|$",
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.silver" } },
+      "patterns": [
+        { "include": "#hole-block" },
+        { "include": "#expressions" }
+      ]
+    },
+
+    "hole-block": {
+      "comment": "A block inside a hole, matched as a pair so its `}` doesn't close the hole",
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.block.silver" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.silver" } },
+      "patterns": [
+        { "include": "#hole-block" },
+        { "include": "$self" }
+      ]
+    },
+
+    "type-annotation": {
+      "comment": "`: Type` after a name, e.g. in `val x: Int`, `x: [Int]` or a return type",
+      "match": "(:)\\s*(?=[A-Z(\\[])",
+      "captures": { "1": { "name": "punctuation.separator.type.silver" } }
+    },
+
+    "types": {
+      "patterns": [
+        { "match": "->", "name": "keyword.operator.arrow.silver" },
+        {
+          "comment": "The module path in a qualified type such as `std.time.Instant`",
+          "match": "\\b([a-z_][A-Za-z0-9_]*(?:\\.[a-z_][A-Za-z0-9_]*)*)(\\.)(?=[A-Z])",
+          "captures": {
+            "1": { "name": "entity.name.namespace.silver" },
+            "2": { "name": "punctuation.accessor.silver" }
+          }
+        },
+        { "include": "#generic-type" },
+        {
+          "match": "\\b(Self)\\b(\\?(?![?.]))?",
+          "captures": {
+            "1": { "name": "variable.language.self.silver" },
+            "2": { "name": "keyword.operator.optional.silver" }
+          }
+        },
+        {
+          "match": "\\b(Never|Unit|Bool|Int|Int8|Int16|Int32|Int64|UInt|UInt8|UInt16|UInt32|UInt64|Float|Float32|Float64|Char|String|Any)\\b(\\?(?![?.]))?",
+          "captures": {
+            "1": { "name": "support.type.primitive.silver" },
+            "2": { "name": "keyword.operator.optional.silver" }
+          }
+        },
+        {
+          "comment": "Uppercase names are types and constructors",
+          "match": "\\b([A-Z][A-Za-z0-9_]*)\\b(\\?(?![?.]))?",
+          "captures": {
+            "1": { "name": "entity.name.type.silver" },
+            "2": { "name": "keyword.operator.optional.silver" }
+          }
+        },
+        {
+          "comment": "The `?` of an array type `[Int]?`",
+          "match": "(?<=\\])\\?(?![?.])",
+          "name": "keyword.operator.optional.silver"
+        }
+      ]
+    },
+
+    "type-arguments": {
+      "patterns": [
+        { "match": ",", "name": "punctuation.separator.comma.silver" },
+        { "include": "#type-expression" }
+      ]
+    },
+
+    "generic-type": {
+      "comment": "Name<Type, ...>. The lookahead wants a closing `>` with only type characters before it, so the comparison `A < b && c > d` isn't taken for type arguments.",
+      "begin": "\\b([A-Z][A-Za-z0-9_]*)\\s*(<)(?=[\\sA-Za-z0-9_.,:?()\\[\\]<>-]*>)",
+      "beginCaptures": {
+        "1": { "name": "entity.name.type.silver" },
+        "2": { "name": "punctuation.definition.typeparameters.begin.silver" }
+      },
+      "end": "(>)(\\?(?![?.]))?",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.typeparameters.end.silver" },
+        "2": { "name": "keyword.operator.optional.silver" }
+      },
+      "patterns": [{ "include": "#type-arguments" }]
+    },
+
+    "function-call": {
+      "patterns": [
+        {
+          "comment": "Explicit type arguments on a call: f<Int>(x)",
+          "begin": "\\b(?:(print|printl|read|length|panic|panics|assert|expect)|([a-z_][A-Za-z0-9_]*))\\s*(<)(?=[\\sA-Za-z0-9_.,:?()\\[\\]<>-]*>\\s*\\()",
+          "beginCaptures": {
+            "1": { "name": "support.function.builtin.silver" },
+            "2": { "name": "entity.name.function.call.silver" },
+            "3": { "name": "punctuation.definition.typeparameters.begin.silver" }
+          },
+          "end": ">",
+          "endCaptures": { "0": { "name": "punctuation.definition.typeparameters.end.silver" } },
+          "patterns": [{ "include": "#type-arguments" }]
+        },
+        {
+          "match": "\\b(print|printl|read|length|panic|panics|assert|expect)\\b(?=\\s*\\()",
+          "name": "support.function.builtin.silver"
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)\\b(?=\\s*\\()",
+          "name": "entity.name.function.call.silver"
+        }
+      ]
+    },
+
+    "range-operator": {
+      "match": "\\.\\.",
+      "name": "keyword.operator.range.silver"
+    },
+
+    "member-access": {
+      "patterns": [
+        {
+          "match": "(\\?\\.|\\.)\\s*([a-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": { "name": "punctuation.accessor.silver" },
+            "2": { "name": "entity.name.function.call.silver" }
+          }
+        },
+        {
+          "match": "(\\?\\.|\\.)\\s*([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "punctuation.accessor.silver" },
+            "2": { "name": "variable.other.property.silver" }
+          }
+        }
+      ]
+    },
+
+    "operators": {
+      "patterns": [
+        {
+          "comment": "Postfix `x!` asserts a value isn't an error or None, and `T ! E` is an error union; prefix `!x` is not",
+          "match": "(?<=[A-Za-z0-9_)\\]?>!'\"])(?<!\\bif)(?<!\\belse)(?<!\\bwhile)(?<!\\bin)(?<!\\bmatch)(?<!\\breturn)(?<!\\bfail)(?<!\\bis)(?<!=>)(?<!->)(?<!\\?\\?)\\s*(!)(?!=)",
+          "captures": { "1": { "name": "keyword.operator.error.silver" } }
+        },
+        { "match": "=>", "name": "keyword.operator.arrow.silver" },
+        { "match": "->", "name": "keyword.operator.arrow.silver" },
+        { "match": "\\?\\?", "name": "keyword.operator.coalesce.silver" },
+        {
+          "match": "\\+%=|-%=|\\*%=|<<=|>>=|\\+=|-=|\\*=|/=|\\^=|~=|&=|\\|=",
+          "name": "keyword.operator.assignment.compound.silver"
+        },
+        { "match": "\\+%|-%|\\*%", "name": "keyword.operator.arithmetic.wrapping.silver" },
+        { "match": "<<|>>", "name": "keyword.operator.bitwise.shift.silver" },
+        { "match": "==|!=|<=|>=|<|>", "name": "keyword.operator.comparison.silver" },
+        { "match": "&&|\\|\\||!", "name": "keyword.operator.logical.silver" },
+        { "match": "&|\\||\\^", "name": "keyword.operator.bitwise.silver" },
+        {
+          "comment": "Binary `~` concatenates, unary `~` is bitwise not",
+          "match": "~",
+          "name": "keyword.operator.tilde.silver"
+        },
+        { "match": "=", "name": "keyword.operator.assignment.silver" },
+        { "match": "\\+|-|\\*|/|%", "name": "keyword.operator.arithmetic.silver" },
+        { "match": "\\?", "name": "keyword.operator.propagate.silver" }
+      ]
+    },
+
+    "punctuation": {
+      "patterns": [
+        { "match": ",", "name": "punctuation.separator.comma.silver" },
+        { "match": ";", "name": "punctuation.terminator.silver" },
+        { "match": ":", "name": "punctuation.separator.colon.silver" },
+        { "match": "[{}]", "name": "punctuation.section.block.silver" },
+        { "match": "[()]", "name": "punctuation.section.parens.silver" },
+        { "match": "[\\[\\]]", "name": "punctuation.section.brackets.silver" }
+      ]
+    },
+
+    "identifiers": {
+      "match": "\\b[a-z_][A-Za-z0-9_]*\\b",
+      "name": "variable.other.silver"
+    }
+  }
+}
