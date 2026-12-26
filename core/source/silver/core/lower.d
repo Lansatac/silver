@@ -784,9 +784,22 @@ private final class Lowering
         // A bare `Error(e)` is its error until the error union it lands in wraps it.
         if (types.isFailure(built)) built = types.errorOf(built);
         auto value = lowerRaw(e, built);
+        assert(type != types.never || cannotFinish(value), "an expression that's a `Never` can't finish");
         if (member !is null) value = inject(_analysis.memberIndexFor(type, built), value, type);
         if (auto option = _analysis.promotionOf(e.id)) value = promote(value, type, *option);
         return value;
+    }
+
+    /// Whether `value`, lowered as a `Never`, can't finish as far as its own shape says: neither arm of an `If`
+    /// can. What's given a `Never` isn't lowered, so one that could finish would lose it without a word.
+    private bool cannotFinish(const ref Expr value)
+    {
+        if (value.type != types.never) return false;
+        return value.kind.match!(
+            (const ref If choice) => cannotFinish(*choice.trueBody) && cannotFinish(*choice.falseBody),
+            (const ref Block block) => block.result is null || cannotFinish(*block.result),
+            (const ref _) => true,
+        );
     }
 
     /// `e` as a value of `type`, before anything sema records on top of it is applied.
