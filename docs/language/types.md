@@ -10,7 +10,6 @@ Silver is statically typed. Types trail what they describe (`name: Type`), and t
 | `Unit` | `()`, the only value |
 | `Never` | none; the type of an expression that doesn't finish |
 | `T?` | see [Options](options.md) |
-| `T ! E` | see [Errors](errors.md) |
 | `[T]` | see [Arrays](arrays.md) |
 | `(A, B)` | see [Tuples](tuples.md) |
 | `(A, B) -> C` | see [Functions](functions.md) |
@@ -27,14 +26,13 @@ val size = if isValid => compute() else return None
 val (first, rest) = items.next() ?? return []
 ```
 
-As the error of an error union it means that there isn't one: an `Int ! Never` can't fail, and is an `Int`. See [Errors](errors.md#never-as-an-error).
+As a function's error it means that there isn't one: a function returning `Int ! Never` can't fail, and returns an `Int`. See [Errors](errors.md#never-as-an-error).
 
 ## Promotion
 
-Values do not convert implicitly, with a small number of exceptions called *promotions*. Each happens where a known type is expected, and a value promotes through every option and error-union layer the expected type has, so `val a: (Int?)? = 1` is `Some(Some(1))` and `val b: Int? ! Oops = 1` is `Ok(Some(1))`:
+Values do not convert implicitly, with a small number of exceptions called *promotions*. Each happens where a known type is expected, and a value promotes through every option layer the expected type has, so `val a: (Int?)? = 1` is `Some(Some(1))`:
 
 - `T` promotes to `T?`.
-- `T` promotes to `T ! E`, and an error union widens to one whose errors include its own.
 - A member of a sum type promotes to the sum, and so does a [list of errors](errors.md#a-list-of-errors) that are each a member of it.
 
 Expected types flow through assignments, arguments, returns, `if` arms, block values, constructor fields and collection elements. A number literal adapts to its expected type in the same way (see [Numbers](numbers.md)).
@@ -72,14 +70,14 @@ Some expressions have a type of their own. They are what they are wherever they'
 
 Everything else takes its type from where it goes:
 
-- a number literal, `None`, `[]`, `[:]`, a bare `Error(e)`, and a marker that a generic sum owns;
+- a number literal, `None`, `[]`, `[:]`, and a marker that a generic sum owns;
 - a lambda, and the name of a generic or overloaded function;
-- every form and every call of a generic function whose result names a type parameter: parentheses, a block, an `if`, `match` or `catch`, an array, dictionary or tuple literal, a range literal, arithmetic, `Some(...)` and `Ok(...)`, `??`, and a call such as `id(n)`;
+- every form and every call of a generic function whose result names a type parameter: parentheses, a block, an `if`, `match` or `catch`, an array, dictionary or tuple literal, a range literal, arithmetic, `Some(...)`, `??`, and a call such as `id(n)`;
 - `x!`, `x?` and `x?.f()`, when `x` does.
 
 With nothing expected, such an expression is what its parts make it by the shared type below: `[1, 2]` is an `[Int]`, `Some(1)` an `Int?`, `[n, None]` an `[Int?]`. One with nothing to make it anything is an error that asks for the type to be written: `None`, `[]`, `[None]`, `(1, None)`, `Box([])`, and a lambda without its parameter types, as in `val x = None`.
 
-A form that can't finish is a `Never`. One that builds a value of its parts, as an array, a dictionary, a tuple, a range, `Some`, `Ok` and `Error` do, can't finish when any part can't, since it's never built: `(1, panic("no"))` is a `Never`, and its parts run in order as far as the one that doesn't finish. One that's one of its parts, as an `if`, a `match`, a `catch` and a block are, can't finish when none of them can.
+A form that can't finish is a `Never`. One that builds a value of its parts, as an array, a dictionary, a tuple, a range and `Some` do, can't finish when any part can't, since it's never built: `(1, panic("no"))` is a `Never`, and its parts run in order as far as the one that doesn't finish. One that's one of its parts, as an `if`, a `match`, a `catch` and a block are, can't finish when none of them can.
 
 A call can't finish when an argument it's given can't, since it's never made, and so neither can an operator, which is [typed as one](#forms-are-calls): `f(1, panic("no"))` is a `Never` whatever `f` returns, and so are `[n, return 4].count()`, `(return 4) + 1` and `Some(return 4) ?? 3`. Its receiver and arguments run in order as far as that one. The others are still checked against their parameters, where one that can't finish fits any type, so `add("one", return 1)` is an error when `add` takes an `Int`. A type parameter that only such arguments reach is a `Never`, which meets any bound, since nothing is called. A lambda is held to that as to any other type, so with `fold<T, A>(xs: [T], initial: A, combine: (A, T) -> A): A`, `fold([1], todo(), (a, x) => x)` is an error, its lambda returning an `Int` where a `Never` is expected, and writing the parameter's type, `(a: Int, x) => x`, makes `A` an `Int`. More than one overload fitting it equally well is no error either, as `ov(todo())` with `todo(): Never` and overloads `ov(Int)` and `ov(String)`, unless they'd type another argument differently, as a lambda that writes no parameter types. Anything else the call needs is still decided by the arguments that finish, so a type parameter nothing gives is an error, as `U` in `load(todo()).map(x => x * 2)`. The right of `??`, `&&` and `||` and the arguments of `x?.f(y)` run only when the left says to, so `o ?? return 0` is a value.
 
@@ -98,7 +96,6 @@ type W = :Int | :String
 
 val v: UInt8 = id(id(1))                               // each id is an id<UInt8>, and the 1 a UInt8
 val t: Table<String, Int> = Table(Branch(0, []), 0)    // the [] is a [Node<String, Int>]
-val r: Int ! String = id(Error("x"))
 val x: W = n + 1                                       // an Int, then made a W
 val a: (Int?)? = first(ints)                           // an Int?, then promoted
 ```
@@ -112,10 +109,10 @@ One rule decides the type that several things have to share: the elements of an 
 Candidates for `T` come in three groups, tried in this order:
 
 1. What the parts with a type of their own give.
-2. What the expected type gives, when there is one. It's matched against the result, so against `[Int?]` a result of `[T]` gives `Int?`. When the result is only `T`, it gives two: the expected type without its outer option and error-union layers, and then the expected type itself. A result of `T ! E` counts as a `T` there when neither what's expected nor an option in it is an error union, since it fits only when `E` is `Never`.
-3. What every part is with nothing expected, and two types made from those. Where a part can't be one of them, that type as an option is offered. Where parts are error unions, the union of their errors is offered, around the success type they share: a part that isn't an error union counts as one with no errors, and a bare `Error(e)` adds its error. The option goes on the success type and the errors outside it.
+2. What the expected type gives, when there is one. It's matched against the result, so against `[Int?]` a result of `[T]` gives `Int?`. When the result is only `T`, it gives two: the expected type without its outer option layers, and then the expected type itself. A function's `T ! E` counts as a `T` there.
+3. What every part is with nothing expected, and two types made from those. Where a part can't be one of them, that type as an option is offered.
 
-`T` is the least candidate that every part [accepts](#where-a-type-is-expected), in the first group that has one. It must satisfy `T`'s [bounds](interfaces.md#bounds), and the result must fit what's expected. Least means it fits each of the others that would do, or is one of them without the option that group 3 added: with `n: Int`, `same(n, Error(e))` is an `[Int ! E]` and not an `[Int? ! E]`, though both would do and an `Int ! E` isn't an `Int? ! E`.
+`T` is the least candidate that every part [accepts](#where-a-type-is-expected), in the first group that has one. It must satisfy `T`'s [bounds](interfaces.md#bounds), and the result must fit what's expected. Least means it fits each of the others that would do, or is one of them without the option that group 3 added.
 
 ```silver
 val xs: [Int?] = [n, n]               // group 1's Int would make an [Int], which isn't an [Int?]; group 2 gives Int?
@@ -130,15 +127,14 @@ val q: UInt8? = 1 + 2                 // group 2: UInt8
 [1, 2.5]                              // group 3: Float, which both can be
 [1, 2.5, None]                        // group 3: Float?
 [("a", 1), ("b", 2.5)]                // [(String, Float)]
-if c => fa() else fb()                // Int ! A | B
-if n < 0 => Error("neg") else if n == 0 => None else n     // Int? ! String, whatever order the arms are in
+if n == 0 => None else n              // group 3: Int?, whatever order the arms are in
 
 [n, f]                                // error: an Int and a Float
 [(1, 2.5), (2.5, 3)]                  // error: no part's type suits both
 ```
 
 - A part with a type of its own always decides before one without, and a value decides before the type that's expected. So with `describe<T>(x: T): T`, `val a: Int? = describe(n)` passes an `Int` and promotes the result, and `describe(5)` does the same.
-- Apart from the option and the merged errors, nothing is made up: `T` is always a type that a part or the expected type gave. Numbers don't widen, so an `Int` and a `Float` share nothing.
+- Apart from the option, nothing is made up: `T` is always a type that a part or the expected type gave. Numbers don't widen, so an `Int` and a `Float` share nothing.
 - When two candidates would do and neither fits the other, it's an error that says so. The one exception is a number literal between number types, where an integer type comes before `Float` and `Float` before `Float32`, as [for overloads](functions.md#overloading).
 - A lambda's body is checked once, when its parameter types are known, and nothing that decides a type looks inside it first. So a lambda without parameter types, or a generic or overloaded function's name, offers no candidate and refuses none: it's checked once `T` is known, and what it returns then has to fit. With `lookup` giving an `Int?`, `val r: Int? = xs.fold(0, (a, x) => lookup(x))` is an error, since the seed makes the accumulator an `Int` before the lambda is looked at; `(a: Int?, x) => lookup(x)` says what it is.
 - A part whose type with nothing expected can only come from a lambda's body, as `h2(1, x => x)` does for `h2<T, U>(x: T, f: (T) -> U): (T, U)`, is checked with its lambda for group 3, and the types the lambda was checked with stand. When `T` needs them to be otherwise it's an error that asks for a type to be written, so `eq(h2(1, x => x), (2.5, 2.5))` is one and `eq(h2(1.0, x => x), (2.5, 2.5))` isn't. That way checking takes time in proportion to the program, however deeply lambdas nest. In the groups before, it refuses a type that says nothing of its type parameters and that it doesn't fit once checked: with `first<T>(work: () -> T): T?` and `n: Int`, `first(() => n)` can't be an `Int`, so `first(() => n) == n` compares two `Int?`s.
@@ -160,7 +156,7 @@ An operator's row is used when every operand is a built-in number by itself, a l
 | `(a, b)` | `tuple<A, B>(a: A, b: B): (A, B)` |
 | `a..b` | `interval<T: integer>(a: T, b: T): Interval<T>` |
 | `(e)`, `{ e }` | `id<T>(x: T): T` |
-| `Some(e)`, `Ok(e)` | `some<T>(x: T): T?`, `ok<T, E>(x: T): T ! E` |
+| `Some(e)` | `some<T>(x: T): T?` |
 | `a + b`, `a - b`, `a * b`, `a / b`, `a % b` | `add<T: number>(a: T, b: T): T` |
 | `a +% b`, `a -% b`, `a *% b` | `wrappingAdd<T: integer>(a: T, b: T): T` |
 | `a & b`, `a \| b`, `a ^ b` | `and<T: integer>(a: T, b: T): T` |
@@ -169,12 +165,12 @@ An operator's row is used when every operand is a built-in number by itself, a l
 | `a == b`, `a != b` | `eq<T>(a: T, b: T): Bool` |
 | `a < b`, `<=`, `>`, `>=` | `lt<T: Ord>(!a: T, !b: T): Bool` |
 | `a ~ b` | `concat<T>(a: [T], b: [T]): [T]`, and `(a: String, b: String): String` |
-| `a ?? b` | `(!a: T?, b: T): T`, then `(!a: T?, b: T?): T?`, then `(!a: T ! E, b: T): T`, then `(!a: T ! E, b: T?): T?` |
+| `a ?? b` | `(!a: T?, b: T): T`, then `(!a: T?, b: T?): T?`, with a [call that can fail](errors.md#giving-another-value--and-if-val) for `a` counting as an option of what it gives |
 
 - An `if`, `else if`, `else` chain is one form, whose arms are all the arguments of one `choose`, as a `match`'s are. An `if` written in an arm's braces or parentheses is a form of its own.
 - A part that can't finish, because it ends in `return`, `break`, `continue`, `tail`, `fail` or `panic(...)`, isn't an argument, and a block's earlier statements don't count.
-- In a lambda whose result is inferred, a `fail e` and an `x?` on an error union each count as a bare `Error`, and an `x?` on an option as a `None`.
-- `??` tries its functions in the order written, so `x ?? fail e` is the payload. When none takes the operands, the error says what `b` could have been: with `m: Int?`, `m ?? "x"` is reported as a `String` where an `Int` or an `Int?` is expected, and `fa() ?? fb()` with both `Int ! E` as an `Int ! E` where an `Int` or an `Int?` is.
+- In a lambda whose result is inferred, an `x?` on an option counts as a `None`, and what a `fail e` and an `x?` on a call that can fail add to [its errors](errors.md#where-errors-meet) is apart from this.
+- `??` tries its functions in the order written, so `x ?? fail e` is the payload. When none takes the operands, the error says what `b` could have been: with `m: Int?`, `m ?? "x"` is reported as a `String` where an `Int` or an `Int?` is expected.
 - `==` and `!=` compare with the type's own equality (its `opEquals`), which is never a candidate beside `eq`. `<` and the other comparisons use the type's conformance to `Ord`.
 - `-1` and `-(1)` are literals, read by their value as any literal is; `-n` is `neg`.
 - `x!`, `x?` and `x catch { ... }` pass the expected type into `x` with the layer they remove (see [Errors](errors.md#whats-expected-of-the-operand)), and `?.` and `for` have their own rules.
@@ -208,7 +204,7 @@ increment == increment              // true
 increment == (x => increment(x))    // false
 ```
 
-Two lambdas with the same text are different functions, and a lambda that calls a function isn't that function. So a lambda written in a comparison can't be equal to the other side, and it's an error there: as an operand of `==` or `!=`, or as part of a value an operand builds with a constructor, a tuple, an array, `Some`, `Ok` or `Error`.
+Two lambdas with the same text are different functions, and a lambda that calls a function isn't that function. So a lambda written in a comparison can't be equal to the other side, and it's an error there: as an operand of `==` or `!=`, or as part of a value an operand builds with a constructor, a tuple, an array or `Some`.
 
 ```silver
 button == Button("OK", () => save())     // error: this lambda is equal to nothing else
@@ -252,7 +248,7 @@ These types are ordered already:
 | `[T]`, when `T` is ordered | Element by element, with a prefix before what it's a prefix of |
 | `T?`, when `T` is ordered | `None` before every `Some` |
 
-- Function values, `Ref`s, [native types](native.md#native-types), maps and error unions aren't ordered.
+- Function values, `Ref`s, [native types](native.md#native-types), and maps aren't ordered.
 - Both sides are one type, as for `==`: an `Int8` isn't compared with an `Int`. A literal written as `Some(...)`, a tuple or an array takes its type from the other side, so with `x: UInt8?`, `x < Some(2)` compares two `UInt8?`s.
 - A value isn't wrapped to meet an option, as it is for `==`. With `age: Int?`, `age < 18` is an error: `None` is before every `Some`, so it would be true for a missing age without saying so. `age < Some(18)` says it, and `age ?? 0 < 18` chooses what a missing one counts as.
 - `<` on two `Float`s or two `Float32`s written outside generic code is the machine's comparison, which is false whenever either is NaN. `compare` on them, and `<` on a type parameter that turns out to be a `Float` or a `Float32`, use the total order above, so the two differ only when a NaN is involved.
@@ -304,7 +300,6 @@ clamp(15, 0, 10)        // 10
 | `"text"` | `text` |
 | `1.0`, `0.1 + 0.2`, `1e300` | `1.0`, `0.30000000000000004`, `1e300`: see [Numbers](numbers.md#printing-floats) |
 | `Some(1)`, `None` | `Some(1)`, `None` |
-| `Ok(1)`, `Error(Empty)` | `Ok(1)`, `Error(Empty)` |
 | `[1, 2]`, `["a"]` | `[1, 2]`, `[a]` |
 | `(1, "a")` | `(1, a)` |
 | a product or member `Point(1, 2)` | `Point(1, 2)` |
@@ -324,8 +319,6 @@ A function value prints as the function it comes from, without anything it captu
 - Whether an expected sum offers its number members to an operator's row. With `type M = :Int8 | :Float`, `val a: M = 1` is the `Int8`, but `val c: M = 1 / 2` is an error, since the row's `T: number` is offered the sum whole and isn't a number; it's written `M(1 / 2)` today.
 
 - Whether integers widen implicitly where a type is expected, as `Int8` to `Int` or `UInt8` to `Int16`. These would pass the rule for implicit conversions. `Int` and `UInt` wouldn't convert in either direction, and neither would `Int` to `Float`, which is inexact for large values.
-- What branches that are all bare errors share. `if c => Error(Bad) else Error(Worse)` is an error with nothing expected, also as the result of a lambda, since `Error(Worse)` isn't an `Error(Bad)`. Two `fail`s or `return`s in a lambda, as in `{ if c { fail Bad }; fail Worse }`, give the errors `Bad | Worse`, as they do beside a value.
-- Whether a bare `Error(e)` is typed as a call, as `Ok(e)` is. `Ok(1)` types where an `(Int ! String)?` is expected, being matched against it through the option, and `Error("x")` doesn't, since it looks for an error union directly. So `if t => Ok(1) else Error("x")` is an error there, where `if t => 1 else Error("x")` works.
 
 ## Current implementation
 

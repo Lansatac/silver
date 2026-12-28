@@ -101,7 +101,7 @@ val half: Float = 1 / 2       // 0.5: both literals are Floats
 ```
 
 - The operators are `+ - * / %`, the wrapping forms, `& | ^`, prefix `-` and `~`, and the value side of a shift. A shift amount keeps its own type.
-- An expected option or error union passes its value's type, so `val x: UInt8? = 1 + 2` works. Any expected type that isn't a number passes nothing.
+- An expected option passes its value's type, so `val x: UInt8? = 1 + 2` works. Any expected type that isn't a number passes nothing.
 - Only literals adapt. A value has its type already, so with `n: Int`, `val z: UInt8 = n + 1` is an error at `n`.
 - Each literal is checked at compile time to fit, and the arithmetic then behaves as it does anywhere: `val y: UInt8 = 200 + 100` panics with `Integer overflow` when it runs. In a [constant](bindings.md#top-level-constants), which is evaluated at compile time, it's a compile error.
 - With nothing expected and no number beside it, arithmetic on integer literals is an `Int`.

@@ -88,10 +88,10 @@ val wrap = IntBox                       // (Int) -> Box<Int>
 
 ### Inference
 
-A type parameter is bound by matching an argument's type against its parameter's type structurally: `[Int]` against `[T]` gives `T = Int`, and `(Int, String)` against `(A, B)` gives both. The one allowance is that an option or error-union layer on the parameter may be peeled off, since a value promotes into it:
+A type parameter is bound by matching an argument's type against its parameter's type structurally: `[Int]` against `[T]` gives `T = Int`, and `(Int, String)` against `(A, B)` gives both. The one allowance is that an option layer on the parameter may be peeled off, since a value promotes into it:
 
 - `A` against `T?` gives `T = A`, unless `A` is an option.
-- `A` against `T ! E` gives `T = A`, and says nothing of `E`. Inside another type, where nothing promotes, it gives `E = Never`: `() -> Int` against `() -> T ! E` is a function that [can't fail](errors.md#never-as-an-error).
+- What a function returns against `T ! E` gives both, and `E = Never` when it can't fail: `() -> Int` against `() -> T ! E` is a function that [can't fail](errors.md#never-as-an-error).
 - A promotion into a sum never binds. With `type W<T> = :Box<T> | Empty`, a `Box<Int>` against `W<T>` binds nothing, so `g(Box(1))` for `g<T>(w: W<T>)` is an error. `g<Int>(Box(1))` works, and so does a binding with a type first, as in `val w: W<Int> = Box(1)`.
 
 When type arguments aren't written, each type parameter is found from the call alone, as [the type its arguments share](types.md#a-shared-type): the arguments whose parameter types name it are its parts, and the type the call is expected to have counts as that section says. So what a value gives comes first, then what's expected, then what the remaining arguments would be by themselves:
@@ -136,13 +136,13 @@ same(n, 2.5)                     // error: n is an Int
 
 When the parameter returns an option, as in `(S) -> (T, S)?`, a lambda's return type is an option too, so a body ending in `(a, b)` returns `Some((a, b))`, just as it would if the type were written out.
 
-When it returns an error union, as in `() -> T ! E`, what a lambda returns comes apart into its values and its errors. Its values say what `T` is and are checked against it as they would be for a `() -> T`. Its errors, those of each `fail`, `Error(e)`, `?` and error union it returns, say what `E` is, and with none it can't fail, so `E` is [`Never`](#an-error-type-nothing-decides) when nothing else says. Neither takes from the other, so a lambda that returns only errors says nothing of `T`, and one whose values are a bare `None`, `[]` or `[:]` still says what `E` is:
+When it can fail, as `() -> T ! E` can, what a lambda returns comes apart into its values and its errors. Its values say what `T` is and are checked against it as they would be for a `() -> T`. Its errors, those of each `fail` and `?` in it, say what `E` is, and with none it can't fail, so `E` is [`Never`](#an-error-type-nothing-decides) when nothing else says. Neither takes from the other, so a lambda that returns only errors says nothing of `T`, and one whose values are a bare `None`, `[]` or `[:]` still says what `E` is:
 
 ```silver
-def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
 
-val n: Int ! Bad = attempt(() => fail Bad)   // T is Int, from what's expected
-attempt(() => fail Bad)                      // error: nothing says what T is
+val n: Int = attempt(() => fail Bad)!        // T is Int, from what's expected
+attempt(() => fail Bad)!                     // error: nothing says what T is
 val x: Float = attempt(() => 2)              // the 2 is a Float, and E is Never
 val xs: [Int] = attempt(() => [])            // T is [Int], from what's expected
 attempt(() => [])                            // error: nothing says what the [] is
@@ -166,10 +166,9 @@ A type parameter that the function's signature lists after a `!` is an error typ
 
 ```silver
 def make<T, E>(x: T): T ! E => x
-def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
 
 make(5)                          // an Int
-val n: Int ! Bad = make(5)       // E is Bad, from what's expected
 attempt(() => 5)                 // an Int
 ```
 

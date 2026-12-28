@@ -99,7 +99,7 @@ for i in r { write(i) }     // 2345
 [10, 20, 30, 40, 50][r]     // [30, 40, 50]
 ```
 
-- The bounds are of any one integer type, and a literal adapts to the other bound, as in a `for`. So with `low: UInt8`, `low..255` is an `Interval<UInt8>`. Against an expected `Interval<T>`, also inside an option or an error union, both bounds are checked against `T`, so `val small: Interval<UInt16> = 0..3` works, and so does `r == 0..3` with `r` an `Interval<UInt16>`. A `Char` or a `Float` isn't a bound.
+- The bounds are of any one integer type, and a literal adapts to the other bound, as in a `for`. So with `low: UInt8`, `low..255` is an `Interval<UInt8>`. Against an expected `Interval<T>`, also inside an option, both bounds are checked against `T`, so `val small: Interval<UInt16> = 0..3` works, and so does `r == 0..3` with `r` an `Interval<UInt16>`. A `Char` or a `Float` isn't a bound.
 - Its elements are its bounds' type, and its length is an `Int`. `length` panics on an interval holding more integers than an `Int` can count, such as `Int.min..Int.max`. `r[i]` panics when `i` is out of range, as an array's does.
 - Bounds the wrong way round are empty: `5..0` has length 0, contains nothing, and loops no times. It isn't a panic.
 - Two intervals are equal when they hold the same integers, so `3..3 == 6..0`.

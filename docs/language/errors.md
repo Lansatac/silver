@@ -5,12 +5,12 @@ A function that can't do its job has three ways to say so, and each has one use.
 | | Means | Written | What it does |
 | --- | --- | --- | --- |
 | Absence | There's no value, for the one obvious reason | `T?` | A value. See [Options](options.md). |
-| Error | The operation failed, and the caller may want to know why | `T ! E` | A value that carries the reason. It can't be used as a `T` or dropped without saying so. |
+| Error | The operation failed, and the caller may want to know why | `T ! E` | Ends the call with the reason. The caller says there and then what happens to it. |
 | Panic | The program is wrong | `panic`, `assert`, overflow, a bad index | Stops the program. See [Control flow](control-flow.md#panics). |
 
-## Error unions
+## Functions that can fail
 
-`T ! E` is an *error union*: either a `T`, or an error of type `E`.
+`T ! E` after a function's parameters says that it gives a `T`, or fails with an error of type `E`:
 
 ```silver
 type ParseError = Empty | BadDigit(at: Int) | TooLarge
@@ -20,7 +20,11 @@ def save(config: Config): Unit ! IoError
 val handler: (String) -> Int ! ParseError = parseInt
 ```
 
-`E` is any type. `!` binds looser than `?` and tighter than `->`, so `String? ! IoError` is an optional string or an error, and `(String) -> Int ! ParseError` is a function that returns an error union. A type carries at most one `!`, and a nested one takes parentheses, as in `(Int ! A) ! B`. That stays the two layers it's written as: nothing collapses, except that an error that's [`Never`](#never-as-an-error) is no error.
+`E` is any type. `!` binds looser than `?` and tighter than `->`, so a function returning `String? ! IoError` gives an optional string or fails, and `(String) -> Int ! ParseError` is the type of a function that can fail.
+
+What such a call gives is a `T`. The error is never held: there's no value that's either a `T` or an `E`, so nothing has the type `T ! E`, and it's written only as the whole of what a `def`, an interface's function, a lambda or a function type returns. As the type of a parameter, a field, a variable, an element, an option or a type argument, or inside another `T ! E`, it's an error. An alias can name a function type that fails, as `alias Parser = (String) -> Int ! ParseError`, and not a `T ! E` alone.
+
+So [every call that can fail](#using-a-call-that-can-fail) says what happens to its error where it's made.
 
 ### A list of errors
 
@@ -36,7 +40,7 @@ def factorial(n: Int): Int ! Negative | Overflow
 - Each name is a type that's already declared. A list never declares one, so a misspelt name is an error.
 - A type can't be listed twice, and the order doesn't matter: `Int ! Negative | Overflow` and `Int ! Overflow | Negative` are the same type.
 - A list can't name a type and a declared sum that holds it as a member: `Int ! ParseError | Empty` is an error, since `Empty` is listed already as a member of `ParseError`. A list that [type arguments](generics.md) or [meeting errors](#where-errors-meet) make can come out that way, and there the member is left out, so a generic `Int ! E | F` with `E = ParseError` and `F = Empty` is `Int ! ParseError`.
-- A list is written only after `!`. It's also what an error union gets where errors of different types [meet](#where-errors-meet).
+- A list is written only after `!`. It's also what the errors of a lambda come to when they have different types and [meet](#where-errors-meet).
 
 ### Widening
 
@@ -49,81 +53,68 @@ An error fits where another error type is expected when each of its types is the
 type Missing(key: String)
 type ConfigError = :Missing | :ParseError
 
-Int ! Negative                      // fits Int ! Negative | Overflow
-Int ! Negative | Overflow           // fits Int ! Negative | Overflow | Missing
-Int ! ParseError                    // fits Int ! ConfigError, as a member of the sum
-Int ! Empty                         // fits Int ! ParseError | Missing, as a member of ParseError
+def a(): Int ! Negative | Overflow => b()?                // b(): Int ! Negative
+def c(): Int ! Negative | Overflow | Missing => a()?
+def d(): Int ! ConfigError => parseInt("1")?              // ParseError is a member of the sum
+def e(): Int ! ParseError | Missing => fail Empty         // as Empty is of ParseError
 ```
 
-A declared sum is one type, so it doesn't fit a list of its own members: `Int ! ParseError` doesn't fit `Int ! Empty | BadDigit | TooLarge`.
+A declared sum is one type, so it doesn't fit a list of its own members: a `ParseError` can't be passed on by a function that returns `Int ! Empty | BadDigit | TooLarge`.
 
-This is what lets one function report the failures of everything it calls. It happens wherever an error union is checked against another, most often at [`?`](#passing-it-on-).
+This is what lets one function report the failures of everything it calls. It happens at [`?`](#passing-it-on-) and [`fail`](#failing-fail), and where a function is given as one that can fail in more ways.
 
 ### Where errors meet
 
-Where error unions with different errors come together, the result lists them all: the branches of an `if` or `match`, the `?`s and values of a lambda whose return type is inferred, and [`?.`](#the-option-operators) through something that can fail. When one error already fits the other, as a member fits its sum, the result is the one it fits, so no route to an error is listed twice:
+A lambda whose return type is inferred, or a function that leaves its result type out, can fail in each way a `?` or a `fail` in it does, and its errors list them all. When one error already fits the other, as a member fits its sum, the result is the one it fits, so no route to an error is listed twice:
 
 ```silver
 def count(ok: Bool): Int ! Oops => ...
 def half(x: Int): Int ! Odd => ...
 def parsed(text: String): Int ! Input => ...        // type Input = :Empty | :Odd
 
-val either = if c => count(c) else half(3)      // Int ! Oops | Odd
-val halved = count(true)?.half()                // Int ! Oops | Odd
-val twice = (ok: Bool) => half(count(ok)?)?     // (Bool) -> Int ! Oops | Odd
-val read = parsed(text)?.half()                 // Int ! Input
+val either = (c: Bool) => if c => count(c)? else half(3)?     // (Bool) -> Int ! Oops | Odd
+val twice = (ok: Bool) => half(count(ok)?)?                   // (Bool) -> Int ! Oops | Odd
+val read = (text: String) => half(parsed(text)?)?             // (String) -> Int ! Input
 ```
 
-This is part of [the type several things share](types.md#a-shared-type), so it's the same for an array's elements and the arguments that reach one type parameter. Values that already have types and differ don't meet, even when one would promote to the other: `Int ! Oops` and `Int? ! Odd` are an error, as `Int ! Oops` and `String ! Odd` are. A bare `Error(e)` meets any of them, and so does a value that can't fail, which counts as failing with nothing. A `None` among them makes the success type an option, inside the errors, whatever order they come in: `if n < 0 => Error("neg") else if n == 0 => None else n` is an `Int? ! String`. A declared sum is still never made up: only lists are.
+The values share a type apart from the errors, as [several things that share one](types.md#a-shared-type) do. So a `None` among them makes the value an option, and the errors are the function's still: `n => if n < 0 => fail "neg" else if n == 0 => None else n` is an `(Int) -> Int? ! String`. A declared sum is never made up: only lists are.
 
 ### Never as an error
 
-`Never` as the error means "can't fail". A `T ! Never` is a `T`, one type with two spellings, and a list drops a `Never`, so `Int ! Never | Overflow` is `Int ! Overflow`.
+`Never` as the error means "can't fail". A function returning `T ! Never` returns a `T`: `() -> Int ! Never` and `() -> Int` are one type with two spellings, and a list drops a `Never`, so `Int ! Never | Overflow` is `Int ! Overflow`.
 
-So a function written for work that can fail takes work that can't, and gives back a plain value:
+So a function written for work that can fail takes work that can't, and then can't fail itself:
 
 ```silver
 def twice<T, E>(work: () -> T ! E): T ! E {
     _ = work()?
-    work()
+    work()?
 }
 
 def create<T, E>(path: String, work: (File) -> T ! E): T ! E | WriteFailed
 
-twice(() => 5)                         // an Int: E is Never
-twice(() => parseInt(text))            // an Int ! ParseError
-create("a.txt", file => 5)             // an Int ! WriteFailed
+val n = twice(() => 5)                          // E is Never, so there's nothing to handle
+val m = twice(() => parseInt(text)?)?           // fails with ParseError
+create("a.txt", file => 5)!                     // fails with WriteFailed
 ```
 
 - An error type that nothing in a call decides is `Never`, as [inference](generics.md#an-error-type-nothing-decides) says.
-- Inside a generic function an `x: T ! E` is an error union whatever `E` turns out to be, so `x?`, `x!`, `Ok(x)`, `match` and the rest are written there as usual. With `E = Never` every value is the `Ok` one.
-- Where a person can see that the value can't fail, those are errors as they are on any plain value: with `n: Int ! Never`, `n?` is "needs an option or an error union, got `Int`", and an `Int ! Never` is returned as `5`, not `Ok(5)`.
-- It's the type that says so, so a `T ! Never` prints, compares and [conforms](interfaces.md#one-conformance-for-a-type-and-an-interface) as a `T`: `print(twice(() => 5))` is `5`, not `Ok(5)`.
+- Inside a generic function, a call of a `work: () -> T ! E` can fail whatever `E` turns out to be, so its error is handled there as usual. With `E = Never` it never does.
+- Where a person can see that the call can't fail, handling its error is a mistake, as it is after any other: `twice(() => 5)?` is "needs an option or a call that can fail, got `Int`".
 
-## Values
+## Values and errors
 
 ```silver
-val good: Int ! ParseError = 42
-val alsoGood: Int ! ParseError = Ok(42)
-val bad: Int ! ParseError = Error(BadDigit(2))
+def described(n: Int): String ! String => if n < 0 => fail "below zero" else "zero or more"
 ```
 
-- `T` promotes to `T ! E`, as it does to `T?`: through every layer, where a type is expected, with a literal adapting to `T` first.
-- `Ok(x)` and `Error(e)` are reserved names, like `Some` and `None`. Each needs a type from context, so `val x = Error(Empty)` is an error.
-- `Error(e)` checks `e` against the error side, so a type in a list, or a member of a sum, is accepted.
-- An error is always written with `Error` or [`fail`](#failing-fail). An `E` doesn't promote into `T ! E`, so every place a function fails is visible.
-- A plain value is always the success. [`fail`](#failing-fail) is the only way to fail, with `Error(e)` as the same error written as a value, so a plain value that's one of the errors and could also be the success is the success: an `Oops(1)` where an `H2 ! Oops` is expected, with `type H2 = :Oops | :Int`, succeeds with it. So a success and an error can have the same type:
-
-  ```silver
-  def described(n: Int): String ! String => if n < 0 => fail "below zero" else "zero or more"
-  ```
-
-  A `fail` that's left out is only reported where the error can't be the success, as it can't in nearly every function: in one that returns `Int ! Oops`, a plain `Oops(1)` is a type mismatch.
-- An error union prints as `Ok(42)` or `Error(BadDigit(2))`, and compares structurally with `==`. When one side of `==` is an error union, the other is checked against it, so `parseInt("7") == 7` and `parseInt("x") == Error(BadDigit(0))` both work.
+- A plain value is always the success, and [`fail`](#failing-fail) is the only way to fail, so every place a function fails is visible. A success and an error can have the same type, as above, and a plain value that's one of the errors and could also be the success is the success: with `type H2 = :Oops | :Int`, a function returning `H2 ! Oops` that gives an `Oops(1)` succeeds with it.
+- A `fail` that's left out is only reported where the error can't be the success, as it can't in nearly every function: in one that returns `Int ! Oops`, a plain `Oops(1)` is a type mismatch.
+- The value is checked against `T` as it would be in a function returning a `T`, so a literal adapts to it and a value promotes into it.
 
 ## Failing: `fail`
 
-`fail e` leaves the enclosing function or lambda with the error `e`. It is `return Error(e)`, so `e` is checked against the errors the function returns, which it has to [fit](#widening) as an error that `?` passes on does, and like `return` it is an expression of type [`Never`](types.md#never) that can stand [wherever a value is expected](control-flow.md#jumps-are-expressions):
+`fail e` leaves the enclosing function or lambda with the error `e`. `e` is checked against the errors the function returns, which it has to [fit](#widening) as an error that `?` passes on does. Like `return`, it is an expression of type [`Never`](types.md#never) that can stand [wherever a value is expected](control-flow.md#jumps-are-expressions):
 
 ```silver
 def half(n: Int): Int ! Negative => if n < 0 => fail Negative else n / 2
@@ -138,18 +129,27 @@ val number = parseInt(text) ?? fail JsonError("invalid number", line, column)
 
 - `fail` always takes an error, which takes the rest of the expression, as `return`'s value does: `x ?? fail a ?? b` fails with `a ?? b`.
 - The error is evaluated only when the function fails.
-- In a lambda whose return type is inferred, `fail e` makes it an error union, as `Error(e)` does: `n => if n < 0 => fail Negative else n` is an `(Int) -> Int ! Negative`.
-- A function that doesn't return an error union can't `fail`, and neither can a test, which stops with `panic`.
+- A lambda whose return type is inferred can fail with what its `fail`s say: `n => if n < 0 => fail Negative else n` is an `(Int) -> Int ! Negative`.
+- A function whose result type has no error can't `fail`, and neither can a test, which stops with `panic`.
+- One that only fails says nothing of its value, so its result type has to be written: `() => fail Bad` is an error where nothing else says what it gives.
 
-`Error(e)` is the error as a value, for a binding, an argument or a comparison. `fail e` is for leaving with it.
+## Using a call that can fail
 
-## Using an error union
+Every call that can fail says what happens to the error, where it's written: `?` passes it on, `catch` handles it, `!` stops the program, `??` replaces it, and `_ = save(config)` says it's dropped on purpose. With none of these the call is an error, whether its value is kept, passed, returned, printed, compared, matched or dropped:
 
-An error union can't be used where a `T` is wanted, and can't be left unused. Every use says what happens to the error: `?` passes it on, `catch` handles it, `!` stops the program, `??` replaces it, and `_ = save(config)` says it's dropped on purpose.
+```silver
+val n = parseInt(text)                 // error: nothing here is done about the error
+print(parseInt(text)?)                 // passes it on
+def port(): Int ! ParseError => parseInt("80")       // error: also as what a function returns
+def port(): Int ! ParseError => parseInt("80")?
+```
+
+- A mark goes on the call itself. An `if`, a `match` or a block holds calls and isn't one, so each call in it has its own: `if c => load(1)? else load(2)?`. Parentheses around the call change nothing.
+- An operator whose [function](functions.md#operator-functions) can fail is a call, as `(a + b)?` is. `x += y`, `xs[i] = v` and `x&.f()` for `x = x.f()` have nowhere to write a mark, so with functions that can fail they're written out: `x = (x + y)?`.
 
 ### Passing it on: `?`
 
-`x?` is the value of `x`. If `x` is an error, the enclosing function or lambda returns it. The enclosing function must return an error union that the error [fits](#widening).
+`f(x)?` is the value of `f(x)`. If the call fails, the enclosing function or lambda fails with the same error, which its own errors have to [take](#widening).
 
 ```silver
 def port(path: String): Int ! IoError | ParseError {
@@ -159,16 +159,18 @@ def port(path: String): Int ! IoError | ParseError {
 }
 ```
 
-`?` never crosses between options and error unions, since a reason would be invented or lost. Each direction is written out with `??`:
+`?` never crosses between options and errors, since a reason would be invented or lost. Each direction is written out with `??`:
 
 ```silver
-val raw = lookup(key) ?? fail Missing(key)          // an option, in a function returning an error union
-val number = parseInt(raw) ?? return None           // an error union, in a function returning an option
+val raw = lookup(key) ?? fail Missing(key)          // an option, in a function that can fail
+val number = parseInt(raw) ?? return None           // an error, in a function returning an option
 ```
 
 `??` drops the error it replaces, so `parse(raw) ?? fail Invalid(raw)` is also how one error is exchanged for another.
 
 A lambda's return type is inferred from its `?`s and its value, so `line => parseInt(line)? * 2` is a `(String) -> Int ! ParseError`. Its `?`s on different error types are [listed together](#where-errors-meet).
+
+`f(x)?.g()` is `(f(x)?).g()`, and `f(x)?.field` likewise: the error is passed on, and what follows is on the value. So `readFile(path)?.parse()?` passes on either function's error. When `f` gives an option, `(f(x)?)?.g()` passes on the error and then looks [inside the option](options.md#through-a-value-).
 
 ### Handling it: `catch`
 
@@ -202,77 +204,62 @@ val port = parseInt(setting) catch { _ => 8080 }
 
 ### Asserting it worked: `!`
 
-`x!` is the value of `x`. If `x` is an error, the program panics at that line, showing the expression and the error.
+`f(x)!` is the value of `f(x)`. If the call fails, the program panics at that line, showing the call and the error.
 
 ```silver
-val port = parseInt("8080")!
+val port = parseInt("80a0")!
 ```
 
 ```
-panic: server.ag(12,16): `parseInt(setting)` failed: BadDigit(2)
+panic: server.ag(12,16): `parseInt("80a0")` failed: BadDigit(2)
 ```
 
-It's how a caller says that a failure here would be a bug in their own code. So a function can return an error without burdening the callers who know it can't happen, and they're stopped at their own line when they're wrong.
+It's how a caller says that a failure here would be a bug in their own code. So a function can fail with a reason without burdening the callers who know it can't happen, and they're stopped at their own line when they're wrong.
 
 `!` also works on an option, where it's the payload or a panic. It follows its operand on the same line.
 
 ### What's expected of the operand
 
-Where a type `X` is expected of `x!`, `x?` or `x catch { ... }`, `x` is typed toward `X ! E`, or `X?` for `?` in a function returning an option. For `?`, `E` is the error the function returns. For `!` and `catch` any error will do, so `E` isn't known, and for `!` `x` may be an option as well. Where what's expected is itself a `T ! E`, as it is of the last expression of a function that can fail, `X` is its `T`, since the value is what's promoted. The value lands where it's expected as a plain call's does, so one that becomes an option or a member of a sum there is typed toward what it is in it. This only binds type arguments, as an expected type does elsewhere; it never chooses between overloads, and `x` isn't converted to it. It reaches through `if`, `match` and a block's value, and through another `!` or `?`:
+Where a type `X` is expected of `x!`, `x?` or `x catch { ... }`, `x` is typed toward an `X`, when it's a call that can fail, or an `X?`. After `?`, the errors the call can fail with are those the function can. The value lands where it's expected as a plain call's does, so one that becomes an option or a member of a sum there is typed toward what it is in it. This only binds type arguments, as an expected type does elsewhere; it never chooses between overloads, and `x` isn't converted to it. For an option it reaches through `if`, `match` and a block's value, and through another `!` or `?`:
 
 ```silver
 def mk<T>(): T ! Oops => ...
 val n: Int = mk()!                                        // mk<Int>
-val o: Int? = maybe()!!                                   // maybe<Int?>, an Int??
+val o: Int? = maybe()!!                                   // maybe<Int??>, for maybe<T>(): T?
 def none<T>(): T => ...
-val y: Int = none()!                                      // error: T could be Int? or Int ! E
-val z: Int = none()?                                      // none<Int ! Oops>, in a function returning Int ! Oops
+val y: Int = none()!                                      // none<Int?>, since `none` can't fail
 def last(): Int ! Oops => mk()?                           // mk<Int>
 def list<T>(): [T] ! Oops => ...
 def maybeLast(): [Int]? ! Oops => list()?                 // list<Int>, and the value becomes an option
 def other(): Int ! Odd => mk() catch { _ => fail Odd }    // mk<Int>
 ```
 
-### The option operators
+### Giving another value: `??` and `if val`
 
-These work on an error union as they do on an option, and drop the error:
+These drop the error:
 
-- `a ?? b` is the value, or else `b`, with the result types `??` has on an option. So `parseInt(text) ?? None` is an `Int?`.
-- `if val n = parseInt(text)` binds the value. `if parseInt(text) is Error(reason)` binds the error, with [`is`](user-types.md#is).
-- `a?.b` and `a?.f(...)` with `a: T ! E` are a `U ! E` when the field or call gives a `U`, and a `U` with `E` and `F` [listed together](#where-errors-meet) when it gives a `U ! F`, so `readFile(path)?.parse()?` passes on either function's error.
+- `f(x) ?? b` is the value, or else `b`, with the result types `??` has on an option. So `parseInt(text) ?? None` is an `Int?`. A `b` that can fail says what happens to its own error: `load(1) ?? load(2)?`.
+- `if val n = parseInt(text)` binds the value. What's bound is what the call gives, so on a `String? ! IoError` it's the `String?`.
 
+`while val` doesn't take a call that can fail, since the loop would end on an error without a word. Say what happens to the error first: `while val line = read()? { ... }`, or `while val line = read() ?? None { ... }` for a loop that an error ends too.
 
-`while val` doesn't take an error union, since the loop would end on an error without a word. Unwrap the error first: `while val line = read()? { ... }`. A `while` that tests with [`is`](user-types.md#is) is accepted, as in `while read() is Ok(Some(line)) { ... }`: there `Ok` is the word, and says that an error ends the loop.
+### Work that can fail
 
-### match
-
-`match` takes `Ok(p)` and `Error(p)`, and is exhaustive over both sides:
+A function takes work that can fail when its parameter says so, as `work: () -> T ! E` does. Given to one that takes a plain `() -> T`, a function or lambda that can fail is an error, since nothing there would do anything about it:
 
 ```silver
-match factorial(n) {
-    Ok(value) => print(value)
-    Error(Negative) => print("not defined below zero")
-    Error(Overflow) => print("too large for an Int")
-}
+val numbers = lines.map(line => parseInt(line)?)               // error: `map` takes work that can't fail
+val numbers = lines.mapAll(line => parseInt(line)?)?           // fails with the first error
+val numbers = lines.map(line => parseInt(line) ?? 0)           // or handle it inside
 ```
 
-A type added to a function's errors is a compile error at every `match` that has to handle it.
+The [ranges](../stdlib/range.md) that run their work later, as `map` and `filter` do, take none that can fail, since there'd be no call left to fail. `mapAll` runs it there and then, and a `for` can use `?` in its body.
 
-A pattern inside `Error(...)` can name a member of a declared sum that the list names, as widening does. With `Int ! ParseError | Missing`, `Error(Empty)` matches, and the arms cover `ParseError` once they cover each of its members, or take it whole with `Error(e: ParseError)`:
-
-```silver
-match port(path) {
-    Ok(number) => listen(number)
-    Error(Empty) => print("the setting is empty")
-    Error(BadDigit(at)) => print("not a digit at {at}")
-    Error(TooLarge) => print("too large")
-    Error(Missing(key)) => print("no {key}")
-}
-```
+Through an option, `o?.f()` is an error when `f` can fail, since the error would be inside the option. Take the value out first, as in `if val x = o => x.f()?`.
 
 ### In a test
 
-`?` in a test's body stops the test and reports the error, as it reports `None`. An error is a value, so a test checks one with `expect(parseInt("12a") == Error(BadDigit(2)))`.
+`?` in a test's body stops the test and reports the error, as it reports `None`. A test checks an error with [`fails`](testing.md#fails), as in `expect(fails(() => parseInt("12a")?) == BadDigit(2))`.
 
 ## Which to use
 
@@ -333,16 +320,14 @@ def main(): Unit ! IoError {
 error: settings.conf wasn't found
 ```
 
-A function returns only the members it can produce, so a `match` on its result lists only those, and stays complete as `IoError` grows. `?` widens them into `IoError`, or into any list that holds them. A function that takes the whole of `IoError` sees it grow, so its `match` wants a `_` arm.
+A function returns only the members it can produce, so a `catch` on its call lists only those, and stays complete as `IoError` grows. `?` widens them into `IoError`, or into any list that holds them. A function that takes the whole of `IoError` sees it grow, so a `match` on it wants a `_` arm.
 
 ```silver
 def read(): String? ! NotUtf8 | InputFailed
 
-match read() {
-    Ok(Some(line)) => print(line)
-    Ok(None) => print("the end")
-    Error(NotUtf8) => print("that line wasn't text")
-    Error(InputFailed(reason)) => print("can't read input: {reason}")
+val line = read() catch {
+    NotUtf8 => { print("that line wasn't text"); Some("") }
+    InputFailed(reason) => fail InputFailed(reason)
 }
 ```
 
@@ -357,7 +342,7 @@ def main(): Unit ! IoError | ParseError {
 }
 ```
 
-An error returned from `main` is printed to standard error as `error: ` and the value, and the program exits with status 1. A panic exits with status 101, so a script can tell a program that reported a failure from one that's broken. [Programs](programs.md#exit-status) has the rest of what decides a program's status.
+An error `main` fails with is printed to standard error as `error: ` and the value, and the program exits with status 1. A panic exits with status 101, so a script can tell a program that reported a failure from one that's broken. [Programs](programs.md#exit-status) has the rest of what decides a program's status.
 
 ```
 error: Missing(port)
@@ -373,7 +358,4 @@ Two proposals build on this: [checked operations](../proposals/checked-operation
 
 ## Current implementation
 
-The implementation matches this description, except:
-
-- Refusing a written list that names a type beside a sum holding it (and leaving it out of a list that type arguments make) is provisional, pending a decision: the alternative is leaving the member out of a written list too, as of a list made by substitution.
-- `Ok` and `Error` can't be passed as function values, as `Some` can't.
+The implementation matches this description, except that refusing a written list that names a type beside a sum holding it (and leaving it out of a list that type arguments make) is provisional, pending a decision: the alternative is leaving the member out of a written list too, as of a list made by substitution. A call in a [constant](bindings.md#current-implementation) is `AG0059` with a `!` or a `??` as without one, since no function can be called there yet.

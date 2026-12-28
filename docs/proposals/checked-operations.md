@@ -34,17 +34,17 @@ Rules:
 
 - **It covers what's written, not what's called.** `try xs[f(i)]` checks the index, and a panic inside `f` is still a panic. `x[i]` on a type of your own calls `opIndex`, which is a function, so it isn't covered.
 - **A `try` with nothing to check is an error.** `try factorial(n)` doesn't compile, and the message says what `try` covers.
-- **The result is an option, not an error union.** Each operation has one reason to fail, and the expression already shows what it is. A caller that wants a reason supplies it: `try xs[i] ?? { return Error(NoSuchItem(i)) }`.
+- **The result is an option, not an error.** Each operation has one reason to fail, and the expression already shows what it is. A caller that wants a reason supplies it: `try xs[i] ?? fail NoSuchItem(i)`.
 - **Precedence.** `try` binds tighter than `??` and looser than the arithmetic and bit operators, so `try a * b + c ?? 0` is `(try a * b + c) ?? 0`. A block is an expression, so `try { ... }` covers several statements.
 
 With it, a library reports overflow without knowing the bound:
 
 ```silver
 def factorial(n: Int): Int ! Negative | Overflow {
-    if n < 0 { return Error(Negative) }
+    if n < 0 { fail Negative }
     mutable val result = 1
     for i in 2..n + 1 {
-        result = try result * i ?? { return Error(Overflow) }
+        result = try result * i ?? fail Overflow
     }
     result
 }
@@ -58,7 +58,7 @@ def factorial(n: Int): Int ! Negative | Overflow {
 
 - **A named twin for each operation**: `get(xs, i)`, `checkedAdd`, `toInt8`. Each is unsurprising alone. Together they're a second name for everything, and arithmetic needs a numeric bound or an overload per integer type.
 - **The operation changing meaning with its surroundings**, so that `xs[i] ?? 0` handles a bad index and a bare `xs[i]` panics. It needs no keyword. It was rejected because the same expression then means different things in different places, and moving it into a helper function changes what it does.
-- **`try` returning an error union** with a prelude sum saying which operation failed. The reason is already on the page where `try` is written, and every error list would need that sum.
+- **`try` failing with an error** with a prelude sum saying which operation failed. The reason is already on the page where `try` is written, and every error list would need that sum.
 - **`try` reaching into the functions it calls.** That is [recovering from a panic](recover.md), and belongs at a boundary, not around an expression.
 
 ## Open questions
