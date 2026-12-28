@@ -1,0 +1,10 @@
+[9]
+Some(9)
+Some(9)
+[Some(9)]
+[Some(9)]
+[None]
+Some(2)
+Ok(Some(2))
+Error(Bad)
+Error(Bad)

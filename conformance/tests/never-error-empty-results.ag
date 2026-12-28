@@ -1,0 +1,28 @@
+// A lambda that returns only a `None`, `[]` or `[:]` doesn't fail either, so where the rest of the call
+// or what's expected of it says what the value is, the error is `Never`.
+type WriteFailed
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
+def optional<T, E>(work: () -> T? ! E): T? ! E => work()?
+def create<T, E>(path: String, work: (Int) -> T ! E): T ! E | WriteFailed => work(1)?
+def orElse<T, E>(work: () -> T ! E, other: T): T => work() ?? other
+
+def created(): [Int] ! WriteFailed => create("a", f => [])?
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
+def main() {
+    val a: [Int] = attempt(() => [])
+    print(a)
+    val b: Int? = attempt(() => None)
+    print(b)
+    val c: Int? = optional(() => None)
+    print(c)
+    val d: [String: Int] = attempt(() => [:])
+    print(d)
+    report(() => created()?)
+    print(orElse(() => [], [1]))
+    print(orElse(() => None, Some(1)))
+}

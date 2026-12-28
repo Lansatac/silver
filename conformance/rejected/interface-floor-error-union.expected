@@ -1,1 +1,1 @@
-AG0044: `Range<Int>` is an interface, which an error union takes only on its success side, and only where the error union is the whole type; write the type out
+AG0165: `Range<Int> ! String` is only written as what a function returns, since no value is one: write `Range<Int>` here, and do something about the error where the call that can fail is made

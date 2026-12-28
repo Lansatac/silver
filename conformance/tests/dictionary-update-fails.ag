@@ -1,0 +1,26 @@
+// `update` fails with the error its function fails with, and can't fail when that can't.
+type TooMany(n: Int)
+
+def more(n: Int): Int ! TooMany => if n > 2 => fail TooMany(n) else n + 1
+
+def counted(words: [String]): [String: Int] ! TooMany {
+    mutable val counts: [String: Int] = [:]
+    for word in words {
+        counts = counts.update(word, 0, n => more(n)?)?
+    }
+    counts
+}
+
+def main() {
+    print(counted(["a", "b", "a"])!)
+    val over = counted(["a", "a", "a", "a", "b"]) catch {
+        TooMany(n) => {
+            print("past {n}")
+            [:]
+        }
+    }
+    print(over)
+    print(["a": 1].update("a", 0, more)!)
+    val plain: [String: Int] = ["a": 1].update("b", 5, n => n * 2)
+    print(plain)
+}

@@ -445,6 +445,9 @@ def next<T>(s: Seq<T>): (T, Seq<T>)? => s.step()
 conform<T> Seq<T>: Range<T>
 
 // Consumers.
+//
+// One that runs work given to it takes work that can fail. The first error ends it, and is the error it
+// fails with itself.
 
 def first<C: Iterable<R>, R: Range<T>, T>(items: C): T? {
     val range = iterate(items)
@@ -484,10 +487,18 @@ def array<C: Iterable<R>, R: Range<T>, T>(items: C): [T] {
     result
 }
 
-def fold<C: Iterable<R>, R: Range<T>, T, A>(items: C, initial: A, combine: (A, T) -> A): A {
+// What `transform` gives for each item, as an array. It runs at once, where `map` waits until it's stepped.
+def mapAll<C: Iterable<R>, R: Range<T>, T, U, E>(items: C, transform: (T) -> U ! E): [U] ! E {
+    val range = iterate(items)
+    mutable val result: [U] = []
+    for item in range { result ~= [transform(item)?] }
+    result
+}
+
+def fold<C: Iterable<R>, R: Range<T>, T, A, E>(items: C, initial: A, combine: (A, T) -> A ! E): A ! E {
     val range = iterate(items)
     mutable val result = initial
-    for item in range { result = combine(result, item) }
+    for item in range { result = combine(result, item)? }
     result
 }
 
@@ -506,40 +517,41 @@ def isEmpty<C: Iterable<R>, R: Range<T>, T>(items: C): Bool {
     true
 }
 
-def any<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Bool {
+def any<C: Iterable<R>, R: Range<T>, T, E>(items: C, test: (T) -> Bool ! E): Bool ! E {
     val range = iterate(items)
     for item in range {
-        if test(item) { return true }
+        if test(item)? { return true }
     }
     false
 }
 
-def all<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Bool {
+def all<C: Iterable<R>, R: Range<T>, T, E>(items: C, test: (T) -> Bool ! E): Bool ! E {
     val range = iterate(items)
     for item in range {
-        if !test(item) { return false }
+        if !test(item)? { return false }
     }
     true
 }
 
 // The first item for which `test` is true, or `None`.
-def first<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
+def first<C: Iterable<R>, R: Range<T>, T, E>(items: C, test: (T) -> Bool ! E): T? ! E {
     val range = iterate(items)
     for item in range {
-        if test(item) { return item }
+        if test(item)? { return item }
     }
     None
 }
 
 // The last item for which `test` is true, or `None`. An `Indexed` range is indexed from the end and a
 // `Backward` one stepped from the back, each stopping at the first match; any other is stepped to the end.
-def last<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
+// So where `test` fails for several items, which error it is depends on the range.
+def last<C: Iterable<R>, R: Range<T>, T, E>(items: C, test: (T) -> Bool ! E): T? ! E {
     val range = iterate(items)
     if type R: Indexed<T> {
         mutable val i = length(range) - 1
         while i >= 0 {
             val item = range[i]
-            if test(item) { return item }
+            if test(item)? { return item }
             i = i - 1
         }
         return None
@@ -548,24 +560,24 @@ def last<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): T? {
         mutable val remaining = range
         while val pair = nextBack(remaining) {
             val (item, before) = pair
-            if test(item) { return item }
+            if test(item)? { return item }
             remaining = before
         }
         return None
     }
     mutable val result: T? = None
     for item in range {
-        if test(item) { result = item }
+        if test(item)? { result = item }
     }
     result
 }
 
 // How many items `test` is true for.
-def count<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Int {
+def count<C: Iterable<R>, R: Range<T>, T, E>(items: C, test: (T) -> Bool ! E): Int ! E {
     val range = iterate(items)
     mutable val n = 0
     for item in range {
-        if test(item) { n = n + 1 }
+        if test(item)? { n = n + 1 }
     }
     n
 }
@@ -582,11 +594,11 @@ def indexOf<C: Iterable<R>, R: Range<T>, T>(items: C, value: T): Int? {
 }
 
 // The position of the first item for which `test` is true, or `None`.
-def indexOf<C: Iterable<R>, R: Range<T>, T>(items: C, test: (T) -> Bool): Int? {
+def indexOf<C: Iterable<R>, R: Range<T>, T, E>(items: C, test: (T) -> Bool ! E): Int? ! E {
     val range = iterate(items)
     mutable val i = 0
     for item in range {
-        if test(item) { return i }
+        if test(item)? { return i }
         i = i + 1
     }
     None
@@ -646,10 +658,10 @@ def sort<C: Iterable<R>, R: Range<T>, T: Ord>(range: C): [T] => mergeSorted(arra
 
 // Its items in the order of what `key` gives for each, as an array. `key` runs once for each item,
 // and items with equal keys keep the order they had.
-def sortBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [T] {
+def sortBy<C: Iterable<R>, R: Range<T>, T, K: Ord, E>(items: C, key: (T) -> K ! E): [T] ! E {
     val range = iterate(items)
     mutable val keyed: [(K, T)] = []
-    for item in range { keyed ~= [(key(item), item)] }
+    for item in range { keyed ~= [(key(item)?, item)] }
     mutable val result: [T] = []
     for (_, item) in mergeSorted(keyed, (a: (K, T), b: (K, T)) => {
         val (x, _) = a
@@ -662,13 +674,17 @@ def sortBy<C: Iterable<R>, R: Range<T>, T, K: Ord>(items: C, key: (T) -> K): [T]
 }
 
 // From a range of `(K, V)` pairs, each key with all of its values in the order they came, as an array.
-// The groups' order isn't promised. Each key is numbered when first seen and each value is appended to
-// its number's array, which the function owns, so no group is copied as it grows.
-def group<C: Iterable<R>, R: Range<(K, V)>, K, V>(pairs: C): [K: [V]] {
+// The groups' order isn't promised.
+def group<C: Iterable<R>, R: Range<(K, V)>, K, V>(pairs: C): [K: [V]] => grouped(iterate(pairs), pair => pair)
+
+// `group` of the pair that `pairOf` gives for each item. Each key is numbered when first seen and each
+// value is appended to its number's array, which the function owns, so no group is copied as it grows.
+private def grouped<R: Range<T>, T, K, V, E>(range: R, pairOf: (T) -> (K, V) ! E): [K: [V]] ! E {
     mutable val numbers: [K: Int] = [:]
     mutable val keys: [K] = []
     mutable val groups: [[V]] = []
-    for (key, value) in iterate(pairs) {
+    for item in range {
+        val (key, value) = pairOf(item)?
         val found = numbers[key]
         if val number = found {
             groups[number] ~= [value]
@@ -689,7 +705,8 @@ def group<C: Iterable<R>, R: Range<(K, V)>, K, V>(pairs: C): [K: [V]] {
 
 // Each key `key` gives, with the items it gives it for, in the order they came, as an array. `key` runs
 // once for each item. The groups' order isn't promised.
-def groupBy<C: Iterable<R>, R: Range<T>, T, K>(items: C, key: (T) -> K): [K: [T]] => group(iterate(items).map(item => (key(item), item)))
+def groupBy<C: Iterable<R>, R: Range<T>, T, K, E>(items: C, key: (T) -> K ! E): [K: [T]] ! E =>
+    grouped(iterate(items), item => (key(item)?, item))?
 
 // A value ordered the other way round, for sorting from largest to smallest:
 // `xs.sortBy(x => Descending(x))`, or `people.sortBy(p => (Descending(p.age), p.name))`.

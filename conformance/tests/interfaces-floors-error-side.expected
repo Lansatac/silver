@@ -5,4 +5,3 @@ Error(BadDigit(0))
 [20]
 Error(200)
 Ok([3])
-Ok([4])

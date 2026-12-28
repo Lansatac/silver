@@ -1,0 +1,31 @@
+gave: Oops(1)
+gave: Oops(2)
+gave: Some(Oops(3))
+gave: Oops(4)
+gave: 5
+failed: Oops(6)
+gave: Oops(7)
+gave: 8
+failed: Oops(9)
+gave: Oops(12)
+gave: Bad
+gave: Bad
+gave: zero
+gave: 11
+gave: y
+gave: yes
+gave: yes
+gave: zero
+gave: 5
+gave: Oops(13)
+gave: Worse
+failed: bad 1
+failed: 10
+failed: x
+failed: no
+failed: no
+failed: bad 1
+failed: Oops(6)
+failed: Oops(6)
+zero
+gave: zero

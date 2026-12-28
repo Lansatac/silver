@@ -1,4 +1,4 @@
-// A name alone has to be a member of the value's type, as `_: Type` has to be.
+// A name alone has to be the value's type or a member of it, as `_: Type` has to be.
 type Shape = Circle(radius: Int) | Dot
 
 def describe(s: Shape): String => match s {

@@ -1,5 +1,5 @@
 // Sums that hold themselves: through a member's first field, a generic member, a marker field, an
-// option, a tuple, an error union, an array, a function, a product, a boxed product, and each other.
+// option, a tuple, an array, a function, a product, a boxed product, and each other.
 type Nat = Zero | Succ(pred: Nat)
 type Tree = Leaf | Node(left: Tree, value: Int, right: Tree)
 type List<T> = Cons(rest: List<T>, head: T) | Nil
@@ -13,7 +13,6 @@ type Wrap(inner: Peano)
 type Peano = Z | S(wrap: Wrap)
 type Color = Red | Green
 type Holder = Bare | Held(color: Color, more: Holder)
-type Risky = Safe | Tried(result: Risky ! Color)
 type Rose = Twig | Bush(children: [Rose])
 type Kind = Simple | Linked(item: Item)
 type Item(value: Int, next: Item?, kind: Kind)
@@ -54,9 +53,6 @@ def main(): Unit {
     print(Both((Single, Both((Single, Single)))))
     print(S(Wrap(S(Wrap(Z)))))
     print(Held(Red, Held(Green, Bare)))
-    val ok: Risky ! Color = Safe
-    print(Tried(ok))
-    print(Tried(Error(Green)))
     print(Bush([Twig, Bush([Twig])]))
     print(Item(1, Some(Item(2, None, Simple)), Linked(Item(3, None, Simple))))
     print(Up((Marker, (Some(Up((Marker, (None, Marker)))), Marker))))

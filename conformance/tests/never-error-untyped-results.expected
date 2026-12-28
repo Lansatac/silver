@@ -1,0 +1,12 @@
+[None]
+[None]
+([], None)
+[]
+[1]
+Ok([1])
+Some(1)
+None
+[1]
+Error(Bad)
+Ok([])
+Ok([])

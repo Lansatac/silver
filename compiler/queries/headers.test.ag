@@ -67,7 +67,7 @@ val kinds: String = r"""
     alias Boxes = [Box<Int>]
     alias Many = Boxes
     val limit: Int64 = 3
-    def f<T: Json & Sized>(xs: [T], m: [String: Int], g: (mutable Int) -> Int?, r: Int ! Oops | String): (T, Many)? => None
+    def f<T: Json & Sized>(xs: [T], m: [String: Int], g: (mutable Int) -> Int?, r: () -> Int ! Oops | String): (T, Many)? => None
     def squares<R: Range<Int>>(r: R): Range<Int> => r
     def total(r: Range<Int> & Sized, n: (Int, Bool)?): () => ()
     conform<T> Box<T>: Json & Sized when T: Json
@@ -78,7 +78,7 @@ val kinds: String = r"""
 test "a function's type parameters, bounds, parameters and result" {
     mutable val db = newDatabase()
     val file = db&.add("kinds", kinds)
-    expect(db&.signature(file, "f") == "([T], [String: Int], (mutable Int) -> Int?, Int ! Oops | String): (T, [Box<Int>])?")
+    expect(db&.signature(file, "f") == "([T], [String: Int], (mutable Int) -> Int?, () -> Int ! Oops | String): (T, [Box<Int>])?")
     val h = db&.functionHeader(db&.named(file, "f")) ?? return
     expect(length(h.typeParams) == 1 && h.typeParams[0].name == "T")
     expect(texts(db, h.typeParams[0].bounds) == "Json, Sized")
@@ -164,6 +164,20 @@ test "the same types are the same numbers, and a type's number doesn't depend on
 }
 
 // ---- Errors ----
+
+test "a `T ! E` anywhere but as what a function returns" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", r"""
+        module a
+        type Bad
+        def f(x: Int ! Bad): [Int ! Bad] => []
+        def g(x: (Int ! Bad) -> Int): (() -> Int ! Bad) ! Bad => x
+        type Box(value: Int ! Bad)
+        alias P = Int ! Bad
+        alias F = () -> Int ! Bad
+        """)
+    expect(db&.problems(file) == ["AG0165 3:10", "AG0165 3:23", "AG0165 4:11", "AG0165 5:17", "AG0165 6:11"])
+}
 
 test "an unknown type, a wrong number of type arguments, and a type that's ambiguous" {
     mutable val db = newDatabase()

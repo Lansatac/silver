@@ -1,23 +1,26 @@
-// `Ok(x)` in a body whose result type is an interface name on the success side of an error union,
-// as in any function returning an error union.
+// A value in a body whose result type is an interface name on the success side of a `T ! E`,
+// as in any function that can fail.
 
 import range_support
 import interfaces_support.floors
 
 type NotFound(code: Int)
 
-def whole(xs: [Int]): Range<Int> ! NotFound => Ok(xs)
+def whole(xs: [Int]): Range<Int> ! NotFound => xs
 
 def later(xs: [Int]): Range<Int> ! NotFound {
-    if length(xs) == 0 { return Error(NotFound(1)) }
-    return Ok(xs.map(x => x + 1))
+    if length(xs) == 0 { fail NotFound(1) }
+    return xs.map(x => x + 1)
+}
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
 }
 
 def main(): Unit {
-    print(whole([1]))
-    print(later([]))
+    report(() => whole([1])?)
+    report(() => later([])?)
     val mapped = later([1, 2])!
     print(mapped.array())
-    val kept: [Int] ! NotFound = Ok([7])
-    print(kept)
 }

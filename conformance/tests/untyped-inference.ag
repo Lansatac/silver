@@ -47,10 +47,8 @@ def main(): Unit {
     val n = 5
     val small: UInt8 = 3
     val xs = [1, 2, 3]
-    val t: Int ! String = Ok(1)
 
     // Beside an argument with a type, which decides first.
-    print(same(Error("x"), t))
     print(same(Box([]), Box([1])))
     print(two(opt(n, None), n))
     print(two(opt(1, None), 2))
@@ -62,13 +60,9 @@ def main(): Unit {
     print(mp(xs, x => x + 1))
     print(ov(mp(xs, x => x + 1)))
 
-    // Through a generic call, to a range literal and a bare `Error`.
+    // Through a generic call, to a range literal.
     val d: Interval<UInt8> = id(1..5)
     print(wide(d.from))
-    val failed: Int ! String = id(Error("x"))
-    val failedTwice: Int ! String = id(id(Error("x")))
-    print(failed)
-    print(failedTwice)
 
     // Tried against each of several functions.
     print(o8(id(1)))

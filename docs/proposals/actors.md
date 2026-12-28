@@ -90,14 +90,7 @@ def get(store: Address<Store>, key: String): Int? ! Panic =>
 
 The lambda's parameter needs its type, because nothing else in the call says what `R` is. A message whose only field is the reply address needs no lambda, as in `counter.ask(Total)`, once [constructors as functions](#constructors-as-functions) return the sum.
 
-An answer can be an error union itself. The actor's own failure stays apart from the answer's, and `!` or `?` takes off the outer one:
-
-```silver
-type Files = Load(path: String, reply: Address<String ! Missing>)
-
-def load(files: Address<Files>, path: String): String ! Missing =>
-    files.ask((reply: Address<String ! Missing>) => Load(path, reply))!
-```
+An answer that can be a failure of its own is a sum that says so, since a message is a value and a `T ! E` [isn't one](../language/errors.md#functions-that-can-fail). The actor's own failure stays apart from it, as the error of `ask`. What such a reply should be is an [open question](#open-questions).
 
 ### Asking from a handler
 
@@ -175,7 +168,7 @@ A type is `Sendable` when its values can't change once made. The compiler works 
 | Type | Sendable |
 | --- | --- |
 | `Bool`, numbers, `Char`, `String`, `Unit` | Yes |
-| A product, sum, tuple, option, error union, array or dictionary | When everything in it is |
+| A product, sum, tuple, option, array or dictionary | When everything in it is |
 | An `Address` | Yes |
 | A function type marked `sendable` | Yes |
 | A plain function type | No |
@@ -212,7 +205,7 @@ Job(bumper())                       // error: bumper returns a plain () -> Int
 ```
 
 - **The mark is written only in types**, never on a lambda or a `def`. A lambda or a nested `def` has it when all its captures are `Sendable`. A top-level `def`, a constructor and a native function capture nothing, so they always have it.
-- **A `sendable` function is accepted wherever a plain one is.** It's one more [promotion](../language/types.md#promotion), so it reaches through options and error unions, and not into an array that already exists.
+- **A `sendable` function is accepted wherever a plain one is.** It's one more [promotion](../language/types.md#promotion), so it reaches through options, and not into an array that already exists.
 - **It says nothing about what the function does.** A `sendable` function can make a `Ref` and use it.
 - **A signature keeps it only where it's written.** `def adder(n: Int): sendable (Int) -> Int` promises it. A result type that's left out is the plain type, so an edit inside a function's body can't take the mark away from its callers.
 - **A place that can change takes the plain type** unless its type is written. That covers a `mutable val`, and a type argument or an element type worked out from a function:
@@ -282,21 +275,26 @@ The replacement has a new address, so the others talk to the pool and not to the
 `recover` needs a rule for a `Ref` that a panic left half changed. An actor needs none: nothing outside it can hold its `Ref`s, and they go when it does. A function in `std.actor` gives the same service:
 
 ```silver
+type Outcome<T> = Worked(value: T) | Broke(bug: Panic)
+
 def attempt<T: Sendable>(work: sendable () -> T): T ! Panic {
-    val answer = inbox<T ! Panic>()
-    val worker = spawn(0, (mutable _: Int, reply: Address<T ! Panic>) => reply.send(Ok(work())),
-        answer.address().adapt((p: Panic) => Error(p)))
+    val answer = inbox<Outcome<T>>()
+    val worker = spawn(0, (mutable _: Int, reply: Address<Outcome<T>>) => reply.send(Worked(work())),
+        answer.address().adapt((p: Panic) => Broke(p)))
     worker.send(answer.address())
-    answer.receive()
+    match answer.receive() {
+        Worked(value) => value
+        Broke(bug) => fail bug
+    }
 }
 ```
 
 ```silver
 while val line = read()? {
-    match attempt(() => run(line)) {
-        Ok(output) => print(output)
-        Error(bug) => print("internal error at {bug.location}: {bug.message}")
+    val output = attempt(() => run(line)) catch {
+        bug => "internal error at {bug.location}: {bug.message}"
     }
+    print(output)
 }
 ```
 
@@ -381,6 +379,7 @@ Sending copies nothing. It may have to visit the arrays in a message to mark the
 
 ## Open questions
 
+- **What a reply carries when the answer is itself a failure.** A `T ! E` can't be in a message, so a `Load` that may not find its file replies with an option, or with a sum of its own that its caller takes apart and turns back into an error, as `attempt` does above. Whether `std.actor` should have one such sum, or an `ask` that takes both reasons, isn't settled.
 - **Names**: `Sendable`, `std.actor`, `spawnWith`, `adapt`, `attempt`.
 - **Restarting in place**, so an actor keeps its address and its waiting messages.
 - **Watching from outside**, for an actor that has to know when one it didn't start has ended, and more than one watcher.

@@ -1,0 +1,10 @@
+6
+Error(Snapped(-1))
+got 1 Some(1) true
+end None true
+failed Snapped(-1)
+got 0 Some(0) true
+Ok(1)
+Error(BadHeader(2))
+Error(Inner(Snapped(-1)))
+bad -1

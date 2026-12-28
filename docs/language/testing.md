@@ -46,7 +46,25 @@ test "double is private, and still reachable here" => expect(double(square()) ==
 | Form | On failure | Available |
 | --- | --- | --- |
 | `assert(c)`, `assert(c, "message")` | panics | everywhere, never stripped |
-| `expect(c)`, `expect(c, "message")` | records the failure and continues | test code only: a test's body, and the lambdas and nested `def`s in it |
+| `expect(c)`, `expect(c, "message")` | records the failure and continues | [test code](#test-code) only |
+
+### Test code
+
+Test code is a test's body and every function of a companion file, with the lambdas and nested `def`s in them. So a helper the tests of `shape.ag` share can use `expect`, [`panics`](#panics) and [`fails`](#fails) when it's written in `shape.test.ag`, and not in `shape.ag`, which ships:
+
+```silver
+// shape.test.ag
+def expectArea(text: String, area: Int): Unit ! BadShape => expect(parseShape(text)?.area == area)
+
+test "squares and rectangles" {
+    expectArea("square 3", 9)?
+    expectArea("rectangle 2 5", 10)?
+}
+```
+
+An `expect` that fails in a helper is recorded for the test that called it, at the helper's line, and both carry on. A constant's value isn't test code.
+
+### What a failure shows
 
 Each word has one meaning wherever it appears. A later panic in a test just ends that test, and the report shows both.
 
@@ -66,7 +84,7 @@ panic: main.ag(2,1): Assertion failed: scores differ
 
 Without a message, the condition takes its place on the first line. A comparison is `==`, `!=`, `<`, `<=`, `>` or `>=`; any other condition, such as `a && b`, is shown without values. The message is evaluated only when the condition is false. `assert` can't be used as a function value, since it has to see the condition it's given.
 
-Postfix `?` in a test stops the test and reports that the value was `None`, or the error it found, as in `` `parse("1x")` failed with BadDigit(1), so the test stopped ``. In a lambda or nested `def` inside a test, `?` returns from that function as it does anywhere else.
+Postfix `?` in a test stops the test and reports that the value was `None`, or the error it found, as in `` `parse("1x")` failed with BadDigit(1), so the test stopped ``. In a lambda or nested `def` inside a test, `?` returns from that function as it does anywhere else, and so it does in a companion's helper, which has to say that it can fail: only a test's own body stops the test.
 
 ```silver
 test "first element" {
@@ -77,7 +95,7 @@ test "first element" {
 
 ## panics
 
-`panics(work)` runs `work`, a function taking nothing, and gives a `String?`: the message of the panic that ended it, or `None` if it returned. Whatever `work` returns is dropped. Like `expect`, it's available only in test code.
+`panics(work)` runs `work`, a function taking nothing, and gives a `String?`: the message of the panic that ended it, or `None` if it returned. Whatever `work` returns is dropped. Like `expect`, it's available only in [test code](#test-code).
 
 ```silver
 test "pow panics as arithmetic does" {
@@ -102,6 +120,22 @@ powers.ag(2,5): Expectation failed: panics(() => pow(2, 3)) == "Integer overflow
 - `work` is a lambda like any other: it can read a `mutable val` but not change it, `?` in it returns from it, and `expect` in it records a failure.
 - A `Ref` that was in the middle of an `update` when the panic happened stays that way, so using it afterwards panics with `Ref is being updated`.
 
+## fails
+
+`fails(work)` runs `work`, a function taking nothing, and gives the [error](errors.md) it fails with as an option, or `None` if it doesn't fail. What `work` returns is dropped. Like `expect` and `panics`, it's available only in [test code](#test-code).
+
+```silver
+test "parse says what's wrong, and where" {
+    expect(parse("[1]")? == [1])
+    expect(fails(() => parse("[1")?) == JsonError("missing closing ]", 1, 3))
+}
+```
+
+- The `?` is the lambda's, so it ends the work with the error, which `fails` gives. With no `fails` around it, the test's own `?` stops the test and reports the error, so what should succeed is written `parse(text)?`.
+- Work that can't fail gives `None`. Work that can fail in several ways gives any of them, so `fails(work) == Worse` compares a `(Bad | Worse)?`.
+- A panic in `work` isn't an error, and ends the test as it does anywhere. `panics` catches that.
+- Outside test code, [`catch`](errors.md#handling-it-catch) handles an error.
+
 ## Running tests
 
 `silver test <path>` runs the tests under that path, and not those of imported modules. With no path, `silver test` runs the tests of the [package it's started in](../silver.md#commands) and of what its `silver.toml` names. `main` is neither required nor run, so a library tests the same way as a program. `silver build` type-checks inline tests without including them.
@@ -115,7 +149,7 @@ In a project, a directory is tested with what its `silver.toml` names, and nothi
 
 All of it is one run, with one report and one summary, or one JSON document. [The `silver` tool](../silver.md#commands) has the details.
 
-Each test is isolated, so a panic ends only that test. A crash that can't be caught is reported as one. In a test standard input is at its end, so `read()` returns `Ok(None)`, and what's written to standard output is captured, by `stdout.writeBytes` as by `print`.
+Each test is isolated, so a panic ends only that test. A crash that can't be caught is reported as one. In a test standard input is at its end, so `read()` gives `None`, and what's written to standard output is captured, by `stdout.writeBytes` as by `print`.
 
 Output shows every failure of the run with its values in one pass. Passing tests are quiet, captured output appears only for failures, a summary comes last, and the exit code is meaningful. `--format json` serves tools.
 
@@ -230,7 +264,7 @@ Matchers, fixtures, property testing, snapshots and reporters belong in librarie
 
 - `assert`, `test`, `expect` and `silver test` are available on both backends. `silver test -b llvm` compiles the tests, and `-b both` runs them both ways and fails a test the two backends disagree on. `-O` with either optimizes the compiled tests.
 - A directory's tests are those of every `.ag` file under it, each loaded as a program of its own. In a project, a file with a `module` line is loaded as a module of its package, and one without uses what the package it's under uses, and that package too when it's a library, as a [script](../silver.md#scripts) run on its own does. Every file uses `std`, the prelude's package. What a project's `silver.toml` names, tested in one run, is in [Current implementation](../silver.md#current-implementation) of the `silver` tool.
-- `panics` is available on both backends. Its work can't be a function that returns `Never`, such as `() => panic("x")`, because a type parameter doesn't take `Never` yet; `(): Unit => panic("x")` works.
+- `panics` is available on both backends. Its work can't be a function that returns `Never`, such as `() => panic("x")`, because a type parameter doesn't take `Never` yet; `(): Unit => panic("x")` works. The same goes for `fails`, which is plain Silver in `lang.testing`.
 - Companion files are available on both backends. `silver test` loads only the companion of the file it runs, beside it, and its tests run after the file's own. A directory's companions run with their modules, and naming a companion runs its module.
 - A companion can't have a `module` line, a `native library` (it has its module's), a `forward import`, a `def main` or a `conform` declaration (`AG0008`), and a module in the program only because a companion imports it can't declare a conformance (`AG0009`). A companion's function named like one of its module's is `AG0051`. Running or building a companion, or testing one with no module beside it, is `AG0007`, and a companion that can't be read as text is `AG0010`.
 - A companion of a module of `lang` is in `lang` too: it imports nothing outside `lang` (`AG0006`) and doesn't see the prelude.

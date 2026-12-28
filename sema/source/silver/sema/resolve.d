@@ -151,6 +151,9 @@ package struct Resolution
     /// isn't declared in, where the closure holds a copy of its value, so the type checker can
     /// reject writing one.
     SideTable!(Id!Expr, bool) capturedMutableUses;
+    /// The expressions whose error, if they're calls that can fail, the one around them does something
+    /// about: what `?`, `!`, `??`, `catch`, `?.`, `if val` and `_ =` take.
+    SideTable!(Id!Expr, bool) handled;
     /// The module-level functions and constants each function's body and each constant's
     /// initializer names, or could by a name that's overloaded, for the type checker to work out
     /// what's worked out from them in an order that seldom nests.
@@ -698,6 +701,7 @@ private final class NameResolver
     private SideTable!(Id!Expr, string) _hiddenModules;
     private SideTable!(Id!Expr, bool) _modulePaths;
     private SideTable!(Id!Expr, bool) _capturedMutableUses;
+    private SideTable!(Id!Expr, bool) _handled;
     private SideTable!(Id!VarDecl, Id!VarDecl[]) _earlierLocalOverloads;
     private SideTable!(Id!FunctionDecl, SymbolId[]) _functionUses;
     private SideTable!(Id!ConstDecl, SymbolId[]) _constantUses;
@@ -767,7 +771,7 @@ private final class NameResolver
         return Resolution(_resolutions, _typeResolutions, _callees, _constructions, _captures, _conversions, _methodLookups, _overloads,
             _operatorLookups, _declarations, _nativeLibraries, cast(const(Scope)[string]) _moduleScopes, _hiddenParams, _sugarParams,
             _resultFloors, _lambdaFloors, _boundFunctions, _requirements, _forwards, _aliasedInstances, _forwardImports, _listedImports, _conformances, _tests,
-            _hiddenModules, _earlierLocalOverloads, _modulePaths, _capturedMutableUses, _functionUses, _constantUses);
+            _hiddenModules, _earlierLocalOverloads, _modulePaths, _capturedMutableUses, _handled, _functionUses, _constantUses);
     }
 
     /// Works out what every module forwards. A blanket forward passes on what its module forwards
@@ -1565,7 +1569,7 @@ private final class NameResolver
                     }
                     else
                     {
-                        resolveTypeExpr(*func.returnType, declScope, floored ? InterfaceUse.floor
+                        resolveResultType(*func.returnType, declScope, floored ? InterfaceUse.floor
                             : func.body is null ? InterfaceUse.bodilessResult : InterfaceUse.none);
                         if (floored)
                         {
@@ -1639,7 +1643,7 @@ private final class NameResolver
                             resolveTypeExpr(param.type, declScope, InterfaceUse.interfaceParameter);
                             if (!interface_.isPrivate) reportPrivateType(param.type, "a public interface");
                         }
-                        resolveTypeExpr(*func.returnType, declScope, InterfaceUse.interfaceResult);
+                        resolveResultType(*func.returnType, declScope, InterfaceUse.interfaceResult);
                         if (!interface_.isPrivate) reportPrivateType(*func.returnType, "a public interface");
                     }
                 },
@@ -2078,6 +2082,19 @@ private final class NameResolver
         if (!constant.isPrivate) reportPrivateType(*constant.type, "a public constant's type");
     }
 
+    /// `type`, what a function returns, the one place for a `T ! E`. Only the success side of a
+    /// whole result type is a floor's place.
+    private void resolveResultType(const TypeExpr type, const Scope current, InterfaceUse use)
+    {
+        type.kind.match!(
+            (const ErrorUnionType u) {
+                resolveTypeExpr(*u.success, current, use == InterfaceUse.floor ? InterfaceUse.floorPart : use);
+                foreach (error; u.errors) resolveTypeExpr(error, current, isFloor(use) ? InterfaceUse.floorInError : use);
+            },
+            (_) => resolveTypeExpr(type, current, use),
+        );
+    }
+
     /// `use` says what the type as a whole is for. The types inside it are an interface's place
     /// only where the whole is a floor.
     private void resolveTypeExpr(const TypeExpr type, const Scope current, InterfaceUse use = InterfaceUse.none)
@@ -2169,10 +2186,14 @@ private final class NameResolver
             },
             (const OptionType option) => resolveTypeExpr(*option.inner, current, inside),
             (const ErrorUnionType u) {
-                // Only the success side of a whole result type is a floor's place.
-                auto part = isFloor(inside) ? InterfaceUse.floorInErrorUnion : inside;
-                resolveTypeExpr(*u.success, current, use == InterfaceUse.floor ? InterfaceUse.floorPart : part);
-                foreach (error; u.errors) resolveTypeExpr(error, current, part);
+                auto success = printTypeExpr(*u.success);
+                _collector.reportError(DiagnosticCode.FailsOutsideResult, type.span,
+                    ("`%s` is only written as what a function returns, since no value is one: write `%s` here, and do "
+                        ~ "something about the error where the call that can fail is made").format(printTypeExpr(type), success));
+                foreach (part; *u.success ~ u.errors)
+                {
+                    if (part.kind.match!((const ErrorUnionType _) => false, _ => true)) resolveTypeExpr(part, current, inside);
+                }
             },
             (const ArrayType array) => resolveTypeExpr(*array.element, current, inside),
             (const DictionaryType d) {
@@ -2185,7 +2206,7 @@ private final class NameResolver
                 {
                     resolveTypeExpr(param, current, part);
                 }
-                resolveTypeExpr(*func.returnType, current, part);
+                resolveResultType(*func.returnType, current, part);
             },
             (const UnitType _) {},
             (const TupleType tuple) {
@@ -2228,7 +2249,7 @@ private final class NameResolver
             case InterfaceUse.joinedInFloor:
                 return InterfaceUse.floorPart;
             case InterfaceUse.floorInFunction:
-            case InterfaceUse.floorInErrorUnion:
+            case InterfaceUse.floorInError:
             case InterfaceUse.interfaceResult:
             case InterfaceUse.bodilessResult:
             case InterfaceUse.patternBinding:
@@ -2334,10 +2355,10 @@ private final class NameResolver
                     ("`%s` %s, which can't stand for a type inside a function type; name the type with a type "
                         ~ "parameter that has the bound, as in `<T: %s>`").format(name, what, name));
                 return;
-            case InterfaceUse.floorInErrorUnion:
+            case InterfaceUse.floorInError:
                 _collector.reportError(DiagnosticCode.InterfaceIsNotAType, span,
-                    ("`%s` %s, which an error union takes only on its success side, and only where the error union "
-                        ~ "is the whole type; write the type out").format(name, what));
+                    ("`%s` %s, which can stand for what a function gives when it works and not for an error; "
+                        ~ "write the type out").format(name, what));
                 return;
             case InterfaceUse.bodilessResult:
                 _collector.reportError(DiagnosticCode.InterfaceIsNotAType, span,
@@ -2458,6 +2479,7 @@ private final class NameResolver
                     }
                     if (!taken || earlier.length > 0) scopeTable.declareLocalFunction(varDecl.name, varDecl.id);
                 }
+                if (varDecl.name == discardName) _handled[varDecl.value.id] = true;
                 resolveExpr(varDecl.value, scopeTable);
                 if (!recursive && varDecl.name != discardName)
                 {
@@ -2555,7 +2577,7 @@ private final class NameResolver
                 }
                 if (lambda.returnType !is null)
                 {
-                    resolveTypeExpr(*lambda.returnType, scopeTable, InterfaceUse.floor);
+                    resolveResultType(*lambda.returnType, scopeTable, InterfaceUse.floor);
                     if (auto floors = floorsIn(*lambda.returnType)) _lambdaFloors[expr.id] = floors;
                 }
                 resolveBody(lambda.params, *lambda.body, scopeTable, expr.id, lambda.self);
@@ -2566,6 +2588,7 @@ private final class NameResolver
             },
             (const BinaryExpr binary) {
                 if (auto name = operatorFunction(binary.op)) recordOperators(expr, [name], scopeTable);
+                if (binary.op == BinaryOp.Coalesce) _handled[binary.left.id] = true;
                 resolveExpr(*binary.left, scopeTable);
                 resolveExpr(*binary.right, scopeTable);
             },
@@ -2581,6 +2604,7 @@ private final class NameResolver
                 }
                 else
                 {
+                    _handled[ifExpr.binding.value.id] = true;
                     trueScope = declareHeadBinding(*ifExpr.binding, ifExpr.binding, scopeTable);
                 }
                 resolveExpr(*ifExpr.trueBody, trueScope);
@@ -2619,12 +2643,15 @@ private final class NameResolver
             },
             (const MatchExpr match_) {
                 resolveExpr(*match_.subject, scopeTable);
-                foreach (ref arm; match_.arms)
-                {
-                    auto armScope = new Scope(scopeTable);
-                    declarePattern(arm.pattern, armScope);
-                    resolveExpr(arm.body, armScope);
-                }
+                resolveArms(match_.arms, scopeTable);
+            },
+            (const CatchExpr catch_) {
+                resolveExpr(*catch_.value, scopeTable);
+                resolveArms(catch_.arms, scopeTable);
+            },
+            (const CaughtExpr caught) {
+                _handled[caught.call.id] = true;
+                plain();
             },
             (const BoolLiteral _) => plain(),
             (const IntLiteral _) => plain(),
@@ -2635,15 +2662,21 @@ private final class NameResolver
             (const UnitLiteral _) => plain(),
             (const SomeExpr _) => plain(),
             (const NoneLiteral _) => plain(),
-            (const PropagateExpr _) => plain(),
-            (const OkExpr _) => plain(),
-            (const ErrorExpr _) => plain(),
-            (const AssertExpr _) => plain(),
+            (const PropagateExpr propagate) {
+                _handled[propagate.operand.id] = true;
+                plain();
+            },
+            (const AssertExpr assertion) {
+                _handled[assertion.operand.id] = true;
+                plain();
+            },
             (const ReturnExpr _) => plain(),
+            (const FailExpr _) => plain(),
             (const BreakExpr _) => plain(),
             (const ContinueExpr _) => plain(),
             (const SafeMemberAccess access) {
                 foreach (arg; access.typeArgs) resolveTypeExpr(arg, scopeTable);
+                _handled[access.object.id] = true;
                 plain();
             },
             (const ArrayLiteral _) => plain(),
@@ -2652,6 +2685,16 @@ private final class NameResolver
             (const TupleLiteral _) => plain(),
             (const WithExpr _) => plain(),
         );
+    }
+
+    private void resolveArms(const MatchArm[] arms, Scope scopeTable)
+    {
+        foreach (ref arm; arms)
+        {
+            auto armScope = new Scope(scopeTable);
+            declarePattern(arm.pattern, armScope);
+            resolveExpr(arm.body, armScope);
+        }
     }
 
     /// Records the function or type `callee`, the callee of the call `expr`, names, if it names one.
@@ -2724,8 +2767,6 @@ private final class NameResolver
             },
             (ref const SomePattern some) => reportBindingOutsideCondition(*some.inner),
             (ref const NonePattern _) {},
-            (ref const OkPattern ok) => reportBindingOutsideCondition(*ok.inner),
-            (ref const ErrorPattern error) => reportBindingOutsideCondition(*error.inner),
             (ref const LiteralPattern _) {},
             (ref const AlternativesPattern _) {},
         );
@@ -2767,8 +2808,6 @@ private final class NameResolver
             },
             (ref const SomePattern some) => declarePattern(*some.inner, scopeTable, inAlternatives),
             (ref const NonePattern _) {},
-            (ref const OkPattern ok) => declarePattern(*ok.inner, scopeTable, inAlternatives),
-            (ref const ErrorPattern error) => declarePattern(*error.inner, scopeTable, inAlternatives),
             (ref const LiteralPattern _) {},
             (ref const AlternativesPattern alternatives) {
                 foreach (ref alternative; alternatives.alternatives)
@@ -3156,14 +3195,14 @@ private enum InterfaceUse
     /// A part of an `A & B` that's a floor, whose type arguments are a floor's place too.
     joinedInFloor,
     /// The whole of a result type, where an interface name or `A & B` is a floor,
-    /// as it is on the success side of an error union that's the whole type.
+    /// as it is on the success side of a `T ! E`.
     floor,
     /// Inside one of those: a tuple's element, an option's or array's type, or a type argument.
     floorPart,
-    /// Inside a function type in one of those, or an error union that isn't the whole type or
-    /// its errors, where there's no floor.
+    /// Inside a function type in one of those, or among the errors of a `T ! E`, where there's no
+    /// floor.
     floorInFunction,
-    floorInErrorUnion,
+    floorInError,
     /// The result type of an interface's function.
     interfaceResult,
     /// The result type of a function with no body to take the type from.
@@ -3179,5 +3218,5 @@ private enum InterfaceUse
 /// The names the language gives meaning to, which no declaration can take.
 private bool isReserved(string name)
 {
-    return name == "Some" || name == "None" || name == "Ok" || name == "Error";
+    return name == "Some" || name == "None";
 }

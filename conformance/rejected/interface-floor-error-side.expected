@@ -1,1 +1,1 @@
-AG0044: `Range<Int>` is an interface, which an error union takes only on its success side, and only where the error union is the whole type; write the type out
+AG0044: `Range<Int>` is an interface, which can stand for what a function gives when it works and not for an error; write the type out

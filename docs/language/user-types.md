@@ -47,7 +47,7 @@ type OutOfRange(value: Int)
 type Percent(value: Int)
 
 def percent(value: Int): Percent ! OutOfRange =>
-    if 0 <= value && value <= 100 => Percent(value) else Error(OutOfRange(value))
+    if 0 <= value && value <= 100 => Percent(value) else fail OutOfRange(value)
 
 val volume = percent(number)?                    // pass the error on
 val capped = percent(number) ?? Percent(100)     // or choose a value
@@ -103,7 +103,20 @@ Common types: a member and its sum join to the sum. Otherwise a sum is never inv
 
 ### Promotion into a sum
 
-Promotion into a sum takes a member to the sum, and then on through any option or error-union layers around it, as other promotions do. Under an error union that lists the member as an error, it isn't promoted, and has to be written as `Ok(...)` or `Error(...)` (see [Errors](errors.md#values)). A number literal adapts to one of the sum's number members, the one that overloaded functions taking each would be chosen by, as it's [an integer first](numbers.md#literals) and fits by its value. A `1` against `Int8 | String` adapts to `Int8`, against `Int8 | Float` to `Int8`, against `Int8 | Int` to `Int`, and against `Float32 | Float` to `Float`; a `300` against `Int8 | Float` is the `Float`. Against `Int8 | Int16` it's an error, since neither is the default, and against `Int? | String` it's also an error that says to write `Some(1)`, since only a member is promoted into its sum.
+Promotion into a sum takes a member to the sum, and then on through any option layers around it, as other promotions do. In a function that can fail it's the success, also when the function lists the member as an error (see [Errors](errors.md#values-and-errors)). A number literal adapts to one of the sum's number members, the one that overloaded functions taking each would be chosen by, as it's [an integer first](numbers.md#literals) and fits by its value. A `1` against `Int8 | String` adapts to `Int8`, against `Int8 | Float` to `Int8`, against `Int8 | Int` to `Int`, and against `Float32 | Float` to `Float`; a `300` against `Int8 | Float` is the `Float`. Against `Int8 | Int16` it's an error, since neither is the default, and against `Int? | String` it's also an error that says to write `Some(1)`, since only a member is promoted into its sum.
+
+A [list of errors](errors.md#a-list-of-errors), which is what a `catch` that names its error [holds](errors.md#handling-it-catch), promotes as a member does when each error in it is a member of the sum:
+
+```silver
+type Input = :Bad | :Worse
+
+def load(n: Int): Int ! Bad | Worse => ...
+def explain(e: Input): String => ...
+
+load(0) catch { e => explain(e) }       // e is a Bad | Worse, which becomes an Input
+```
+
+It goes one level deep: an error that's a member of a member doesn't count. And it's the value that's promoted, so a `(Bad | Worse)?` isn't an `Input?`, as a `Circle?` isn't a `Shape?`.
 
 ### Shared fields
 
@@ -185,13 +198,12 @@ The patterns are:
 | Pattern | Matches |
 | --- | --- |
 | `Member(p, q)` | a member, with nested positional patterns |
-| `Member`, `Type` | a member, whatever it holds |
+| `Member`, `Type` | a member, or any value of the type, whatever it holds |
 | `name: Type` | a member by type, bound to `name` |
 | `name` | anything, bound to `name` |
 | `_` | anything |
 | a literal | that value |
 | `Some(p)`, `None` | options |
-| `Ok(p)`, `Error(p)` | error unions; see [Errors](errors.md#match) |
 | `(p, q)` | a tuple, with nested patterns |
 | `p \| q` | what either alternative matches |
 
@@ -199,7 +211,7 @@ A match must be exhaustive, and the error names what's missing, including throug
 
 Bindings are immutable and in scope only in their arm.
 
-A member's name alone matches any value of that member, so `Circle` is `Circle(_)` and `Int` is `_: Int`, for an arm that needs nothing from the value. `Some`, `Ok` and `Error` work the same way. The name has to be a member of the value's type, so a type's own name alone on a value of exactly that type is an error (`Int` on an `Int`, `Box` or `Box<Int>` on a `Box<Int>`, `Shape` on a `Shape`, a marker `Earth` on an `Earth`): use `_`, or a name to bind it.
+A type's name alone matches any value of that type, so `Circle` is `Circle(_)` and `Int` is `_: Int`, for an arm that needs nothing from the value. `Some` works the same way. The type can be a member of the value's type or the whole of it: `Shape` on a `Shape`, `Int` on an `Int`, and `Box` or `Box<Int>` on a `Box<Int>` match every value, so `f(1) catch { Odd => 0 }` handles the only error of an `f` that returns an `Int ! Odd`.
 
 ```silver
 val round = match shape {
@@ -223,9 +235,9 @@ def describe(up: Trace?): String => match up {
 if count is 0 { ... }                  // count: Int?, as `count is Some(0)`
 ```
 
-Such a pattern covers what it would inside `Some`, so the match above still needs its `None` arm, and `Some(Damaged)` after an arm for `Damaged` is an unreachable arm. The type's own name alone is `Some(_)`: `up is Trace` is whether there's a value. Through an option of an option the pattern is inside both `Some`s.
+Such a pattern covers what it would inside `Some`, so the match above still needs its `None` arm, and `Some(Damaged)` after an arm for `Damaged` is an unreachable arm. The name of the type it holds is `Some(_)`: `up is Trace` is whether there's a value. Through an option of an option the pattern is inside both `Some`s.
 
-A name without a type and `_` match the whole option, as they do any value, and a tuple pattern isn't read inside `Some`. Only an option does this: a member of a sum that is itself a member of another is matched through the outer sum's own member, and a success value through `Ok`.
+A name without a type and `_` match the whole option, as they do any value, and a tuple pattern isn't read inside `Some`. Only an option does this: a member of a sum that is itself a member of another is matched through the outer sum's own member.
 
 ### Alternatives
 
@@ -258,7 +270,7 @@ val text = match held {
 }
 ```
 
-An instance the value can't be is an error, as `Box<String>(s)` on a `Box<Int>` is. So is a pattern without type arguments on a value that can be more than one instance, as `Box(n)` on a `Held` is, nested or not: write which, as in `Box<Int>(n)`, or use an alias of it. An alias of an instance is used without type arguments, as `IntBox(n)`, and `Some`, `None`, `Ok` and `Error` take none either: the value's type gives them.
+An instance the value can't be is an error, as `Box<String>(s)` on a `Box<Int>` is. So is a pattern without type arguments on a value that can be more than one instance, as `Box(n)` on a `Held` is, nested or not: write which, as in `Box<Int>(n)`, or use an alias of it. An alias of an instance is used without type arguments, as `IntBox(n)`, and `Some` and `None` take none either: the value's type gives them.
 
 A pattern compares by structure: a member pattern looks at the value's fields, and never calls the type's `opEquals`. So for a type whose `opEquals` treats `Fraction(1, 2)` and `Fraction(2, 4)` as equal, `f == Fraction(1, 2)` can be true where the pattern `Fraction(1, 2)` doesn't match `f`. To branch on the type's own equality, compare with `==`.
 
@@ -313,11 +325,11 @@ if shape is Circle || shape is Square { ... } // fine, and so is `shape is Circl
 
 An `if` or `while` inside any of those has a condition of its own, so `if val y = (if opt is Some(x) => lookup(x) else None) { ... }` is fine, with `x` in scope in the inner `if`'s true branch.
 
-A pattern that can't fail, as in `shape is _`, `shape is s` or `shape is Circle | Square`, is an error, like an unreachable arm: there is nothing to test. So is a type's own name alone on a value of exactly that type, as in `n is Int` for an `Int` or `e is Earth` for an `Earth`, which is always true here rather than the error it is in a `match`; inside a pattern, as in `o is Some(Int)` for an `Int?`, it is the error a `match` gives. That holds when the pattern binds names in a chain too: `if pair is (a, b) && a < b` is an error, and `val (a, b) = pair` before the `if`, a field, or a `match` names the parts. A pattern the value can never match is an error too.
+A pattern that can't fail, as in `shape is _`, `shape is s` or `shape is Circle | Square`, is an error, like an unreachable arm: there is nothing to test. So is the name of the value's own type, as in `n is Int` for an `Int` or `e is Earth` for an `Earth`, though `o is Some(Int)` for an `Int?` tests whether there's a value. That holds when the pattern binds names in a chain too: `if pair is (a, b) && a < b` is an error, and `val (a, b) = pair` before the `if`, a field, or a `match` names the parts. A pattern the value can never match is an error too.
 
 On an option, [a pattern for what it holds](#patterns-on-an-option) tests for a value as well, so `found is Circle` is `found is Some(Circle)`.
 
-An option or error union is more often unwrapped with [`if val`](control-flow.md#if), which binds the present value without naming `Some` or `Ok`.
+An option is more often unwrapped with [`if val`](control-flow.md#if), which binds the present value without naming `Some`.
 
 ## Open questions
 
@@ -334,7 +346,7 @@ An option or error union is more often unwrapped with [`if val`](control-flow.md
 
 ## Current implementation
 
-[`is`](#is) is built as described, in `if`, `else if` and `while` conditions and as a `Bool` anywhere else, and `if val` takes only a name. A name bound where it isn't allowed is `AG0052`, reported at the name; a pattern that can't fail is `AG0106`, which suggests the `val` for one a `val` takes when it binds names; `!value is P` on a value that isn't a `Bool` is one `AG0053` that says where the `!` applies; `is` in a top-level constant is `AG0059`; and `if val x = a && b` is a syntax error that points at `is`. A member's name alone is a pattern, as designed: the parser reads a bare `Some`, `Ok` or `Error` as `Some(_)` and so on, and sema takes any other bare name as the member with `_` for each field, or as `_: Type` for a built-in, native or intrinsic type. A type's own name alone on a value of exactly that type is `AG0067`, a marker's included, except at the top of an `is`, where it is `AG0106`.
+[`is`](#is) is built as described, in `if`, `else if` and `while` conditions and as a `Bool` anywhere else, and `if val` takes only a name. A name bound where it isn't allowed is `AG0052`, reported at the name; a pattern that can't fail is `AG0106`, which suggests the `val` for one a `val` takes when it binds names; `!value is P` on a value that isn't a `Bool` is one `AG0053` that says where the `!` applies; `is` in a top-level constant is `AG0059`; and `if val x = a && b` is a syntax error that points at `is`. A type's name alone is a pattern, as designed: the parser reads a bare `Some`, `Ok` or `Error` as `Some(_)` and so on, and sema takes any other bare name as `_: Type`.
 
 [A pattern for what an option holds](#patterns-on-an-option) is built as described: sema records how many options such a pattern is read inside, and lowering tests each for a value before the rest of the pattern, so neither backend has anything of its own for it. A pattern that fits neither the option nor what it holds is reported against what it holds, as ``AG0067: `Trace` can't be a `Left` `` for a `Trace?`.
 

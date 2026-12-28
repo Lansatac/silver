@@ -66,7 +66,7 @@ Where a product with two or more fields is expected, a tuple literal with as man
 
 - It's a [promotion](../language/types.md#promotion), as any literal taking a type other than its default is. So with `norm(p: Point)` and `norm(t: (Int, Int))`, `norm((1, 2))` calls the second, and with `f(p: Point)` and `f(s: Size)`, `f((1, 2))` is an error that names both.
 - With nothing expected the literal is a tuple, as now.
-- It promotes on through options, error unions and sums as a constructor's value does: `val p: Point? = (1, 2)`. Against a sum, each product member it could build is a candidate, chosen as [overloaded functions](../language/functions.md#overloading) taking each would be.
+- It promotes on through options and sums as a constructor's value does: `val p: Point? = (1, 2)`. Against a sum, each product member it could build is a candidate, chosen as [overloaded functions](../language/functions.md#overloading) taking each would be.
 - Parts nest: `val l: Line = ((0, 0), (10, 10))`.
 - A product with one field isn't built this way, since `(5.0)` is grouping. A marker isn't either, since `()` is `Unit`.
 - It is construction, so whatever limits a type's constructor limits this too.

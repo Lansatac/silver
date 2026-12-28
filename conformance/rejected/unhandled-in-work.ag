@@ -1,0 +1,13 @@
+// Work that forgets the mark inside a call whose own mark is right is one mistake, so it's one error,
+// whichever mark the outer call has.
+type Bad
+def load(n: Int): Int ! Bad => if n < 0 => fail Bad else n
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
+
+def main(): Unit {
+    print(attempt(() => load(1))!)
+    print(attempt(() => load(1)) ?? 0)
+    print(attempt(() => load(1)) catch { _ => 0 })
+    if val n = attempt(() => load(1)) => print(n)
+    print((() => load(1))()!)
+}

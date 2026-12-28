@@ -1,0 +1,11 @@
+// A lambda that returns nothing with a type, where nothing else in the call says what it is.
+def make<T>(b: () -> T): T => b()
+def maybe<T>(b: () -> T?): T? => b()
+def list<T>(b: () -> [T]): [T] => b()
+
+def main() {
+    print(make(() => None))
+    print(make(() => []))
+    print(maybe(() => None))
+    print(list(() => []))
+}

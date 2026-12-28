@@ -333,10 +333,10 @@ unittest
 {
     analyzedModule(`
 type Oops(code: Int)
-def tries<E>(r: Int ! E, n: Int): Int ! E | Oops {
-    if n == 0 { return r? }
-    val widened: Int ! E | Oops = r
-    tries(widened, n - 1)
+def tries<E>(r: () -> Int ! E, n: Int): Int ! E | Oops {
+    if n == 0 { return r()? }
+    val widened: () -> Int ! E | Oops = () => r()?
+    tries(widened, n - 1)?
 }`).shouldHaveNoDiagnostics();
 }
 
@@ -345,9 +345,9 @@ unittest
 {
     analyzedModule(`
 type Box<T>(v: T)
-def grows<E>(r: Int ! E, n: Int): Int {
+def grows<E>(r: () -> Int ! E, n: Int): Int {
     if n == 0 { return 0 }
-    val o: Int ! E | Box<E> = r
+    val o: () -> Int ! E | Box<E> = () => r()?
     grows(o, n - 1)
 }`).shouldReport(DiagnosticCode.PolymorphicRecursion, At("grows(o", 1));
 }
@@ -479,8 +479,8 @@ unittest
 unittest
 {
     enum types = "type Box<T>(value: T)\ntype Held = :Box<Int> | :Box<String>\ntype Other\n";
-    auto a = analyzed(types ~ "def f(r: Int ! Held | Other): Int => match r {\n    Ok(v) => v\n"
-        ~ "    Error(Box<Int>(n)) => n\n    Error(Box<String>(_)) => 0\n    Error(Other) => 1\n}\ndef main(): Unit {\n}");
+    auto a = analyzed(types ~ "def f(r: () -> Int ! Held | Other): Int => r() catch {\n"
+        ~ "    Box<Int>(n) => n\n    Box<String>(_) => 0\n    Other => 1\n}\ndef main(): Unit {\n}");
     a.shouldHaveNoDiagnostics();
     a.shouldDeclareType(At("n", 1), "Int");
 }
@@ -490,10 +490,6 @@ unittest
 {
     analyzed("def f(o: Int?): Int => match o {\n    Some<Int>(x) => x\n    None => 0\n}\ndef main(): Unit {\n}")
         .shouldReport(DiagnosticCode.UnknownType, At("Some", 1));
-    analyzed("def f(r: Int ! String): Int => match r {\n    Ok<Int>(x) => x\n    Error(_) => 0\n}\ndef main(): Unit {\n}")
-        .shouldReport(DiagnosticCode.UnknownType, At("Ok", 1));
-    analyzed("def f(r: Int ! String): Int => match r {\n    Error<String>(_) => 0\n    Ok(x) => x\n}\ndef main(): Unit {\n}")
-        .shouldReport(DiagnosticCode.UnknownType, At("Error", 1));
 }
 
 @("a pattern whose type didn't resolve leaves the match's coverage unchecked")
@@ -524,7 +520,7 @@ unittest
         .shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 5));
     analyzed(body("p: Pair<Held, Int>", "    match p {\n        Pair(Box(_), n) => n\n    }"))
         .shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 5));
-    analyzed(body("r: Int ! Held | Other", "    match r {\n        Ok(v) => v\n        Error(Box(_)) => 0\n        Error(_) => 1\n    }"))
+    analyzed(body("r: () -> Int ! Held | Other", "    r() catch {\n        Box(_) => 0\n        _ => 1\n    }"))
         .shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 5));
 
     auto a = analyzed(body("o: One, b: Box<Int>", "    val x = match o {\n        Box(n) => n\n        Other => 0\n    }\n"
@@ -538,15 +534,15 @@ unittest
 unittest
 {
     enum types = "type Box<T>(value: T)\ntype A\ntype B\ntype S1 = :Box<Int> | :A\ntype S2 = :Box<String> | :B\n";
-    analyzed(types ~ "def f(r: Int ! S1 | S2): Int => match r {\n    Ok(v) => v\n    Error(Box(_)) => 0\n    Error(_) => 1\n}\n"
+    analyzed(types ~ "def f(r: () -> Int ! S1 | S2): Int => r() catch {\n    Box(_) => 0\n    _ => 1\n}\n"
         ~ "def main(): Unit {\n}").shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 4));
-    analyzed(types ~ "def f(r: Int ! Box<Int> | S2): Int => match r {\n    Ok(v) => v\n    Error(Box(_)) => 0\n    Error(_) => 1\n}\n"
+    analyzed(types ~ "def f(r: () -> Int ! Box<Int> | S2): Int => r() catch {\n    Box(_) => 0\n    _ => 1\n}\n"
         ~ "def main(): Unit {\n}").shouldReport(DiagnosticCode.AmbiguousInstance, At("Box", 5));
 
     // Every route reaching the same instance is fine, and an alias reaches only its own.
     auto a = analyzed(types ~ "type S3 = :Box<Int> | :B\nalias StrBox = Box<String>\n"
-        ~ "def f(r: Int ! S1 | S3): Int => match r {\n    Ok(v) => v\n    Error(Box(n)) => n\n    Error(_) => 1\n}\n"
-        ~ "def g(r: Int ! S1 | S2): String => match r {\n    Ok(_) => \"\"\n    Error(StrBox(s)) => s\n    Error(_) => \"other\"\n}\n"
+        ~ "def f(r: () -> Int ! S1 | S3): Int => r() catch {\n    Box(n) => n\n    _ => 1\n}\n"
+        ~ "def g(r: () -> String ! S1 | S2): String => r() catch {\n    StrBox(s) => s\n    _ => \"other\"\n}\n"
         ~ "def main(): Unit {\n}");
     a.shouldHaveNoDiagnostics();
     a.shouldDeclareType(At("n", 1), "Int");
@@ -589,50 +585,39 @@ unittest
         .shouldReport(DiagnosticCode.CannotInferTypeArgument, At("Box", 3));
 }
 
-@("`!` and `?` type their operand toward an option or error union of what's expected, through branches and nesting")
+@("`!` and `?` type their operand toward an option of what's expected, or a call that gives it, through branches and nesting")
 unittest
 {
     enum unwrapping = "type Oops\n"
-        ~ "def mk<T>(): T ! Oops => Error(Oops)\ndef maybe<T>(): T? => None\ndef nested<T>(): T? ! Oops => Ok(None)\n"
+        ~ "def mk<T>(): T ! Oops => fail Oops\ndef maybe<T>(): T? => None\ndef nested<T>(): T? ! Oops => None\n"
         ~ "def none<T>(): T => panic(\"none\")\n"
         ~ "def f(): Int ! Oops {\n    val x: Int = mk()?\n    x\n}\n"
         ~ "def g(): Int? {\n    val x: Int = maybe()?\n    Some(x)\n}\n";
     auto a = analyzed(unwrapping ~ "def main(): Unit {\n    val b = true\n    val x: Int = mk()!\n"
-        ~ "    val c: Int = (if b => mk() else mk())!\n"
-        ~ "    val m: Int = (match b {\n        true => mk()\n        false => { mk() }\n    })!\n"
+        ~ "    val c: Int = (if b => maybe() else maybe())!\n"
+        ~ "    val m: Int = (match b {\n        true => maybe()\n        false => { maybe() }\n    })!\n"
         ~ "    val o: Int? = maybe()!!\n    val n: Int = nested()!!\n}");
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("mk()", 1, "Int ! Oops");
     a.shouldHaveType("maybe()", 1, "Int?");
     a.shouldHaveType("mk()", 2, "Int ! Oops");
-    a.shouldHaveType("if b => mk() else mk()", "Int ! Oops");
-    a.shouldHaveType("mk()", 6, "Int ! Oops");
-    a.shouldHaveType("maybe()", 2, "(Int?)?");
+    a.shouldHaveType("if b => maybe() else maybe()", "Int?");
+    a.shouldHaveType("maybe()", 5, "Int?");
+    a.shouldHaveType("maybe()", 6, "((Int?)?)?");
     a.shouldHaveType("nested()", "Int? ! Oops");
-    // With `!` the error isn't known, so nothing says whether `T` is an option or an error union.
-    analyzed(unwrapping ~ "def main(): Unit {\n    val y: Int = none()!\n}")
-        .shouldReport(DiagnosticCode.CannotInferTypeArgument, At("none()", 1));
+    // `none()` can't fail whatever `T` is, so it has to be an option.
+    auto bare = analyzed(unwrapping ~ "def main(): Unit {\n    val y: Int = none()!\n}");
+    bare.shouldHaveNoDiagnostics();
+    bare.shouldHaveType("none()", 1, "Int?");
 }
 
-@("`?` with a known error types a bare type parameter toward the whole option or error union, as the docs say")
+@("`?` makes a bare type parameter an option, also in a function that can fail, where it has no reason to give")
 unittest
 {
     enum none = "type Oops\ndef none<T>(): T => panic(\"none\")\n";
-    auto a = analyzed(none ~ "def f(): Int ! Oops {\n    val y: Int = none()?\n    y\n}\n"
-        ~ "def g(): Int? {\n    val y: Int = none()?\n    Some(y)\n}\ndef main(): Unit {}");
-    // Today `T` is bound to `Int`, the expected type with its error union stripped, and `?` reports AG0056.
+    auto a = analyzed(none ~ "def g(): Int? {\n    val y: Int = none()?\n    Some(y)\n}\ndef main(): Unit {}");
     a.shouldHaveNoDiagnostics();
-    a.shouldHaveType("none()", 1, "Int ! Oops");
-    a.shouldHaveType("none()", 2, "Int?");
-}
-
-@("the AG0078 for a bare type parameter under `!` doesn't suggest type arguments that `!` would reject")
-unittest
-{
-    import std.algorithm : canFind;
-
-    auto a = analyzed("def none<T>(): T => panic(\"none\")\ndef main(): Unit {\n    val y: Int = none()!\n}");
-    a.shouldReport(DiagnosticCode.CannotInferTypeArgument, At("none()", 1));
-    auto message = a.collector.diagnostics[0].message;
-    assert(!message.canFind("none<Int>()"), "`none<Int>()!` is AG0056: " ~ message);
+    a.shouldHaveType("none()", 1, "Int?");
+    analyzed(none ~ "def f(): Int ! Oops {\n    val y: Int = none()?\n    y\n}\ndef main(): Unit {}")
+        .shouldReport(DiagnosticCode.InvalidPropagation, At("none()?", 1));
 }

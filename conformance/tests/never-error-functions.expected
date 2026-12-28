@@ -1,0 +1,23 @@
+[2, 3, 4]
+Error(Bad(9))
+Ok([false, true])
+[None, Some(2)]
+2
+6
+Ok(false)
+<5>
+Ok(5)
+(1, x)
+(5, 5)
+Some(4)
+Error(Bad(9))
+5
+5
+twice<Int, Never>
+()
+[1, 2]
+(a, [1])
+500500
+[9, 1, 2, 3]
+[9]
+Error(Bad(1))

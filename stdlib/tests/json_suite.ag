@@ -28,17 +28,15 @@ import std.string
 
 // It parses, and what it parses to writes back as text that parses to the same value.
 def accepts(text: String): Bool {
-    if val value = parse(text) {
-        if val written = toJson(value) {
-            return parse(written) == Ok(value)
-        }
-    }
-    false
+    val value = parse(text) ?? return false
+    val written = toJson(value) ?? return false
+    val again = parse(written) ?? return false
+    again == value
 }
 
-def rejects(text: String): Bool => match parse(text) {
-    Ok(_) => false
-    Error(_) => true
+def rejects(text: String): Bool {
+    _ = parse(text) ?? return true
+    false
 }
 
 test "i_number_double_huge_neg_exp" {

@@ -201,7 +201,7 @@ private def failure(p: Parser, expected: String): SyntaxError {
 // ---- Recovery ----
 //
 // The loops over declarations, statements, match arms and an interface's functions (parseFile,
-// parseBlock, parseMatch, parseInterface) catch an error in one of them: `recover` records it,
+// parseBlock, parseArms, parseInterface) catch an error in one of them: `recover` records it,
 // drops the nodes built for what failed, passes over tokens to where parsing can take up again, and
 // leaves a Malformed node for them in the list. A separator missing after one that parsed is caught
 // the same way, from the token found in its place. A check the D parser makes once a construct is
@@ -282,12 +282,6 @@ private def recover(mutable p: Parser, e: SyntaxError, start: Int, mark: Int, in
         p.pos += 1
     }
     if p.pos == start => noNode else p&.make(Malformed, token(p, start), token(p, start), [])
-}
-
-// `recover` in a loop of statements, arms or functions, giving what goes in the list.
-private def recoverStatement(mutable p: Parser, e: SyntaxError, start: Int, mark: Int): [NodeId] {
-    val node = p&.recover(e, start, mark, true)
-    if node == noNode => [] else [node]
 }
 
 // Drops the nodes built after the first `count`.
@@ -430,17 +424,14 @@ private def parseFile(mutable p: Parser): NodeId {
         val mark = length(p.kinds)
         mutable val recovered = false
         p.reading = token(p, start)
-        match p&.parseItem(first) {
-            Ok(item) => {
-                items ~= [item]
-            }
-            Error(e) => {
-                val node = p&.recover(e, start, mark, false)
-                if node != noNode {
-                    items ~= [node]
-                }
+        val item = p&.parseItem(first) catch {
+            e => {
                 recovered = true
+                p&.recover(e, start, mark, false)
             }
+        }
+        if item != noNode {
+            items ~= [item]
         }
         first = false
         p.reading = -1
@@ -461,9 +452,9 @@ private def parseItem(mutable p: Parser, first: Bool): NodeId ! SyntaxError {
         return p&.make(ModuleHeader, token(p, start), token(p, start), [path])
     }
     if at(p, KwNative) && atWord(p, "library", 1) {
-        return p&.parseNativeLibrary()
+        return p&.parseNativeLibrary()?
     }
-    p&.parseDeclaration()
+    p&.parseDeclaration()?
 }
 
 // `a.b.c`, written with no spaces.
@@ -495,7 +486,7 @@ private def parseNativeLibrary(mutable p: Parser): NodeId ! SyntaxError {
 
 private def parseDeclaration(mutable p: Parser): NodeId ! SyntaxError {
     if !at(p, KwPrivate) {
-        return p&.parseDeclarationBody(false)
+        return p&.parseDeclarationBody(false)?
     }
     val privateToken = token(p, p.pos)
     p.pos += 1
@@ -512,15 +503,15 @@ private def parseDeclaration(mutable p: Parser): NodeId ! SyntaxError {
 private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): NodeId ! SyntaxError {
     val start = p.pos
     match current(p) {
-        KwDef => return p&.parseFunction(OrdinaryDef)
+        KwDef => return p&.parseFunction(OrdinaryDef)?
         KwNative => {
             if kindAt(p, 1) == KwType {
-                return p&.parseNativeType()
+                return p&.parseNativeType()?
             }
-            return p&.parseFunction(NativeDef)
+            return p&.parseFunction(NativeDef)?
         }
         KwIntrinsic => match kindAt(p, 1) {
-            KwDef => return p&.parseFunction(IntrinsicDef)
+            KwDef => return p&.parseFunction(IntrinsicDef)?
             KwAlias => {
                 p.pos += 2
                 val name = p&.expect(TypeName, "a type name")?
@@ -542,7 +533,7 @@ private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): NodeId 
                 fail failure(p, "`def`, `type` or `alias`")
             }
         }
-        KwType => return p&.parseTypeDeclaration()
+        KwType => return p&.parseTypeDeclaration()?
         KwAlias => {
             p.pos += 1
             val name = p&.expect(TypeName, "a type name")?
@@ -555,7 +546,7 @@ private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): NodeId 
             val target = p&.parseType()?
             return p&.make(Alias, name, token(p, start), [target])
         }
-        KwInterface => return p&.parseInterface()
+        KwInterface => return p&.parseInterface()?
         KwVal => {
             p.pos += 1
             val name = p&.expect(Ident, "a name")?
@@ -566,18 +557,18 @@ private def parseDeclarationBody(mutable p: Parser, afterPrivate: Bool): NodeId 
         }
         KwImport => {
             if !afterPrivate {
-                return p&.parseImport()
+                return p&.parseImport()?
             }
         }
         Ident => {
             if atWord(p, "conform", 0) {
-                return p&.parseConform()
+                return p&.parseConform()?
             }
             if !afterPrivate && atWord(p, "forward", 0) {
-                return p&.parseImport()
+                return p&.parseImport()?
             }
             if !afterPrivate && atWord(p, "test", 0) {
-                return p&.parseTest()
+                return p&.parseTest()?
             }
         }
         _ => {}
@@ -715,10 +706,10 @@ private def bodilessResult(functionKind: FunctionKind): String {
 private def parseBody(mutable p: Parser): NodeId ! SyntaxError {
     p&.skipNewlineBefore(LeftBrace)
     if p&.accept(FatArrow) {
-        return p&.parseExpression()
+        return p&.parseExpression()?
     }
     if at(p, LeftBrace) {
-        return p&.parseBlock()
+        return p&.parseBlock()?
     }
     fail failure(p, "`=>` or a block")
 }
@@ -825,14 +816,14 @@ private def parseInterface(mutable p: Parser): NodeId ! SyntaxError {
         val functionStart = p.pos
         val mark = length(p.kinds)
         mutable val recovered = false
-        match p&.parseRequiredFunction() {
-            Ok(function) => {
-                parts ~= [function]
-            }
-            Error(e) => {
-                parts ~= p&.recoverStatement(e, functionStart, mark)
+        val function = p&.parseRequiredFunction() catch {
+            e => {
                 recovered = true
+                p&.recover(e, functionStart, mark, true)
             }
+        }
+        if function != noNode {
+            parts ~= [function]
         }
         if at(p, RightBrace) || p.closing {
             break
@@ -849,7 +840,7 @@ private def parseRequiredFunction(mutable p: Parser): NodeId ! SyntaxError {
     if !at(p, KwDef) {
         fail failure(p, "`def` or `}`")
     }
-    p&.parseFunction(RequiredDef)
+    p&.parseFunction(RequiredDef)?
 }
 
 // The separators after a declaration, statement, arm or function, or what's passed over in
@@ -863,14 +854,14 @@ private def separatorOrRecover(mutable p: Parser, inStatement: Bool, recovered: 
         }
     }
     val start = p.pos
-    match p&.requireSeparator() {
-        Ok(_) => []
-        Error(e) => {
+    p&.requireSeparator() catch {
+        e => {
             val node = p&.recover(e, start, length(p.kinds), inStatement)
             p&.skipSeparators()
-            if node == noNode => [] else [node]
+            return if node == noNode => [] else [node]
         }
     }
+    []
 }
 
 // `conform<T, U> Type: I & J when T: K, U: L`.
@@ -943,7 +934,7 @@ private def parseStringLiteral(mutable p: Parser): NodeId ! SyntaxError {
     if !startsString(current(p)) {
         fail failure(p, "a string")
     }
-    p&.parseLiteral()
+    p&.parseLiteral()?
 }
 
 // `type Name`, `type Name()`, `type Name(fields)` or `type Name = members`.
@@ -1178,14 +1169,14 @@ private def parseBlock(mutable p: Parser): NodeId ! SyntaxError {
             declarationErrors = length(p.errors)
         }
         mutable val recovered = false
-        match p&.parseStatement() {
-            Ok(statement) => {
-                statements ~= [statement]
-            }
-            Error(e) => {
-                statements ~= p&.recoverStatement(e, start, mark)
+        val statement = p&.parseStatement() catch {
+            e => {
                 recovered = true
+                p&.recover(e, start, mark, true)
             }
+        }
+        if statement != noNode {
+            statements ~= [statement]
         }
         if at(p, RightBrace) || p.closing {
             break
@@ -1226,9 +1217,9 @@ private def parseStatement(mutable p: Parser): NodeId ! SyntaxError {
     match current(p) {
         KwVal => {
             if kindAt(p, 1) == LeftParen {
-                return p&.parsePatternDeclaration(false)
+                return p&.parsePatternDeclaration(false)?
             }
-            return p&.parseValueDeclaration(false)
+            return p&.parseValueDeclaration(false)?
         }
         KwMutable => {
             if kindAt(p, 1) != KwVal {
@@ -1236,18 +1227,18 @@ private def parseStatement(mutable p: Parser): NodeId ! SyntaxError {
                 fail failure(p, "`val`")
             }
             if kindAt(p, 2) == LeftParen {
-                return p&.parsePatternDeclaration(true)
+                return p&.parsePatternDeclaration(true)?
             }
-            return p&.parseValueDeclaration(true)
+            return p&.parseValueDeclaration(true)?
         }
-        KwDef => return p&.parseNestedFunction(OrdinaryDef)
-        KwNative => return p&.parseNestedFunction(NativeDef)
+        KwDef => return p&.parseNestedFunction(OrdinaryDef)?
+        KwNative => return p&.parseNestedFunction(NativeDef)?
         KwIntrinsic => {
             if kindAt(p, 1) != KwDef {
                 p.pos += 1
                 fail failure(p, "`def`")
             }
-            return p&.parseNestedFunction(IntrinsicDef)
+            return p&.parseNestedFunction(IntrinsicDef)?
         }
         Underscore => {
             if kindAt(p, 1) == Assign {
@@ -1258,12 +1249,12 @@ private def parseStatement(mutable p: Parser): NodeId ! SyntaxError {
         }
         LeftParen => {
             if assignTupleAhead(p) {
-                return p&.parseTupleAssignment()
+                return p&.parseTupleAssignment()?
             }
         }
         _ => {}
     }
-    p&.parseExpressionOrAssignment()
+    p&.parseExpressionOrAssignment()?
 }
 
 // `val name: Type = value`, or `mutable val`, whose initializer an option type can leave out.
@@ -1312,7 +1303,7 @@ private def parseTuplePattern(mutable p: Parser): NodeId ! SyntaxError {
 
 private def parsePatternElement(mutable p: Parser): NodeId ! SyntaxError {
     if at(p, LeftParen) {
-        return p&.parseTuplePattern()
+        return p&.parseTuplePattern()?
     }
     val name = p&.expectBindingName()?
     val annotation = if at(p, Colon) => p&.parseTypeAnnotation()? else noNode
@@ -1435,7 +1426,7 @@ private def parseAssignTuple(mutable p: Parser): NodeId ! SyntaxError {
 
 private def parseTypeAnnotation(mutable p: Parser): NodeId ! SyntaxError {
     p&.require(Colon, "`:`")?
-    p&.parseType()
+    p&.parseType()?
 }
 
 // An optional type, the interfaces joined to it, and then the errors it can be after `!`.
@@ -1502,7 +1493,7 @@ private def parseBaseType(mutable p: Parser): NodeId ! SyntaxError {
         return p&.make(ArrayType, token(p, start), token(p, start), [element])
     }
     if !p&.accept(LeftParen) {
-        return p&.parseNamedType()
+        return p&.parseNamedType()?
     }
     mutable val elements: [NodeId] = []
     mutable val anyMutable = false
@@ -1550,7 +1541,7 @@ private def parseTypePath(mutable p: Parser): Int ! SyntaxError {
         }
         p.pos += 2
     }
-    p&.expect(TypeName, "a type")
+    p&.expect(TypeName, "a type")?
 }
 
 private def parseTypeArguments(mutable p: Parser): NodeId ! SyntaxError {
@@ -1653,32 +1644,32 @@ private def scanTypeArguments(p: Parser, from: Int): Int? {
 
 // ---- Expressions ----
 
-private def parseExpression(mutable p: Parser): NodeId ! SyntaxError => p&.parseExpressionAt(true)
+private def parseExpression(mutable p: Parser): NodeId ! SyntaxError => p&.parseExpressionAt(true)?
 
 // An expression with no lambda at its top, or `if done => 1 else 2` would read the condition as one.
-private def parseCondition(mutable p: Parser): NodeId ! SyntaxError => p&.parseExpressionAt(false)
+private def parseCondition(mutable p: Parser): NodeId ! SyntaxError => p&.parseExpressionAt(false)?
 
 private def parseExpressionAt(mutable p: Parser, lambdas: Bool): NodeId ! SyntaxError {
     match current(p) {
-        KwMatch => return p&.parseMatch()
-        KwFor => return p&.parseFor()
-        KwWhile => return p&.parseWhile()
-        KwIf => return p&.parseIf()
+        KwMatch => return p&.parseMatch()?
+        KwFor => return p&.parseFor()?
+        KwWhile => return p&.parseWhile()?
+        KwIf => return p&.parseIf()?
         _ => {}
     }
     if lambdas && lambdaAhead(p) {
-        return p&.parseLambda()
+        return p&.parseLambda()?
     }
-    p&.parseBinary(0)
+    p&.parseBinary(0)?
 }
 
 private def parseBinary(mutable p: Parser, level: Int): NodeId ! SyntaxError {
     if level == levelCount {
-        return p&.parseUnary()
+        return p&.parseUnary()?
     }
     val start = p.pos
     val lhs = p&.parseBinary(level + 1)?
-    p&.continueBinary(level, lhs, start)
+    p&.continueBinary(level, lhs, start)?
 }
 
 // The operators at `level` that follow `lhs`, which starts at place `start`.
@@ -1750,7 +1741,7 @@ private def binaryOperatorSize(p: Parser, level: Int): Int {
 private def parseUnary(mutable p: Parser): NodeId ! SyntaxError {
     val k = current(p)
     if k != MinusSign && k != Bang && k != Tilde {
-        return p&.parsePostfix()
+        return p&.parsePostfix()?
     }
     val operator = token(p, p.pos)
     p.pos += 1
@@ -1764,7 +1755,7 @@ private def parseUnary(mutable p: Parser): NodeId ! SyntaxError {
 private def parsePostfix(mutable p: Parser): NodeId ! SyntaxError {
     val k = current(p)
     if k == KwReturn || k == KwFail || k == KwBreak || k == KwContinue {
-        return p&.parseJump()
+        return p&.parseJump()?
     }
     val start = p.pos
     mutable val lhs = p&.parsePrimary()?
@@ -1858,6 +1849,11 @@ private def parsePostfix(mutable p: Parser): NodeId ! SyntaxError {
             }
             KwWith => {
                 lhs = p&.parseWith(lhs)?
+            }
+            KwCatch => {
+                p.pos += 1
+                val parts = p&.parseArms(lhs)?
+                lhs = p&.make(Catch, operator, p.firsts[lhs.n], parts)
             }
             LessThan => {
                 if scanTypeArguments(p, p.pos) == None {
@@ -2001,15 +1997,15 @@ private def parsePrimary(mutable p: Parser): NodeId ! SyntaxError {
             // One element is grouping and more are a tuple.
             p&.make(if length(elements) == 1 => Paren else TupleLiteral, first, first, elements)
         }
-        LeftBrace => p&.parseBlock()
-        LeftBracket => p&.parseCollection()
+        LeftBrace => p&.parseBlock()?
+        LeftBracket => p&.parseCollection()?
         Ident | TypeName => {
             p.pos += 1
             p&.make(Identifier, first, first, [])
         }
         _ => {
             if atLiteral(p) {
-                return p&.parseLiteral()
+                return p&.parseLiteral()?
             }
             fail failure(p, "an expression")
         }
@@ -2040,7 +2036,7 @@ private def parseLiteral(mutable p: Parser): NodeId ! SyntaxError {
             p.pos += 1
             p&.make(FloatLiteral, first, first, [])
         }
-        StringStart | MultilineStart => p&.parseString()
+        StringStart | MultilineStart => p&.parseString()?
         RawString | RawMultiline => {
             p.pos += 1
             p&.make(StringLiteral, first, first, [])
@@ -2288,6 +2284,12 @@ private def parseMatch(mutable p: Parser): NodeId ! SyntaxError {
     p.pos += 1
     val subject = p&.parseCondition()?
     p&.skipNewlineBefore(LeftBrace)
+    val parts = p&.parseArms(subject)?
+    p&.make(Match, keyword, keyword, parts)
+}
+
+// The arms of a `match` or a `catch`, after `subject`, what they're on.
+private def parseArms(mutable p: Parser, subject: NodeId): [NodeId] ! SyntaxError {
     p&.require(LeftBrace, r"`{`")?
     p&.skipSeparators()
     mutable val parts = [subject]
@@ -2295,14 +2297,14 @@ private def parseMatch(mutable p: Parser): NodeId ! SyntaxError {
         val armStart = p.pos
         val mark = length(p.kinds)
         mutable val recovered = false
-        match p&.parseArm() {
-            Ok(arm) => {
-                parts ~= [arm]
-            }
-            Error(e) => {
-                parts ~= p&.recoverStatement(e, armStart, mark)
+        val arm = p&.parseArm() catch {
+            e => {
                 recovered = true
+                p&.recover(e, armStart, mark, true)
             }
+        }
+        if arm != noNode {
+            parts ~= [arm]
         }
         if at(p, RightBrace) || p.closing {
             break
@@ -2312,7 +2314,7 @@ private def parseMatch(mutable p: Parser): NodeId ! SyntaxError {
     if !p.closing {
         p.pos += 1
     }
-    p&.make(Match, keyword, keyword, parts)
+    parts
 }
 
 private def parseArm(mutable p: Parser): NodeId ! SyntaxError {
@@ -2354,7 +2356,7 @@ private def parseSingleMatchPattern(mutable p: Parser): NodeId ! SyntaxError {
         return p&.make(TuplePattern, token(p, start), token(p, start), elements)
     }
     if atTypePath(p) {
-        return p&.parseConstructorPattern()
+        return p&.parseConstructorPattern()?
     }
     if atLiteral(p) {
         val literal = p&.parseLiteral()?

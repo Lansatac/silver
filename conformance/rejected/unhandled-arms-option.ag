@@ -1,0 +1,9 @@
+// A mark on an `if` whose arms can fail and give options is about the calls, not the option.
+type Bad
+def find(n: Int): Int? ! Bad => if n < 0 => fail Bad else n
+
+def run(c: Bool): Int? ! Bad => (if c => find(1) else find(2))?
+
+def main(): Unit {
+    print(run(true)!)
+}

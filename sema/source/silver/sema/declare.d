@@ -4,7 +4,7 @@ module silver.sema.declare;
 
 import std.algorithm;
 import std.array;
-import std.range : repeat;
+import std.range : iota, repeat;
 import std.sumtype;
 import std.string;
 
@@ -55,14 +55,24 @@ package final class Declarer
         return type.kind.match!(
             (const NamedType _) => resolveNamedType(type),
             (const OptionType option) => optionOf(resolveType(*option.inner), type.span),
-            (const ErrorUnionType u) => errorUnionOf(resolveType(*u.success), u.errors),
+            // Name resolution reported it: only a function returns one.
+            (const ErrorUnionType _) => _types.error,
             (const ArrayType array) => arrayOf(resolveType(*array.element)),
             (const DictionaryType d) => dictionaryOf(resolveType(*d.key), resolveType(*d.value), type.span),
             (const FunctionType func) => _types.function_(
-                func.params.map!(p => resolveType(p)).array, resolveType(*func.returnType), func.mutableParams),
+                func.params.map!(p => resolveType(p)).array, resolveResult(*func.returnType), func.mutableParams),
             (const UnitType _) => _types.unit,
             (const TupleType tuple) => tupleOf(tuple.elements.map!(e => resolveType(e)).array),
             (const JoinedType _) => floorType(type),
+        );
+    }
+
+    /// The type written as what a function returns, the one place for a `T ! E`.
+    package Type resolveResult(const TypeExpr type)
+    {
+        return type.kind.match!(
+            (const ErrorUnionType u) => errorUnionOf(resolveType(*u.success), u.errors),
+            (_) => resolveType(type),
         );
     }
 
@@ -81,8 +91,8 @@ package final class Declarer
         return _types.option(inner);
     }
 
-    /// `success ! errors`, or `error` if a listed type is repeated or can't be an error, which is
-    /// reported at the type as written.
+    /// `success ! errors`, or `error` if a listed type is repeated, which is reported at the type as
+    /// written.
     package Type errorUnionOf(Type success, const(TypeExpr)[] written)
     {
         auto failed = success == _types.error;
@@ -92,12 +102,6 @@ package final class Declarer
             auto type = resolveType(w);
             if (type == _types.error)
             {
-                failed = true;
-            }
-            else if (type == _types.never)
-            {
-                _collector.reportError(DiagnosticCode.InvalidErrorType, w.span,
-                    "`%s` can't be an error".format(_types.describe(type)));
                 failed = true;
             }
             else if (errors.canFind(type))
@@ -161,15 +165,6 @@ package final class Declarer
         return _types.error;
     }
 
-    /// `constructor` is `Ok` or `Error`.
-    package Type reportUntypedErrorUnion(string constructor, Span span)
-    {
-        _collector.reportError(DiagnosticCode.UntypedErrorUnion, span,
-            "This `%s` has no error union to take its type from; annotate one, as in `val x: Int ! E = %s(...)`"
-                .format(constructor, constructor));
-        return _types.error;
-    }
-
     package Type reportUntypedEmptyArray(Span span)
     {
         _collector.reportError(DiagnosticCode.UntypedEmptyArray, span,
@@ -190,7 +185,6 @@ package final class Declarer
         if (type == _types.none) return reportUntypedNone(span);
         if (type == _types.emptyArray) return reportUntypedEmptyArray(span);
         if (type == _types.emptyDictionary) return reportUntypedEmptyDictionary(span);
-        if (_types.isFailure(type)) return reportUntypedErrorUnion("Error", span);
         return type;
     }
 
@@ -514,7 +508,7 @@ package final class Declarer
         }
         // One left out is `Unit` after a block, and after `=>` it's worked out from the body when
         // it's needed, which `error` stands for until then.
-        auto returnType = func.returnType !is null ? resolveType(*func.returnType) : func.blockBody ? _types.unit : _types.error;
+        auto returnType = func.returnType !is null ? resolveResult(*func.returnType) : func.blockBody ? _types.unit : _types.error;
         if (func.kind == FunctionKind.native || func.kind == FunctionKind.intrinsic)
         {
             foreach (param; func.params.filter!(p => p.mutable))
@@ -734,60 +728,74 @@ package final class Declarer
     {
         if (!_types.mentionsParameter(a) && !_types.mentionsParameter(b)) return false;
         Substitution bound;
+        return unify(a, b, (_) => true, (_) => true, bound);
+    }
 
-        Type resolved(Type t)
+    /// Whether `a` and `b` can be made the same type by choosing what each type parameter that's
+    /// `free` stands for, which `s` gathers. `canBeNever` says whether one of those can be an
+    /// error that never happens, which leaves nothing of it in the type.
+    package bool unify(Type a, Type b, scope bool delegate(Id!TypeParam) free, scope bool delegate(Id!TypeParam) canBeNever,
+        ref Substitution s)
+    {
+        a = resolved(a, s);
+        b = resolved(b, s);
+        if (a == b) return true;
+        bool same(Type x, Type y) => unify(x, y, free, canBeNever, s);
+        bool all(const(Type)[] xs, const(Type)[] ys) => xs.length == ys.length && xs.length.iota.all!(i => same(xs[i], ys[i]));
+        Id!TypeParam variable(Type t) => _types[t].match!((const TypeParamData p) => free(p.param) ? p.param : Id!TypeParam.init,
+            _ => Id!TypeParam.init);
+        foreach (pair; [[a, b], [b, a]])
         {
-            while (_types.isParameter(t))
-            {
-                auto param = _types[t].match!((const TypeParamData p) => p.param, (_) => Id!TypeParam.init);
-                auto next = param in bound;
-                if (next is null) break;
-                t = *next;
-            }
-            return t;
+            auto v = variable(pair[0]);
+            if (!v.isValid) continue;
+            if (_types.mentionsParameter(pair[1], v)) return false;
+            s[v] = pair[1];
+            return true;
         }
-
-        bool unify(Type x, Type y)
+        // Whether the errors `errors` are `rest` once each type parameter among them is a `Never`.
+        bool dropsTo(Type errors, Type rest)
         {
-            x = resolved(x);
-            y = resolved(y);
-            if (x == y) return true;
-            foreach (pair; [[x, y], [y, x]])
+            auto dropped = s.dup;
+            foreach (member; _types.listed(errors))
             {
-                if (!_types.isParameter(pair[0])) continue;
-                auto param = _types[pair[0]].match!((const TypeParamData p) => p.param, (_) => Id!TypeParam.init);
-                if (_types.mentionsParameter(_types.substitute(pair[1], bound), param)) return false;
-                bound[param] = pair[1];
-                return true;
+                auto v = variable(member);
+                if (v.isValid && canBeNever(v)) dropped[v] = _types.never;
             }
-            bool all(const(Type)[] xs, const(Type)[] ys)
-            {
-                if (xs.length != ys.length) return false;
-                foreach (i; 0 .. xs.length)
-                {
-                    if (!unify(xs[i], ys[i])) return false;
-                }
-                return true;
-            }
-            auto yData = _types[y];
-            return _types[x].match!(
-                (const OptionData o) => yData.match!((const OptionData p) => unify(o.inner, p.inner), _ => false),
-                (const ErrorUnionData u) => yData.match!(
-                    (const ErrorUnionData p) => unify(u.success, p.success) && unify(u.error, p.error), _ => false),
-                (const ErrorListData l) => yData.match!((const ErrorListData p) => all(l.members, p.members), _ => false),
-                (const ArrayData a) => yData.match!((const ArrayData p) => unify(a.element, p.element), _ => false),
-                (const TupleData t) => yData.match!((const TupleData p) => all(t.elements, p.elements), _ => false),
-                (const FunctionData f) => yData.match!(
-                    (const FunctionData p) => f.mutables == p.mutables && all(f.params ~ f.ret, p.params ~ p.ret),
-                    _ => false),
-                (const NominalData n) => yData.match!(
-                    (const NominalData p) => n.decl == p.decl && all(n.args, p.args),
-                    _ => false),
-                _ => false,
-            );
+            if (resolved(errors, dropped) != rest) return false;
+            s = dropped;
+            return true;
         }
+        foreach (pair; [[a, b], [b, a]])
+        {
+            if (!_types.isErrorUnion(pair[0]) || _types.isErrorUnion(pair[1])) continue;
+            return dropsTo(_types.errorOf(pair[0]), _types.never) && same(_types.successOf(pair[0]), pair[1]);
+        }
+        auto other = _types[b];
+        return _types[a].match!(
+            (const OptionData o) => other.match!((const OptionData p) => same(o.inner, p.inner), _ => false),
+            (const ArrayData x) => other.match!((const ArrayData y) => same(x.element, y.element), _ => false),
+            (const TupleData x) => other.match!((const TupleData y) => all(x.elements, y.elements), _ => false),
+            (const NominalData x) => other.match!((const NominalData y) => x.decl == y.decl && all(x.args, y.args), _ => false),
+            (const FunctionData x) => other.match!((const FunctionData y) => x.mutables == y.mutables && all(x.params, y.params)
+                && same(x.ret, y.ret), _ => false),
+            (const ErrorUnionData x) => other.match!((const ErrorUnionData y) => same(x.success, y.success)
+                && same(x.error, y.error), _ => false),
+            (const ErrorListData x) => other.match!((const ErrorListData y) => all(x.members, y.members), _ => false)
+                || dropsTo(a, b) || dropsTo(b, a),
+            _ => dropsTo(b, a),
+        );
+    }
 
-        return unify(a, b);
+    /// `type` with what `s` says each of its type parameters stands for, in turn.
+    package Type resolved(Type type, const Substitution s)
+    {
+        for (auto i = 0; i < 64; i++)
+        {
+            auto next = _types.substitute(type, s);
+            if (next == type) return type;
+            type = next;
+        }
+        return type;
     }
 
     package void declareConstructor(const TypeDecl decl)

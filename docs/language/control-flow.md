@@ -31,7 +31,7 @@ if isReady {
 
 `if` is an expression. Its arms must have a common type unless its value lands where `Unit` is expected. An `if` without `else` has value `()`.
 
-`if val` unwraps an option, or the success of an [error union](errors.md#the-option-operators). It takes a name and nothing else, which is immutable and is in scope only in the then-branch:
+`if val` unwraps an option, or takes the value of a [call that can fail](errors.md#giving-another-value--and-if-val) when it doesn't. It takes a name and nothing else, which is immutable and is in scope only in the then-branch:
 
 ```silver
 val size = if val found = lookup(key) => found.size else 0
@@ -77,7 +77,7 @@ while pending(queue) is Some(job) && job.ready {
 }
 ```
 
-`while val` refuses an error union, since it would end the loop on an error without a word; `while read() is Ok(Some(line))` says that it does (see [Errors](errors.md#the-option-operators)).
+`while val` refuses a call that can fail with nothing done about its error, since it would end the loop on an error without a word; `while val line = read() ?? None` says that it does (see [Errors](errors.md#giving-another-value--and-if-val)).
 
 ## for
 
@@ -169,7 +169,7 @@ f(x ?? return, y)           // in a Unit function: returns ()
 if c => return a else b     // `else` ends the value
 ```
 
-[`fail e`](errors.md#failing-fail) is `return Error(e)` and follows the same rules, except that it always takes a value.
+[`fail e`](errors.md#failing-fail) leaves the function with an error and follows the same rules, except that it always takes a value.
 
 A jump can appear anywhere an expression can, even where it's pointless, as in `f(return 1)`, which returns before `f` is called.
 

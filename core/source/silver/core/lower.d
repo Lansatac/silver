@@ -13,6 +13,7 @@ import silver.core.abi : crossesAlike, hostConvention;
 import silver.core.counts : insertCounts;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
+import silver.core.settle : settle;
 import silver.core.slots : numberLocals;
 import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, Provision, SharedProvider, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
     Bound, OptionData, Substitution, SymbolId, TupleData, Type, TypeTable, Witness;
@@ -43,6 +44,7 @@ Program lowerFrom(Id!(ast.FunctionDecl) root, const Analysis analysis, const ast
     entry = lowering.entryFor(entry, isMain);
     // Printing the error `main` returns can reach a type's own `opString`.
     lowering.lowerPending();
+    lowering.settleTypes();
     auto program = Program(rebindable(analysis.types), lowering.functions, entry, lowering.libraries);
     program.natives = lowering.natives;
     lowering.describeTypes(program);
@@ -73,6 +75,7 @@ Program lowerTests(const ref ast.Program program, const Analysis analysis)
         }
     }
     lowering.lowerPending();
+    lowering.settleTypes();
     auto lowered = Program(rebindable(analysis.types), lowering.functions, size_t.max, lowering.libraries);
     lowered.natives = lowering.natives;
     lowered.tests = tests;
@@ -117,8 +120,9 @@ private struct InstanceKey
 }
 
 /// The Analysis as one instance of a generic function reads it: every type it answers with has
-/// the instance's type arguments filled in, so the rest of lowering only sees concrete types. What
-/// it doesn't override, it answers as the Analysis does.
+/// the instance's type arguments filled in, so the rest of lowering only sees concrete types. A
+/// type argument that's `Never` is `unfailing` in them, so what's an error union in the function
+/// is one here. What it doesn't override, it answers as the Analysis does.
 private struct Instance
 {
     Rebindable!(const Analysis) analysis;
@@ -288,6 +292,8 @@ private final class Lowering
     private Local[SymbolId] _locals;
     /// The nested `def` being lowered, which can name itself.
     private Self[SymbolId] _selves;
+    /// What holds the call's result for each CaughtExpr being lowered.
+    private Local[Id!(ast.Expr)] _caught;
     /// What `return` and `?` return from in the function being lowered.
     private Type _returnType;
     /// Whether this is a test's own body, where `?` stops the test.
@@ -347,6 +353,8 @@ private final class Lowering
     private size_t[Id!(ast.Expr)][InstanceKey] _lambdas;
     /// The function type of each lambda's closures, by the lambda's function.
     private Type[size_t] _lambdaTypes;
+    /// Whether any instance has a type argument that's `Never`, without which no type needs settling.
+    private bool _unfailing;
     /// Whether the program compares function values, which is when each lambda with captures
     /// needs a `captureEquality`.
     private bool _comparesFunctions;
@@ -377,6 +385,7 @@ private final class Lowering
     /// Where the instance `key` is in `functions`, giving it a slot and queueing it the first time.
     size_t slotFor(InstanceKey key)
     {
+        key = settled(key);
         if (auto existing = key in _slots) return *existing;
         if (_current != key) _neededBy[key] = _current;
         if (key.args.any!(a => types.depth(a) > instanceNestingLimit)) reportNesting(key);
@@ -459,6 +468,42 @@ private final class Lowering
         auto entry = reserveSlot();
         functions[entry] = Function("main.entry", main.moduleName, null, null, types.unit, body, FunctionOrigin.derived);
         return entry;
+    }
+
+    /// `type` as it is once every function is lowered. What a type means outside the function being
+    /// lowered (which conformance it has, how it prints, what function is made for it) is asked of
+    /// this, and never of a type with an `unfailing` in it.
+    private Type settled(Type type)
+    {
+        return _unfailing ? (cast(TypeTable) types).settled(type) : type;
+    }
+
+    /// ditto
+    private InstanceKey settled(InstanceKey key)
+    {
+        return _unfailing ? InstanceKey(key.decl, key.args.map!(a => settled(a)).array.idup, key.witnesses) : key;
+    }
+
+    /// `value` as an expression of `type`, which is the same type once settled. It's put in a block,
+    /// since what an `Inject` makes is read from its own type.
+    private Expr retyped(Expr value, Type type)
+    {
+        if (value.type == type) return value;
+        assert(settled(value.type) == settled(type), "only a `Never` tells the two types apart");
+        return Expr(type, value.span, ExprKind(Block(null, boxed(value))));
+    }
+
+    private Expr settled(Expr value) => retyped(value, settled(value.type));
+
+    /// Whether no value of `type` ever arrives.
+    private bool isNever(Type type)
+    {
+        return type == types.never || type == types.unfailing;
+    }
+
+    void settleTypes()
+    {
+        if (_unfailing) settle(functions, types, t => settled(t), t => _analysis.membersOf(t));
     }
 
     private size_t reserveSlot()
@@ -567,7 +612,7 @@ private final class Lowering
         if (auto tested = witness.func in _testWitnesses) return *tested;
         if (auto index = _analysis.witnessIndexOf(witness.func)) return _current.witnesses[*index];
         auto ids = witness.witnesses.map!(w => witnessId(w)).array;
-        auto key = InstanceKey(witness.func, witness.typeArgs.map!(t => _analysis.concrete(t)).array.idup, ids.idup);
+        auto key = settled(InstanceKey(witness.func, witness.typeArgs.map!(t => _analysis.concrete(t)).array.idup, ids.idup));
         if (auto existing = key in _witnessIds) return *existing;
         auto id = cast(uint) _witnesses.length;
         _witnesses ~= key;
@@ -589,7 +634,11 @@ private final class Lowering
         auto func = _analysis.declarationOf(key.decl);
         assert(func.kind == ast.FunctionKind.ordinary, "a call to a native or an intrinsic has a node of its own, so they never get a slot");
         Substitution substitution;
-        foreach (i, param; _analysis.typeParametersOf(key.decl)) substitution[param.id] = key.args[i];
+        foreach (i, param; _analysis.typeParametersOf(key.decl))
+        {
+            _unfailing |= key.args[i] == types.never;
+            substitution[param.id] = key.args[i] == types.never ? types.unfailing : key.args[i];
+        }
         _analysis = Instance(_analysis.analysis, substitution);
         _current = key;
         _span = func.nameSpan;
@@ -607,7 +656,7 @@ private final class Lowering
             _locals[SymbolId(param.id)] = local;
             params ~= local;
         }
-        auto body = coerce(lowerExpr(*func.body), signature.ret);
+        auto body = given(lowerExpr(*func.body));
         return Function(instanceName(key), _moduleName, params, null, signature.ret, body, FunctionOrigin.declared,
             printedName(key));
     }
@@ -631,6 +680,7 @@ private final class Lowering
         {
             if (type in seen) return;
             seen[type] = true;
+            assert(type != types.unfailing, "settling leaves no stand-in for `Never`");
             if (types.depth(type) > instanceNestingLimit) reportTypeNesting(type);
             types[type].match!(
                 (const NominalData nominal) {
@@ -778,11 +828,10 @@ private final class Lowering
         scope (exit) _span = outer;
 
         auto type = _analysis.typeOf(e.id);
-        // A constructor of a member its sum owns builds the member, then becomes the sum.
-        auto member = _analysis.constructedMemberOf(e.id);
+        // A constructor of a member its sum owns builds the member, then becomes the sum, unless it's given
+        // something that can't finish.
+        auto member = type == types.never ? null : _analysis.constructedMemberOf(e.id);
         Type built = member is null ? type : *member;
-        // A bare `Error(e)` is its error until the error union it lands in wraps it.
-        if (types.isFailure(built)) built = types.errorOf(built);
         auto value = lowerRaw(e, built);
         assert(type != types.never || cannotFinish(value), "an expression that's a `Never` can't finish");
         if (member !is null) value = inject(_analysis.memberIndexFor(type, built), value, type);
@@ -844,12 +893,9 @@ private final class Lowering
             // this; one that's dropped is nothing.
             (const ast.NoneLiteral _) => Expr(types.unit, span, ExprKind(UnitLit())),
             (const ast.PropagateExpr propagate) => lowerPropagate(propagate, type, span),
-            (const ast.OkExpr ok) => make(ExprKind(Inject(1, boxed(lowerExpr(*ok.value))))),
-            (const ast.ErrorExpr error) => types.isErrorUnion(type)
-                ? make(ExprKind(Inject(0, boxed(lowerExpr(*error.value)))))
-                : lowerExpr(*error.value),
             (const ast.AssertExpr assertion) => lowerAssert(assertion, type, span),
-            (const ast.ReturnExpr return_) => returnExpr(coerce(lowerExpr(*return_.value), _returnType)),
+            (const ast.ReturnExpr return_) => returnExpr(given(lowerExpr(*return_.value))),
+            (const ast.FailExpr fail) => failWith(lowerExpr(*fail.error), span),
             (const ast.BreakExpr _) => breakExpr(span, _loop),
             (const ast.ContinueExpr _) => continueExpr(span, _loop),
             (const ast.SafeMemberAccess access) => lowerSafeMember(e, access, type),
@@ -858,6 +904,8 @@ private final class Lowering
             (const ast.TupleLiteral literal) => make(ExprKind(Construct(literal.elements.map!(el => lowerExpr(el)).array))),
             (const ast.WithExpr with_) => lowerWith(e, with_, type),
             (const ast.MatchExpr match_) => lowerMatch(match_, type, span),
+            (const ast.CatchExpr catch_) => lowerCatch(catch_, type, span),
+            (const ast.CaughtExpr _) => payload(use(_caught[e.id], span), 1),
             (const ast.IsExpr test) => lowerIs(test, span),
             (const ast.Lambda lambda) => lowerLambda(e, lambda, type),
             // One with no type of its own is made where it's promoted, as a bare `None` is.
@@ -913,6 +961,8 @@ private final class Lowering
     /// The instance `key` of a named function, used as a value of `type`.
     private Expr functionValue(InstanceKey key, Type type, Span span)
     {
+        if (type != settled(type)) return retyped(functionValue(settled(key), settled(type), span), type);
+        key = settled(key);
         auto decl = _analysis.declarationOf(key.decl);
         auto signature = _analysis.signatureOf(key.decl, key.args);
         // A witness can take more than the bound's function does, as a call's arguments are promoted.
@@ -998,7 +1048,7 @@ private final class Lowering
     /// A marker's name is its one value, and any other type's name is its constructor.
     private Expr typeValue(Id!(ast.TypeDecl) decl, Type type, Span span)
     {
-        if (types.isFunction(type)) return Expr(type, span, ExprKind(MakeClosure(constructor(decl, type), null)));
+        if (types.isFunction(type)) return Expr(type, span, ExprKind(MakeClosure(constructor(decl, settled(type)), null)));
         return Expr(type, span, ExprKind(Construct(null)));
     }
 
@@ -1096,6 +1146,7 @@ private final class Lowering
     /// by which member it is, built afresh at each call.
     private size_t sharedFieldFunction(Type sum, size_t index)
     {
+        sum = settled(sum);
         auto key = SharedFieldKey(sum, index);
         if (auto existing = key in _sharedFieldReads) return *existing;
         auto slot = reserveSlot();
@@ -1366,7 +1417,7 @@ private final class Lowering
         auto left = lowerExpr(*binary.left);
         auto option = temp("option", left.type);
         auto present = left.type == type ? use(option, span) : payload(use(option, span), 1);
-        // An error union's value is kept as an option when the fallback is one.
+        // What a call gives is kept as an option when the fallback is one.
         if (types.isErrorUnion(left.type) && types.isOption(type) && present.type != type) present = inject(1, present, type);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)), boxed(present),
             boxed(lowerExpr(*binary.right)))));
@@ -1378,26 +1429,46 @@ private final class Lowering
     {
         auto operand = lowerExpr(*propagate.operand);
         auto option = temp("option", operand.type);
-        auto source = _sources.text(propagate.operand.span);
-        Expr leave;
-        if (types.isErrorUnion(operand.type))
-        {
-            auto error = payload(use(option, span), 0);
-            auto stop = Expr(types.string_, span, ExprKind(Prim(PrimOp.Concat, [
-                stringLiteral("%s: `%s` failed with ".format(located(span), source), span), formatted(error),
-                stringLiteral(", so the test stopped", span)])));
-            auto passed = _testBody ? Expr.init : inject(0, promote(error, error.type, types.errorOf(_returnType)), _returnType);
-            leave = _testBody ? testFailure(stop, true, span) : Expr(types.never, span, ExprKind(Return(boxed(passed))));
-        }
-        else
-        {
-            auto stop = "%s: `%s` was None, so the test stopped".format(located(span), source);
-            leave = _testBody ? testFailure(stringLiteral(stop, span), true, span)
-                : Expr(types.never, span, ExprKind(Return(boxed(noneOf(_returnType, span)))));
-        }
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)),
-            boxed(payload(use(option, span), 1)), boxed(leave))));
+            boxed(payload(use(option, span), 1)), boxed(leave(option, *propagate.operand, span)))));
         return Expr(type, span, ExprKind(Block([let(option, operand)], boxed(choice))));
+    }
+
+    /// Leaves the function with the `None` or the error that `held`, the value of `operand`, is.
+    private Expr leave(Local held, const ast.Expr operand, Span span)
+    {
+        auto source = _sources.text(operand.span);
+        if (types.isErrorUnion(held.type))
+        {
+            auto error = payload(use(held, span), 0);
+            if (!_testBody) return failWith(error, span);
+            return testFailure(Expr(types.string_, span, ExprKind(Prim(PrimOp.Concat, [
+                stringLiteral("%s: `%s` failed with ".format(located(span), source), span), formatted(error),
+                stringLiteral(", so the test stopped", span)]))), true, span);
+        }
+        if (!_testBody) return Expr(types.never, span, ExprKind(Return(boxed(noneOf(_returnType, span)))));
+        return testFailure(stringLiteral("%s: `%s` was None, so the test stopped".format(located(span), source), span), true, span);
+    }
+
+    /// Leaves the function with `error`, as one of those it can fail with.
+    private Expr failWith(Expr error, Span span)
+    {
+        auto failed = inject(0, promote(error, error.type, types.errorOf(_returnType)), _returnType);
+        return Expr(types.never, span, ExprKind(Return(boxed(failed))));
+    }
+
+    /// `value`, which the function's body or a `return` in it gives, as what the function returns:
+    /// for one that can fail, the success of that, made in each branch `value` can come from.
+    private Expr given(Expr value)
+    {
+        if (!types.isErrorUnion(_returnType) || isNever(value.type)) return coerce(value, _returnType);
+        return value.kind.match!(
+            (ref If choice) => Expr(_returnType, value.span,
+                ExprKind(If(choice.condition, boxed(given(*choice.trueBody)), boxed(given(*choice.falseBody))))),
+            (ref Block block) => block.result is null ? inject(1, coerce(value, types.successOf(_returnType)), _returnType)
+                : Expr(_returnType, value.span, ExprKind(Block(block.statements, boxed(given(*block.result)), block.binding))),
+            (ref _) => inject(1, coerce(value, types.successOf(_returnType)), _returnType),
+        );
     }
 
     /// `x!`: the value, or a panic that shows `x` as written and its error, or that it was `None`.
@@ -1416,8 +1487,8 @@ private final class Lowering
         return Expr(type, span, ExprKind(Block([let(held, operand)], boxed(choice))));
     }
 
-    /// `x?.f`: `None` or `x`'s error if `x` is one, and otherwise its field, which isn't wrapped
-    /// again when it's an option already.
+    /// `x?.f`: `None` if `x` is, and otherwise its field, which isn't wrapped again when it's an
+    /// option already. On a call that can fail it's `(x?).f`.
     private Expr lowerSafeMember(const ast.Expr e, const ast.SafeMemberAccess access, Type type)
     {
         auto span = e.span;
@@ -1428,7 +1499,7 @@ private final class Lowering
         auto value = shared_ !is null ? sharedField(record, *shared_, sharedFieldType(record.type, *shared_), span)
             : field(record, _analysis.fieldIndexOf(e.id), fieldTypes(record.type)[_analysis.fieldIndexOf(e.id)]);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)),
-            boxed(promote(value, value.type, type)), boxed(absentOf(use(option, span), type, span)))));
+            boxed(promote(value, value.type, type)), boxed(absentOf(option, *access.object, type, span)))));
         return Expr(type, span, ExprKind(Block([let(option, object)], boxed(choice))));
     }
 
@@ -1450,22 +1521,7 @@ private final class Lowering
     /// option types between them, or a `None`, `[]` or `[:]` taking on its type.
     private Expr promote(Expr value, Type from, Type to)
     {
-        if (from == to || from == types.never) return value;
-        if (types.isErrorUnion(to))
-        {
-            auto error = types.errorOf(to);
-            if (types.isFailure(from)) return inject(0, promote(value, types.errorOf(from), error), to);
-            if (!types.isErrorUnion(from) || types.successOf(from) != types.successOf(to))
-            {
-                return inject(1, promote(value, from, types.successOf(to)), to);
-            }
-            // Widening: the value as it is, or the error as one of `to`'s.
-            auto held = temp("widened", from);
-            auto widened = Expr(to, value.span, ExprKind(If(boxed(isMember(use(held, value.span), 1)),
-                boxed(inject(1, payload(use(held, value.span), 1), to)),
-                boxed(inject(0, promote(payload(use(held, value.span), 0), types.errorOf(from), error), to)))));
-            return Expr(to, value.span, ExprKind(Block([let(held, value)], boxed(widened))));
-        }
+        if (from == to || isNever(from)) return value;
         auto members = _analysis.membersOf(to);
         if (members.length > 0)
         {
@@ -1493,7 +1549,7 @@ private final class Lowering
         if (from == types.emptyDictionary)
         {
             auto empty = instanceOf(_analysis.emptyDictionaryFunction, types.nominalArgs(to).idup, null);
-            auto made = callInstance(empty, [], value.span);
+            auto made = retyped(callInstance(empty, [], value.span), to);
             auto bare = value.kind.match!((const UnitLit _) => true, _ => false);
             return bare ? made : Expr(to, value.span, ExprKind(Block([eval(value)], boxed(made))));
         }
@@ -1667,12 +1723,12 @@ private final class Lowering
     /// nothing of the other.
     private Expr lowerTest(Id!(ast.Expr) id, const ast.IfExpr if_, Type type, Span span)
     {
-        auto self = _analysis.concrete(_analysis.testedType(id));
+        auto self = settled(_analysis.concrete(_analysis.testedType(id)));
         Witness[] found;
         foreach (bound; _analysis.testBoundsOf(id))
         {
             Witness[] more;
-            auto asked = Bound(bound.decl, bound.args.map!(a => _analysis.concrete(a)).array);
+            auto asked = Bound(bound.decl, bound.args.map!(a => settled(_analysis.concrete(a))).array);
             if (!_analysis.conforms(asked, self, more))
             {
                 return if_.falseBody is null ? unit(span) : coerce(lowerExpr(*if_.falseBody), type);
@@ -1720,7 +1776,7 @@ private final class Lowering
         if (block.value !is null)
         {
             auto value = lowerExpr(*block.value);
-            if (type == types.unit && value.type != types.unit && value.type != types.never)
+            if (type == types.unit && value.type != types.unit && !isNever(value.type))
             {
                 statements ~= eval(value);
             }
@@ -1884,7 +1940,7 @@ private final class Lowering
     /// which is kept for its panic. Nothing when a box is in the way, which keeps what it holds.
     private Stmt[] appendInPlace(const ast.Expr place, Expr appended, Span span)
     {
-        if (!layout.holdsArrays(appended.type)) return null;
+        if (!layout.holdsArrays(settled(appended.type))) return null;
         auto parts = appended.kind.match!((ref Prim prim) => prim.op == PrimOp.Append ? prim.args : null, (ref _) => null);
         if (parts.length != 2) return null;
 
@@ -1973,7 +2029,7 @@ private final class Lowering
         auto root = placeOf(assign.target, steps);
         auto taken = value.kind.match!(
             (ref Prim prim) {
-                if (prim.op != PrimOp.Append || !layout.holdsArrays(value.type) || !isRead(prim.args[0], root, steps)) return false;
+                if (prim.op != PrimOp.Append || !layout.holdsArrays(settled(value.type)) || !isRead(prim.args[0], root, steps)) return false;
                 if (isBoxedPath(root.type, steps)) return false;
                 prim.args = [moved(prim.args[0]), prim.args[1]];
                 return true;
@@ -1999,7 +2055,7 @@ private final class Lowering
     {
         foreach (step; steps)
         {
-            if (!step.payload && layout.isBoxedField(type, step.index)) return true;
+            if (!step.payload && layout.isBoxedField(settled(type), step.index)) return true;
             type = step.type;
         }
         return false;
@@ -2009,7 +2065,7 @@ private final class Lowering
     /// that the local held and no longer does.
     private bool replacesHeld(Type type, const Step[] steps)
     {
-        return steps.length > 0 && layout.holdsArrays(steps[$ - 1].type) && !isBoxedPath(type, steps);
+        return steps.length > 0 && layout.holdsArrays(settled(steps[$ - 1].type)) && !isBoxedPath(type, steps);
     }
 
     /// The field of `root` at the end of `steps`.
@@ -2023,7 +2079,7 @@ private final class Lowering
     /// `place` taken out of where it is, which matters only for what holds a counted array.
     private Expr moved(Expr place)
     {
-        if (!layout.holdsArrays(place.type)) return place;
+        if (!layout.holdsArrays(settled(place.type))) return place;
         return Expr(place.type, place.span, ExprKind(Move(boxed(place))));
     }
 
@@ -2429,20 +2485,38 @@ private final class Lowering
         ]);
     }
 
-    /// Tries the arms in order. Each arm's tests are joined with `&&`, so a payload is only read
-    /// once its tag has been checked, and the last arm needs none, since sema found the arms cover
-    /// every value.
     private Expr lowerMatch(const ast.MatchExpr match_, Type type, Span span)
     {
         auto subject = lowerExpr(*match_.subject);
         auto held = temp("subject", subject.type);
+        auto chain = lowerArms(match_.arms, armSpan => use(held, armSpan), type, span);
+        return Expr(type, span, ExprKind(Block([let(held, subject)], boxed(chain))));
+    }
+
+    /// The call's value, or what the arms make of its error.
+    private Expr lowerCatch(const ast.CatchExpr catch_, Type type, Span span)
+    {
+        auto call = lowerExpr(catch_.call);
+        auto held = temp("caught", call.type);
+        _caught[catch_.value.id] = held;
+        auto value = coerce(lowerExpr(*catch_.value), type);
+        auto handled = lowerArms(catch_.arms, armSpan => payload(use(held, armSpan), 0), type, span);
+        auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), 1)), boxed(value), boxed(handled))));
+        return Expr(type, span, ExprKind(Block([let(held, call)], boxed(choice))));
+    }
+
+    /// Tries the arms in order on `subject`, which is pure. Each arm's tests are joined with `&&`,
+    /// so a payload is only read once its tag has been checked, and the last arm needs none, since
+    /// sema found the arms cover every value.
+    private Expr lowerArms(const ast.MatchArm[] arms, scope Expr delegate(Span) subject, Type type, Span span)
+    {
         Expr[] conditions;
         Expr[] bodies;
-        foreach (ref arm; match_.arms)
+        foreach (ref arm; arms)
         {
             Expr[] tests;
             Stmt[] binds;
-            takeApart(arm.pattern, use(held, arm.span), tests, binds);
+            takeApart(arm.pattern, subject(arm.span), tests, binds);
             auto body = coerce(lowerExpr(arm.body), type);
             conditions ~= allOf(tests, arm.span);
             bodies ~= binds.length == 0 ? body : Expr(body.type, arm.span, ExprKind(Block(binds, boxed(body))));
@@ -2453,7 +2527,7 @@ private final class Lowering
         {
             chain = Expr(type, span, ExprKind(If(boxed(conditions[i]), boxed(bodies[i]), boxed(chain))));
         }
-        return Expr(type, span, ExprKind(Block([let(held, subject)], boxed(chain))));
+        return chain;
     }
 
     /// `value is pattern`, where it binds nothing.
@@ -2521,13 +2595,17 @@ private final class Lowering
         Type list;
         if (auto through = _analysis.listMemberThrough(pattern.id, list))
         {
-            tests ~= isMember(value, *through);
-            value = payload(value, *through);
+            value = listMember(value, _analysis.concrete(types.listed(list)[*through]), tests);
         }
         if (auto index = _analysis.memberTestOf(pattern.id))
         {
-            tests ~= isMember(value, *index);
-            value = payload(value, *index);
+            auto subject = _analysis.subjectOf(pattern.id);
+            if (types.isErrorList(subject)) value = listMember(value, _analysis.concrete(types.listed(subject)[*index]), tests);
+            else
+            {
+                tests ~= isMember(value, *index);
+                value = payload(value, *index);
+            }
         }
         pattern.kind.match!(
             (const ast.VarDecl binding) {
@@ -2554,14 +2632,6 @@ private final class Lowering
             (const ast.NonePattern _) {
                 tests ~= isMember(value, 0);
             },
-            (const ast.OkPattern ok) {
-                tests ~= isMember(value, 1);
-                takeApart(*ok.inner, payload(value, 1), tests, binds);
-            },
-            (const ast.ErrorPattern error) {
-                tests ~= isMember(value, 0);
-                takeApart(*error.inner, payload(value, 0), tests, binds);
-            },
             (const ast.LiteralPattern literal) {
                 auto expected = lowerExpr(*literal.value);
                 tests ~= isPrimitive(value.type) ? prim(PrimOp.Equal, types.bool_, value, expected) : equality(value, expected);
@@ -2582,6 +2652,36 @@ private final class Lowering
                 tests ~= anyOf(each, alternatives.alternatives[0].span);
             },
         );
+    }
+
+    /// `value`, of a list of errors, as the `member` of it that a pattern names, with what it has to
+    /// pass to be one appended to `tests`. They're matched by type, not by place: filling in a type
+    /// parameter that the list names can reorder the list, make it one type, or make `member` a list.
+    private Expr listMember(Expr value, Type member, ref Expr[] tests)
+    {
+        if (value.type == member) return value;
+        auto members = _analysis.membersOf(value.type);
+        auto index = members.countUntil(member);
+        // One that the list also names a sum of is left out of it, and is found in the sum.
+        if (index < 0) index = members.countUntil!(m => _analysis.membersOf(m).canFind(member));
+        if (index >= 0)
+        {
+            tests ~= isMember(value, index);
+            return listMember(payload(value, index), member, tests);
+        }
+        assert(types.isErrorList(member), "sema only lets a pattern name what the list does");
+        Expr[] each;
+        Expr chain;
+        foreach_reverse (i, part; types.listed(member))
+        {
+            Expr[] own;
+            auto held = promote(listMember(value, part, own), part, member);
+            chain = each.length == 0 ? held
+                : Expr(member, value.span, ExprKind(If(boxed(allOf(own, value.span)), boxed(held), boxed(chain))));
+            each ~= allOf(own, value.span);
+        }
+        tests ~= anyOf(each, value.span);
+        return chain;
     }
 
     /// `tests` joined with `||`; there is at least one.
@@ -2658,7 +2758,7 @@ private final class Lowering
         }
         if (lambda.self.isValid) _selves[SymbolId(lambda.self)] = Self(slot, captures);
 
-        auto body = coerce(lowerExpr(*lambda.body), signature.ret);
+        auto body = given(lowerExpr(*lambda.body));
         auto name = lambda.name is null ? "lambda" : lambda.name;
         functions[slot] = Function(name, _moduleName, params, captures, signature.ret, body, FunctionOrigin.lambda,
             name);
@@ -2700,7 +2800,7 @@ private final class Lowering
         if (place is null) return lowerCalled(e, call, type);
         // `x&.f(args)` with an `f` that doesn't change `x`: `x = f(x, args)`.
         auto called = lowerCalled(e, call, *place);
-        if (called.type == types.never) return called;
+        if (isNever(called.type)) return called;
         auto value = promote(called, called.type, *place);
         return Expr(type, e.span, ExprKind(Block([Stmt(e.span, StmtKind(assignPlace(call.args[0], value)))], boxed(unit(e.span)))));
     }
@@ -2728,7 +2828,8 @@ private final class Lowering
         // What a bound supplies is called as its witness, which the arguments are promoted to fit.
         if (_analysis.witnessIndexOf(*calleeId) !is null || (*calleeId in _testWitnesses) !is null)
         {
-            return callWith(call.args, signature, type, span, null, (Expr[] args, Expr* _) => callInstance(callee, args, span));
+            return callWith(call.args, signature, type, span, null,
+                (Expr[] args, Expr* _) => retyped(callInstance(callee, args, span), type));
         }
         auto decl = _analysis.declarationOf(callee.decl);
         final switch (decl.kind)
@@ -2748,8 +2849,8 @@ private final class Lowering
         }
     }
 
-    /// `x?.f(y)`: `None` or `x`'s error if `x` is one, and otherwise the call on its value, which
-    /// stands in for `x` as the receiver, or whose field is called.
+    /// `x?.f(y)`: `None` if `x` is, and otherwise the call on its value, which stands in for `x` as
+    /// the receiver, or whose field is called. On a call that can fail it's `(x?).f(y)`.
     private Expr lowerSafeCall(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
     {
         if (call.receiverMarked) return lowerSafeChange(e, call, safe, type);
@@ -2776,7 +2877,7 @@ private final class Lowering
         }
         auto present = promote(called, called.type, type);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), 1)), boxed(present),
-            boxed(absentOf(use(held, span), type, span)))));
+            boxed(absentOf(held, *receiver, type, span)))));
         return Expr(type, span, ExprKind(Block([let(held, object)], boxed(choice))));
     }
 
@@ -2790,7 +2891,7 @@ private final class Lowering
         return lowerDirectCall(e, call, type);
     }
 
-    /// `x?&.f(y)`: nothing, and `x` not written, if `x` is `None` or an error. Otherwise the value
+    /// `x?&.f(y)`: nothing, and `x` not written, if `x` is `None`. Otherwise the value
     /// in `x` is taken out, changed by the call as the `&` argument that stands for it, and put
     /// back in `x`, as a call with a path as its `&` argument takes the field out and puts it back.
     private Expr lowerSafeChange(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
@@ -2811,33 +2912,34 @@ private final class Lowering
         _places.remove(receiver.id);
         auto present = promote(called, called.type, type);
         return Expr(type, span, ExprKind(If(boxed(isMember(read(root, steps, span), 1)), boxed(present),
-            boxed(absentOf(read(root, steps, span), type, span)))));
+            boxed(noneOf(type, span)))));
     }
 
-    /// What `x?.f` or `x?.f(y)` of type `type` is when `held`, holding `x`, has no value: `None`,
-    /// or `x`'s error as one of `type`'s.
-    private Expr absentOf(Expr held, Type type, Span span)
+    /// What `x?.f` or `x?.f(y)` of type `type` is when `held`, holding `x`, has no value: `None`, or
+    /// when `x` is a call that failed, nothing, since it leaves the function.
+    private Expr absentOf(Local held, const ast.Expr x, Type type, Span span)
     {
-        if (!types.isErrorUnion(type)) return noneOf(type, span);
-        auto error = payload(held, 0);
-        return inject(0, promote(error, error.type, types.errorOf(type)), type);
+        return types.isErrorUnion(held.type) ? leave(held, x, span) : noneOf(type, span);
     }
 
     /// A call of a function that syntax uses, given its arguments as values.
     private Expr callUse(const FunctionUse f, Expr[] args, Span span)
     {
-        return callInstance(instanceOf(f.func, f.typeArgs.idup, f.witnesses), args, span);
+        auto supplied = _analysis.witnessIndexOf(f.func) !is null || f.func in _testWitnesses;
+        auto type = supplied ? _analysis.signatureOf(f.func).ret : _analysis.signatureOf(f.func, f.typeArgs.idup).ret;
+        return retyped(callInstance(instanceOf(f.func, f.typeArgs.idup, f.witnesses), args, span), type);
     }
 
     /// A call of the instance `callee`, given its arguments as values, each of which is its
-    /// parameter's type or is promoted to it.
+    /// parameter's type or is promoted to it. The result's type is settled.
     private Expr callInstance(InstanceKey callee, Expr[] args, Span span)
     {
+        callee = settled(callee);
         auto decl = _analysis.declarationOf(callee.decl);
         auto signature = _analysis.signatureOf(callee.decl, callee.args);
         foreach (i, ref arg; args)
         {
-            if (!signature.isMutable(i)) arg = promote(arg, arg.type, signature.params[i]);
+            if (!signature.isMutable(i)) arg = promote(settled(arg), settled(arg.type), signature.params[i]);
         }
         final switch (decl.kind)
         {
@@ -3031,7 +3133,7 @@ private final class Lowering
                 // `hash.combine` ends in a multiply, which leaves the low bits weak, so the result
                 // is mixed once more: a trie takes its first level from them.
                 auto hash = hashOf(args[0]);
-                return hash.type == types.never ? hash : prim(PrimOp.Hash, types.uint_, hash);
+                return isNever(hash.type) ? hash : prim(PrimOp.Hash, types.uint_, hash);
             case Intrinsic.countOnes:
                 return prim(PrimOp.CountOnes, types.int_, args[0]);
             case Intrinsic.assert_, Intrinsic.expect:
@@ -3119,7 +3221,7 @@ private final class Lowering
         }
 
         auto called = call(args, heldCallee);
-        if (called.type == types.never)
+        if (isNever(called.type))
         {
             return Expr(types.never, span, ExprKind(Block(before ~ eval(called), null)));
         }
@@ -3156,6 +3258,8 @@ private final class Lowering
     /// Whether `a` and `b`, of one type, are equal.
     private Expr equality(Expr a, Expr b)
     {
+        a = settled(a);
+        b = settled(b);
         auto type = a.type;
         if (types.isFunction(type)) _comparesFunctions = true;
         if (isPrimitive(type) || types.isFunction(type) || isCellType(type)) return prim(PrimOp.Equal, types.bool_, a, b);
@@ -3210,7 +3314,7 @@ private final class Lowering
             }
             body = Expr(types.bool_, span, ExprKind(Block(statements, boxed(boolLiteral(true, span)))));
         }
-        else if (isSum(type) || types.isOption(type) || types.isErrorUnion(type))
+        else if (isSum(type) || types.isOption(type))
         {
             // The arms test `a`'s tag, and the last needs no test.
             auto count = memberCount(type);
@@ -3242,6 +3346,7 @@ private final class Lowering
     /// `value` as a String, as `print` shows it.
     private Expr formatted(Expr value)
     {
+        value = settled(value);
         auto type = value.type;
         auto span = value.span;
         if (type == types.string_ || type == types.never) return value;
@@ -3313,12 +3418,6 @@ private final class Lowering
             auto some = concat(text("Some("), formatted(payload(value(), 1)), text(")"));
             body = Expr(types.string_, span, ExprKind(If(boxed(isMember(value(), 1)), boxed(some), boxed(text("None")))));
         }
-        else if (types.isErrorUnion(type))
-        {
-            auto ok = concat(text("Ok("), formatted(payload(value(), 1)), text(")"));
-            auto error = concat(text("Error("), formatted(payload(value(), 0)), text(")"));
-            body = Expr(types.string_, span, ExprKind(If(boxed(isMember(value(), 1)), boxed(ok), boxed(error))));
-        }
         else if (isSum(type))
         {
             auto count = memberCount(type);
@@ -3363,6 +3462,7 @@ private final class Lowering
     /// `value`'s hash, a `UInt` that's the same for equal values.
     private Expr hashOf(Expr value)
     {
+        value = settled(value);
         auto type = value.type;
         auto span = value.span;
         if (type == types.never) return value;
@@ -3447,7 +3547,7 @@ private final class Lowering
             }
             body = Expr(types.uint_, span, ExprKind(Block(statements, boxed(use(hash, span)))));
         }
-        else if (isSum(type) || types.isOption(type) || types.isErrorUnion(type))
+        else if (isSum(type) || types.isOption(type))
         {
             auto count = memberCount(type);
             Expr chain;
@@ -3534,7 +3634,7 @@ private final class Lowering
     /// How many members a sum or option has.
     private size_t memberCount(Type type)
     {
-        return types.isOption(type) || types.isErrorUnion(type) ? 2 : _analysis.membersOf(type).length;
+        return types.isOption(type) ? 2 : _analysis.membersOf(type).length;
     }
 
     /// The type of member `index` of a sum or option.
@@ -3587,7 +3687,7 @@ private final class Lowering
     /// and otherwise unchanged. Sema leaves only the `Unit?` of a `?.` call to be dropped this way.
     private Expr coerce(Expr value, Type type)
     {
-        if (type != types.unit || value.type == types.unit || value.type == types.never) return value;
+        if (type != types.unit || value.type == types.unit || isNever(value.type)) return value;
         return Expr(types.unit, value.span, ExprKind(Block([eval(value)], null)));
     }
 

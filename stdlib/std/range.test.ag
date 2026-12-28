@@ -1,4 +1,5 @@
 import std.range
+import std.ref
 
 test "flatten" {
     expect(flatten([[1, 2], [3, 4]]).array() == [1, 2, 3, 4])
@@ -48,6 +49,62 @@ test "sort and sortBy give a new array, and xs&.sort() replaces a mutable val's"
     expect(xs == [3, 1, 2])
     m&.sortBy(x => Descending(x))
     expect(m == [3, 2, 1])
+}
+
+type Negative(n: Int)
+
+def positive(n: Int): Int ! Negative => if n < 0 => fail Negative(n) else n
+def big(n: Int): Bool ! Negative => positive(n)? > 2
+
+test "mapAll gives an array at once, or the first error" {
+    val ran = Ref(0)
+    val doubled = [1, 2, 3].mapAll(x => {
+        ran.update(n => n + 1)
+        x * 2
+    })
+    expect(ran.get() == 3)
+    expect(doubled == [2, 4, 6])
+    expect((1..4).mapAll(positive)? == [1, 2, 3])
+    expect([1, 2].map(x => x + 1).mapAll(x => positive(x)? * 10)? == [20, 30])
+    ran.set(0)
+    expect(fails(() => [1, -2, -3, 4].mapAll(x => {
+        ran.set(ran.get() + 1)
+        positive(x)?
+    })?) == Negative(-2))
+    expect(ran.get() == 2)
+    val none: [Int] = []
+    expect(none.mapAll(positive)? == [])
+    expect([[1, 2], [3]].mapAll(row => row.mapAll(x => positive(x)?)?)? == [[1, 2], [3]])
+}
+
+test "a consumer whose function can fail gives its first error" {
+    val good = [1, 2, 3, 4]
+    val bad = [1, 2, -3, -4]
+    expect(good.fold(0, (sum, x) => sum + positive(x)?)? == 10)
+    expect(fails(() => bad.fold(0, (sum, x) => sum + positive(x)?)?) == Negative(-3))
+    expect(good.any(big)?)
+    expect([1, -1].any(x => positive(x)? == 1)?)
+    expect(fails(() => bad.any(big)?) == Negative(-3))
+    expect(!good.all(big)?)
+    expect(fails(() => bad.all(x => positive(x)? > 0)?) == Negative(-3))
+    expect(good.first(big)? == 3)
+    expect(fails(() => bad.first(big)?) == Negative(-3))
+    expect(good.count(big)? == 2)
+    expect(fails(() => bad.count(big)?) == Negative(-3))
+    expect(good.indexOf(big)? == 2)
+    expect(fails(() => bad.indexOf(big)?) == Negative(-3))
+    expect(good.sortBy(x => Descending(positive(x)?))? == [4, 3, 2, 1])
+    expect(fails(() => bad.sortBy(positive)?) == Negative(-3))
+    expect(good.groupBy(big)?[true] == Some([3, 4]))
+    expect(fails(() => bad.groupBy(big)?) == Negative(-3))
+}
+
+test "last with a test that can fail looks from the end where the range can" {
+    val bad = [-1, 2, -3]
+    expect([1, 2, 3].last(big)? == 3)
+    expect(fails(() => bad.last(big)?) == Negative(-3))
+    expect(fails(() => bad.filter(x => true).last(big)?) == Negative(-3))
+    expect(fails(() => bad.takeWhile(x => true).last(big)?) == Negative(-1))
 }
 
 type Person(name: String, age: Int)

@@ -1,0 +1,7 @@
+// A call that can fail on the right of `??` has its own error to do something about.
+def fa(): Int ! String => 1
+def fb(): Int ! String => 2
+
+def main(): Unit {
+    print(fa() ?? fb())
+}

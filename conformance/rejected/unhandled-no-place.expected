@@ -1,0 +1,11 @@
+AG0166: `fails` can fail with `Bad`, and `?.` has no place to say what to do about it; take the value out of the option first, as in `if val x = o => x.fails(...)`, and handle the error of that call
+AG0166: `bump` can fail with `Bad`, and `?&.` has no place to say what to do about it; take the value out of the option first, as in `mutable val x = o!`, then call `x&.bump(...)` and put `x` back
+AG0166: `+` can fail with `Bad`, and `+=` has no place to say what to do about it; write it out, as in `v = (v + ...)?`
+AG0166: `opIndexAssign` can fail with `Bad`, and `x[i] = v` has no place to say what to do about it; write the call out, as in `x = opIndexAssign(x, i, v)?`
+AG0166: `?` takes a call that can fail, and this only holds one; write the `?` after each call in it
+AG0166: `??` takes a call that can fail, and this only holds one; write the `??` after each call in it
+AG0166: `catch` takes a call that can fail, and this only holds one; write the `catch` after each call in it
+AG0057: Type `P?` has no member named `x`; the `?` of `f()?.x` passes on the call's error, so write `(f()?)?.x` to look inside the option it gives
+AG0053: The `?` after this call passes on its error, and what's left is `P?`, not `P`; write `(f()?)?.g()` to look inside the option too
+AG0166: `+` can fail with `Bad`, and `+=` has no place to say what to do about it; write it out, as in `v = (v + ...)!`
+AG0166: `opIndexAssign` can fail with `Bad`, and `x[i] = v` has no place to say what to do about it; write the call out, as in `x = opIndexAssign(x, i, v)!`

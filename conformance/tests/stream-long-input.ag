@@ -24,7 +24,7 @@ def readBytes(source: Pieces, count: Int): [UInt8] ! Unused {
     val at = get(source.at)
     if at == length(source.sizes) { return [] }
     set(source.at, at + 1)
-    Counter(Ref(0), source.sizes[at]).readBytes(source.sizes[at])
+    Counter(Ref(0), source.sizes[at]).readBytes(source.sizes[at])?
 }
 def readLineBytes(source: Pieces): [UInt8]? ! Unused => None
 

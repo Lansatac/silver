@@ -3,11 +3,9 @@ T, T T, U
 (T, Int) (T, U)
 [String: T] [K: T]
 (T) -> T (T) -> U
-Int ! T
 Box<Int>? Held?
 Int? Int? Mine?
 Int? Int?
-Int ! A Int ! A
 Int8 Float Float
 Int8 Real
 (Int8, Int?) (Float, Mine?)

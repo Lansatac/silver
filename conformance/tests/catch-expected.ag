@@ -1,0 +1,41 @@
+// The call's value and the arms are the parts of one shared type, and what's expected of the whole is
+// expected of the call.
+type Bad
+type Odd
+type Number = :Int | :String
+
+def make<T>(ok: Bool, x: T): T ! Bad => if ok => x else fail Bad
+def none<T>(ok: Bool): [T] ! Bad => if ok => [] else fail Bad
+def size<T>(xs: [T]): Int ! Bad => if xs == [] => fail Bad else 1
+
+def last(ok: Bool): [Int] ! Odd => none(ok) catch { _ => fail Odd }
+def passed(ok: Bool): [Int] ! Bad => none(ok)?
+def optional(ok: Bool): Int? => make(ok, 1) catch { _ => None }
+def number(ok: Bool): Number => make(ok, 1) catch { _ => "one" }
+
+def main() {
+    for ok in [true, false] {
+        val small: Int8 = make(ok, 5) catch { _ => 6 }
+        print(small)
+        val maybe: Int? = make(ok, None) catch { _ => 4 }
+        print(maybe)
+        val xs: [UInt8] = none(ok) catch { _ => [1, 2] }
+        print(xs)
+        val inferred = make(ok, 1) catch { _ => None }
+        print(inferred)
+        val pair = make(ok, (1, "a")) catch { _ => (2, "b") }
+        print(pair)
+        val f: (Int) -> Int = make(ok, n => n + 1) catch { _ => n => n * 10 }
+        print(f(5))
+        print(optional(ok))
+        print(number(ok))
+        print(last(ok) ?? [0])
+        print(passed(ok) catch { _ => [1] })
+        val wrapped = Some(make(ok, 7) catch { _ => 8 })
+        print(wrapped)
+        val each = [make(ok, 1) catch { _ => 2 }, 3]
+        print(each)
+        val leaves: Int = make(true, 9) catch { _ => panic("not reached") }
+        print(leaves)
+    }
+}

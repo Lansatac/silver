@@ -1,0 +1,41 @@
+// Function values, recursion and arrays over an error that is `Never`.
+type Bad(n: Int)
+def map<T, U, E>(xs: [T], f: (T) -> U ! E): [U] ! E { mutable val out: [U] = [];
+ for x in xs { out ~= [f(x)?] }
+ out }
+def attempts<T, E>(n: Int, f: (Int) -> T ! E): T ! E => if n == 0 => f(0)? else f(n) catch { _ => attempts(n - 1, f)? }
+def compose<A, B, C, E>(f: (A) -> B ! E, g: (B) -> C ! E): (A) -> C ! E => a => g(f(a)?)?
+def lift<T, E>(f: () -> T ! E): () -> T ! E | Bad => () => { val v = f()?; if 1 > 2 => fail Bad(1) else v }
+def even(n: Int): Bool ! Bad => if n > 5 => fail Bad(n) else n % 2 == 0
+def len<T>(xs: [T]): Int => length(xs)
+def both<A, B, E>(f: () -> A ! E, g: () -> B ! E): (A, B) ! E => (f()?, g()?)
+def twice<T, E>(work: () -> T ! E): T ! E { _ = work()?; work()? }
+def plain(): Int => 5
+def failing(): Int ! Bad => fail Bad(9)
+def rec<E>(n: Int, f: (Int) -> Int ! E): Int ! E { if n == 0 => return 0; val a = f(n)?; val b = rec(n - 1, f)?; a + b }
+def push(mutable xs: [Int], n: Int) { xs ~= [n] }
+def grown<E>(work: () -> [Int] ! E, n: Int): [Int] ! E { if n == 0 { return work()? }; mutable val y = grown(work, n - 1)?; y&.push(n); y }
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
+def main() {
+    print(map([1, 2, 3], x => x + 1)); report(() => map([1, 9], even)?); report(() => map([1, 2], even)?)
+    print(map([1, 2], n => if n == 1 => None else Some(n)))
+    print(len(map([[1], [2, 3]], xs => xs ~ [4])))
+    print(attempts(3, n => n * 2)); report(() => attempts(8, even)?)
+    val inc = compose((a: Int) => a + 1, (b: Int) => "<{b}>")
+    print(inc(4))
+    val lifted = lift(() => 5); report(() => lifted()?)
+    print(both(() => 1, () => "x")); print(both(plain, plain))
+    print(twice(() => twice(() => Some(4)))); report(() => twice(() => twice(failing)?)?)
+    val f: (() -> Int) -> Int = twice; print(f(plain))
+    val g = twice<Int, Never>; print(g(plain)); print(g)
+    print(twice(() => ()))
+    print(twice(() => [1, 2])); print(twice(() => ("a", [1])))
+    print(rec(1000, n => n))
+    // An array that a call gives, changed and given back.
+    val base = [9]
+    print(grown(() => base, 3)); print(base); report(() => grown(() => fail Bad(1), 3)?)
+}

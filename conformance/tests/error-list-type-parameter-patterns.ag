@@ -1,0 +1,67 @@
+// A pattern on a list of errors that names a type parameter finds each member by its type, whatever
+// the type argument makes of the list.
+type A
+type B(n: Int)
+type C
+type Both = :B | :C
+
+def f<E>(work: () -> Int ! E | B): String {
+    val n = work() catch {
+        B(n) => return "b {n}"
+        e => return "other {e}"
+    }
+    "ok {n}"
+}
+
+def g<E>(work: () -> Int ! E | B | C): String {
+    val n = work() catch {
+        B(n) => return "b {n}"
+        C => return "c"
+        e: E => return "other {e}"
+    }
+    "ok {n}"
+}
+
+def first<E>(work: () -> Int ! E | B): String {
+    val n = work() catch {
+        e: E => return "e {e}"
+        B(n) => return "b {n}"
+    }
+    "ok {n}"
+}
+
+def through<E>(work: () -> Int ! E | Both): String {
+    val n = work() catch {
+        B(n) => return "b {n}"
+        C => return "c"
+        e: E => return "other {e}"
+    }
+    "ok {n}"
+}
+
+def b(): Int ! A | B => fail B(3)
+def a(): Int ! A | B => fail A
+def cb(): Int ! C | B => fail B(3)
+def c(): Int ! C | B => fail C
+def abcA(): Int ! A | B | C => fail A
+def abcC(): Int ! A | B | C => fail C
+def only(): Int ! B => fail B(4)
+def ab(): Int ! A | Both => fail C
+
+def main() {
+    print(f(b))
+    print(f(a))
+    print(f(cb))
+    print(f(c))
+    print(g(abcA))
+    print(g(abcC))
+    // The list becomes one type, or has the type argument's members among its own.
+    print(f<B>(only))
+    print(g<B>(cb))
+    print(g<C>(c))
+    print(first<B>(only))
+    // The type argument is a list.
+    print(first(abcA))
+    print(first(abcC))
+    print(through(ab))
+}

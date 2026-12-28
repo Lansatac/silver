@@ -21,7 +21,7 @@ import std.string
 
 - The questions compare bytes, which for UTF-8 gives the same answer as comparing characters, and the empty string is found in every string, at both ends.
 - `stripPrefix`, `stripSuffix` and `splitOnce` return `None` when what they look for isn't there. `splitOnce` cuts at the first separator.
-- `splitWhile(text, keep)` returns the characters at the beginning that `keep` accepts, and everything after them.
+- `splitWhile(text, keep)` returns the characters at the beginning that `keep` accepts, and everything after them. When `keep` fails with an [error](../language/errors.md), so does it.
 - The `trim` functions remove Unicode white space.
 - `split` returns one more piece than there are separators, so some may be empty: `split(",a,", ",")` is `["", "a", ""]`. An empty separator gives each character as its own piece.
 - `replace` replaces every occurrence of `what`, left to right and none overlapping, and `replaceFirst` the first. An empty `what` is found between every two characters and at both ends, so `replace("ab", "", "-")` is `"-a-b-"`. [`std.regex`](regex.md) has both for a pattern.

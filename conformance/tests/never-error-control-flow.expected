@@ -1,0 +1,22 @@
+Ok(5)
+5
+[2, 1]
+15
+a9
+one
+b
+Some(5)
+3
+Ok(3)
+Error(Worse)
+4
+5
+[1]
+(1, x)
+Error(Bad(1))
+Error(Bad(1))
+Error(Worse)
+Error(Bad(1))
+0
+logged Bad(1)
+None

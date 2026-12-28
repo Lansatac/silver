@@ -66,21 +66,22 @@ def named(p: (Int?, Suit)): Int => match p {
     (None, _) => 0
 }
 
-def result(r: Int ! Oops): String => match r {
-    Ok(1 | 2) => "low"
-    Ok(_) => "ok"
-    Error(Oops(0) | Oops(1)) => "tiny"
-    Error(_) => "oops"
+def result(work: () -> Int ! Oops): String {
+    _ = work() catch {
+        Oops(0) | Oops(1) => return "tiny"
+        _ => return "oops"
+    }
+    "ok"
 }
 
-def listed(r: Int ! Oops | Odd): String => match r {
-    Ok(_) => "ok"
-    Error(Oops(_) | Odd(_)) => "an error"
+def listed(work: () -> Int ! Oops | Odd): String {
+    _ = work() catch { Oops(_) | Odd(_) => return "an error" }
+    "ok"
 }
 
-def listedByType(r: Int ! Oops | Odd): String => match r {
-    Ok(_) => "ok"
-    Error(_: Oops | _: Odd) => "an error"
+def listedByType(work: () -> Int ! Oops | Odd): String {
+    _ = work() catch { _: Oops | _: Odd => return "an error" }
+    "ok"
 }
 
 def membership(s: Shape): Bool => if s is Circle(_) | Square(_) => true else false
@@ -127,20 +128,13 @@ def main(): Unit {
     print(named((Some(4), Diamond)))
     print(named((Some(4), Club)))
     print(named((None, Club)))
-    val a: Int ! Oops = 2
-    val b: Int ! Oops = 9
-    val c: Int ! Oops = Error(Oops(1))
-    val d: Int ! Oops = Error(Oops(7))
-    print(result(a))
-    print(result(b))
-    print(result(c))
-    print(result(d))
-    val e: Int ! Oops | Odd = Error(Odd(3))
-    val f: Int ! Oops | Odd = 3
-    print(listed(e))
-    print(listed(f))
-    print(listedByType(e))
-    print(listedByType(f))
+    print(result(() => 9))
+    print(result(() => fail Oops(1)))
+    print(result(() => fail Oops(7)))
+    print(listed(() => fail Odd(3)))
+    print(listed(() => 3))
+    print(listedByType(() => fail Odd(3)))
+    print(listedByType(() => 3))
     print(membership(Circle(1.0)))
     print(membership(Triangle(1.0, 1.0)))
     print(lone(Square(1.0)))

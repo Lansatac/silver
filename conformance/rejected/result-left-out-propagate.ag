@@ -1,6 +1,6 @@
 // After a block and no result type, the result is Unit, so `?` has nowhere to pass an error.
 type Missing(name: String)
-def find(name: String): Int ! Missing => Error(Missing(name))
+def find(name: String): Int ! Missing => fail Missing(name)
 
 def main() {
     print(find("x")?)

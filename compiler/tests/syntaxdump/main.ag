@@ -27,24 +27,23 @@ def main(args: [String]): Unit ! IoError {
             continue
         }
         out ~= "=== {path}\n"
-        match readFile(path) {
-            Ok(source) => {
-                val t = parse(source)
-                val errors = errors(t)
-                if length(errors) > 0 {
-                    val e = errors[0]
-                    out ~= "error {at(e.start, e.end)} {quoted(e.message)}\n"
-                } else {
-                    out ~= dumpModule(Dump(t, numbered(t)))
-                    // A line the D parser's dump never has, so a file whose tokens don't give its text back differs.
-                    if writeBack(t) != source {
-                        out ~= "the text written back from the tree isn't the file's\n"
-                    }
-                }
-            }
-            Error(_) => {
+        val source = readFile(path) catch {
+            _ => {
                 out ~= "unreadable\n"
+                continue
             }
+        }
+        val t = parse(source)
+        val errors = errors(t)
+        if length(errors) > 0 {
+            val e = errors[0]
+            out ~= "error {at(e.start, e.end)} {quoted(e.message)}\n"
+            continue
+        }
+        out ~= dumpModule(Dump(t, numbered(t)))
+        // A line the D parser's dump never has, so a file whose tokens don't give its text back differs.
+        if writeBack(t) != source {
+            out ~= "the text written back from the tree isn't the file's\n"
         }
     }
     writeFile(args[1], out)?
@@ -147,7 +146,7 @@ private def exprSpan(d: Dump, node: NodeId): (Int, Int) {
             val (_, toEnd) = exprSpan(d, to)
             (fromStart, toEnd)
         }
-        Call | MethodCall | Index | Member | SafeMember | Assert | Propagate | With | Instantiate => {
+        Call | MethodCall | Index | Member | SafeMember | Assert | Propagate | Catch | With | Instantiate => {
             val (objectStart, _) = exprSpan(d, postfixOperand(d.t, node))
             (objectStart, end)
         }
@@ -661,6 +660,15 @@ private def exprList(d: Dump, nodes: [NodeId]): String {
 private def dumpVar(d: Dump, name: String, nameSpan: (Int, Int), value: String): String =>
     "(var {quoted(name)} {span(nameSpan)} {value} _ mutable=false)"
 
+// The arms of a Match or a Catch.
+private def dumpArms(d: Dump, node: NodeId): String {
+    mutable val arms: [String] = []
+    for arm in matchArms(d.t, node) {
+        arms ~= ["(arm {span(extent(d, arm))} {dumpPattern(d, armPattern(d.t, arm), false)} {dumpExpr(d, armBody(d.t, arm))})"]
+    }
+    list(arms)
+}
+
 private def dumpExpr(d: Dump, node: NodeId): String {
     val where = span(exprSpan(d, node))
     val main = mainToken(d.t, node)
@@ -728,11 +736,8 @@ private def dumpExpr(d: Dump, node: NodeId): String {
             val args = callArguments(d.t, node)
             val anyMutable = argumentMarks(d, args) != "[]"
             if length(args) == 1 && !anyMutable && kind(d.t, callee) == Identifier {
-                match text(d, mainToken(d.t, callee)) {
-                    "Some" => return "(some{where} {dumpExpr(d, args[0])})"
-                    "Ok" => return "(ok{where} {dumpExpr(d, args[0])})"
-                    "Error" => return "(error{where} {dumpExpr(d, args[0])})"
-                    _ => {}
+                if text(d, mainToken(d.t, callee)) == "Some" {
+                    return "(some{where} {dumpExpr(d, args[0])})"
                 }
             }
             "(call{where} {dumpExpr(d, callCallee(d.t, node))} {exprList(d, args)} {argumentMarks(d, args)})"
@@ -761,7 +766,7 @@ private def dumpExpr(d: Dump, node: NodeId): String {
             "(with{where} {dumpExpr(d, withObject(d.t, node))} {list(updates)})"
         }
         Return => if returnValue(d.t, node) == noNode => "(return{where} (unitlit{where}))" else "(return{where} {dumpExpr(d, returnValue(d.t, node))})"
-        Fail => "(return{where} (error{where} {dumpExpr(d, failValue(d.t, node))}))"
+        Fail => "(fail{where} {dumpExpr(d, failValue(d.t, node))})"
         Break => "(break{where})"
         Continue => "(continue{where})"
         Block => dumpBlock(d, node, [])
@@ -781,13 +786,8 @@ private def dumpExpr(d: Dump, node: NodeId): String {
             val returnType = if lambdaResult(d.t, node) == noNode => "_" else dumpType(d, lambdaResult(d.t, node))
             "(lambda{where} {paramList(d, lambdaParams(d.t, node))} {returnType} {dumpBody(d, lambdaParams(d.t, node), lambdaBody(d.t, node))} _ block=false)"
         }
-        Match => {
-            mutable val arms: [String] = []
-            for arm in matchArms(d.t, node) {
-                arms ~= ["(arm {span(extent(d, arm))} {dumpPattern(d, armPattern(d.t, arm), false)} {dumpExpr(d, armBody(d.t, arm))})"]
-            }
-            "(match{where} {dumpExpr(d, matchSubject(d.t, node))} {list(arms)})"
-        }
+        Match => "(match{where} {dumpExpr(d, matchSubject(d.t, node))} {dumpArms(d, node)})"
+        Catch => "(catch{where} {dumpExpr(d, postfixOperand(d.t, node))} {dumpArms(d, node)})"
         For => {
             val binding = forPattern(d.t, node)
             if kind(d.t, binding) == TuplePattern {
@@ -872,16 +872,11 @@ private def dumpConstructor(d: Dump, node: NodeId): String {
     if single == "None" && length(arguments) == 0 {
         return "(nonepat)"
     }
-    val wraps = single == "Some" || single == "Ok" || single == "Error"
-    if wraps && length(arguments) == 0 {
+    if single == "Some" && length(arguments) == 0 {
         arguments = ["(pat{pathSpan} (var \"_\" {pathSpan} _ _ mutable=false))"]
     }
-    if wraps && length(arguments) == 1 {
-        return match single {
-            "Some" => "(somepat {arguments[0]})"
-            "Ok" => "(okpat {arguments[0]})"
-            _ => "(errorpat {arguments[0]})"
-        }
+    if single == "Some" && length(arguments) == 1 {
+        return "(somepat {arguments[0]})"
     }
     "(ctor (named{pathSpan} {strings(path)} []) {list(arguments)})"
 }

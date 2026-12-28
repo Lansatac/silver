@@ -4,6 +4,11 @@ import lang.file
 
 def wide(error: IoError): IoError => error
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit {
     print(NotUtf8)
     print(NotFound("a.txt"))
@@ -17,17 +22,14 @@ def main(): Unit {
     print(wide(WriteFailed("b.txt", "why")))
     print(wide(InputFailed("why")))
 
-    val narrow = readFile("gone.txt")
-    print(narrow)
-    match narrow {
-        Error(error) => {
-            print(String(error))
-            print("hole: {error}")
-            print([error])
-            print(Some(error))
-        }
-        Ok(_) => print("read")
-    }
+    report(() => readFile("gone.txt")?)
+    _ = readFile("gone.txt") catch { error => {
+        print(String(error))
+        print("hole: {error}")
+        print([error])
+        print(Some(error))
+        ""
+    } }
     print(String(wide(WriteFailed("c.txt", "why"))))
     print("{InputFailed("why")}!")
 }

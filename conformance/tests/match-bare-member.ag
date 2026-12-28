@@ -1,5 +1,5 @@
 // A member's name alone matches any value of that member, as the member with `_` for each field
-// does, or `_: Type` for a referenced member; `Some`, `Ok` and `Error` do the same.
+// does, or `_: Type` for a referenced member; `Some` does the same.
 type Shape = Circle(radius: Int) | Square(side: Int, tag: String) | Nothing
 type Dot
 type Held = :Int | :String | :Dot
@@ -30,12 +30,6 @@ def options(x: Shape?): String => match x {
     Some(Circle) => "some circle"
     Some => "some other"
     None => "none"
-}
-
-def results(r: Shape ! String): String => match r {
-    Ok(Circle) => "ok circle"
-    Ok => "ok other"
-    Error => "error"
 }
 
 def tuples(a: Shape, b: Held): String => match (a, b) {
@@ -78,10 +72,6 @@ def main(): Unit {
     print(options(Circle(2)))
     print(options(Nothing))
     print(options(None))
-    val ok: Shape ! String = Square(1, "t")
-    print(results(Circle(2)))
-    print(results(ok))
-    print(results(Error("bad")))
     print(tuples(Circle(1), 4))
     print(tuples(Circle(1), "s"))
     print(tuples(Nothing, "s"))

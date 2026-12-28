@@ -21,7 +21,7 @@ type NodeKind = NoNode
     // What the parser passed over after a syntax error, from the first token of the declaration,
     // statement, match arm or interface function that failed, or the token found where a separator
     // should be, to where it took up again; that token is its main token, and it has no children.
-    // A File, Block, Match or Interface holds it in place of what failed.
+    // A File, Block, Match, Catch or Interface holds it in place of what failed.
     | Malformed
     // `module`; QualifiedName.
     | ModuleHeader
@@ -175,6 +175,8 @@ type NodeKind = NoNode
     | Lambda
     // `match`; the subject, an Arm each.
     | Match
+    // `catch`; what it comes after, an Arm each.
+    | Catch
     // `=>`; the pattern, the body.
     | Arm
     // `for`; a BindingPattern or TuplePattern, what it goes over, the body.
@@ -455,7 +457,7 @@ def indexIndex(t: Tree, node: NodeId): NodeId => child(t, node, 1)
 // Of a Member or SafeMember.
 def memberObject(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-// What a Call, MethodCall, Index, Member, SafeMember, Assert, Propagate, With or Instantiate comes
+// What a Call, MethodCall, Index, Member, SafeMember, Assert, Propagate, Catch, With or Instantiate comes
 // after, its first child.
 def postfixOperand(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
@@ -481,7 +483,7 @@ def lambdaBody(t: Tree, node: NodeId): NodeId => child(t, node, 2)
 
 def matchSubject(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
-// A Match's Arms, with a Malformed for each that didn't parse.
+// Of a Match or a Catch: its Arms, with a Malformed for each that didn't parse.
 def matchArms(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 1)
 
 def armPattern(t: Tree, node: NodeId): NodeId => child(t, node, 0)

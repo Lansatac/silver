@@ -8,9 +8,4 @@ Game(Some([1, 2, 3]), Some(Counter(6)), g)
 Game(None, None, e)
 16
 -1
-Ok(100)
-Error(no)
-Ok(200)
-Error(bad)
-Error(bad)
 Some([1, 2, 0, 1, 2])

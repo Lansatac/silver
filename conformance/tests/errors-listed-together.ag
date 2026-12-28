@@ -4,45 +4,33 @@ type Odd(n: Int)
 type Parse = :Odd | :Blank
 type Blank
 
-def count(ok: Bool): Int ! Oops => if ok => 8 else Error(Oops(1))
-def half(x: Int): Int ! Odd => if x % 2 == 0 => x / 2 else Error(Odd(x))
-def parsed(ok: Bool): Int ! Parse => if ok => 6 else Error(Blank)
+def count(ok: Bool): Int ! Oops => if ok => 8 else fail Oops(1)
+def half(x: Int): Int ! Odd => if x % 2 == 0 => x / 2 else fail Odd(x)
+def parsed(ok: Bool): Int ! Parse => if ok => 6 else fail Blank
 
-def report(r: Int ! Oops | Odd): Unit => print("listed {r}")
-def report(s: String): Unit => print(s)
+def report(work: () -> Int ! Oops | Odd) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main(): Unit {
-    // Through `?.`.
-    val n = count(true)?.half()
-    print(n)
-    print(count(false)?.half())
-    print(count(true)?.half()?.half()?.half())
-    print(count(true)?.half()!)
-    print(count(false)?.half() ?? 0)
-    if val m = count(true)?.half() {
-        print(m)
-    }
-    val expected: Int ! Oops | Odd = 4
-    print(count(true)?.half() == expected)
-    report(count(true)?.half())
-
     // A lambda's `?`s.
     val both = (ok: Bool) => half(count(ok)?)?
-    print(both(true))
-    print(both(false))
+    report(() => both(true)?)
+    report(() => both(false)?)
 
     // Branches.
-    val chosen = if n == expected => count(false) else half(3)
-    print(chosen)
-    val failed = if n == expected => Error(Oops(2)) else half(5)
-    print(failed)
+    val chosen = (first: Bool) => if first => count(false)? else half(3)?
+    report(() => chosen(true)?)
+    report(() => chosen(false)?)
+    val failed = (first: Bool) => if first => fail Oops(2) else half(5)?
+    report(() => failed(true)?)
 
     // A sum takes in its own member rather than being listed beside it.
-    val absorbed = parsed(true)?.half()
-    print(absorbed)
-    match parsed(false)?.half() {
-        Ok(value) => print(value)
-        Error(Odd(k)) => print("odd {k}")
-        Error(Blank) => print("blank")
+    val absorbed = (ok: Bool) => half(parsed(ok)?)?
+    print(absorbed(true)!)
+    _ = absorbed(false) catch {
+        Odd(k) => { print("odd {k}"); 0 }
+        Blank => { print("blank"); 0 }
     }
 }

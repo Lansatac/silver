@@ -7,6 +7,7 @@ import silver.sema.resolve : Resolution, SymbolId;
 import silver.sema.table : SideTable;
 import silver.sema.type;
 import silver.sema.table : SideTable;
+import std.algorithm : all, any, filter;
 
 package struct Typing
 {
@@ -57,7 +58,9 @@ package struct Typing
     /// The calls `x&.f(args)` that mean `x = f(x, args)`, since `f` doesn't change its first
     /// argument, by the call, with the type of `x`.
     SideTable!(Id!Expr, Type) fallbacks;
-    /// For each `a?.f(...)`, by the call, what the call gives on `a`'s value.
+    /// What each call that can fail returns, a `T ! E`, where something is done about its error.
+    SideTable!(Id!Expr, Type) failing;
+    /// For each `a?.f(...)` with `a` an option, by the call, what the call gives on `a`'s value.
     SideTable!(Id!Expr, SafeCall) safeCalls;
     /// For a `for` over something other than an array or `a..b`, the functions it calls, by the `for`.
     SideTable!(Id!Expr, LoopFunctions) loops;
@@ -182,7 +185,7 @@ struct LoopFunctions
 }
 
 /// `a?.f(...)`, which calls `f` on `a`'s value. `called` is the call's type there, before it's
-/// made an option or error union again. `promotion` is what `a`'s value is promoted to as the
+/// made an option again. `promotion` is what `a`'s value is promoted to as the
 /// receiver, or `Type.init`; it's kept here rather than as `a`'s, since `a` itself isn't promoted.
 struct SafeCall
 {
@@ -257,9 +260,26 @@ package BoundSlot[] boundSlots(const Resolution resolution, const ref Typing typ
     return slots;
 }
 
+/// Whether `Never` meets each bound of `param`, by a conformance of its own. One for every type that
+/// meets a bound doesn't count, or nearly every bound would be met.
+package bool neverMeetsBounds(const ref Typing typing, const TypeTable types, Id!TypeParam param)
+{
+    return typing.bounds.get(param, null).filter!(b => b.valid)
+        .all!(b => typing.conformances.get(b.decl, null).any!(e => e.self == types.never));
+}
+
+/// Whether a conformance for `pattern` is for the type it is with `s` for its type parameters, where
+/// one of them is an error that's a `Never` there: `conform<T, E> (T ! E): Show when E: Show` isn't
+/// for an `Int`, unless a `Never` is a `Show`.
+package bool coversWithNever(const ref Typing typing, const TypeTable types, Type pattern, const Substitution s)
+{
+    return s.byKeyValue.all!(p => p.value != types.never || !types.isErrorParameter(pattern, p.key)
+        || neverMeetsBounds(typing, types, p.key));
+}
+
 /// The parts of `e` that run every time it does, before it uses their values, in the order they
-/// run: the parts of a form that builds a value of them (an array, dictionary, tuple, range, `Some`,
-/// `Ok` and `Error`) and of an interpolated string; the callee that's a value, the receiver and the
+/// run: the parts of a form that builds a value of them (an array, dictionary, tuple, range and `Some`)
+/// and of an interpolated string; the callee that's a value, the receiver and the
 /// arguments of a call or an operator, but not a `mutable` argument, which is a place, nor the right
 /// of `&&`, `||` and `??` or the arguments of `x?.f(y)`, which run only when the left says to; the
 /// object of a field read, also with `?.`, the operand of `!` and `?`, an index's object and index
@@ -308,7 +328,6 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
     const(Expr)[] given(const CallExpr call) => call.args.length.iota.filter!(i => !call.isMarked(i)).map!(i => call.args[i]).array;
     return e.kind.match!(
         (const SomeExpr some) => [*some.value],
-        (const OkExpr ok) => [*ok.value],
         (const ArrayLiteral literal) => literal.elements,
         (const TupleLiteral literal) => literal.elements,
         (const MapLiteral literal) {
@@ -317,7 +336,6 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
             return entries;
         },
         (const RangeExpr range) => bounds(range),
-        (const ErrorExpr error) => [*error.value],
         (const InterpolatedString interpolated) => interpolated.parts,
         (const MemberAccess member) => (e.id in resolution.resolutions) !is null || (e.id in resolution.overloads) !is null
             || (member.object.id in resolution.modulePaths) !is null ? null : [*member.object],
@@ -330,6 +348,7 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
         (const WhileExpr while_) => while_.condition !is null ? [*while_.condition] : [while_.binding.value],
         (const ForExpr for_) => valueOrBounds(for_.binding.value),
         (const MatchExpr match_) => [*match_.subject],
+        (const CatchExpr catch_) => [catch_.call],
         (const IsExpr test) => [*test.value],
         (const UnaryExpr unary) => [*unary.operand],
         (const BinaryExpr binary) => binary.op == BinaryOp.And || binary.op == BinaryOp.Or || binary.op == BinaryOp.Coalesce

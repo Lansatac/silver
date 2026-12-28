@@ -559,10 +559,8 @@ import std.string
 // What a search finds: each match's text before, of and after, in `spans`, and when `groups` isn't
 // empty, every group's text. With `first`, only the first match is looked at.
 def found(pattern: String, haystack: String, spans: [[String]], groups: [[String?]], first: Bool): Bool {
-    match regex(pattern) {
-        Ok(re) => compare(re, haystack, spans, groups, first)
-        Error(_) => false
-    }
+    val re = regex(pattern) ?? return false
+    compare(re, haystack, spans, groups, first)
 }
 
 def compare(re: Regex, haystack: String, spans: [[String]], groups: [[String?]], first: Bool): Bool {
@@ -582,8 +580,8 @@ def compare(re: Regex, haystack: String, spans: [[String]], groups: [[String?]],
     true
 }
 
-def refuses(pattern: String): Bool => match regex(pattern) {
-    Ok(_) => false
-    Error(_) => true
+def refuses(pattern: String): Bool {
+    _ = regex(pattern) ?? return true
+    false
 }
 SILVER";

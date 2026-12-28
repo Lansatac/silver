@@ -1,1 +1,3 @@
-AG0035: A top-level constant can't be `Int ! String`; it can be a Bool, a number, a String, Unit, or a product, sum, tuple or option of those
+AG0165: `Int ! String` is only written as what a function returns, since no value is one: write `Int` here, and do something about the error where the call that can fail is made
+AG0059: A top-level constant can't call a function, only a type's constructor
+AG0059: A top-level constant can only be built from literals, operators, constructors and other constants

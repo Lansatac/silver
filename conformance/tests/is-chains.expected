@@ -39,8 +39,6 @@ job 1
 job 2
 second loop 2
 3 2.25
-error NotFound
-ok 4
 between 5
 6
 inner 10

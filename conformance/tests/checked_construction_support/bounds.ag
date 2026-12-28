@@ -6,4 +6,4 @@ type OutOfRange(value: Int)
 
 type Percent(value: Int)
 
-def percent(value: Int): Percent ! OutOfRange => if inRange(value) => Percent(value) else Error(OutOfRange(value))
+def percent(value: Int): Percent ! OutOfRange => if inRange(value) => Percent(value) else fail OutOfRange(value)

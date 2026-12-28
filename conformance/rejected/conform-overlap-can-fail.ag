@@ -1,0 +1,8 @@
+// Without a bound on the error, a conformance for functions that can fail is for those that can't too.
+interface Tag { def tag(x: Self): String }
+def tag<T, E>(f: () -> T ! E): String => "can fail"
+def tag(f: () -> Int): String => "can't"
+conform<T, E> (() -> T ! E): Tag
+conform (() -> Int): Tag
+
+def main(): Unit {}

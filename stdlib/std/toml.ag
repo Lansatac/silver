@@ -86,9 +86,8 @@ def asTable(value: Toml?): [String: Toml]? => match value {
 // integer must fit an Int.
 def parse(text: String): [String: Toml] ! TomlError {
     val data = bytes(text)
-    match parseDocument(text, data) {
-        Ok(table) => table
-        Error(Failure(message, at)) => fail errorAt(data, at, message)
+    parseDocument(text, data) catch {
+        Failure(message, at) => fail errorAt(data, at, message)
     }
 }
 
@@ -138,11 +137,8 @@ private def parseDocument(text: String, data: [UInt8]): [String: Toml] ! Failure
         } else if at < length(data) && data[at] != 35 && data[at] != 10 && data[at] != 13 {
             val key = parseKey(text, data, &at)?
             val value = parseAssigned(text, data, &at, 0)?
-            match put(root, current ~ key.names, 0, length(current), SetValue(value)) {
-                Ok(table) => {
-                    root = table
-                }
-                Error(Clash(message, index)) => fail Failure(message, key.starts[index - length(current)])
+            root = put(root, current ~ key.names, 0, length(current), SetValue(value)) catch {
+                Clash(message, index) => fail Failure(message, key.starts[index - length(current)])
             }
         }
         endLine(text, data, &at)?
@@ -161,11 +157,8 @@ private def parseHeader(text: String, data: [UInt8], mutable at: Int, mutable ro
         fail Failure("expected {close} to end the table header", at)
     }
     at += if array => 2 else 1
-    match put(root, key.names, 0, length(key.names), if array => AddTable else OpenTable) {
-        Ok(table) => {
-            root = table
-        }
-        Error(Clash(message, index)) => fail Failure(message, key.starts[index])
+    root = put(root, key.names, 0, length(key.names), if array => AddTable else OpenTable) catch {
+        Clash(message, index) => fail Failure(message, key.starts[index])
     }
     key.names
 }
@@ -563,11 +556,8 @@ private def parseInlineTable(text: String, data: [UInt8], mutable at: Int, depth
         }
         val key = parseKey(text, data, &at)?
         val value = parseAssigned(text, data, &at, depth)?
-        match put(table, key.names, 0, 0, SetValue(value)) {
-            Ok(t) => {
-                table = t
-            }
-            Error(Clash(message, index)) => fail Failure(message, key.starts[index])
+        table = put(table, key.names, 0, 0, SetValue(value)) catch {
+            Clash(message, index) => fail Failure(message, key.starts[index])
         }
         skipBlank(data, &at)?
         if at == length(data) {

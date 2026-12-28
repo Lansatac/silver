@@ -27,7 +27,7 @@ type Glyph(at: Point, outline: Shape, next: Int?, pair: (String, Bool)) =
 // A value can read a shared field of an earlier or later member of its own sum.
 type Level(n: Int) = Low(Mid.n - 1) | Mid(2) | High(Mid.n * 2)
 type Failure = Failed
-def level(ok: Bool): Level ! Failure => if ok => High else Error(Failed)
+def level(ok: Bool): Level ! Failure => if ok => High else fail Failed
 
 type Asteroid(mass: Float, radius: Float, composition: String)
 val ceres: Asteroid = Asteroid(9.4e20, 4.7e5, "rock")
@@ -46,6 +46,11 @@ def density(p: Planet): Float => p.mass / volume(p.radius)
 def pick(): Earth {
     print("picking")
     Earth
+}
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
 }
 
 def main(): Unit {
@@ -90,8 +95,8 @@ def main(): Unit {
     print(g.pair)
     print(Low.n)
     print(High.n)
-    print(level(true)?.n)
-    print(level(false)?.n)
+    report(() => (level(true)?).n)
+    report(() => (level(false)?).n)
     mutable val total = 0
     for l in [Low, Mid, High] { total += l.n }
     print("{total} from {Mid.n}")

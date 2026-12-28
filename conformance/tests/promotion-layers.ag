@@ -1,14 +1,20 @@
 // A value promotes through every option and error-union layer of its expected type.
 type Oops(code: Int)
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def wrapped(): (Int?)? => 2
+
+def optional(): Int? ! Oops => 1
+def nested(): (Int?)? ! Oops => 3
 
 def main(): Unit {
     val a: (Int?)? = 1
-    val b: Int? ! Oops = 1
-    val c: (Int?)? ! Oops = 3
     print(a)
-    print(b)
+    report(() => optional()?)
     print(wrapped())
-    print(c)
+    report(() => nested()?)
 }

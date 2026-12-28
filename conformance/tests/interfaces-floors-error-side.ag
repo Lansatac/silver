@@ -1,36 +1,36 @@
 // The errors after an interface name are written out, so what a body gives for them is checked
-// as in any function returning an error union: a literal adapts, and a sum's member fits.
+// as in any function that can fail: a literal adapts, and a sum's member fits.
 
 import range_support
 import interfaces_support.floors
 
 type Parse = Empty | BadDigit(at: Int)
 
-def ratio(xs: [Int]): Range<Int> ! Float => if length(xs) == 0 => Error(1) else xs
+def ratio(xs: [Int]): Range<Int> ! Float => if length(xs) == 0 => fail 1 else xs
 
 def parsed(xs: [Int]): Range<Int> ! Parse {
-    if length(xs) == 0 { return Error(Empty) }
+    if length(xs) == 0 { fail Empty }
     if xs[0] < 0 {
-        Error(BadDigit(0))
+        fail BadDigit(0)
     } else {
-        Ok(xs.map(x => x * 10))
+        xs.map(x => x * 10)
     }
 }
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit {
-    match ratio([]) {
-        Ok(items) => print(items)
-        Error(part) => print(part / 2)
-    }
-    print(ratio([1]))
-    print(parsed([]))
-    print(parsed([-1]))
+    _ = ratio([]) catch { part => { print(part / 2); [0] } }
+    report(() => ratio([1])?)
+    report(() => parsed([])?)
+    report(() => parsed([-1])?)
     val tens = parsed([2])!
     print(tens.array())
 
-    val counted = (xs: [Int]): Range<Int> ! UInt8 => if length(xs) > 1 => Error(200) else Ok(xs)
-    print(counted([1, 2]))
-    print(counted([3]))
-    val held: [Int] ! Parse = if length(tens.array()) == 0 => Error(BadDigit(7)) else Ok([4])
-    print(held)
+    val counted = (xs: [Int]): Range<Int> ! UInt8 => if length(xs) > 1 => fail 200 else xs
+    report(() => counted([1, 2])?)
+    report(() => counted([3])?)
 }

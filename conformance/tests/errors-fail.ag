@@ -39,44 +39,42 @@ def firstNegative(xs: [Int]): Unit ! Int {
     }
 }
 
-def described(n: Int): String ! String => match n {
-    0 => Ok("zero")
-    _ => fail "not zero: {n}"
-}
-
 // A failure writes back a mutable argument, being a return.
 def bump(mutable count: Int): Unit ! Overflow {
     count += 1
     if count > 1 { fail Overflow }
 }
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit {
-    print(number("21"))
-    print(number("x"))
-    print(half(-1))
-    print(half(9))
-    print(checked(8))
-    print(checked(101))
-    print(checked(-1))
-    print(throughSum(-1))
-    print(firstNegative([1, -2, 3]))
-    print(firstNegative([1, 2]))
-    print(described(0))
-    print(described(4))
+    report(() => number("21")?)
+    report(() => number("x")?)
+    report(() => half(-1)?)
+    report(() => half(9)?)
+    report(() => checked(8)?)
+    report(() => checked(101)?)
+    report(() => checked(-1)?)
+    report(() => throughSum(-1)?)
+    report(() => firstNegative([1, -2, 3])?)
+    report(() => firstNegative([1, 2])?)
 
     val inferred = (n: Int) => if n < 0 => fail Negative else n
-    print(inferred(-3))
-    print(inferred(3))
+    report(() => inferred(-3)?)
+    report(() => inferred(3)?)
     val written = (n: Int): Int ! Negative => {
         if n < 0 { fail Negative }
         n
     }
-    print(written(-3))
+    report(() => written(-3)?)
     val replaced = (n: Int) => half(n) ?? fail Overflow
-    print(replaced(-2))
-    print(replaced(8))
+    report(() => replaced(-2)?)
+    report(() => replaced(8)?)
 
     mutable val count = 1
-    print(bump(&count))
+    bump(&count) catch { e => print("Error({e})") }
     print(count)
 }

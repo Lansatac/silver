@@ -122,8 +122,17 @@ conform<R, T> R: Iterable<R> when R: Range<T>   // every range is an `Iterable` 
 
 ### One conformance for a type and an interface
 
-Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as possibly met, so a conformance under a bound overlaps one that would apply if the bound were met.
+Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as met, so those two overlap whether or not an `Int` is a `Json`. Two kinds of conformance would then be for more than they are, so their bounds are looked at: one for every type that meets a bound is for a type that [could meet it](#every-type-that-meets-a-bound), and one for functions that can fail is for one that can't as below.
 
+- A `() -> Int` is a [`() -> Int ! Never`](errors.md#never-as-an-error), so a conformance for every `() -> T ! E` is for the functions that can't fail too, unless `E` has a bound that `Never` doesn't meet. `Never` meets one only through a conformance of its own, `conform Never: Show`: one for every type, as `conform<T> T: Show`, doesn't count, here or where a call or an `if type` looks for a conformance.
+
+  ```silver
+  conform (() -> Int): Tag
+  conform<T, E> (() -> T ! E): Tag                  // error: both are for () -> Int
+  conform<T, E> (() -> T ! E): Tag when E: Show     // fine, while nothing conforms Never to Show
+  ```
+
+- A `T ! E` alone [isn't a value's type](errors.md#functions-that-can-fail), so nothing conforms it to an interface.
 - A parameter of the interface that's only in a result is part of the conformance, so an array is a `Range` of one element type: `conform<T> [T]: Range<T>` and `conform [Int]: Range<String>` are two for one type and interface.
 - A parameter in an argument is part of what the conformance is for. With `interface Add<Rhs> { def add(a: Self, b: Rhs): Self }`, a `Vec` can be an `Add<Vec>` and an `Add<Float>`, each declared.
 
@@ -336,7 +345,7 @@ def bad(xs: [Int]): Range<Int> => length(xs)    // error in bad: an Int isn't a 
   ```
 
   The type around it is the body's too, after the promotion any result gets: a body that gives an `[Int]` fits `Range<Int>?`, and one that gives an `[Int]` doesn't fit `(Int, Range<Int>)`.
-- It can be the success side of an error union that's the whole result type, with `&` binding tighter than `!`. The errors are written as usual, and the body is any function's that returns an error union: `?` passes on an error the list includes, `Error(e)` returns one, `Ok(x)` returns a value, and branches can give different errors of the list. What goes to the errors is checked against them as written, so a literal adapts: `Error(1)` is a `Float` in a function returning `Range<Int> ! Float`.
+- It can be what a function that can fail gives when it works, with `&` binding tighter than `!`. The errors are written as usual, and the body is any such function's: `?` passes on an error the list includes, `fail e` fails with one, and branches can fail with different errors of the list. An error is checked against them as written, so a literal adapts: `fail 1` fails with a `Float` in a function returning `Range<Int> ! Float`.
 
   ```silver
   def lines(path: String): Range<String> ! IoError {
@@ -347,9 +356,9 @@ def bad(xs: [Int]): Range<Int> => length(xs)    // error in bad: an Int isn't a 
   def checked(xs: [Int]): Range<Int> & Indexed<Int> ! Empty | TooLong => ...
   ```
 
-  Something the body returns has to be a value, since that's what says what the type is: a body that only returns `Error(e)` writes its result type out.
+  Something the body returns has to be a value, since that's what says what the type is: a function that only fails writes its result type out.
 
-  An interface name can't be one of the errors, or sit in an error union inside the result, as in `(Int, Range<Int> ! E)`.
+  An interface name can't be one of the errors.
 - It can't sit inside a function type. A function returning a function names the type: `<R: Range<Int>>(make: () -> R)`.
 - A public function can't return a [private type](modules.md#visibility) this way, any more than it can name one in its signature. The error is at the result type, and says what the body returns:
 
@@ -402,7 +411,6 @@ Declared conformance is built as described above, except what needs packages and
 - Every module of the program sees every conformance, whatever its package uses, two that overlap are an error across the whole program, and an instance is one for its types wherever it's asked from. A conformance in a module the program doesn't load isn't seen.
 - A conformance's functions are found as a call where it's declared would find them. Where that chooses among functions of one name, one whose own bounds fail is passed over, unlike at a call, and so is one for an overloaded function used as a value.
 - The error for two conformances that overlap names the earlier one by its type and module, not where it's written.
-- Beside an interface name in a result type, a literal has its default type, since nothing but the interface is there to say otherwise. `def f(xs: [Int]): (Float, Range<Int>) => (1, xs)` is a mismatch; `(1.0, xs)` and `[1.0, 2.0]` are how to write them, and the error says so. The errors of an error union aren't beside it in this sense: they're written out, and a literal in an `Error` adapts to them.
-- `Ok(None)` and `Ok([])` under an interface name are errors even where another branch says what the type is, since the `Ok` has to have a type of its own.
+- Beside an interface name in a result type, a literal has its default type, since nothing but the interface is there to say otherwise. `def f(xs: [Int]): (Float, Range<Int>) => (1, xs)` is a mismatch; `(1.0, xs)` and `[1.0, 2.0]` are how to write them, and the error says so. A function's errors aren't beside it in this sense: they're written out, and a literal after `fail` adapts to them.
 - A private alias for a public type doesn't count as private in what a public function returns through an interface name, since the result's type is the type the alias names.
 - When two functions need each other's result, the error is at the result type of the one reached first, or at its name when its result type is left out, and doesn't name the other.

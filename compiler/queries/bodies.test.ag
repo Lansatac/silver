@@ -396,7 +396,7 @@ test "None, [] and [:] take the type expected, and ask for one where nothing's e
 }
 
 // The examples of `docs/language/types.md`, "A shared type", that need no generic call, option form or
-// error union.
+// call that can fail.
 val shared: String = r"""
     module a
     type W = :Int | :String
@@ -769,7 +769,7 @@ test "if val and while val need an option" {
         module a
         type Oops
         def f1(m: Int?): Int { if val x = m => x else 0 }
-        def f2(m: Int ! Oops): Int { if val x = m => x else 0 }
+        def f2(m: () -> Int ! Oops): Int { if val x = m() => x else 0 }
         def f3(n: Int): Unit { if val x = n { _ = x } }
         def f4(s: String): Unit { while val x = (s) { _ = x } }
         """)
@@ -817,9 +817,9 @@ test "x! and x? need an option, and x? a function that returns one" {
         def g8(): Unit { val x = None! }
         def g9(): Int => None?
         """)
-    expect(found == ["14: `!` needs an option or an error union, got `Int`", "15: `?` needs an option or an error union, got `Int`",
+    expect(found == ["14: `!` needs an option or a call that can fail, got `Int`", "15: `?` needs an option or a call that can fail, got `Int`",
         "16: `?` returns `None` when there's no value, but this function returns `Int`; it could return `Int?`",
-        "17: `?` would return `None`, but this function returns `Int ! Oops`, so it needs a reason; write `?? \{ return Error(...) }`",
+        "17: `?` would return `None`, but this function returns `Int ! Oops`, so it needs a reason; write `?? fail ...`",
         "18: `?` returns `None` when there's no value, but this function returns `Unit`; it could return `Unit?`",
         "20: `?` returns `None` when there's no value, but this function returns `Int`; it could return `Int?`",
         "23: Type `Int` is not assignable to type `String`",
@@ -883,8 +883,8 @@ test "?. is reported on a value that isn't an option, for a name it doesn't have
         def g9(m: Int?): Int? => m?.twice2("a")
         def h1(m: Int?): Int => m.nope
         """)
-    expect(found == ["23: `?.` needs an option or an error union, got `Outer`; a field of any other value is read with `.`",
-        "24: `?.` needs an option or an error union, got `Int`; a function is called on any other value with `.`",
+    expect(found == ["23: `?.` needs an option or a call that can fail, got `Outer`; a field or function of any other value is reached with `.`",
+        "24: `?.` needs an option or a call that can fail, got `Int`; a field or function of any other value is reached with `.`",
         "25: Type `Outer?` has no member named `nope`", "26: Type `Int?` has no member named `nope`", "27: Type `(Outer?)?` has no member named `plain`",
         "28: This value of type `Int?` is unused; bind it with `val`, or drop it with `_ = ...`",
         "29: This value of type `Unit?` is unused; bind it with `val`, or drop it with `_ = ...`", "30: Type `Int?` is not assignable to type `Int`",
@@ -1138,6 +1138,15 @@ test "each arm of an if or match whose value lands where Unit is expected is hel
         "{db&.problems(file)}")
 }
 
+test "the arms of a catch are checked, and what comes before it has to be a call that can fail" {
+    mutable val db = newDatabase()
+    val file = db&.add("a", "module a\ntype Bad\ndef one(): Int => 1\ndef some(): Int? => 1\ndef may(): Int ! Bad => 1\n" ~
+        "def f(): Int => one() catch \{ _ => 2 }\ndef g(): Int => some() catch \{ _ => 2 }\n" ~
+        "def h(): Int => may() catch \{ e => nope }\ndef i(): Int => may() catch \{ e => one() }\n" ~
+        "def j(): Unit \{\n    may() catch \{ _ => one() }\n}\n")
+    expect(db&.problems(file) == ["AG0056 6:17", "AG0056 7:17", "AG0020 8:36", "AG0066 11:24"], "{db&.problems(file)}")
+}
+
 test "a qualified name that its module doesn't have is reported" {
     mutable val db = newDatabase()
     _ = db&.add("a", "module a\nval x: Int = 1\n")
@@ -1257,7 +1266,7 @@ test "parts whose shared type a later layer's expected type could give aren't re
         def parse(s: String): J ! String => parse(s)
         def a1(): Bool => id(big()) == 12157665459056928801
         def a2(): [UInt64]? => Some([18446744073709551615])
-        def a3(): Bool => parse("x") == Ok([[1, 2], "a,b", []])
+        def a3(): Bool => parse("x")! == [[1, 2], "a,b", []]
         def a4(n: Int): [W]? => Some([n, "s"])
         def a5(n: Int): [W] => id([n, "s"])
         def a6(c: Bool, n: Int): W? => Some(if c => n else "s")

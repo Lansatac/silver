@@ -14,8 +14,8 @@
 // reruns the bodies that use what it declares.
 //
 // What this layer doesn't type yet (calls of generic or overloaded functions, method calls but one
-// through `?.` of the only function of its name, operator functions, `Ok`, `Error`, `??`, `!`, `?` and
-// `?.` on an error union, `~`, patterns, lambdas without written types) has the
+// through `?.` of the only function of its name, operator functions, `??`, `!`, `?`,
+// `catch` and `?.` on a call that can fail, `~`, patterns, lambdas without written types) has the
 // unknown type, which fits everything and is never reported again, so a later layer's error is never
 // reported as another here. What such a call or form is given is checked against the unknown type,
 // which asks nothing of it: `None` and `[]` there are left for that layer to type.
@@ -496,7 +496,7 @@ private def beginsWith(text: String, start: String): Bool {
 }
 
 // Whether a name that means nothing here is reported: not when a later layer types it (the option's
-// and the error union's members, a built-in type's name), and not when it starts a module's name,
+// members, a built-in type's name), and not when it starts a module's name,
 // which a `.` after it goes on with.
 private def reportsUnknown(cx: Context, name: String): Bool =>
     !isBuiltinName(name) && !cx.startsModule(name) && !hasName(cx.typeParams, name)
@@ -736,6 +736,7 @@ private def checkNode<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
         Block => db&.checkBlock(cx, &c, n, want)
         If => db&.checkIf(cx, &c, n, want)
         Match => db&.checkMatch(cx, &c, n, want)
+        Catch => db&.checkCatch(cx, &c, n, want)
         IntLiteral | FloatLiteral => db&.checkNumber(cx, &c, n, want)
         ArrayLiteral => db&.checkArray(cx, &c, n, want)
         MapLiteral => db&.checkDictionary(cx, &c, n, want)
@@ -782,7 +783,7 @@ private def checkNode<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
 // literal, `None`, a form, `Some(...)` and `??` among them, arithmetic, a lambda, and `x!`, `x?` and
 // `x?.f()` when `x` does. Anything else is what it is wherever it's written.
 private def takesType(t: Tree, n: NodeId): Bool => match kind(t, n) {
-    IntLiteral | FloatLiteral | ArrayLiteral | MapLiteral | TupleLiteral | RangeLiteral | Paren | Block | If | Match | Lambda => true
+    IntLiteral | FloatLiteral | ArrayLiteral | MapLiteral | TupleLiteral | RangeLiteral | Paren | Block | If | Match | Catch | Lambda => true
     Binary => operator(t, n) == "??" || (isRowOperator(operator(t, n)) && !isComparison(operator(t, n)))
     Assert | Propagate => takesType(t, postfixOperand(t, n))
     Call | MethodCall => {
@@ -1493,6 +1494,45 @@ private def checkIfStatement<X>(mutable db: Db<Tables<X>>, cx: Context, mutable 
 
 private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
     val subject = db&.checkFree(cx, &c, matchSubject(cx.t, n))
+    val parts = db&.armParts(cx, &c, n)
+    if subject == cx.never || want == Dropped {
+        val all = db&.checkArms(cx, &c, parts, if subject == cx.never => Free else Dropped)
+        val own = if subject == cx.never || all => cx.never else if length(parts) == 0 => cx.unknown else cx.unit
+        c.types[n.n] = own
+        return own
+    }
+    if length(parts) == 0 {
+        c.types[n.n] = cx.unknown
+        return cx.unknown
+    }
+    db&.checkChoice(cx, &c, n, parts, false, want, "Match arms")
+}
+
+// `x catch { ... }`. What a call that can fail gives isn't worked out yet, so neither is what the whole is
+// nor what the patterns bind.
+private def checkCatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId, want: Want): TypeId {
+    val call = postfixOperand(cx.t, n)
+    val of = db&.checkFree(cx, &c, call)
+    val parts = db&.armParts(cx, &c, n)
+    match db&.aroundOf(of) {
+        AnOption(_) => {
+            cx.problem(&c, InvalidOperand, "`catch` handles an error, and this `{db&.typeTextIn(cx.file, of)}` is an option; " ~
+                "`??` gives a value in place of `None`", call)
+        }
+        Neither => if of != cx.never {
+            cx.problem(&c, InvalidOperand, "`catch` handles the error of a call that can fail, and this " ~
+                "`{db&.typeTextIn(cx.file, of)}` can't", call)
+        }
+        _ => ()
+    }
+    _ = db&.checkArms(cx, &c, parts, if of == cx.never => Free else if want == Dropped => Dropped else later(cx))
+    val own = if of == cx.never => cx.never else if want == Dropped => cx.unit else cx.unknown
+    c.types[n.n] = own
+    own
+}
+
+// The body of each arm of a `match` or `catch`, with what its pattern binds.
+private def armParts<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, n: NodeId): [Part] {
     mutable val parts: [Part] = []
     for arm in matchArms(cx.t, n) {
         if kind(cx.t, arm) != Arm {
@@ -1504,24 +1544,20 @@ private def checkMatch<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         parts ~= [Part(armBody(cx.t, arm), Frame(c.locals[start..], []), OfIt)]
         c&.closeScope()
     }
-    if subject == cx.never || want == Dropped {
-        mutable val all = length(parts) > 0
-        for p in parts {
-            val before = c&.enterFrame(p.frame)
-            if db&.check(cx, &c, p.node, if subject == cx.never => Free else Dropped) != cx.never {
-                all = false
-            }
-            c&.leaveFrame(before)
+    parts
+}
+
+// Checks each of `arms` against `want`, and gives whether there are some and none can finish.
+private def checkArms<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker, arms: [Part], want: Want): Bool {
+    mutable val all = length(arms) > 0
+    for p in arms {
+        val before = c&.enterFrame(p.frame)
+        if db&.check(cx, &c, p.node, want) != cx.never {
+            all = false
         }
-        val own = if subject == cx.never || all => cx.never else if length(parts) == 0 => cx.unknown else cx.unit
-        c.types[n.n] = own
-        return own
+        c&.leaveFrame(before)
     }
-    if length(parts) == 0 {
-        c.types[n.n] = cx.unknown
-        return cx.unknown
-    }
-    db&.checkChoice(cx, &c, n, parts, false, want, "Match arms")
+    all
 }
 
 // The arms of an `if` or a `match`, which are `choose<T>(a: T, b: T): T`'s arguments: the form is a
@@ -1877,8 +1913,8 @@ private def decide<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Checker
             }
         }
     }
-    // Group 3's union of the parts' errors is a later slice's, and until it's built, parts that are
-    // error unions are left to it. A part that's exact and has a type of its own takes no other.
+    // Until calls that can fail are typed as what they give, a part that is one has its `T ! E`, and is
+    // left alone here. A part that's exact and has a type of its own takes no other.
     for t in own {
         match typeOf(db, t) {
             UnionOf(_, _) => {
@@ -2517,8 +2553,8 @@ private def limitText<X>(mutable db: Db<Tables<X>>, cx: Context, symbol: String,
 
 // ---- Options ----
 
-// What's around the value a type is an option or error union of: an option, of `inner`; an error union,
-// which a later layer types; neither; or what isn't known here.
+// What's around the value of a type: an option, of `inner`; a `T ! E`, which a call that can fail gives here
+// and a later layer types; neither; or what isn't known here.
 type Around = AnOption(inner: TypeId) | AUnion | Neither | NotKnown
 
 private def aroundOf<X>(mutable db: Db<Tables<X>>, t: TypeId): Around => match typeOf(db, t) {
@@ -2669,7 +2705,7 @@ private def checkUnwrapped<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c:
             }
             _ => {
                 if around == Neither {
-                    cx.problem(&c, InvalidOperand, "`{symbol}` needs an option or an error union, got `{db&.typeTextIn(cx.file, of)}`", parts[0].node)
+                    cx.problem(&c, InvalidOperand, "`{symbol}` needs an option or a call that can fail, got `{db&.typeTextIn(cx.file, of)}`", parts[0].node)
                 }
                 db&.leaveParts(cx, &c, parts, later(cx))
                 return db&.land(cx, &c, n, cx.unknown, want)
@@ -2711,7 +2747,7 @@ private def returnsNone<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Ch
         }
         AUnion => {
             cx.problem(&c, InvalidPropagation, "`?` would return `None`, but this function returns `{db&.typeTextIn(cx.file, result)}`, " ~
-                "so it needs a reason; write `?? \{ return Error(...) }`", n)
+                "so it needs a reason; write `?? fail ...`", n)
         }
         _ => ()
     }
@@ -2730,8 +2766,7 @@ private def checkSafe<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Chec
         AnOption(i) => i
         other => {
             if of != cx.never && other == Neither {
-                val otherwise = if callee == None => "a field of any other value is read with `.`" else "a function is called on any other value with `.`"
-                cx.problem(&c, InvalidOperand, "`?.` needs an option or an error union, got `{db&.typeTextIn(cx.file, of)}`; {otherwise}", object)
+                cx.problem(&c, InvalidOperand, "`?.` needs an option or a call that can fail, got `{db&.typeTextIn(cx.file, of)}`; a field or function of any other value is reached with `.`", object)
             }
             db&.freeArguments(cx, &c, args)
             return db&.land(cx, &c, n, if of == cx.never => of else cx.unknown, want)
@@ -3448,7 +3483,7 @@ private def computeBodyCheck<X>(mutable db: Db<Tables<X>>, key: Int): [Problem] 
         }
         val message = match typeOf(db, of) {
             UnionOf(_, _) => "This `{db&.typeTextIn(file, of)}` could be an error, which would be lost here; pass it on with `?`, " ~
-                "assert that it worked with `!`, or drop it with `_ = ...`"
+                "handle it with `catch`, assert that it worked with `!`, or drop it with `_ = ...`"
             _ => "This value of type `{db&.typeTextIn(file, of)}` is unused; bind it with `val`, or drop it with `_ = ...`"
         }
         found ~= [Problem(UnusedValue, message, InItem(item, nodeStart(t, n), nodeEnd(t, n)))]

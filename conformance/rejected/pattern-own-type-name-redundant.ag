@@ -1,0 +1,15 @@
+// A type's name alone covers every value of the type, so an arm after it is unreachable.
+type Odd
+type Shape = Circle(radius: Int) | Dot
+
+def f(n: Int): Int ! Odd => if n == 1 => fail Odd else n
+
+def describe(s: Shape): String => match s {
+    Shape => "shape"
+    Dot => "dot"
+}
+
+def main(): Unit {
+    print(describe(Dot))
+    print(f(1) catch { Odd => 0; _ => 1 })
+}

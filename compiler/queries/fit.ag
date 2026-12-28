@@ -1,7 +1,7 @@
 // Whether a value fits where a type is expected, as `docs/language/types.md` has it under "Steps":
 // the one relation checking, inference and overload choice ask. A value of type `S` fits `S` in no
-// steps; wrapping in an option, wrapping in an error union, widening an error union and making a
-// member its sum are a step each, and steps add up through layers, outermost last. Only a sum's own
+// steps; wrapping in an option, what a function returns gaining an error or widening its errors, and
+// making a member its sum are a step each, and steps add up through layers, outermost last. Only a sum's own
 // members are promoted into it, not those of a member that's a sum itself. Containers don't
 // promote their contents once they're values, so `[Int]` doesn't fit `[Int?]`.
 module silver.queries.fit

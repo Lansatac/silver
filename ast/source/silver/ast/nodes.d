@@ -174,7 +174,7 @@ private string printOptionInner(const TypeExpr inner)
     return needsParens ? "(" ~ printTypeExpr(inner) ~ ")" : printTypeExpr(inner);
 }
 
-/// A type carries one `!`, and `(Int) -> Int ! E` returns an error union, so either side of `!`
+/// A type carries one `!`, and `(Int) -> Int ! E` is a function that can fail, so either side of `!`
 /// needs parentheses when it's one of those.
 private string printErrorPart(const TypeExpr part)
 {
@@ -197,7 +197,7 @@ struct Expr
 alias ExprKind = SumType!(BoolLiteral, IntLiteral, FloatLiteral, StringLiteral, CharLiteral, InterpolatedString, Identifier,
     UnaryExpr, BinaryExpr, CallExpr, MethodCall, MemberAccess, WhileExpr, ForExpr, IfExpr, BlockExpr, UnitLiteral,
     SomeExpr, NoneLiteral, PropagateExpr, SafeMemberAccess, ArrayLiteral, MapLiteral, IndexExpr, RangeExpr,
-    TupleLiteral, WithExpr, MatchExpr, IsExpr, Lambda, OkExpr, ErrorExpr, AssertExpr, ReturnExpr, BreakExpr, ContinueExpr);
+    TupleLiteral, WithExpr, MatchExpr, CatchExpr, CaughtExpr, IsExpr, Lambda, AssertExpr, ReturnExpr, FailExpr, BreakExpr, ContinueExpr);
 
 /// `(x, y) => body`. A `def` inside a block is one of these bound to a local.
 struct Lambda
@@ -485,19 +485,7 @@ struct PropagateExpr
     Expr* operand;
 }
 
-/// `Ok(x)`.
-struct OkExpr
-{
-    Expr* value;
-}
-
-/// `Error(e)`.
-struct ErrorExpr
-{
-    Expr* value;
-}
-
-/// `x!`: the value of an option or error union, or a panic.
+/// `x!`: the value of an option or of a call that can fail, or a panic.
 struct AssertExpr
 {
     Expr* operand;
@@ -603,6 +591,25 @@ struct MatchExpr
     MatchArm[] arms;
 }
 
+/// `call catch { pattern => body ... }`. Its value is `value`, a CaughtExpr that holds the call,
+/// unless the call fails, and then the body of the first arm whose pattern takes the error.
+struct CatchExpr
+{
+    Expr* value;
+    MatchArm[] arms;
+
+    const(Expr) call() const => value.kind.match!(
+        (const CaughtExpr caught) => *caught.call,
+        (_) => assert(0, "a catch's value is a CaughtExpr"),
+    );
+}
+
+/// The value of `call`, before a `catch`, where it hasn't failed.
+struct CaughtExpr
+{
+    Expr* call;
+}
+
 /// `value is pattern`, a `Bool`. The names the pattern binds are in scope only when it is an operand
 /// of the `&&` chain at the top of an `if` or `while` condition: in the operands after it and in the
 /// true branch or body.
@@ -648,8 +655,6 @@ bool bindsNames(ref const Pattern pattern)
         },
         (ref const SomePattern some) => bindsNames(*some.inner),
         (ref const NonePattern _) => false,
-        (ref const OkPattern ok) => bindsNames(*ok.inner),
-        (ref const ErrorPattern error) => bindsNames(*error.inner),
         (ref const LiteralPattern _) => false,
         (ref const AlternativesPattern _) => false,
     );
@@ -716,10 +721,9 @@ string printExpr(const Expr e)
         (const SomeExpr s) => format("(Some %s)", printExpr(*s.value)),
         (const NoneLiteral _) => "None",
         (const PropagateExpr p) => format("(? %s)", printExpr(*p.operand)),
-        (const OkExpr o) => format("(Ok %s)", printExpr(*o.value)),
-        (const ErrorExpr e) => format("(Error %s)", printExpr(*e.value)),
         (const AssertExpr a) => format("(! %s)", printExpr(*a.operand)),
         (const ReturnExpr r) => format("(return %s)", printExpr(*r.value)),
+        (const FailExpr f) => format("(fail %s)", printExpr(*f.error)),
         (const BreakExpr _) => "(break)",
         (const ContinueExpr _) => "(continue)",
         (const SafeMemberAccess m) => format("(?. %s %s%s)", printExpr(*m.object), m.member, printTypeArgs(m.typeArgs)),
@@ -741,6 +745,9 @@ string printExpr(const Expr e)
         (const Lambda l) => format("(lambda (%-(%s %)) %s)", l.params.map!(p => p.name), printExpr(*l.body)),
         (const MatchExpr m) => format("(match %s%s)", printExpr(*m.subject),
             m.arms.map!(a => format(" (%s %s)", printPattern(a.pattern), printExpr(a.body))).join),
+        (const CatchExpr c) => format("(catch %s%s)", printExpr(*c.value),
+            c.arms.map!(a => format(" (%s %s)", printPattern(a.pattern), printExpr(a.body))).join),
+        (const CaughtExpr c) => printExpr(*c.call),
         (const IsExpr i) => format("(is %s %s)", printExpr(*i.value), printPattern(*i.pattern)),
     );
 }
@@ -832,18 +839,6 @@ struct LiteralPattern
     Expr* value;
 }
 
-/// `Ok(p)`.
-struct OkPattern
-{
-    Pattern* inner;
-}
-
-/// `Error(p)`.
-struct ErrorPattern
-{
-    Pattern* inner;
-}
-
 /// `p | q`, with at least two alternatives, none of which is itself one. It matches a value that
 /// any alternative matches, and binds no names.
 struct AlternativesPattern
@@ -852,7 +847,7 @@ struct AlternativesPattern
 }
 
 alias PatternKind = SumType!(VarDecl, TuplePattern, ConstructorPattern, SomePattern, NonePattern, LiteralPattern,
-    OkPattern, ErrorPattern, AlternativesPattern);
+    AlternativesPattern);
 
 /// The tuple literal `value` is when `pattern` takes it apart element by element, so each element is
 /// bound as its own `val` would be and no tuple is built; null when the whole value is taken apart.
@@ -1077,6 +1072,12 @@ struct ReturnExpr
     Expr* value;
 }
 
+/// `fail error`, which leaves the function with `error`, of type Never.
+struct FailExpr
+{
+    Expr* error;
+}
+
 /// `break`, which ends the innermost loop whose body holds it.
 struct BreakExpr
 {
@@ -1165,8 +1166,6 @@ string printPattern(const Pattern pattern)
             ~ (c.arguments.length > 0 ? "(" ~ c.arguments.map!printPattern.join(", ") ~ ")" : ""),
         (const SomePattern s) => "Some(" ~ printPattern(*s.inner) ~ ")",
         (const NonePattern _) => "None",
-        (const OkPattern o) => "Ok(" ~ printPattern(*o.inner) ~ ")",
-        (const ErrorPattern e) => "Error(" ~ printPattern(*e.inner) ~ ")",
         (const LiteralPattern l) => printExpr(*l.value),
         (const AlternativesPattern a) => a.alternatives.map!printPattern.join(" | "),
     );

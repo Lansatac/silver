@@ -357,14 +357,15 @@ string dumpExpr(Expr e)
         (RangeExpr r) => "(range%s %s %s)".format(where, optional(r.start, &dumpExpr), optional(r.end, &dumpExpr)),
         (TupleLiteral t) => "(tuplelit%s %s)".format(where, each(t.elements, &dumpExpr)),
         (WithExpr w) => "(with%s %s %s)".format(where, dumpExpr(*w.object), each(w.updates, &dumpUpdate)),
+        (CatchExpr c) => "(catch%s %s %s)".format(where, dumpExpr(*c.value), each(c.arms, &dumpArm)),
+        (CaughtExpr c) => dumpExpr(*c.call),
         (MatchExpr m) => "(match%s %s %s)".format(where, dumpExpr(*m.subject), each(m.arms, &dumpArm)),
         (IsExpr i) => "(is%s %s %s)".format(where, dumpExpr(*i.value), dumpPattern(*i.pattern)),
         (Lambda l) => "(lambda%s %s %s %s %s block=%s)".format(where, each(l.params, &dumpParam), optional(l.returnType, &dumpType),
             dumpExpr(*l.body), optionalString(l.name), l.blockBody),
-        (OkExpr o) => "(ok%s %s)".format(where, dumpExpr(*o.value)),
-        (ErrorExpr x) => "(error%s %s)".format(where, dumpExpr(*x.value)),
         (AssertExpr a) => "(assert%s %s)".format(where, dumpExpr(*a.operand)),
         (ReturnExpr r) => "(return%s %s)".format(where, dumpExpr(*r.value)),
+        (FailExpr f) => "(fail%s %s)".format(where, dumpExpr(*f.error)),
         (BreakExpr b) => "(break%s)".format(where),
         (ContinueExpr c) => "(continue%s)".format(where),
     );
@@ -391,8 +392,6 @@ string dumpPattern(Pattern p)
         (SomePattern s) => "(somepat %s)".format(dumpPattern(*s.inner)),
         (NonePattern n) => "(nonepat)",
         (LiteralPattern l) => "(lit %s)".format(dumpExpr(*l.value)),
-        (OkPattern o) => "(okpat %s)".format(dumpPattern(*o.inner)),
-        (ErrorPattern x) => "(errorpat %s)".format(dumpPattern(*x.inner)),
         (AlternativesPattern a) => "(alts %s)".format(each(a.alternatives, &dumpPattern)),
     );
     return "(pat%s %s)".format(at(p.span), what);

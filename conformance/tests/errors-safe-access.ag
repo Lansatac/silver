@@ -1,0 +1,45 @@
+// `f()?.g()` on a call that can fail passes its error on and goes on with its value, whatever `g`
+// can fail with, and `(f()?)?.g()` looks inside the option it gives.
+type Oops(n: Int)
+type Odd(n: Int)
+type Point(x: Int, tag: String?)
+
+def twice(x: Int): Int => x * 2
+def half(x: Int): Int ! Odd => if x % 2 == 0 => x / 2 else fail Odd(x)
+def count(ok: Bool): Int ! Oops => if ok => 8 else fail Oops(1)
+def point(ok: Bool): Point ! Oops => if ok => Point(2, "p") else fail Oops(2)
+def maybe(n: Int): Point? ! Oops => if n < 0 => fail Oops(n) else if n == 0 => None else Point(n, None)
+
+def field(ok: Bool): Int ! Oops => point(ok)?.x
+def tag(ok: Bool): String? ! Oops => point(ok)?.tag
+def called(ok: Bool): Int ! Oops => count(ok)?.twice() + 1
+def both(ok: Bool): Int ! Oops | Odd => count(ok)?.half()?.half()?.half()?.half()?
+def handled(ok: Bool): Int ! Oops => count(ok)?.half() catch { Odd(n) => n }
+def inside(n: Int): Int? ! Oops => (maybe(n)?)?.x
+def generic<T, E>(work: () -> T ! E, f: (T) -> T): T ! E => work()?.applied(f)
+def applied<T>(x: T, f: (T) -> T): T => f(x)
+
+def shown<T, E>(work: () -> T ! E): Unit {
+    val x = work() catch {
+        e => {
+            print("failed {e}")
+            return
+        }
+    }
+    print(x)
+}
+
+def main(): Unit {
+    for ok in [true, false] {
+        shown(() => field(ok)?)
+        shown(() => tag(ok)?)
+        shown(() => called(ok)?)
+        shown(() => both(ok)?)
+        shown(() => handled(ok)?)
+        shown(() => generic(() => count(ok)?, x => x + 1)?)
+    }
+    for n in [-1, 0, 1] { shown(() => inside(n)?) }
+    print(generic(() => 5, x => x + 1))
+    val lambda = (ok: Bool) => count(ok)?.twice()
+    print(lambda(true)!)
+}

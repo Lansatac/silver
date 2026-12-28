@@ -1,0 +1,12 @@
+// The right of `??` says what the value of a call on its left is, where the call's lambda returns only
+// errors, or errors and a bare `None` or `[]`.
+type Bad
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
+
+def main() {
+    print(attempt(() => fail Bad) ?? 2)
+    print(attempt(() => { if 1 < 2 { fail Bad }; [] }) ?? [2])
+    print(attempt(() => { if 1 < 2 { fail Bad }; None }) ?? Some(2))
+    val xs: [Int] = attempt(() => { if 1 < 2 { fail Bad }; [] }) ?? []
+    print(xs)
+}

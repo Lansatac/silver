@@ -2,12 +2,8 @@
 type Shape = Circle(radius: Float) | Square(side: Float) | Nothing
 type Suit = Heart | Diamond | Spade | Club
 type Json = :Int | :String | :Bool | Null
-type NotFound
-type Denied
 
 def both(a: Bool, b: Bool): String => "{a} {b}"
-
-def open(n: Int): Int ! NotFound | Denied => if n == 0 => Error(NotFound) else if n < 0 => Error(Denied) else n
 
 def main(): Unit {
     val s: Shape = Square(2.0)
@@ -48,10 +44,4 @@ def main(): Unit {
     for v in values {
         print("{v is Int} {v is _: String} {v is Bool | Null}")
     }
-
-    print(open(1) is Ok(1))
-    print(open(0) is Error(NotFound))
-    print(open(-1) is Error(NotFound))
-    print(open(-1) is Error)
-    print(open(5) is Ok)
 }

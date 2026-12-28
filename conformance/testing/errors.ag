@@ -1,6 +1,6 @@
 type BadDigit(at: Int)
 
-def parse(text: String): Int ! BadDigit => if text == "12" => 12 else Error(BadDigit(1))
+def parse(text: String): Int ! BadDigit => if text == "12" => 12 else fail BadDigit(1)
 
 test "? passes the value on" {
     val n = parse("12")?
@@ -13,10 +13,10 @@ test "? on an error stops the test and reports it" {
     print("not reached {n}")
 }
 
-test "an error is a value to compare" {
-    expect(parse("1x") == Error(BadDigit(1)))
-    expect(parse("12") == 12)
-    expect(parse("1x") == 12)
+test "fails gives an error to compare" {
+    expect(fails(() => parse("1x")?) == BadDigit(1))
+    expect(parse("12")? == 12)
+    expect(fails(() => parse("12")?) == BadDigit(1))
 }
 
 test "! panics in a test" {

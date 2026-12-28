@@ -44,19 +44,26 @@ rejected/shared-fields-too-few
 rejected/shared-fields-too-many
 rejected/shared-fields-value-type
 
+# A conformance for functions that can fail, `() -> T ! E`, is for one that can't too, unless `E` has a
+# bound that `Never` doesn't meet.
+rejected/conform-overlap-can-fail
+
 # Errors in bodies that the layer typing them reports in a later slice than the first.
 #
-# Error unions (silver-ynm4.15): `Ok`, `Error`, `fail` and `x?` against the errors a function lists, `??` on
-# one, and the union of the errors parts share.
+# Calls that can fail (silver-ynm4.15): `fail` and `x?` against the errors a function lists, a call with
+# nothing done about its error, and the errors parts share.
+rejected/catch-list-not-in-sum
 rejected/fail-in-test
 rejected/fail-no-error
 rejected/fail-other-error
 rejected/interface-floor-other-error
 rejected/interface-floor-passes-error
-rejected/operators-coalesce-error-unions
 rejected/result-left-out-propagate
 rejected/return-error-from-option
 rejected/shared-type-arm-error-not-listed
+rejected/unhandled-calls
+rejected/unhandled-no-place
+rejected/unhandled-used-later
 #
 # Generic calls, bounds and lambdas, `derivedCompare`'s among them (silver-ynm4.8).
 rejected/argument-count-value
@@ -80,6 +87,8 @@ rejected/untyped-alone-empty-dictionary
 rejected/untyped-alone-none
 rejected/untyped-alone-tuple-with-none
 rejected/untyped-lambda-return-range
+rejected/undecided-beside-error-parameter
+rejected/undecided-beside-unfinished-argument
 rejected/unused-value-unit-lambda
 #
 # Overload choice, method calls, indexing and operator functions, `~` among them, and what `for`
@@ -94,7 +103,6 @@ rejected/iterable-not-a-range
 rejected/iterable-undeclared
 rejected/method-untyped-receiver-generic
 rejected/mutable-receiver-fallback-type
-rejected/mutable-receiver-safe-error-union-statement
 rejected/mutable-receiver-safe-fallback-type
 rejected/mutable-receiver-safe-type-arguments
 rejected/mutable-receiver-unknown-member
@@ -160,3 +168,10 @@ rejected/safe-member-type-arguments-field
 # one whose type is private.
 rejected/constant-left-out-literal
 rejected/constant-left-out-private
+
+# An error that is `Never` is no error, so a `T ! Never` is a `T`, which the queries' types don't yet do.
+rejected/never-error
+rejected/never-error-coalesce
+
+# A lambda whose result has no type of its own, where a call's type parameter comes only from it.
+rejected/lambda-returns-untyped

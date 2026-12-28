@@ -1,0 +1,8 @@
+// A lambda that returns only errors doesn't say what the value is.
+type Bad
+def attempt<T, E>(b: () -> T ! E): T ! E => b()?
+
+def main() {
+    print(attempt(() => fail Bad)!)
+    print(attempt(() => { print("asked"); fail Bad })!)
+}

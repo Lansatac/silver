@@ -28,8 +28,8 @@ def read(): String? ! NotUtf8 | InputFailed {
     val (status, text) = readLine(true)
     if status == 0 => Some(text)
     else if status == 1 => None
-    else if status == 2 => Error(NotUtf8)
-    else Error(InputFailed(text))
+    else if status == 2 => fail NotUtf8
+    else fail InputFailed(text)
 }
 
 // A stream of bytes to read. `E` is what reading it can fail with, so a function over any stream
@@ -83,13 +83,13 @@ def readAllBytes<R: Reader<E>, E>(source: R): [UInt8] ! E {
 
 // Writes `value` to `sink` as the prelude's one-argument `write` does to standard output, but gives
 // back a failure.
-def write<W: Writer<E>, T, E>(sink: W, value: T): Unit ! E => sink.writeBytes(bytes("{value}"))
+def write<W: Writer<E>, T, E>(sink: W, value: T): Unit ! E => sink.writeBytes(bytes("{value}"))?
 
 // `write` with the end of a line after `value`.
-def print<W: Writer<E>, T, E>(sink: W, value: T): Unit ! E => sink.writeBytes(bytes("{value}\n"))
+def print<W: Writer<E>, T, E>(sink: W, value: T): Unit ! E => sink.writeBytes(bytes("{value}\n"))?
 
 // An empty line. A form for any `Writer` would clash with `print<T>(value: T)`.
-def print(sink: StandardStream): Unit ! WriteFailed => print(sink, "")
+def print(sink: StandardStream): Unit ! WriteFailed => print(sink, "")?
 
 def readBytes(source: StandardInput, count: Int): [UInt8] ! InputFailed {
     val (status, data) = readCount(count)
@@ -104,8 +104,8 @@ def readLineBytes(source: StandardInput): [UInt8]? ! InputFailed {
 conform StandardInput: Reader<InputFailed>
 
 def writeBytes(sink: StandardStream, data: [UInt8]): Unit ! WriteFailed =>
-    written(sink, writeStandard(sink == StandardError, data))
-def flush(sink: StandardStream): Unit ! WriteFailed => written(sink, flushStandard(sink == StandardError))
+    written(sink, writeStandard(sink == StandardError, data))?
+def flush(sink: StandardStream): Unit ! WriteFailed => written(sink, flushStandard(sink == StandardError))?
 
 conform StandardStream: Writer<WriteFailed>
 

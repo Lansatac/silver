@@ -7,7 +7,7 @@ def report(failed: Bool): Unit ! WriteFailed {
     val sink = if failed => stderr else stdout
     sink.print()?
     sink.print("{failed}")?
-    sink.flush()
+    sink.flush()?
 }
 
 def main(): Unit {

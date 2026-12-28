@@ -7,51 +7,58 @@ type ParseError = :Bad | :Empty
 type Other(s: String)
 type Outer = :ParseError | :Other
 
-def pick<E, F>(c: Bool, x: Int ! E, y: Int ! F): Int ! E | F => if c => x else y
+def pick<E, F>(c: Bool, x: () -> Int ! E, y: () -> Int ! F): Int ! E | F => if c => x()? else y()?
 
-def viaOne<E, F>(c: Bool, x: Int ! E, y: Int ! F): Int ! E | F => pick(c, x, y)
-def viaTwo<E, F>(c: Bool, x: Int ! E, y: Int ! F): Int ! F | E => viaOne(c, x, y)
+def viaOne<E, F>(c: Bool, x: () -> Int ! E, y: () -> Int ! F): Int ! E | F => pick(c, x, y)?
+def viaTwo<E, F>(c: Bool, x: () -> Int ! E, y: () -> Int ! F): Int ! F | E => viaOne(c, x, y)?
 
-def parseFails(): Int ! ParseError => Error(Bad(1))
-def badFails(): Int ! Bad => Error(Bad(2))
-def emptyFails(): Int ! ParseError => Error(Empty)
+def parseFails(): Int ! ParseError => fail Bad(1)
+def badFails(): Int ! Bad => fail Bad(2)
+def emptyFails(): Int ! ParseError => fail Empty
 
-def written(r: Int ! ParseError): String => match r {
-    Ok(v) => "ok {v}"
-    Error(Bad(n)) => "bad {n}"
-    Error(Empty) => "empty"
+def written(work: () -> Int ! ParseError): String {
+    val v = work() catch {
+        Bad(n) => return "bad {n}"
+        Empty => return "empty"
+    }
+    "ok {v}"
 }
 
-def route(r: Int ! ParseError): String => match r {
-    Ok(v) => "ok {v}"
-    Error(Bad(n)) => "bad {n}"
-    Error(_) => "other"
+def route(work: () -> Int ! ParseError): String {
+    val v = work() catch {
+        Bad(n) => return "bad {n}"
+        _ => return "other"
+    }
+    "ok {v}"
 }
 
-def nested(r: Int ! Outer): String => match r {
-    Ok(v) => "ok {v}"
-    Error(e: ParseError) => "parse {e}"
-    Error(Other(s)) => "other {s}"
+def nested(work: () -> Int ! Outer): String {
+    val v = work() catch {
+        e: ParseError => return "parse {e}"
+        Other(s) => return "other {s}"
+    }
+    "ok {v}"
 }
 
-def outerFails(): Int ! Outer => Error(Other("y"))
+def outerFails(): Int ! Outer => fail Other("y")
 
 def main(): Unit {
-    print(route(pick(true, parseFails(), badFails())))
-    print(route(pick(false, parseFails(), badFails())))
-    print(route(pick(true, emptyFails(), badFails())))
-    print(route(pick(true, badFails(), parseFails())))
-    print(route(viaTwo(true, parseFails(), badFails())))
-    print(route(viaTwo(false, parseFails(), badFails())))
-    print(written(viaOne(false, emptyFails(), badFails())))
-    print(written(parseFails()))
-    print(written(badFails()))
-    print(written(Ok(3)))
-    val o: Int ! Outer = Error(Other("x"))
-    print(nested(o))
+    print(route(() => pick(true, parseFails, badFails)?))
+    print(route(() => pick(false, parseFails, badFails)?))
+    print(route(() => pick(true, emptyFails, badFails)?))
+    print(route(() => pick(true, badFails, parseFails)?))
+    print(route(() => viaTwo(true, parseFails, badFails)?))
+    print(route(() => viaTwo(false, parseFails, badFails)?))
+    print(written(() => viaOne(false, emptyFails, badFails)?))
+    print(written(parseFails))
+    print(written(() => badFails()?))
+    print(written(() => 3))
+    print(nested(() => fail Other("x")))
     val pe: ParseError = Empty
-    val p: Int ! Outer = Error(pe)
-    print(nested(p))
-    print(nested(pick(true, outerFails(), parseFails())))
-    print(nested(pick(false, outerFails(), parseFails())))
+    print(nested(() => fail pe))
+    print(nested(() => pick(true, outerFails, parseFails)?))
+    print(nested(() => pick(false, outerFails, parseFails)?))
+
+    // The error caught is the sum by itself, so a `catch` that lists its members leaves nothing out.
+    print(viaTwo(false, parseFails, badFails) catch { Bad(n) => n; Empty => 0 })
 }

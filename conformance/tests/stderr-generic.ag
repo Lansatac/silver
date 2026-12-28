@@ -23,7 +23,6 @@ def both<T>(value: T): Unit {
     stderr.print(value)!
 }
 
-def failing(fails: Bool): Int ! String => if fails => Error("bad") else Ok(1)
 
 def main(): Unit {
     val small: Int8 = -8
@@ -59,8 +58,6 @@ def main(): Unit {
     both(increment)
     both((x: Int) => x * 2)
     both(["a": 1, "b": 2])
-    both(failing(false))
-    both(failing(true))
     both(Ref(7))
     print("standard output")
 }

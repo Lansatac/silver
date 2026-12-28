@@ -1,0 +1,21 @@
+// A list of errors fits a declared sum only when each of them is a member of it: not one with an error
+// the sum doesn't have, nor through a member that's a sum, and not inside an option or an array.
+type Bad
+type Worse
+type Odd
+type Input = :Bad | :Worse
+type Outer = :Input | :Odd
+
+def two(): Int ! Bad | Worse => 1
+def three(): Int ! Bad | Worse | Odd => 1
+def explain(e: Input): Int => 0
+def outer(e: Outer): Int => 0
+def maybe(e: Input?): Int => 0
+def all(es: [Input]): Int => 0
+
+def main() {
+    print(three() catch { e => explain(e) })
+    print(two() catch { e => outer(e) })
+    print(two() catch { e => { val held = Some(e); maybe(held) } })
+    print(two() catch { e => { val each = [e]; all(each) } })
+}

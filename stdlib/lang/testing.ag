@@ -1,8 +1,13 @@
 module lang.testing
 
 
-// In a test, records a failure when `condition` is false, shown as `assert` shows it, and carries on.
+// In test code, records a failure when `condition` is false, shown as `assert` shows it, and carries on.
 intrinsic def expect(condition: Bool): Unit
 intrinsic def expect(condition: Bool, message: String): Unit
-// In a test, runs `work` and gives the message of the panic that ended it, or `None` if it returned.
+// In test code, runs `work` and gives the message of the panic that ended it, or `None` if it returned.
 intrinsic def panics<T>(work: () -> T): String?
+// In test code, runs `work` and gives the error it fails with, or `None` if it doesn't fail.
+def fails<T, E>(work: () -> T ! E): E? {
+    _ = work() catch { e => return Some(e) }
+    None
+}

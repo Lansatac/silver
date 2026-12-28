@@ -406,8 +406,6 @@ private final class Indexer
             (const SomePattern s) => visit(*s.inner),
             (const NonePattern _) {},
             (const LiteralPattern l) => visit(l.value),
-            (const OkPattern o) => visit(*o.inner),
-            (const ErrorPattern e) => visit(*e.inner),
             (const AlternativesPattern a) {
                 foreach (alternative; a.alternatives)
                 {
@@ -444,6 +442,7 @@ private final class Indexer
             (const PropagateExpr p) => visit(p.operand),
             (const AssertExpr a) => visit(a.operand),
             (const ReturnExpr r) => visit(r.value),
+            (const FailExpr f) => visit(*f.error),
             (const BinaryExpr b) { visit(b.left); visit(b.right); },
             (const CallExpr c) {
                 c.callee.kind.match!(
@@ -486,6 +485,15 @@ private final class Indexer
                     visit(arm.body);
                 }
             },
+            (const CatchExpr c) {
+                visit(c.value);
+                foreach (arm; c.arms)
+                {
+                    visit(arm.pattern);
+                    visit(arm.body);
+                }
+            },
+            (const CaughtExpr c) => visit(c.call),
             (const IsExpr i) {
                 visit(i.value);
                 visit(*i.pattern);

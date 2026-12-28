@@ -38,12 +38,12 @@ private struct PatternHead
         return label ~ (parts.length > 0 ? "(" ~ parts.join(", ") ~ ")" : "");
     }
 }
-/// Reports each of `match_`'s arms that the ones before it already cover, and the values of
-/// `subject` that none of them do. `patterns` are the arms' patterns, in order.
-package void checkCoverage(const MatchExpr match_, CoveragePattern[] patterns, Type subject, Span span,
+/// Reports each of `arms` that the ones before it already cover, and the values of `subject` that
+/// none of them do. `patterns` are the arms' patterns, in order, and `keyword` what they belong to.
+package void checkCoverage(const MatchArm[] arms, CoveragePattern[] patterns, Type subject, string keyword, Span span,
     TypeTable types, Declarer declarer, Collector collector)
 {
-    Coverage(types, declarer, collector).check(match_, patterns, subject, span);
+    Coverage(types, declarer, collector).check(arms, patterns, subject, keyword, span);
 }
 
 /// Whether `pattern` matches every value of `subject`.
@@ -73,7 +73,6 @@ private struct Coverage
         if (type == _types.bool_) return [PatternHead("false", "false"), PatternHead("true", "true")];
         return _types[type].match!(
             (const OptionData option) => [PatternHead("none", "None"), PatternHead("some", "Some", [option.inner])],
-            (const ErrorUnionData u) => [PatternHead("error", "Error", [u.error]), PatternHead("ok", "Ok", [u.success])],
             (const ErrorListData list) {
                 PatternHead[] heads;
                 foreach (i, member; list.members)
@@ -240,7 +239,7 @@ private struct Coverage
         };
     }
 
-    void check(const MatchExpr match_, CoveragePattern[] patterns, Type subject, Span span)
+    void check(const MatchArm[] arms, CoveragePattern[] patterns, Type subject, string keyword, Span span)
     {
         const(Type)[] types = [subject];
         CoveragePattern[][] rows;
@@ -248,7 +247,7 @@ private struct Coverage
         {
             if (!isUseful(rows, [pattern], types))
             {
-                _collector.reportError(DiagnosticCode.UnreachableArm, match_.arms[i].pattern.span,
+                _collector.reportError(DiagnosticCode.UnreachableArm, arms[i].pattern.span,
                     "This arm can never run, because the arms before it cover everything it matches");
             }
             else reportRedundantAlternatives(rows, pattern, types);
@@ -270,6 +269,6 @@ private struct Coverage
         }
         if (missing.length == 0) return;
         _collector.reportError(DiagnosticCode.NonExhaustiveMatch, span,
-            "This `match` doesn't cover %-(`%s`%|, %); add %s, or a `_` arm".format(missing, missing.length > 1 ? "them" : "it"));
+            "This `%s` doesn't cover %-(`%s`%|, %); add %s, or a `_` arm".format(keyword, missing, missing.length > 1 ? "them" : "it"));
     }
 }

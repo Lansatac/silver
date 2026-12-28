@@ -30,7 +30,7 @@ def find(points: [Point], x: Int): Point ! String {
     for point in points {
         if point.x == x { return point }
     }
-    Error("no point at {x}")
+    fail "no point at {x}"
 }
 
 def swap<A, B>(pair: Pair<A, B>): Pair<B, A> => Pair(pair.right, pair.left)
@@ -63,6 +63,11 @@ def build(make: (Point, Point) -> Line): Line => make(Point(1, 2), Point(3, 4))
 
 def wide(n: Int): Wide =>
     Wide(n, 1.5, "c", true, Int8(-3), UInt16(40000), 'g', n, Point(n, n), [n, n], (n, "k"), Line(Point(0, 0), Point(n, n)))
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main(): Unit {
     val origin = Point(0, 0)
@@ -116,9 +121,8 @@ def main(): Unit {
     print(lines.length())
     print(lines[2])
 
-    val found = find(points, 3)
-    print(found)
-    print(find(points, 4))
+    report(() => find(points, 3)?)
+    report(() => find(points, 4)?)
 
     val pair = (line, Some(origin))
     print(pair)

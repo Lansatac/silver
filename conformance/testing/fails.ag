@@ -1,0 +1,43 @@
+// `fails` gives the error some work fails with, or None.
+type Bad(n: Int)
+type Worse
+
+def check(n: Int): Int ! Bad | Worse => if n < 0 => fail Bad(n) else if n == 0 => fail Worse else n
+def unit(n: Int): Unit ! Bad {
+    if n < 0 {
+        fail Bad(n)
+    }
+}
+def boom(n: Int): Int ! Bad => if n < 0 => fail Bad(n) else panic("boom {n}")
+
+test "work that fails gives its error" {
+    expect(fails(() => check(-1)?) == Bad(-1))
+    expect(fails(() => check(0)?) == Worse)
+    expect(fails(() => unit(-3)?) == Bad(-3))
+    expect(fails(() => check(-1)? + 1) == Bad(-1))
+}
+
+test "work that doesn't fail gives None, whether or not it could" {
+    expect(fails(() => check(1)?) == None)
+    expect(fails(() => print("ran")) == None)
+    expect(fails(() => 1) == None)
+}
+
+test "a failed expectation shows what happened instead" {
+    expect(fails(() => check(2)?) == Worse)
+    expect(fails(() => check(0)?) == Bad(0))
+    expect(fails(() => check(-2)?) == None)
+}
+
+test "the error can be kept, and only the work it's given is caught" {
+    val error = fails(() => {
+        print(fails(() => unit(-4)?))
+        _ = check(-5)?
+        print("not reached")
+    })
+    print(error)
+    expect(error is Bad)
+    expect(panics(() => fails(() => boom(1)?)) == "boom 1")
+    _ = check(-6)?
+    print("not reached")
+}

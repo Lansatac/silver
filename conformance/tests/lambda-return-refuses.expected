@@ -1,0 +1,10 @@
+(Some(2), Some(2), Some(2.0))
+Ok(2)
+Ok(2)
+[Some(2), Some(3)]
+2
+(None, None, None)
+Error(Bad)
+Error(Bad)
+[None, Some(3)]
+4

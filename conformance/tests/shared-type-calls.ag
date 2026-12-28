@@ -40,6 +40,13 @@ def kind(x: [Int?]): String => "[Int?]"
 def kind(x: [UInt8?]): String => "[UInt8?]"
 def kind(x: W): String => "W"
 
+def sixth(): Int ! String => describe(6)
+
+def told<T, E>(work: () -> T ! E): String {
+    val value = work() catch { e => return "Error({e})" }
+    "Ok({value})"
+}
+
 def main(): Unit {
     val n = 2
     val small: UInt8 = 3
@@ -79,12 +86,11 @@ def main(): Unit {
     // A result that is only a type parameter takes the expected type without its options first.
     val v: Int? = describe(5)
     val w: Int? = describe(n)
-    val x: Int ! String = describe(6)
+    val x = told(() => sixth()?)
     val y: Int? = id(None)
     val z: (Int?)? = id(None)
     val aa: (Int?)? = head(xs)
-    val ab: Int ! String = id(Error("x"))
-    print("{v} {w} {x} {y} {if z == None => "outer" else "inner"} {aa} {ab}")
+    print("{v} {w} {x} {y} {if z == None => "outer" else "inner"} {aa}")
 
     // A value decides before the expected type, which the result then only has to fit.
     val ac: W = smaller(n, 4)

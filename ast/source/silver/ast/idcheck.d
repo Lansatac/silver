@@ -158,8 +158,6 @@ private final class IdCheck
             },
             (const SomePattern s) => visit(*s.inner),
             (const NonePattern _) {},
-            (const OkPattern o) => visit(*o.inner),
-            (const ErrorPattern e) => visit(*e.inner),
             (const LiteralPattern l) => visit(l.value),
             (const AlternativesPattern a) {
                 foreach (alternative; a.alternatives)
@@ -201,6 +199,9 @@ private final class IdCheck
             },
             (const MatchExpr m) {
                 foreach (arm; m.arms) visit(arm.pattern);
+            },
+            (const CatchExpr c) {
+                foreach (arm; c.arms) visit(arm.pattern);
             },
             (const IsExpr i) => visit(*i.pattern),
             (const Lambda l) {

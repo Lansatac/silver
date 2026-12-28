@@ -22,7 +22,6 @@ def growBoth(mutable c: Counter, mutable names: [String], by: Int): Unit {
 
 def growIn(mutable c: Counter?, by: Int): Unit { _ = c?&.grow(by) }
 def addedIn(mutable c: Counter?, by: Int): Unit { c?&.added(by) }
-def growOk(mutable c: Counter ! String, by: Int): Unit { _ = c?&.grow(by) }
 def growWrapped(mutable w: Wrapper, by: Int): Unit {
     _ = w.inner?&.grow(by)
     w.names&.push("p")
@@ -45,14 +44,6 @@ def main(): Unit {
     growIn(&alone, 4)
     addedIn(&alone, 5)
     print(alone)
-
-    mutable val ok: Counter ! String = Counter(0, [])
-    growOk(&ok, 1)
-    growOk(&ok, 2)
-    print(ok)
-    mutable val bad: Counter ! String = Error("bad")
-    growOk(&bad, 1)
-    print(bad)
 
     mutable val w = Wrapper(Counter(0, [9]), [], 0)
     val before = w

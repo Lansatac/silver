@@ -11,10 +11,10 @@ type Missing
 type Other
 
 def found(xs: [Int]): Range<Int> ! Other {
-    if length(xs) == 0 { return Error(Missing) }
+    if length(xs) == 0 { fail Missing }
     xs
 }
 
 def main(): Unit {
-    print(found([1]))
+    _ = found([1])
 }

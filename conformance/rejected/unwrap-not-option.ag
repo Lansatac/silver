@@ -1,4 +1,4 @@
-// `!` takes the value out of an option or an error union, so any other value has nothing to take out.
+// `!` takes the value out of an option or a call that can fail, so any other value has nothing to take out.
 def main(): Unit {
     val n = 4
     print(n!)

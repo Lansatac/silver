@@ -1,0 +1,72 @@
+// An error type nothing in a call decides is `Never`, and a `T ! Never` is a `T`.
+type Bad
+type WriteFailed(path: String)
+type File(name: String)
+type Source<E>(give: () -> Int ! E)
+
+def twice<T, E>(work: () -> T ! E): T ! E {
+    _ = work()?
+    work()?
+}
+def create<T, E>(path: String, work: (File) -> T ! E): T ! E | WriteFailed {
+    val made = work(File(path))?
+    if path == "full" => fail WriteFailed(path) else made
+}
+def make<T, E>(x: T): T ! E => x
+def nothing<T, E>(): T? ! E => None
+
+def give<E>(source: Source<E>, other: () -> Int ! E): Int ! E {
+    val first = source.give
+    first()? + other()?
+}
+def described<E>(a: Source<E>, b: Source<E>): String => "two sources"
+
+def plain(): Int => 5
+def failing(): Int ! Bad => fail Bad
+def optional(): Int? ! Bad => 7
+
+def written(): Int ! WriteFailed => create("t.txt", file => 5)?
+def made(): Int ! Bad => make(5)?
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
+def main(): Unit ! Never {
+    val a: Int = twice(() => 5)
+    print(a)
+    val b: Int = twice(plain)
+    print(b)
+    report(() => twice(failing)?)
+    report(() => twice(optional)?)
+    print(twice(() => twice(plain)))
+    report(() => twice(() => twice(failing)?)?)
+    print(twice(() => ()))
+
+    report(() => written()?)
+    report(() => create("full", file => 5)?)
+    report(() => create("full", file => ())?)
+    report(() => create("t.txt", file => failing()?)?)
+    print(create("full", file => file.name) catch { e => "no room for {e.path}" })
+
+    print(make(5) + 1)
+    report(() => made()?)
+    val e: Int? = make(Some(3))
+    print(e)
+    val f: Int? = nothing<Int, Never>()
+    print(f)
+    val h: (Int) -> Int = make
+    print(h(4))
+    val i: (() -> Int) -> Int = twice
+    print(i(plain))
+
+    // The error is a type argument here, and a `Never` is one like any other.
+    val steady = Source(() => 1)
+    val broken: Source<Bad> = Source(failing)
+    print(give(steady, plain))
+    report(() => give(broken, () => 5)?)
+    print(described(steady, Source(() => 2)))
+    print(described(Source(() => 1), Source(() => 2)))
+    print(described(Source(() => 1), broken))
+}

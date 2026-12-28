@@ -1,0 +1,46 @@
+// A lambda whose only results are errors says what the error type is, and nothing of the value.
+type Bad
+type Worse
+def one<E>(b: () -> Int ! E): Int ! E => b()?
+def optional<E>(b: () -> Int? ! E): Int? ! E => b()?
+def attempt<T, E>(b: () -> T ! E): T ! E => b()?
+def listed<T, E>(b: () -> T ! E | Bad): T ! E | Bad => b()?
+def retry<T, E>(x: T, work: (T) -> T ! E): T ! E => work(x)?
+def either<T, E>(first: Bool, a: () -> T ! E, b: () -> T ! E): T ! E => if first => a()? else b()?
+type Source<E>(next: () -> Int ! E)
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
+def expected(): String ! Bad => attempt(() => fail Bad)?
+def early(): Int ! Bad => listed(() => fail Bad)?
+def both(): Int ! Bad | Worse => listed(() => fail Worse)?
+
+def main() {
+    report(() => one(() => fail Bad)?)
+    report(() => one(() => { fail Bad })?)
+    report(() => one(() => { if 1 > 2 { fail Bad }; fail Worse })?)
+    report(() => one(() => { print("asked"); fail "text" })?)
+    report(() => optional(() => fail Bad)?)
+
+    // The error is found from the lambda, not from what's expected.
+    _ = one(() => fail Bad) catch { e => {
+        val same: Bad = e
+        print(same)
+        0
+    } }
+
+    report(() => expected()?)
+    report(() => retry(3, n => fail Bad)?)
+    report(() => 3.retry(n => fail Worse)?)
+    report(() => either(false, () => 1, () => fail Bad)?)
+    report(() => either(false, () => fail Bad, () => 1)?)
+    report(() => early()?)
+    report(() => both()?)
+
+    val source = Source(() => fail Bad)
+    val kept: Source<Bad> = source
+    report(() => (kept.next)()?)
+}

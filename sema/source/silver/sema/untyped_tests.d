@@ -136,20 +136,6 @@ unittest
     a.shouldDeclareType(At("nested", 1), "[[[Int]]]");
 }
 
-@("a bare Error takes its error union from where it goes, and never makes a type argument of its own")
-unittest
-{
-    auto a = analyzedUntyped(`    val t: Int ! String = Ok(1)
-    val direct: Int ! String = id(Error("a"))
-    val twice: Int ! String = id(id(Error("b")))
-    val beside = same(Error("c"), t)`);
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveType(`id(Error("a"))`, "Int ! String");
-    a.shouldHaveType(`id(Error("b"))`, "Int ! String");
-    a.shouldDeclareType(At("beside", 1), "Int ! String");
-    analyzedUntyped(`    val e = id(Error("x"))`).shouldReport(DiagnosticCode.UntypedErrorUnion, At("Error", 1));
-}
-
 @("an expression with nothing to make it anything is reported where it needs a type, however it's wrapped")
 unittest
 {
@@ -409,8 +395,7 @@ unittest
     val literal: W = smaller(10, 9)
     val folded: Int? = fold(ints, 0, (acc: Int?, x) => lookup(x))
     val reordered: Int? = dlof(ints, 0, (acc: Int?, x) => lookup(x))
-    val summed = fold(ints, 0, (acc, x) => acc + x)
-    val failed: Int ! String = id(Error("x"))`, shared_);
+    val summed = fold(ints, 0, (acc, x) => acc + x)`, shared_);
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("id(5)", "Int");
     a.shouldHaveType("ap(1, y => y + 1)", "Int");
@@ -422,7 +407,6 @@ unittest
     a.shouldHaveType("fold(ints, 0, (acc: Int?, x) => lookup(x))", "Int?");
     a.shouldHaveType("dlof(ints, 0, (acc: Int?, x) => lookup(x))", "Int?");
     a.shouldDeclareType(At("summed", 1), "Int");
-    a.shouldHaveType(`id(Error("x"))`, "Int ! String");
     // Without it, the lambda refuses nothing: the expected type makes the accumulator an `Int`
     // before the lambda is looked at, and what it returns doesn't fit that.
     foreach (f; ["fold", "dlof"])
@@ -440,7 +424,7 @@ unittest
 {
     foreach (expr; ["first(ints)", "id(n)", "same(n, n)", "opt(n, None)", "two(n, n)", "mp(ints, x => x + 1)"])
     {
-        foreach (type; ["W", "Int?", "(Int?)?", "[Int]?", "Int ! String", "[Int]", "W?"])
+        foreach (type; ["W", "Int?", "(Int?)?", "[Int]?", "[Int]", "W?"])
         {
             enum start = "    val n = 5\n    val ints = [1, 2]\n";
             auto alone = analyzedUntyped(format("%s    val t = %s\n    val v: %s = t", start, expr, type), shared_);
@@ -487,17 +471,6 @@ unittest
     a.shouldHaveType("id([n, n])", "[Int?]");
     a.shouldDeclareType(At("picked", 1), "[Int?]");
     a.shouldHaveType("id((x: Int) => n)", "(Int) -> Int?");
-}
-
-@("the least candidate is the one without the option that was added, though an error union of it isn't one of the other")
-unittest
-{
-    enum more = "type Oops(why: String)\ndef half(x: Int): Int ! Oops => if x % 2 == 0 => x / 2 else Error(Oops(\"odd\"))\n";
-    auto a = analyzedUntyped("    val n = 3\n    val e = two(n, Error(Oops(\"x\")))\n    val f = two(Error(Oops(\"x\")), n)", more);
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveType(`two(n, Error(Oops("x")))`, "[Int ! Oops]");
-    a.shouldHaveType(`two(Error(Oops("x")), n)`, "[Int ! Oops]");
-    analyzedUntyped("    val q: Int? ! Oops = half(4)", more).shouldReport(DiagnosticCode.TypeMismatch, At("half(4)", 1));
 }
 
 @("a lambda's written parameter type is the only one it takes for the type parameter there")
@@ -762,7 +735,7 @@ unittest
     string inMain(string line) => "    val n = 3\n    val small: UInt8 = 4\n    val c = n > 2\n    val half = 2.5\n    " ~ line;
     analyzedUntyped(inMain("val a: [Float] = [1, 2, n, 4]")).shouldReport(DiagnosticCode.TypeMismatch, At("n", 4));
     analyzedUntyped(inMain("val a = [1, 300, small]")).shouldReport(DiagnosticCode.LiteralOutOfRange, At("300", 1));
-    analyzedUntyped(inMain("val a: Int ! String = if c => 1 else Error(5)")).shouldReport(DiagnosticCode.TypeMismatch, At("5", 2));
+    analyzedUntyped(inMain("val a = (d: Bool): Int ! String => if d => 1 else fail 5")).shouldReport(DiagnosticCode.TypeMismatch, At("5", 2));
     analyzedUntyped(inMain("val a: Int? = Some(\"s\")")).shouldReport(DiagnosticCode.TypeMismatch, At("\"s\"", 1));
     analyzedUntyped(inMain("val a = [n, half]")).onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("Array elements have different types `Int` and `Float`");

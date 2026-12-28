@@ -1,0 +1,27 @@
+// A place read through an `opIndex` that can fail has nowhere for a mark, so the error doesn't
+// offer one and says how to write it out, as `+=` and an assignment do. A place that's wrong already
+// is one mistake.
+type Bad
+type P(n: Int)
+type V(xs: [P])
+def opIndex(v: V, i: Int): P ! Bad => if i > 9 => fail Bad else v.xs[i]
+def opIndexAssign(v: V, i: Int, p: P): V => v
+def opAdd(p: P, n: Int): P => P(p.n + n)
+def grow(mutable p: P): Unit { p = P(p.n + 1) }
+type Both(xs: [P])
+def opIndex(v: Both, i: Int): P ! Bad => v.xs[i]
+def opIndexAssign(v: Both, i: Int, p: P): Both ! Bad => v
+type Ends(n: Int)
+def length(v: Ends): Int ! Bad => v.n
+def opIndex(v: Ends, r: Interval<Int>): Int => 0
+
+def main(): Unit {
+    mutable val v = V([P(1)])
+    v[0] += 2
+    v[0].n = 5
+    v[0]&.grow()
+    grow(&v[0])
+    mutable val b = Both([P(1)])
+    b[0] += 2
+    print(Ends(3)[1..])
+}

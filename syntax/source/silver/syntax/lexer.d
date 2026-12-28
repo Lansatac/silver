@@ -44,6 +44,7 @@ enum TokenKind : ubyte
     // Reserved words. Keep these together: `isKeyword` relies on it.
     kwAlias,
     kwBreak,
+    kwCatch,
     kwContinue,
     kwDef,
     kwElse,
@@ -156,6 +157,7 @@ TokenKind keywordKind(const(char)[] word)
     {
     case "alias": return TokenKind.kwAlias;
     case "break": return TokenKind.kwBreak;
+    case "catch": return TokenKind.kwCatch;
     case "continue": return TokenKind.kwContinue;
     case "def": return TokenKind.kwDef;
     case "else": return TokenKind.kwElse;

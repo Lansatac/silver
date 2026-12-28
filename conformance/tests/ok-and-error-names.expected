@@ -1,0 +1,7 @@
+Ok(1)
+Error(not one: 2)
+true
+not one: 2
+1
+0
+[Ok(1), Error(e)]

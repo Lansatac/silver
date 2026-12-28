@@ -1,0 +1,4 @@
+AG0053: Type `Bad | Worse | Odd` is not assignable to type `Input`
+AG0053: Type `Bad | Worse` is not assignable to type `Outer`
+AG0053: Type `(Bad | Worse)?` is not assignable to type `Input?`
+AG0053: Type `[Bad | Worse]` is not assignable to type `[Input]`

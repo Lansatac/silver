@@ -559,7 +559,7 @@ def maybe(xs: [Int]): Range<Int>? => xs");
     analyzedModule(ranges ~ "def f(xs: [Int]): (Int, Range<Int>) => xs").shouldReport(DiagnosticCode.TypeMismatch, At("xs", 2));
     analyzedModule(ranges ~ "def f(): () -> Range<Int> => () => [1]").shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
     analyzedModule(ranges ~ "def f(): (Int, Range<Int> ! String) => (1, [1])")
-        .shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
+        .shouldReport(DiagnosticCode.FailsOutsideResult, At("Range<Int> ! String", 1));
     analyzedModule(ranges ~ "def f(): [Int] ! Range<Int> => [1]").shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
     analyzedModule(ranges ~ "native def f(): Range<Int>").shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
     analyzedModule(ranges ~ "val top: Range<Int> = 1").shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
@@ -597,16 +597,16 @@ def use(): Int => size([1])");
 
 private enum failing = ranges ~ "type Missing\ntype Other\ndef find(xs: [Int]): [Int] ! Missing => xs\n";
 
-@("a floor can be the success side of an error union that's the whole type")
+@("a floor can be what a function that can fail gives when it works")
 unittest
 {
     auto a = analyzedModule(failing ~ "def passed(xs: [Int]): Range<Int> ! Missing {
     val found = find(xs)?
     found
 }
-def direct(xs: [Int]): Range<Int> ! Missing | Other => find(xs)
+def direct(xs: [Int]): Range<Int> ! Missing | Other => find(xs)?
 def either(xs: [Int]): Range<Int> & Sized ! Other {
-    if length(xs) == 0 { return Error(Other) }
+    if length(xs) == 0 { fail Other }
     xs
 }
 def option(xs: [Int]): Range<Int>? ! Missing {
@@ -614,8 +614,6 @@ def option(xs: [Int]): Range<Int>? ! Missing {
     find(xs)?
 }
 def f(): Unit {
-    val kept: [Int] ! Missing = find([1])
-    val plain: [Int] ! Missing = [1]
     val lambda = (xs: [Int]): Range<Int> ! Missing => find(xs)?
 }");
     a.shouldHaveNoDiagnostics();
@@ -623,50 +621,43 @@ def f(): Unit {
     a.shouldDeclareType(At("direct", 1), "([Int]) -> [Int] ! Missing | Other");
     a.shouldDeclareType(At("either", 1), "([Int]) -> [Int] ! Other");
     a.shouldDeclareType(At("option", 1), "([Int]) -> [Int]? ! Missing");
-    a.shouldDeclareType(At("kept", 1), "[Int] ! Missing");
-    a.shouldDeclareType(At("plain", 1), "[Int] ! Missing");
 
     // With no errors written, the error says where they go.
     analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> => find(xs)?").onlyMessage(DiagnosticCode.InvalidPropagation)
-        .should.equal("This `?` passes on `Missing`, so the function returns an error union; write the errors after the "
-            ~ "result type, as in `Range<Int> ! Missing`");
+        .should.equal("The function fails with `Missing` here, so write what it can fail with after the result type, "
+            ~ "as in `Range<Int> ! Missing`");
     analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => find(xs)?")
         .shouldReport(DiagnosticCode.InvalidPropagation, At("find(xs)?", 1));
-    analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => find(xs)").shouldReport(DiagnosticCode.TypeMismatch, At("find(xs)", 1));
-    analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => Error(Missing)")
+    analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => if length(xs) == 0 => fail Missing else xs")
         .shouldReport(DiagnosticCode.TypeMismatch, At("Missing", 3));
-    analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => Error(Other)").onlyMessage(DiagnosticCode.TypeMismatch)
+    analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => fail Other").onlyMessage(DiagnosticCode.TypeMismatch)
         .should.equal("`f` returns only errors, so nothing gives the type `Range<Int>` stands for; write the type out");
     analyzedModule(failing ~ "def f(xs: [Int]?): Range<Int> ! Other => xs?").shouldReport(DiagnosticCode.InvalidPropagation, At("xs?", 1));
     analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => 1").shouldReport(DiagnosticCode.UnsatisfiedBound, At("Range", 2));
 }
 
-@("what's beside a floor in an error union is checked against the errors as written")
+@("what's beside a floor in a function that can fail is checked against the errors as written")
 unittest
 {
-    auto a = analyzedModule(failing ~ "def whole(xs: [Int]): Range<Int> ! Missing => Ok(xs)
+    auto a = analyzedModule(failing ~ "def whole(xs: [Int]): Range<Int> ! Missing => xs
 def arms(xs: [Int]): Range<Int> ! Missing | Other => match length(xs) {
-    0 => Error(Missing)
-    1 => Error(Other)
+    0 => fail Missing
+    1 => fail Other
     _ => xs
 }
-def either(xs: [Int], first: Bool): Range<Int> ! Missing | Other => if first => find(xs) else Error(Other)
+def either(xs: [Int], first: Bool): Range<Int> ! Missing | Other => if first => find(xs)? else fail Other
 def adapted(xs: [Int]): Range<Int> ! Float {
-    if length(xs) == 0 { return Error(23) }
-    Ok(xs)
-}
-def f(): Unit {
-    val kept: [Int] ! Float = if length([1]) == 0 => Error(2) else Ok([7])
+    if length(xs) == 0 { fail 23 }
+    xs
 }");
     a.shouldHaveNoDiagnostics();
     a.shouldDeclareType(At("whole", 1), "([Int]) -> [Int] ! Missing");
     a.shouldDeclareType(At("arms", 1), "([Int]) -> [Int] ! Missing | Other");
     a.shouldDeclareType(At("either", 1), "([Int], Bool) -> [Int] ! Missing | Other");
     a.shouldDeclareType(At("adapted", 1), "([Int]) -> [Int] ! Float");
-    a.shouldDeclareType(At("kept", 1), "[Int] ! Float");
 
-    analyzedModule(failing ~ "def f(xs: [Int], c: Bool): Range<Int> ! Other => if c => find(xs) else xs")
-        .shouldReport(DiagnosticCode.TypeMismatch, At("find(xs)", 1));
+    analyzedModule(failing ~ "def f(xs: [Int], c: Bool): Range<Int> ! Other => if c => find(xs)? else xs")
+        .shouldReport(DiagnosticCode.InvalidPropagation, At("find(xs)?", 1));
 }
 
 @("a floor's place that isn't one says why where it's written, once")

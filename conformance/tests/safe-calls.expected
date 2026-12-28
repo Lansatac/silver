@@ -10,17 +10,6 @@ Some(2)
 Some(5)
 None
 Some([])
-Ok(16)
-Error(Oops(1))
-Ok(4)
-Error(Oops(1))
-Ok(1)
-Ok(2)
-Error(Oops(1))
-Ok(3)
-Error(Oops(3))
-Error(Odd(3))
-Error(Oops(2))
 said 3
 receiver
 argument

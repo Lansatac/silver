@@ -1,0 +1,18 @@
+can't fail
+can fail
+[(Int) -> T]
+[(Int) -> T ! E]
+Box<(Int) -> T>
+Box<(Int) -> T ! E>
+((Int) -> T, Int)
+((Int) -> T ! E, Int)
+() -> Int
+() -> Int
+() -> Int ! Bad
+Box<() -> Int>
+Box<() -> Int>
+Box<() -> Int ! Bad>
+[() -> Int]
+[() -> Int]
+(() -> Int)?
+(() -> Int)?

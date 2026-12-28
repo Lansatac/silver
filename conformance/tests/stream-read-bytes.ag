@@ -1,4 +1,9 @@
 // Lines and counted bytes are taken from one stream in any order, and none of either is lost or changed.
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit ! InputFailed | NotUtf8 {
     print(read()?)
     print(stdin.readBytes(3)?)
@@ -9,7 +14,7 @@ def main(): Unit ! InputFailed | NotUtf8 {
     // A `\r\n`, a Ctrl-Z and bytes that aren't UTF-8 are bytes like any other.
     print(stdin.readBytes(6)?)
     print(stdin.readLineBytes()?)
-    print(stdin.read())
+    report(() => stdin.read()?)
     print(stdin.read()?)
     print(stdin.readLineBytes()?)
     // More than there is gives what there is, and then there's no more.

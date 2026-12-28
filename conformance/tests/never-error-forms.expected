@@ -1,0 +1,19 @@
+ok 5 / some 5 / 5
+ok Some(3) / some Some(3) / Some(3)
+ok None / some None / None
+ok 8 / some 8 / 8
+err Bad(1) / none / 5
+5
+Some(3)
+None
+Ok(5)
+Ok(5)
+Ok(Some(3))
+Ok(None)
+Error(Bad(1))
+5
+Some(3)
+None
+Some(3)
+None
+Some(5)

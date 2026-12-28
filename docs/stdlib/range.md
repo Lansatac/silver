@@ -55,7 +55,7 @@ xs.zip("ab").array()                        // [(10, a), (20, b)]
 - `drop` and `dropWhile` step past the items they skip when they're first stepped, not when they're built.
 - Consuming a chain again runs its functions again. `array()` is how a result is kept.
 - An adapter is never turned into an array because one is expected: `val ys: [Int] = xs.map(f)` is a type error, and the message says to add `.array()`.
-- A function passed to an adapter runs where the chain is consumed, so that's where it panics or has its effect.
+- A function passed to an adapter runs where the chain is consumed, so that's where it panics or has its effect. One that can fail is for [`mapAll`](#work-that-can-fail) or a `for`, which run it at once.
 - A chain built in one module can be stepped in any other, since its conformance is a fact about its type.
 
 ## Length and indexing
@@ -136,6 +136,7 @@ It's for where one type has to stand for many: two branches that build different
 | `first(range)` | Its first item, or `None` when it's empty |
 | `last(range)` | Its last item, or `None` when it's empty |
 | `rest(range)` | The range after its first item, or the range itself when it's empty |
+| `mapAll(range, transform)` | What `transform` gives for each item, as an array |
 | `fold(range, initial, combine)` | `combine` applied to the result so far and each item in turn, from `initial` |
 | `count(range)` | How many items it has |
 | `isEmpty(range)` | Whether it has no items |
@@ -162,6 +163,22 @@ Countdown(5).splitAt(2)                   // ([5, 4], Countdown(3))
 - `sum(range)`, the total of a range of numbers, waits for a bound that says a type is a number. Until then it's `fold(0, (a, b) => a + b)`.
 - `first` (with or without a test), `rest`, `isEmpty`, `any`, `all`, `indexOf`, `contains` and `splitAt` stop as soon as they know the answer. The others step to the end.
 - `splitAt` gives back the range after the items it took, so a range that keeps its state, such as a deck, can be consumed in parts.
+
+### Work that can fail
+
+A consumer runs its function at once, so the function can [fail](../language/errors.md), and the consumer then fails with its error. The first error ends it:
+
+```silver
+val numbers = lines.mapAll(line => parseInt(line)?)?       // [Int], or the first line's error that isn't one
+val total = lines.fold(0, (sum, line) => sum + parseInt(line)?)?
+val sorted = lines.sortBy(line => parseInt(line)?) catch { _ => lines }
+
+[1, 2, 3].mapAll(x => x * 2)                               // [2, 4, 6]: with work that can't fail, nor can it
+```
+
+- That's `mapAll`, `fold`, `any`, `all`, `first`, `last`, `count` and `indexOf` with a test, `sortBy` and `groupBy`. `mapAll(f)` is `map(f).array()` for work that can fail.
+- Nothing runs after the first error, so no later item is looked at.
+- `last(range, test)` looks at the items from the end where it can, as above, so where `test` fails for more than one item, which error it gives depends on the range: an array's last, and a `takeWhile`'s first.
 
 ## Ordering
 
@@ -268,7 +285,7 @@ The prelude forwards `std.range`'s functions and the types a program writes: `Si
 - Everything above is built, in plain Silver in `stdlib/std/range.ag`, except as listed here. The `nextBack` of arrays and strings is in `lang`, beside their `next`, and an interval's is too.
 - A type that's `Indexed` isn't an `Iterable` for that: it declares one, as above, or is stepped with `byIndex`.
 - `array` steps every range. Sizing its result first needs a way to make an array with room for a known number of items, which there isn't yet.
-- Not built yet, as designed above: `sum`. `sort` and `sortBy` are a merge sort written in Silver. `group` numbers each key as it first sees it and appends each value to that number's array, so no group is copied as it grows, and `groupBy` is `group` over `(key(item), item)` pairs.
+- Not built yet, as designed above: `sum`. `sort` and `sortBy` are a merge sort written in Silver. `group` and `groupBy` number each key as they first see it and append each value to that number's array, so no group is copied as it grows.
 - An adapter's type can be built with its constructor by a module that imports it, which skips what `take` and `step` check: `Stepped(xs, 0, 0)` divides by zero when asked for its length.
 - A panic in an adapter, such as indexing a `Taken` past its length, is reported at the line in `std.range` that panics, not at the caller's index.
 - `byIndex()` on a type that isn't `Indexed` reports the missing `Sized` as well.

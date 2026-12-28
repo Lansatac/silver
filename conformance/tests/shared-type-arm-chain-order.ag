@@ -1,18 +1,22 @@
 // The arms of an `if`, `else if`, `else` chain share a type whatever order they're in
 // (docs/language/types.md, "A shared type"), also with nothing expected of it and the arm that
 // has a type of its own first.
-def kind(x: Int? ! String): String => "Int? ! String"
-def kind(x: Int ! String): String => "Int ! String"
-def kind(x: Int?): String => "Int?"
+def kind(f: (Int) -> Int? ! String): String => "Int? ! String"
+def kind(f: (Int) -> Int ! String): String => "Int ! String"
+def kind(f: (Int) -> Int?): String => "Int?"
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main(): Unit {
-    val n = 3
-    val a = if n < 0 => n else if n == 0 => None else Error("neg")
+    val a = (n: Int) => if n > 0 => n else if n == 0 => None else fail "neg"
     print(kind(a))
-    print(a)
-    val b = if n > 0 => n else if n == 0 => Error("neg") else None
+    report(() => a(-3)?)
+    val b = (n: Int) => if n > 0 => n else if n == 0 => fail "neg" else None
     print(kind(b))
-    print(b)
-    val c: (Int? ! String)? = if n > 0 => n else if n == 0 => None else Error("neg")
-    print(c)
+    report(() => b(3)?)
+    val c = (n: Int): Int? ! String => if n > 0 => n else if n == 0 => None else fail "neg"
+    report(() => c(3)?)
 }

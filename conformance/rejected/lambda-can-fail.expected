@@ -1,0 +1,7 @@
+AG0167: This lambda can fail with `Oops`, and `ap2` takes work that can't; handle the error inside with `catch`, `??` or `!`
+AG0167: This function can fail with `Oops`, and `ap2` takes work that can't; handle the error inside with `catch`, `??` or `!`
+AG0167: This lambda can fail with `Oops`, and `each` takes work that can't; `eachAll` takes work that can fail and fails with it, a `for` can use `?` in its body, or handle the error inside with `catch`, `??` or `!`
+AG0167: This function can fail with `Oops`, and `each` takes work that can't; `eachAll` takes work that can fail and fails with it, a `for` can use `?` in its body, or handle the error inside with `catch`, `??` or `!`
+AG0167: This lambda can fail with `Oops`, and `quiet` takes work that can't; handle the error inside with `catch`, `??` or `!`
+AG0167: This lambda can fail with `Oops`, and `steps` takes work that can't; handle the error inside with `catch`, `??` or `!`
+AG0167: This function can fail with `Oops`, and one that can't is expected here; write a lambda that calls it and handles the error

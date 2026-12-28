@@ -4,7 +4,7 @@
 
 ## Summary
 
-A panic stops the program. `recover` is a boundary that turns a panic underneath it into a value, for a program that has to keep running:
+A panic stops the program. `recover` is a boundary that turns a panic underneath it into an error, for a program that has to keep running:
 
 ```silver
 type Panic(message: String, location: String)
@@ -15,15 +15,15 @@ intrinsic def recover<T>(work: () -> T): T ! Panic
 ```silver
 def main(): Unit ! IoError {
     while val line = read()? {
-        match recover(() => run(line)) {
-            Ok(output) => print(output)
-            Error(bug) => print("internal error at {bug.location}: {bug.message}")
+        val output = recover(() => run(line)) catch {
+            bug => "internal error at {bug.location}: {bug.message}"
         }
+        print(output)
     }
 }
 ```
 
-An overflow, a bad index or a failed `assert` anywhere inside `run` arrives in the second arm, and the loop reads the next line.
+An overflow, a bad index or a failed `assert` anywhere inside `run` arrives in the `catch`, and the loop reads the next line.
 
 ## Motivation
 
@@ -44,7 +44,7 @@ The test runner already recovers from a panic in each test, on both backends. Th
 
 ## The design
 
-`recover(work)` calls `work`. If it returns, the result is its value. If it panics, at any depth and for any reason except running out of memory, the result is `Error(Panic(...))` and the program carries on.
+`recover(work)` calls `work`. If it returns, the result is its value. If it panics, at any depth and for any reason except running out of memory, `recover` fails with a `Panic` and the program carries on.
 
 - **It's for the edge of a unit of work**: one command, one request, one plugin, one test. It isn't for control flow, and what comes back is a message and a location, never a typed value to branch on.
 - **Out of memory still ends the program.** Reporting a panic needs memory.

@@ -1,0 +1,5 @@
+AG0064: This `[]` has no type to take here; annotate one, as in `val x: [Int] = []`
+AG0064: This `[]` has no type to take here; annotate one, as in `val x: [Int] = []`
+AG0062: This `None` has no type to take here; annotate one, as in `val x: Int? = None`
+AG0062: This `None` has no type to take here; annotate one, as in `val x: Int? = None`
+AG0088: `any` needs `C` to be a `Many<T>`, and `Int` isn't one: no conformance says so

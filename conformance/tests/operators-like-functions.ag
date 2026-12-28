@@ -9,10 +9,10 @@ def concat<T>(a: [T], b: [T]): [T] => a ~ b
 def joined(a: String, b: String): String => a ~ b
 def orValue<T>(a: T?, b: T): T => a ?? b
 def orOption<T>(a: T?, b: T?): T? => a ?? b
-def orValueOf<T, E>(a: T ! E, b: T): T => a ?? b
-def orOptionOf<T, E>(a: T ! E, b: T?): T? => a ?? b
+def orValueOf<T, E>(a: () -> T ! E, b: T): T => a() ?? b
+def orOptionOf<T, E>(a: () -> T ! E, b: T?): T? => a() ?? b
 def parseInt(text: String): Int? => if text == "1" => Some(1) else None
-def fa(): Int ! String => Error("no")
+def fa(): Int ! String => fail "no"
 
 def main(): Unit {
     val small: UInt8 = 3
@@ -66,9 +66,9 @@ def main(): Unit {
     val o2 = Some(1) ?? small
     val p1 = orOption(m, None)
     val p2 = m ?? None
-    val q1 = orValueOf(fa(), 0)
+    val q1 = orValueOf(fa, 0)
     val q2 = fa() ?? 0
-    val r1 = orOptionOf(fa(), parseInt("1"))
+    val r1 = orOptionOf(fa, parseInt("1"))
     val r2 = fa() ?? parseInt("1")
     val t1 = orValue(Some(1), 2.5)
     val t2 = Some(1) ?? 2.5

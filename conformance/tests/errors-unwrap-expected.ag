@@ -1,10 +1,10 @@
 // What's expected of `x!` or `x?` reaches `x`: it binds type arguments, through branches too.
 type Oops
 
-def parsed<T>(fallback: T, ok: Bool): T ! Oops => if ok => fallback else Error(Oops)
+def parsed<T>(fallback: T, ok: Bool): T ! Oops => if ok => fallback else fail Oops
 def found<T>(value: T, present: Bool): T? => if present => Some(value) else None
 def none<T>(): T? => None
-def zero<T>(): T? ! Oops => Ok(None)
+def zero<T>(): T? ! Oops => None
 
 def doubled(ok: Bool): Int ! Oops {
     val n: Int = parsed(21, ok)?
@@ -16,6 +16,11 @@ def first(present: Bool): Int? {
     Some(n + 1)
 }
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit {
     val b = true
     val c: Int = (if b => found(3, true) else none())!
@@ -25,8 +30,8 @@ def main(): Unit {
         false => none()
     })!
     print(m)
-    print(doubled(true))
-    print(doubled(false))
+    report(() => doubled(true)?)
+    report(() => doubled(false)?)
     print(first(true))
     print(first(false))
     val inner: Int? = zero()!

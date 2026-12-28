@@ -4,7 +4,6 @@ Int8
 Float
 Float
 Int16?
-UInt8 ! Oops
 [Float]
 Float 1.0
 Float -2.0

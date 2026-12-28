@@ -1,1 +1,1 @@
-AG0063: This returns the error `Negative`, but this function returns `Int?`, which can't hold one; it could return `Int? ! Negative`
+AG0063: This fails with `Negative`, but this function returns `Int?`, which can't; it could return `Int? ! Negative`

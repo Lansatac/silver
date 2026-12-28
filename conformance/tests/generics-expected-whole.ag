@@ -1,6 +1,6 @@
 // A result that is only a type parameter takes the expected type without its option and error-union
 // layers when every argument accepts that, and the whole of it otherwise; any other result is
-// matched inside the option or error union it can't be itself.
+// matched inside the option it can't be itself.
 type Box<T>(items: [T])
 
 def id<T>(x: T): T => x
@@ -28,12 +28,21 @@ def nothing(): Int? {
     Some(v)
 }
 
+def sixth(): Int ! String => describe(6)
+def fifth(n: Int): Int ! String => describe(n)
+def held(): Box<UInt8> ! String => wrap(2)
+
+def told<T, E>(work: () -> T ! E): String {
+    val value = work() catch { e => return "Error({e})" }
+    "Ok({value})"
+}
+
 def main(): Unit {
     val n = 5
     val a: Int? = describe(5)
     val b: Int? = describe(n)
-    val c: Int ! String = describe(6)
-    val d: Int ! String = describe(n)
+    val c = told(() => sixth()?)
+    val d = told(() => fifth(n)?)
     print("{a} {b} {c} {d}")
 
     val v: Int? = id(None)
@@ -42,8 +51,7 @@ def main(): Unit {
     print("{v} {if w == None => "outer" else "inner"} {l}")
 
     val boxed: Box<Int>? = wrap(1)
-    val held: Box<UInt8> ! String = wrap(2)
-    print("{boxed} {held}")
+    print("{boxed} {told(() => held()?)}")
 
     print(firstOr(Some(1)))
     print(firstOr(None))

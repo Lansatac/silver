@@ -6,7 +6,7 @@ import std.sumtype : match;
 import silver.ast.nodes;
 
 /// Calls `visit` for each expression directly inside `e`, in source order: a loop or `if`'s head
-/// value (`binding.value`), a `with`'s update values, a match arm's body and a block's statements'
+/// value (`binding.value`), a `with`'s update values, the body of a `match` or `catch` arm and a block's statements'
 /// expressions. It doesn't go further, so the caller decides whether to recurse, to stop at a
 /// lambda, or to change scope. Types and patterns aren't expressions. Every kind is listed, so a
 /// new one can't be skipped by accident. What it hands out are the tree's own nodes.
@@ -70,10 +70,9 @@ void eachChild(ref const Expr e, scope void delegate(ref const Expr) visit)
         },
         (ref const SomeExpr s) => maybe(s.value),
         (ref const PropagateExpr p) => maybe(p.operand),
-        (ref const OkExpr o) => maybe(o.value),
-        (ref const ErrorExpr x) => maybe(x.value),
         (ref const AssertExpr a) => maybe(a.operand),
         (ref const ReturnExpr r) => maybe(r.value),
+        (ref const FailExpr f) => maybe(f.error),
         (ref const ArrayLiteral a) => all(a.elements),
         (ref const MapLiteral m) {
             foreach (i, ref key; m.keys)
@@ -99,8 +98,38 @@ void eachChild(ref const Expr e, scope void delegate(ref const Expr) visit)
             maybe(m.subject);
             foreach (ref arm; m.arms) visit(arm.body);
         },
+        (ref const CatchExpr c) {
+            maybe(c.value);
+            foreach (ref arm; c.arms) visit(arm.body);
+        },
+        (ref const CaughtExpr c) => maybe(c.call),
         (ref const IsExpr i) => maybe(i.value),
         (ref const Lambda l) => maybe(l.body),
+    );
+}
+
+/// Calls `visit` for each expression inside `e` that `e`'s value can be the value of, in source
+/// order: the branches of an `if` with an `else`, the arms of a `match`, the value of a block, and
+/// what a `catch` handles and its arms. There are none in any other expression.
+void eachOutcome(ref const Expr e, scope void delegate(ref const Expr) visit)
+{
+    e.kind.match!(
+        (ref const IfExpr i) {
+            if (i.falseBody is null) return;
+            visit(*i.trueBody);
+            visit(*i.falseBody);
+        },
+        (ref const MatchExpr m) {
+            foreach (ref arm; m.arms) visit(arm.body);
+        },
+        (ref const CatchExpr c) {
+            visit(*c.value);
+            foreach (ref arm; c.arms) visit(arm.body);
+        },
+        (ref const BlockExpr b) {
+            if (b.value !is null) visit(*b.value);
+        },
+        (ref const _) {},
     );
 }
 

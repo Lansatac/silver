@@ -32,7 +32,7 @@ Silver is designed to be compiled a package at a time. A package compiles to its
 | [Functions](language/functions.md) | Declarations, lambdas, mutable parameters, method-call syntax, overloading, operator functions | Partial: no tail calls |
 | [Control flow](language/control-flow.md) | Blocks, `if`, `while`, `for`, jumps, panics | Implemented |
 | [Options](language/options.md) | `T?`, `Some`, `None` and their operators | Implemented |
-| [Errors](language/errors.md) | `T ! E`, `fail`, `?` and `!` on errors, what panics, `main` | Implemented |
+| [Errors](language/errors.md) | `T ! E`, `fail`, `?`, `catch` and `!` on errors, what panics, `main` | Implemented |
 | [Arrays](language/arrays.md) | Arrays, slices, concatenation, `a..b` as an `Interval` | Implemented; element assignment still copies in [some cases](language/arrays.md#current-implementation) where nothing else holds the array |
 | [Ranges](language/ranges.md) | `Range`, `Iterable`, sources of your own, what `for` steps | Implemented |
 | [Dictionaries](language/dictionaries.md) | `[K: V]`, lookup and update, insertion order, keys | Implemented |
@@ -45,7 +45,7 @@ Silver is designed to be compiled a package at a time. A package compiles to its
 | [Modules](language/modules.md) | Files, imports, forwarding, visibility, packages | Partial: ownership shared by the packages of one project isn't enforced yet, and there are no renamed imports; the build can't name another prelude |
 | [Native functions](language/native.md) | Calling C functions, native types, libraries, intrinsics | Partial: only x86-64's conventions are built |
 | [Programs](language/programs.md) | `main`, arguments, exit status, the standard streams and streams of your own | Implemented |
-| [Testing](language/testing.md) | `test`, `assert`, `expect`, `panics`, the test runner | Partial: no library hooks |
+| [Testing](language/testing.md) | `test`, `assert`, `expect`, `panics`, `fails`, the test runner | Partial: no library hooks |
 | [The `silver` tool](silver.md) | Its commands, `silver.toml`, finding a project, scripts | Partial: remote packages from git and `silver.lock`, but no `silver update`, `--locked`, `--offline` or registry; a script in no project can't say it needs a package |
 
 ## Standard library

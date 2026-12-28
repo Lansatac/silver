@@ -34,17 +34,22 @@ def size(value: Json): Int {
     }
 }
 
-def nested(value: Json): Json ! IndexError => value["inner"]?["b"]
+def nested(value: Json): Json ! IndexError => value["inner"]?["b"]?
 
 def describe(value: Json?): String => "a Json?"
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main(): Unit {
     val inner: [String: Json] = ["b": 2]
     val members: [String: Json] = ["a": 1, "inner": inner]
     val json: Json = members
-    print(json["a"])
-    print(nested(json))
-    print(json["missing"])
+    report(() => json["a"]?)
+    report(() => nested(json)?)
+    report(() => json["missing"]?)
     print(members["a"])
 
     val items: [Json] = [1, "two", Null]
@@ -52,14 +57,14 @@ def main(): Unit {
     print(length(array))
     print(length(json))
     print(length(items))
-    print(array["a"])
+    report(() => array["a"]?)
 
     val store = Store([7, 8])
     val stored: Json = store
     print(size(stored))
     print(size(store))
-    print(stored["first"])
-    print(stored["last"])
+    report(() => stored["first"]?)
+    report(() => stored["last"]?)
     print(store["first"])
 
     // The imported `describe(Int)` takes an `Int` as it is.

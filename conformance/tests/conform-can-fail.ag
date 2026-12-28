@@ -1,0 +1,18 @@
+// A conformance for functions that can fail is for one that can't too, as an error that can't happen
+// is a `Never`, unless a bound on the error keeps it out.
+type Bad
+interface Show { def show(x: Self): String }
+interface Tag { def tag(x: Self): String }
+def show(b: Bad): String => "bad"
+conform Bad: Show
+def tag<T, E: Show>(f: () -> T ! E): String => "can fail"
+def tag(f: () -> Int): String => "can't"
+conform<T, E> (() -> T ! E): Tag when E: Show
+conform (() -> Int): Tag
+def tagged<T: Tag>(x: T): String => x.tag()
+def load(n: Int): Int ! Bad => n
+
+def main(): Unit {
+    print(tagged(() => 5))
+    print(tagged(() => load(1)?))
+}

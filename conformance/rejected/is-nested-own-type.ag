@@ -1,5 +1,0 @@
-// Inside a pattern, a type's own name on a value of exactly that type is the error `match` gives.
-def main(): Unit {
-    val o: Int? = 3
-    print(o is Some(Int))
-}

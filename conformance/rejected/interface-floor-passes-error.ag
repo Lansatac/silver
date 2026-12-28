@@ -9,7 +9,7 @@ conform<T> [T]: Indexed<T>
 
 type Missing
 
-def find(xs: [Int]): [Int] ! Missing => if length(xs) == 0 => Error(Missing) else xs
+def find(xs: [Int]): [Int] ! Missing => if length(xs) == 0 => fail Missing else xs
 
 def found(xs: [Int]): Range<Int> {
     val ys = find(xs)?

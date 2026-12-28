@@ -4,7 +4,6 @@ type Wrapped(node: Node, label: String)
 type Even(n: Int, odd: Odd?)
 type Odd(n: Int, even: Even?)
 type Chain(link: (Int, Chain?))
-type Step(result: Step ! String, depth: Int)
 type Tree<T>(value: T, children: [Tree<T>])
 type Expr = Number(value: Int) | Sum(left: Expr, right: Expr)
 type Both(left: Node, right: Node?)
@@ -74,10 +73,6 @@ def main(): Unit {
     val (head, tail) = chain.link
     print(head)
     print(tail)
-
-    val step = Step(Step(Error("end"), 1), 0)
-    print(step)
-    print(step.depth)
 
     val tree = Tree("root", [Tree("a", []), Tree("b", [Tree("c", [])])])
     print(tree)

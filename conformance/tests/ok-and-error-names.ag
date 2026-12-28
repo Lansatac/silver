@@ -1,0 +1,19 @@
+// `Ok` and `Error` are names like any others: types, members of a sum and patterns.
+type Outcome<T> = Ok(value: T) | Error(why: String)
+type Failed(cause: String)
+
+def parse(text: String): Outcome<Int> => if text == "1" => Ok(1) else Error("not one: {text}")
+def strict(text: String): Int ! Failed => match parse(text) {
+    Ok(n) => n
+    Error(why) => fail Failed(why)
+}
+
+def main(): Unit {
+    print(parse("1"))
+    print(parse("2"))
+    print(parse("1") is Ok(1))
+    if parse("2") is Error(why) => print(why)
+    print(strict("1")!)
+    print(strict("2") catch { Failed(cause) => 0 })
+    print([Ok(1), Error("e")])
+}

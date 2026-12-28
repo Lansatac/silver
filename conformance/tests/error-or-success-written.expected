@@ -1,3 +1,5 @@
 Ok(Oops(2))
 Error(Oops(3))
 Ok(6)
+zero
+failed: not zero: 4

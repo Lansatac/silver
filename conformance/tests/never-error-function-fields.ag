@@ -1,0 +1,21 @@
+// Types with an error among their type arguments, where it is `Never`: as a function's error, and as a value.
+type Pair<T, E>(a: T, b: E?, f: () -> T ! E)
+type Tree<T, E>(value: () -> T ! E, kids: [Tree<T, E>])
+type Res<T, E> = Done(v: T) | Later(e: E) | Never2
+type Bad(n: Int)
+def mk<T, E>(x: T, work: () -> T ! E): Pair<T, E> => Pair(x, None, work)
+def total<E>(t: Tree<Int, E>): Int ! E { mutable val n = (t.value)()?; for k in t.kids { n += total(k)? }; n }
+def res<T, E>(work: () -> T ! E): Res<T, E> { val v = work() catch { e => return Later(e) }; Done(v) }
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
+def main(): Unit ! Never {
+    val p = mk(5, () => 6); print(p.a); print(p.b); print((p.f)())
+    val q: Pair<Int, Never> = Pair(3, None, () => 4); print(q.a); print((q.f)())
+    val t: Tree<Int, Never> = Tree(() => 1, [Tree(() => 2, []), Tree(() => 3, [Tree(() => 4, [])])]); print(total(t))
+    val u: Tree<Int, Bad> = Tree(() => 1, [Tree(() => fail Bad(2), [])]); report(() => total(u)?)
+    print(res(() => 5)); print(res<Int, Never>(() => 5) == res(() => 5))
+    val failed: Res<Int, Bad> = res(() => fail Bad(3)); print(failed)
+}

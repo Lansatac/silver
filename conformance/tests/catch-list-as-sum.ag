@@ -1,0 +1,64 @@
+// The list of errors a `catch` binds is a value of a declared sum that has each of them as a member,
+// wherever that sum is expected or something beside it has that type.
+type Bad(n: Int)
+type Worse
+type Other
+type Input = :Bad | :Worse | :Other
+type Held(input: Input, n: Int)
+
+def load(n: Int): Int ! Bad | Worse => if n == 0 => fail Bad(7) else if n == 1 => fail Worse else n
+
+def explain(e: Input): String => match e {
+    Bad(n) => "bad {n}"
+    Worse => "worse"
+    Other => "other"
+}
+
+def result(n: Int): Input {
+    _ = load(n) catch { e => return e }
+    Other
+}
+
+def optional(n: Int): Input? {
+    _ = load(n) catch { e => return e }
+    None
+}
+
+def orFails(n: Int): Input ! String {
+    _ = load(n) catch { e => return e }
+    fail "{n} is fine"
+}
+
+def told<T>(e: T, tell: (T) -> String): String => tell(e)
+
+def chosen(e: Input): String => "Input"
+def chosen(e: Int): String => "Int"
+
+def main() {
+    val worse: Input = Worse
+    for n in 0..3 {
+        print(load(n) catch { e => if explain(e) == "worse" => 1 else 2 })
+        print(result(n))
+        print(optional(n))
+        print(orFails(n) catch { why => { print(why); Other } })
+
+        _ = load(n) catch {
+            e => {
+                val whole: Input = e
+                val maybe: Input? = e
+                val held = Held(e, n)
+                print("{whole} {maybe} {held}")
+                print([worse, e])
+                print(if n == 0 => e else worse)
+                print("{e == worse} {worse != e}")
+                print(told(e, explain) ~ ", " ~ chosen(e))
+                val give: () -> Input = () => e
+                print(explain(give()))
+                0
+            }
+        }
+    }
+
+    // With no sum there, it's still the list.
+    print(load(0) catch { e => match e { Bad(n) => n; Worse => 0 } })
+}

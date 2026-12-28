@@ -77,7 +77,7 @@ example.ag(3,19): Error AG0061: Index is out of range
     in `pick` at example.ag(1,40)
 ```
 
-An [error](errors.md) is a value, not a failure: a constant can be a `T ! E`, and `!` on an error at compile time is the panic it is at run time.
+A constant is a value, so a call in one that [can fail](errors.md) says what happens to its error as any other does: `??` or `catch` gives a value in its place, and `!` on a call that fails at compile time is the panic it is at run time. `?` has no function to leave.
 
 Evaluation that runs too long, or whose calls go too deep, is also an error at the constant. The limits are generous, and count what the evaluation does rather than time, so the same program compiles or doesn't on every machine.
 
@@ -97,7 +97,7 @@ Only what the evaluation reaches counts, as at run time. `val on: Bool = false &
 A constant's type can be any type whose values can't change and don't belong to the running program:
 
 - `Bool`, the number types, `Char`, `String` and `Unit`;
-- a product, a marker, a sum, a tuple, an option and an [error union](errors.md);
+- a product, a marker, a sum, a tuple and an option;
 - an array and a dictionary;
 - an instance of a generic type, and a [native type with fields](native.md);
 
@@ -131,4 +131,4 @@ The first write to such a copy copies the array, as a write to any array somethi
 
 ## Current implementation
 
-None of this is built yet. A constant today is what [Bindings](bindings.md#current-implementation) describes: literals, operators on the built-in scalar types, constructors and other constants, of a type with no array, dictionary or error union in it.
+None of this is built yet. A constant today is what [Bindings](bindings.md#current-implementation) describes: literals, operators on the built-in scalar types, constructors and other constants, of a type with no array or dictionary in it.

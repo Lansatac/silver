@@ -1,0 +1,11 @@
+AG0084: `Never` is already listed
+AG0063: This fails with `Int`, but this function returns `Int`, which can't; it could return `Int ! Int`
+AG0056: `?` needs an option or a call that can fail, got `Int`
+AG0056: `!` needs an option or a call that can fail, got `Int`
+AG0056: `?` needs an option or a call that can fail, got `Int`
+AG0056: `!` needs an option or a call that can fail, got `Int`
+AG0056: `??` needs an option or a call that can fail, got `Int`
+AG0078: Nothing in this call says what `E` is; write the type arguments, as in `unused<Int, Int>(...)`
+AG0078: Nothing in this call says what `E` is; write the type arguments, as in `wrapped<Int, Int>(...)`
+AG0066: This value of type `Int` is unused; bind it with `val`, or drop it with `_ = ...`
+AG0078: Nothing in this call says what `E` is; write the type arguments, as in `later<Int>()`

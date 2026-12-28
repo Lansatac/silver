@@ -1,0 +1,5 @@
+AG0064: This `[]` has no type to take here; annotate one, as in `val x: [Int] = []`
+AG0064: This `[]` has no type to take here; annotate one, as in `val x: [Int] = []`
+AG0064: This `[]` has no type to take here; annotate one, as in `val x: [Int] = []`
+AG0064: This `[]` has no type to take here; annotate one, as in `val x: [Int] = []`
+AG0062: This `None` has no type to take here; annotate one, as in `val x: Int? = None`

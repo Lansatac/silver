@@ -111,7 +111,7 @@ The compiler refers to one package by name, `lang`. Everything else, the standar
 4. `lang` ships with the compiler, at the compiler's version, and can't be replaced. `std` can be versioned on its own.
 5. A declaration belongs there only when it's an intrinsic or the compiler names it. Anything that's plain Silver belongs in `std`.
 
-- Built-in types, which no module declares, belong to `lang`: arrays, tuples, options, error unions and function types.
+- Built-in types, which no module declares, belong to `lang`: arrays, tuples, options and function types.
 - `lang` and `std` aren't one project. `std` has the rights any library has, so another standard library could stand where it does.
 - The functions syntax calls by name, such as `opIndex`, `length` and `next`, are found as any function is. The compiler depends on the name being in scope and not on a package.
 - By rule 1, the intrinsics `std` held move: `std.ref`'s `Ref`, `get`, `set` and `update`, `std.c`'s aliases, and `std.time`'s runtime native. `std` forwards them. `std.string` and `std.char` used unchecked conversions privately; `lang` gives them checked ones instead (`decode`, `toChar` and a `slice` that panics unless it falls between characters), so `std` can't build a String that isn't UTF-8 any more than other code can.

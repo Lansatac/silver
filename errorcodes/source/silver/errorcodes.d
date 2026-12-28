@@ -141,12 +141,15 @@ enum DiagnosticCode : string
     DuplicateOverload = "AG0082",
     /// `expect` outside a test.
     ExpectOutsideTest = "AG0083",
-    /// An error list that repeats a type or lists one that can't be an error.
+    /// An error list that repeats a type.
     InvalidErrorType = "AG0084",
-    /// `Ok(x)` or `Error(e)` where nothing says which error union it is.
-    UntypedErrorUnion = "AG0085",
+    /// A lambda, or a function with its result type left out, that only fails, so nothing says what
+    /// its value is.
+    OnlyFails = "AG0085",
     /// `panics` outside a test.
     PanicsOutsideTest = "AG0086",
+    /// `fails` outside a test.
+    FailsOutsideTest = "AG0164",
     /// A bound where there can't be one, or an interface declared in a way the language doesn't allow.
     InvalidBound = "AG0087",
     /// A type argument that doesn't satisfy a bound, or a result or value whose type doesn't
@@ -165,9 +168,7 @@ enum DiagnosticCode : string
     /// A constructor pattern of a generic type without type arguments, on a value that can be
     /// more than one instance of it.
     AmbiguousInstance = "AG0093",
-    /// A value where an error union is expected that is one of its errors and could also become
-    /// its success, so it has to be written as `Error(...)` or `Ok(...)`.
-    ErrorOrSuccess = "AG0094",
+    // AG0094, a value that could be an error or the success, went when a plain value became always the success.
     /// A conformance for which a function of the interface isn't found, or doesn't return what it has to.
     UnmetConformance = "AG0095",
     /// A conformance to an interface that requires another the type has no conformance to.
@@ -206,6 +207,12 @@ enum DiagnosticCode : string
     /// A type found from a lambda's body, checked with its parameter types already fixed, that
     /// doesn't fit where it goes, so that only checking the body again with others would do.
     LambdaTypesStand = "AG0163",
+    /// A `T ! E` written anywhere but as what a function returns.
+    FailsOutsideResult = "AG0165",
+    /// A call that can fail with nothing done about its error where it's made.
+    UnhandledError = "AG0166",
+    /// A function or lambda that can fail passed for one that can't.
+    WorkCanFail = "AG0167",
 
     // The members below have no number, because a panic prints with none (see `isPanic`). Their
     // values only tell them apart.

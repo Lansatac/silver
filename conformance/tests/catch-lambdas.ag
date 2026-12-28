@@ -1,0 +1,43 @@
+// In a lambda whose result is inferred, the errors a `catch` handles aren't among its errors, and
+// what an arm fails with is.
+type Bad(n: Int)
+type Worse
+type Odd
+
+def f(n: Int): Int ! Bad | Worse => if n == 1 => fail Bad(7) else if n == 2 => fail Worse else n
+
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
+
+// `E` is an error here whatever it turns out to be, so it can be caught.
+def orElse<T, E>(work: () -> T ! E, other: T): T => work() catch { _ => other }
+def told<T, E>(work: () -> T ! E, tell: (E) -> T): T => work() catch { e => tell(e) }
+
+def main() {
+    val whole = (n: Int) => f(n) catch { _ => 0 }
+    print(whole(1) + whole(3))
+
+    val part: (Int) -> Int ! Odd = n => f(n) catch { Bad(k) => k; Worse => fail Odd }
+    val partInferred = (n: Int) => f(n) catch { Bad(k) => k; Worse => fail Odd }
+    for i in 1..4 {
+        print(part(i) catch { _ => -1 })
+        print(partInferred(i) catch { _ => -2 })
+    }
+
+    val passed = (n: Int) => f(n) catch { Bad(k) => f(k + 1)?; Worse => fail Odd }
+    for i in 1..4 { print(passed(i) catch { Bad(_) => -1; Worse => -2; Odd => -3 }) }
+
+    val early = (n: Int) => {
+        val x = f(n) catch { _ => return "none" }
+        "got {x}"
+    }
+    print(early(1) ~ ", " ~ early(5))
+
+    print(attempt(() => f(1) catch { _ => 6 }) + 1)
+    print(attempt(() => f(2) catch { Bad(k) => k; _ => fail Worse }) catch { _ => 8 })
+
+    print(orElse(() => 1, 2))
+    print(orElse(() => f(1)?, 2))
+    print(orElse(() => fail Odd, 3))
+    print(told(() => f(1)?, e => match e { Bad(n) => n; Worse => 0 }))
+    print(told(() => 4, e => 5))
+}

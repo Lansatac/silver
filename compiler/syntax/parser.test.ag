@@ -132,7 +132,7 @@ test "a node's children are in the order they're written" {
                 def show(a: T): String
             }
             conform<T> Box<T>: Show when T: Eq
-            """] {
+            """, "def f(a: Int): Int => 1 + g(a)? catch \{ Bad(n) => n; _ => 0 }"] {
         val t = parse(source)
         expect(length(errors(t)) == 0, source)
         for i in 1..nodeCount(t) {
@@ -271,6 +271,18 @@ test "one mistake gives one error, where it's made" {
     val a = parse(arrow)
     expect(errorList(a) == [(offsetOf(arrow, r#""one"#), r#"expected `=>`, but got `"`"#)])
     expect(childKinds(a, functionBody(a, nth(a, root(a), 0))) == [Identifier, Malformed, Arm])
+
+    // The same in the arm of a `catch`.
+    val caught = r"""
+        def f(x: Int): Int => g(x)
+            catch {
+                Bad(n) n
+                _ => 0
+            }
+        """
+    val c = parse(caught)
+    expect(errorList(c) == [(offsetOf(caught, "n\n"), "expected `=>`, but got `n`")])
+    expect(childKinds(c, functionBody(c, nth(c, root(c), 0))) == [Call, Malformed, Arm])
 
     // An expression left unfinished at the end of a line, in a block and at the top.
     val inBlock = r"""

@@ -9,7 +9,7 @@ import silver.sema.table : SideTable;
 import silver.sema.target : Intrinsic, intrinsicNamed, Target;
 import silver.sema.type;
 
-import std.algorithm : all, canFind, map;
+import std.algorithm : all, canFind, filter, map;
 import std.range : iota;
 import std.array : array;
 import std.sumtype : match;
@@ -304,25 +304,30 @@ final class Analysis
     bool conforms(const Bound bound, Type self, out Witness[] witnesses) const
     {
         Substitution open;
-        return lookUp(bound.decl, self, bound.args, open, witnesses);
+        return lookUp(bound.decl, self, bound.args, open, null, witnesses);
     }
 
     /// `conforms` for `args` that can mention type parameters that aren't in `open` yet, which
-    /// the conformance found binds there.
-    private bool lookUp(Id!InterfaceDecl decl, Type self, const(Type)[] args, ref Substitution open, out Witness[] witnesses) const
+    /// the conformance found binds there. `asked` are those whose `when` bounds this is inside: one
+    /// that needs itself doesn't hold, as `conform<T, E> (T ! E): Show when T: Show` asks of an
+    /// `Int`.
+    private bool lookUp(Id!InterfaceDecl decl, Type self, const(Type)[] args, ref Substitution open, const(Asked)[] asked,
+        out Witness[] witnesses) const
     {
         auto table = cast(TypeTable) _typing.types;
+        auto asking = Asked(decl, self, args.map!(a => table.substitute(a, open)).array);
+        if (asked.canFind(asking)) return false;
         foreach (entry; _typing.conformances.get(decl, null))
         {
             Substitution s;
-            if (!matchType(entry.self, self, s)) continue;
+            if (!matchType(entry.self, self, s) || !coversWithNever(_typing, table, entry.self, s)) continue;
             // An argument already known says what the conformance's parameters in it are.
             auto fits = args.length.iota.all!((k) {
                 auto known = table.substitute(args[k], open);
                 return table.mentionsParameter(known) || matchType(entry.bound.args[k], known, s);
             });
             Witness[] supplied;
-            if (!fits || !solveWhen(entry.holder, s, supplied)) continue;
+            if (!fits || !solveWhen(entry.holder, s, asked ~ asking, supplied)) continue;
             auto opened = open.dup;
             fits = args.length.iota.all!((k) {
                 auto declared = table.substitute(entry.bound.args[k], s);
@@ -337,10 +342,17 @@ final class Analysis
         return false;
     }
 
+    private static struct Asked
+    {
+        Id!InterfaceDecl decl;
+        Type self;
+        const(Type)[] args;
+    }
+
     /// Looks up the `when` bounds of the conformance whose type parameters `holder` holds, as `s`
     /// binds them, binding those that only a `when` bound decides. Whether they hold, and the
     /// witness for each function they supply.
-    private bool solveWhen(Id!FunctionDecl holder, ref Substitution s, out Witness[] supplied) const
+    private bool solveWhen(Id!FunctionDecl holder, ref Substitution s, const(Asked)[] asked, out Witness[] supplied) const
     {
         // As the checker's `conformanceOf` does, so the two agree.
         supplied = new Witness[_resolution.boundFunctions.get(holder, null).length];
@@ -356,7 +368,7 @@ final class Analysis
                 if (self is null) continue;
                 auto declared = _typing.bounds[slot.param][slot.bound];
                 Witness[] found;
-                if (!lookUp(declared.decl, *self, declared.args, s, found)) return false;
+                if (!lookUp(declared.decl, *self, declared.args, s, asked, found)) return false;
                 supplied[slot.start .. slot.end] = found[];
                 decided[i] = true;
                 progress = true;
@@ -404,8 +416,18 @@ final class Analysis
             (const ArrayData a) => data.match!((const ArrayData b) => matchType(a.element, b.element, s), _ => false),
             (const TupleData t) => data.match!((const TupleData u) => all(t.elements, u.elements, s), _ => false),
             (const NominalData n) => data.match!((const NominalData m) => m.decl == n.decl && all(n.args, m.args, s), _ => false),
+            // A type that isn't one can't fail.
             (const ErrorUnionData u) => data.match!(
-                (const ErrorUnionData v) => matchType(u.success, v.success, s) && matchType(u.error, v.error, s), _ => false),
+                (const ErrorUnionData v) => matchType(u.success, v.success, s) && matchType(u.error, v.error, s),
+                _ => matchType(u.success, actual, s) && matchType(u.error, table.never, s)),
+            // What's listed beyond the list's own types is what its one type parameter stands for.
+            (const ErrorListData l) {
+                auto open = l.members.filter!(m => table.isParameter(m)).array;
+                if (open.length != 1) return false;
+                auto rest = table.listed(actual).filter!(m => m != table.never && !l.members.canFind(m)).array;
+                return matchType(open[0], (cast(TypeTable) table).errorList(rest), s)
+                    && (cast(TypeTable) table).substitute(pattern, s) == actual;
+            },
             (const FunctionData f) => data.match!((const FunctionData g) => f.mutables == g.mutables
                 && all(f.params ~ f.ret, g.params ~ g.ret, s), _ => false),
             _ => false,

@@ -24,10 +24,13 @@ def main(): Unit ! JsonError {
     val list = parse(text)?
     mutable val orders: [Order] = []
     for (i, json) in (list.asArray() ?? []).enumerate() {
-        match order(json) {
-            Ok(order) => { orders ~= [order] }
-            Error(Missing(field)) => print("order {i + 1} has no {field}")
+        val usable = order(json) catch {
+            Missing(field) => {
+                print("order {i + 1} has no {field}")
+                continue
+            }
         }
+        orders ~= [usable]
     }
     for (customer, theirs) in orders.groupBy(order => order.customer) {
         val total = theirs.fold(0.0, (sum, order) => sum + order.price * Float(order.quantity))

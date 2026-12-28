@@ -1,0 +1,11 @@
+// `!` on a block whose call fails only if its lambda does, as an argument that's tried against each
+// overload before the lambda's body has been looked at.
+def may(n: Int): Int? => n
+def apply<A, B, E>(x: A, f: (A) -> B ! E): B ! E => f(x)?
+def over(n: Int): Int => n + 1
+def over(b: Bool): Int => 7
+
+def main(): Unit {
+    print(over({ apply(4, v => may(v)) }!))
+    print(over((if 1 > 0 => apply(5, v => may(v)) else None)!))
+}

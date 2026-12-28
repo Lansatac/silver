@@ -1,0 +1,18 @@
+// A call with nothing done about its error is one mistake: what's kept, returned or matched of it
+// isn't held to anything after it.
+type Bad
+def load(n: Int): Int ! Bad => if n < 0 => fail Bad else n
+def loaded() => load(1)
+
+def main(): Unit {
+    val n = load(1)
+    val s: String = n
+    print(n.name)
+    val t: String = loaded()
+    val f = () => load(1)
+    val g: () -> String = f
+    match load(1) {
+        "a" => print("a")
+        _ => print("other")
+    }
+}

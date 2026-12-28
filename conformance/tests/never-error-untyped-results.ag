@@ -1,0 +1,34 @@
+// A lambda whose result has a type only where it lands doesn't fail, whatever the order the type
+// parameters are declared in, and one that also fails says with what.
+type Bad
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
+def swapped<E, T>(work: () -> T ! E): T ! E => work()?
+def orElse<T, E>(work: () -> T ! E, other: T): T => work() ?? other
+def two<T, E>(a: () -> T ! E, b: () -> T ! E): T ! E { _ = a()?; b()? }
+def listed<T, E>(a: () -> T ! E | Bad): T ! E | Bad => a()?
+def held(): [Int] ! Bad => listed(() => [])?
+def tried(): [Int] ! Bad => attempt(() => [])?
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
+def main() {
+    val a: [Int?] = attempt(() => [None])
+    print(a)
+    val b: [Int?] = swapped(() => [None])
+    print(b)
+    val c: ([Int], Int?) = attempt(() => ([], None))
+    print(c)
+    val d: [Int] = swapped(() => [])
+    print(d)
+    print(orElse(() => { if 1 < 2 { fail Bad }; [] }, [1]))
+    report(() => two(() => { if 1 > 2 { fail Bad }; [] }, () => [1])?)
+    print(two(() => None, () => 1))
+    print(two(() => 1, () => None))
+    print(two(() => [], () => [1]))
+    report(() => two(() => [], () => { if 1 < 2 { fail Bad }; [1] })?)
+    report(() => held()?)
+    report(() => tried()?)
+}

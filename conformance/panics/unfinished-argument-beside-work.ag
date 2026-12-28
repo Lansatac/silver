@@ -1,0 +1,21 @@
+// A call given an argument that can't finish, beside a lambda whose parameter has the type only that
+// argument could say, is never made, whether or not the lambda is allowed to fail.
+def todo(): Never => panic("todo")
+def fold<T, A>(xs: [T], initial: A, combine: (A, T) -> A): A => combine(initial, xs[0])
+def foldAll<T, A, E>(xs: [T], initial: A, combine: (A, T) -> A ! E): A ! E => combine(initial, xs[0])?
+def before<T>(work: (T) -> T, x: T): Int => 1
+def give<T, U>(x: T, work: (T) -> U): U => work(x)
+type Tree<T> = Leaf | Node(value: T)
+
+def main() {
+    print("before")
+    print(foldAll([1], todo(), (a, x) => a))
+    print(foldAll([todo()], 0, (a, x) => a))
+    print(foldAll(todo(), 0, (a, x) => a + 1))
+    print(fold([1], todo(), (a, x) => a))
+    print([1].fold(todo(), (a, x) => a + x))
+    print(before(x => x, todo()))
+    print(give(todo(), x => 5))
+    val nested = fold([1], todo(), (a, x) => fold([x], a, (b, y) => b))
+    val tree = Node(todo())
+}

@@ -4,7 +4,7 @@
 type Bad(n: Int)
 type Empty
 type Holder<T>(v: T)
-type Outer = :String | :Holder<Int ! Inner | Holder<Int ! Bad>>
-type Inner = :Empty | :Holder<Int ! Bad>
+type Outer = :String | :Holder<() -> Int ! Inner | Holder<() -> Int ! Bad>>
+type Inner = :Empty | :Holder<() -> Int ! Bad>
 
 def main(): Unit => ()

@@ -3939,7 +3939,7 @@ private final class Generator
         return membersOf(sum).all!(m => (m in _program.recordFields) !is null && isEmpty(m));
     }
 
-    // An error union is an `i1` saying whether it's `Ok`, then the scalars of the value, then the
+    // An error union is an `i1` saying whether it's the value, then the scalars of the value, then the
     // error's, the side it isn't being zero. Nothing is boxed.
 
     private bool isErrorUnion(Type type)

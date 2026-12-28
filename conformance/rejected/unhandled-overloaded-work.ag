@@ -1,0 +1,9 @@
+// `?` in a lambda isn't offered where none of the overloads takes work that can fail.
+type Bad
+def load(n: Int): Int ! Bad => if n < 0 => fail Bad else n
+def run(work: () -> Int): Int => work()
+def run(n: Int): Int => n
+
+def main(): Unit {
+    print(run(() => load(1)))
+}

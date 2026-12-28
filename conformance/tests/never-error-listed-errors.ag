@@ -1,0 +1,30 @@
+// The errors of a lambda say what `E` is where the call's own list, `T ! E | WriteFailed`, holds one of
+// them already and what's expected holds them all, as those of a function's name do.
+type WriteFailed
+type TooLong(count: Int)
+type File(id: Int)
+def write(f: File, n: Int): Unit ! WriteFailed { if n > 5 { fail WriteFailed } }
+def create<T, E>(id: Int, work: (File) -> T ! E): T ! E | WriteFailed => work(File(id))?
+def fill(f: File): Int ! WriteFailed { f.write(1)?; 5 }
+
+def total(n: Int): Int ! WriteFailed | TooLong => create(n, f => {
+    if n > 9 { fail TooLong(n) }
+    f.write(n)?
+    n
+})?
+def named(n: Int): Int ! WriteFailed | TooLong => create(n, fill)?
+def one(n: Int): Int ! WriteFailed | TooLong => create(n, f => { f.write(n)?; n })?
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
+def main() {
+    report(() => create(1, f => { f.write(1)?; 1 })?)
+    report(() => named(1)?)
+    report(() => total(1)?)
+    report(() => total(7)?)
+    report(() => total(10)?)
+    report(() => one(7)?)
+}

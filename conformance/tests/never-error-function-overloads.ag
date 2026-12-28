@@ -1,0 +1,40 @@
+// A function that can't fail fits where one that can is expected, so an overload that takes it as it is
+// wins, by itself and inside another type. One whose lambda decides its error chooses by what the lambda does.
+type Bad
+type Box<T>(value: T)
+def run<T>(work: (Int) -> T): String => "can't fail"
+def run<T, E>(work: (Int) -> T ! E): String => "can fail"
+def listed<T, E>(xs: [(Int) -> T ! E]): String => "[(Int) -> T ! E]"
+def listed<T>(xs: [(Int) -> T]): String => "[(Int) -> T]"
+def held<T, E>(b: Box<(Int) -> T ! E>): String => "Box<(Int) -> T ! E>"
+def held<T>(b: Box<(Int) -> T>): String => "Box<(Int) -> T>"
+def paired<T, E>(p: ((Int) -> T ! E, Int)): String => "((Int) -> T ! E, Int)"
+def paired<T>(p: ((Int) -> T, Int)): String => "((Int) -> T, Int)"
+def plain(n: Int): Int => n
+def failing(n: Int): Int ! Bad => fail Bad
+
+def lift<T, E>(f: () -> T ! E): () -> T ! E => f
+def boxed<T, E>(f: () -> T ! E): Box<() -> T ! E> => Box(f)
+def many<T, E>(f: () -> T ! E): [() -> T ! E] => [f]
+def maybe<T, E>(f: () -> T ! E): (() -> T ! E)? => Some(f)
+def five(): Int => 5
+def fn(f: () -> Int): String => "() -> Int"
+def fn(f: () -> Int ! Bad): String => "() -> Int ! Bad"
+def bx(f: Box<() -> Int>): String => "Box<() -> Int>"
+def bx(f: Box<() -> Int ! Bad>): String => "Box<() -> Int ! Bad>"
+def ar(f: [() -> Int]): String => "[() -> Int]"
+def ar(f: [() -> Int ! Bad]): String => "[() -> Int ! Bad]"
+def op(f: (() -> Int)?): String => "(() -> Int)?"
+def op(f: (() -> Int ! Bad)?): String => "(() -> Int ! Bad)?"
+
+def main() {
+    print(run(plain)); print(run(failing))
+    print(listed([plain])); print(listed([failing]))
+    print(held(Box(plain))); print(held(Box(failing)))
+    print(paired((plain, 1))); print(paired((failing, 1)))
+
+    print(fn(lift(five))); print(fn(lift(() => 5))); print(fn(lift(() => { if 1 > 2 { fail Bad }; 5 })))
+    print(bx(boxed(five))); print(bx(boxed(() => 5))); print(bx(boxed(() => { if 1 > 2 { fail Bad }; 5 })))
+    print(ar(many(five))); print(ar(many(() => 5)))
+    print(op(maybe(five))); print(op(maybe(() => 5)))
+}

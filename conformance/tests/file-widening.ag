@@ -1,4 +1,4 @@
-// `?` widens each function's errors into IoError, whose members a match lists in full.
+// `?` widens each function's errors into IoError, whose members a `catch` lists in full.
 import lang.file
 
 def copy(from: String, to: String): Unit ! IoError {
@@ -7,25 +7,32 @@ def copy(from: String, to: String): Unit ! IoError {
 
 def size(path: String): Int ! IoError => length(readBytes(path)?)
 
-def describe(result: Unit ! IoError): String => match result {
-    Ok(_) => "done"
-    Error(NotUtf8) => "not text"
-    Error(InputFailed(reason)) => "can't read input: {reason}"
-    Error(NotFound(path)) => "no {path}"
-    Error(ReadFailed(path, reason)) => "can't read {path}: {reason}"
-    Error(WriteFailed(path, reason)) => "can't write {path}: {reason}"
+def describe(work: () -> Unit ! IoError): String {
+    work() catch {
+        NotUtf8 => return "not text"
+        InputFailed(reason) => return "can't read input: {reason}"
+        NotFound(path) => return "no {path}"
+        ReadFailed(path, reason) => return "can't read {path}: {reason}"
+        WriteFailed(path, reason) => return "can't write {path}: {reason}"
+    }
+    "done"
+}
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
 }
 
 def main(): Unit ! IoError {
     writeFile("a.txt", "hello")?
-    print(describe(copy("a.txt", "b.txt")))
+    print(describe(() => copy("a.txt", "b.txt")?))
     print(readFile("b.txt")?)
     print(size("b.txt")?)
-    print(describe(copy("nothing.txt", "c.txt")))
+    print(describe(() => copy("nothing.txt", "c.txt")?))
     print(exists("c.txt"))
     writeBytes("bad.bin", [0xFF])?
-    print(describe(copy("bad.bin", "d.txt")))
-    print(describe(copy("a.txt", ".")))
-    print(describe(copy(".", "e.txt")))
-    print(size("nothing.txt"))
+    print(describe(() => copy("bad.bin", "d.txt")?))
+    print(describe(() => copy("a.txt", ".")?))
+    print(describe(() => copy(".", "e.txt")?))
+    report(() => size("nothing.txt")?)
 }

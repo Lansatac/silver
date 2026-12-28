@@ -39,6 +39,9 @@ void insertCounts(ref Program program)
     {
         auto counting = Counting(&program, layout);
         foreach (param; func.params) if (param.mutable) counting.places[param] = true;
+        walk(func.body, (const Expr _) {}, (const Stmt s) {
+            s.kind.match!((const Assign assign) { counting.assigned[assign.local] = true; }, (_) {});
+        });
         func.body = counting.result(func.body);
     }
 }
@@ -115,6 +118,8 @@ private struct Counting
     Step[][][const(Local)] partly;
     /// The mutable params, which the caller owns but whose old value an assignment drops.
     bool[const(Local)] places;
+    /// The locals the function assigns.
+    bool[const(Local)] assigned;
 
     /// A function's body, giving back an owned result.
     Expr result(Expr body)
@@ -841,13 +846,13 @@ private struct Counting
             (ref Share share) => Value(node(Share(boxed(plain(*share.value).expr))), Held.permanent),
             (ref Move move) {
                 auto local = localOf(*move.place);
-                if (local is null)
+                if (local is null || local in assigned)
                 {
-                    // A part taken out of a local is left out of what dropping the local takes, until
+                    // What's taken out of a local is left out of what dropping the local takes, until
                     // the local is assigned, which puts it back.
                     Local whole;
                     Step[] path;
-                    if (partOf(*move.place, whole, path) && path.length > 0 && (isRegistered(whole) || whole in places)) partly[whole] ~= path;
+                    if (partOf(*move.place, whole, path) && (isRegistered(whole) || whole in places)) partly[whole] ~= path;
                     return Value(e, Held.owned);
                 }
                 // A local that owns nothing is only read.
