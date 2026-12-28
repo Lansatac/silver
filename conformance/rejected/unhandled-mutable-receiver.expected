@@ -1,0 +1,3 @@
+AG0166: `bump` can fail with `Bad`, which `&.` has no place for; write it out, as in `p = p.bump(...)?`
+AG0166: `bump` can fail with `Bad`, which `&.` has no place for; write it out, as in `p = p.bump(...)!`
+AG0166: `bump` can fail with `Bad`, which `?&.` has no place for; take the value out of the option first, as in `if val x = o => { o = x.bump(...)! }`

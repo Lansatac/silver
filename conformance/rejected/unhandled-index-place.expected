@@ -1,0 +1,2 @@
+AG0166: `v[0]` can fail with `Bad`, and a place has nowhere to say what to do about it; take the value out first, as in `mutable val x = v[0]!`, change `x` and put it back
+AG0166: `v[0]` can fail with `Bad`, and a place has nowhere to say what to do about it; take the value out first, as in `mutable val x = v[0]!`, change `x` and put it back

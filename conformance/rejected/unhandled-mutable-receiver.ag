@@ -1,0 +1,17 @@
+// `x&.f()` as `x = x.f()` has no place for the mark an `f` that can fail needs, so the error says
+// what to write instead.
+type Bad
+type P(n: Int)
+def bump(p: P): P ! Bad => if p.n > 9 => fail Bad else P(p.n + 1)
+
+def run(): Unit ! Bad {
+    mutable val p = P(1)
+    p&.bump()
+}
+
+def main(): Unit {
+    mutable val p = P(1)
+    p&.bump()
+    mutable val o: P? = P(1)
+    o?&.bump()
+}
