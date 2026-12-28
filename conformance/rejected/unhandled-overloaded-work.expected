@@ -1,0 +1,1 @@
+AG0166: This can fail with `Bad`, and nothing here is done about the error; handle it with `catch`, give a value in its place with `??`, or assert that it worked with `!`
