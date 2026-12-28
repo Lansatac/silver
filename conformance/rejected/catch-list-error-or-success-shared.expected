@@ -1,0 +1,1 @@
+AG0094: `Bad` is one of the errors of `Input ! Bad`, and the `Bad | Worse` here can also be its success; `fail` with `Bad` in an arm of its own, or write `Ok(...)` to succeed

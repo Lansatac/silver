@@ -1,0 +1,13 @@
+// A caught list that could be a function's success is refused also where the call it was caught from
+// succeeds with that sum: the `e` could still be a `fail` left out.
+type Bad
+type Worse
+type Input = :Bad | :Worse
+
+def load(): Input ! Bad | Worse => fail Bad
+
+def one(): Input ! Bad => load() catch { e => e }
+
+def main() {
+    _ = one()
+}
