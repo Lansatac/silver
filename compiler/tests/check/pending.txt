@@ -44,6 +44,10 @@ rejected/shared-fields-too-few
 rejected/shared-fields-too-many
 rejected/shared-fields-value-type
 
+# A conformance for functions that can fail, `() -> T ! E`, is for one that can't too, unless `E` has a
+# bound that `Never` doesn't meet.
+rejected/conform-overlap-can-fail
+
 # Errors in bodies that the layer typing them reports in a later slice than the first.
 #
 # Calls that can fail (silver-ynm4.15): `fail` and `x?` against the errors a function lists, a call with
@@ -59,6 +63,7 @@ rejected/return-error-from-option
 rejected/shared-type-arm-error-not-listed
 rejected/unhandled-calls
 rejected/unhandled-no-place
+rejected/unhandled-used-later
 #
 # Generic calls, bounds and lambdas, `derivedCompare`'s among them (silver-ynm4.8).
 rejected/argument-count-value

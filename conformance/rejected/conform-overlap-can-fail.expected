@@ -1,0 +1,1 @@
+AG0097: `() -> T ! E` already conforms to `Tag`, and this conformance would apply to `() -> Int` too; a type has one conformance to an interface
