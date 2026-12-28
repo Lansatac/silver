@@ -1,10 +1,13 @@
 import std.json
 
 def check(text: String) {
-    match parse(text) {
-        Ok(_) => print("That's JSON")
-        Error(JsonError(message, line, column)) => print("Line {line}, column {column}: {message}")
+    _ = parse(text) catch {
+        JsonError(message, line, column) => {
+            print("Line {line}, column {column}: {message}")
+            return
+        }
     }
+    print("That's JSON")
 }
 
 def main() {
