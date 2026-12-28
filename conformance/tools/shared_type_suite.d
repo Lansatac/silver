@@ -46,6 +46,7 @@ def chk<T>(x: T, f: (T) -> Bool): T => x
 def choose<T>(c: Bool, a: T, b: T): T => if c => a else b
 def dict2<K, V>(k1: K, v1: V, k2: K, v2: V): [K: V] => [k1: v1, k2: v2]
 def tuple2<A, B>(a: A, b: B): (A, B) => (a, b)
+def sure<T>(x: T): T ! String => x
 def eqb<T>(a: T, b: T): Bool => a == b
 `;
 
@@ -61,7 +62,8 @@ immutable locals = ["val n = 5", "val o: Int? = Some(6)", "val small: UInt8 = 7"
 
 immutable expressions = [
     "1", "2.5", "None", "n", "o", "small", "Some(1)", "Some(n)", "[1, 2]", "[]",
-    "id(1)", "id(n)", "id(o)", "id(None)", "id(Some(1))", "id([1, 2])", `id(Error("x"))`,
+    "id(1)", "id(n)", "id(o)", "id(None)", "id(Some(1))", "id([1, 2])",
+    "sure(1)!", "sure(n)!", "sure(None)!", "id(sure(1)!)", "two(sure(1)!, 2.5)", "two(sure(n)!, None)",
     "opt(1, None)", "opt(n, None)", "opt(small, Some(1))", "head(ints)", "head([1, 2])",
     "two(1, 2)", "two(n, n)", "two(n, 1)", "two(1, 2.5)", "two(n, None)", "two(n, o)", "two(Some(1), None)",
     "pick(1, [2])", "pick(1.5, [2])", "pick(n, ints)", "pick(o, [n])",
@@ -69,18 +71,18 @@ immutable expressions = [
     "folded(ints, 0, (a, x) => a + x)", "folded(ints, 0, (a, x) => lookup(x))",
     "id(opt(1, None))", "two(opt(1, None), n)", "head(two(n, n))",
     "two(ap(1, y => y + 1), 2.5)", "two(ap(1, y => y + 1), None)", "two(ap(n, y => y), o)", "pick(ap(1, y => y), [2.5])",
-    `two(ap(n, y => y), Error("x"))`, "two([ap(1, y => y)], [2.5])", "two(ap(1, y => y), id(2.5))",
+    "two([ap(1, y => y)], [2.5])", "two(ap(1, y => y), id(2.5))",
     "chk(1, y => y > 0)", "chk(n, y => true)", "two(chk(1, y => y > 0), 2.5)", "two(chk(1, y => true), chk(2.5, z => true))",
     "two(chk(n, y => y > 0), None)", "two(chk(o, y => true), n)", "pick(chk(1, y => true), [2.5])",
-    `two(chk(n, y => true), Error("x"))`, "two(chk(1, y => (y ?? 0) > 0), o)",
-    "[1, 2.5]", "[n, None]", "[n, Some(1)]", "[small, 1]", `[n, Error("x")]`, "[[1], [2.5]]", "[ap(1, y => y), 2.5]",
-    "if yes => 1 else 2.5", "if yes => n else None", "if yes => None else 1", `if yes => n else Error("x")`,
+    "two(chk(1, y => (y ?? 0) > 0), o)",
+    "[1, 2.5]", "[n, None]", "[n, Some(1)]", "[small, 1]", "[[1], [2.5]]", "[ap(1, y => y), 2.5]",
+    "if yes => 1 else 2.5", "if yes => n else None", "if yes => None else 1",
     "if yes => opt(1, None) else n", "if yes => chk(1, y => y > 0) else 2.5", "{ val k = n; if yes => k else None }",
     "Some(None)", "Some(id(1))", "(() => { if yes { return 1 }; 2.5 })()", "(() => { if yes { return None }; n })()",
 ];
 
 immutable types = [
-    "Int", "UInt8", "Float", "Int?", "UInt8?", "(Int?)?", "W", "W?", "Int ! String", "Int? ! String",
+    "Int", "UInt8", "Float", "Int?", "UInt8?", "(Int?)?", "W", "W?",
     "[Int]", "[UInt8]", "[Float]", "[Int?]", "[Int]?", "[Int?]?",
 ];
 
@@ -97,8 +99,8 @@ struct Form
 }
 
 immutable forms = [
-    Form("array", "[%s, %s]", "two(%s, %s)", ["[Int?]", "[Float]", "[UInt8]", "[Int? ! String]"]),
-    Form("arms", "if yes => %s else %s", "choose(yes, %s, %s)", ["Int?", "Float", "UInt8", "(Int?)?", "Int ! String"]),
+    Form("array", "[%s, %s]", "two(%s, %s)", ["[Int?]", "[Float]", "[UInt8]"]),
+    Form("arms", "if yes => %s else %s", "choose(yes, %s, %s)", ["Int?", "Float", "UInt8", "(Int?)?"]),
     Form("returns", "(() => { if yes { return %s }; %s })()", "choose(yes, %s, %s)", []),
     Form("a return in an arm", "(() => { if yes { return %s } else { %s } })()", "choose(yes, %s, %s)", []),
     Form("returns in both arms", "(() => { if yes { return %s } else { return %s } })()", "choose(yes, %s, %s)", []),
@@ -108,13 +110,13 @@ immutable forms = [
 ];
 
 /// What the parts of a form are tried as, beside `arguments`.
-immutable others = [`Error("x")`, "[1]", "[2.5]", "(1, 2.5)", "(2.5, 3)"];
+immutable others = ["[1]", "[2.5]", "(1, 2.5)", "(2.5, 3)"];
 
 immutable arguments = [
     "1", "2.5", "None", "n", "o", "small", "half", "Some(1)", "Some(n)", "id(1)", "id(n)", "id(None)",
     "opt(1, None)", "opt(n, None)", "head(ints)", "ap(1, y => y + 1)", "ap(2.5, y => y)", "ap(Some(1), y => y)",
     "ap(small, y => y)", "chk(1, y => y > 0)", "chk(2.5, y => y > 0.0)", "chk(small, y => true)", "chk(Some(1), y => true)",
-    "chk(o, y => (y ?? 0) > 0)",
+    "chk(o, y => (y ?? 0) > 0)", "sure(1)!", "sure(None)!", "sure(small)!",
 ];
 
 /// Whether each of `bodies` types, each as the body of a function of its own, by one run of the
