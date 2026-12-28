@@ -1,0 +1,16 @@
+// A bound that names no interface is an error where it's written, and says nothing in a call of the
+// function, which asks for the type that only the bound could have given.
+interface Sized { def size(x: Self): Int }
+def size(x: Int): Int => x
+conform Int: Sized
+
+def first<R: Missing<T>, T>(x: R): T? => None
+def both<R: Missing<T> & Sized, T>(x: R): Int => size(x)
+def hidden(x: Missing<Int> & Sized): Int => size(x)
+def add<T>(x: T, y: T): T => x
+
+def main() {
+    print(add(first(3), Some(2)))
+    print(both(3))
+    print(hidden(3))
+}

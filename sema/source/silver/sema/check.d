@@ -8252,7 +8252,7 @@ private final class TypeChecker
     private void opensThroughBounds(ref Substitution bound, const(TypeParam)[] params)
     {
         bool gives(const TypeParam bounded, const TypeParam one) => _typing.bounds.get(bounded.id, null)
-            .any!(b => resultOnlyParameters(b.decl).any!(index => index < b.args.length
+            .any!(b => b.valid && resultOnlyParameters(b.decl).any!(index => index < b.args.length
                 && _types.mentionsParameter(b.args[index], one.id)));
         for (auto changed = true; changed;)
         {
@@ -8278,7 +8278,7 @@ private final class TypeChecker
             foreach (bounded; params)
             {
                 if (bounded.id == one.id) continue;
-                foreach (bound; _typing.bounds.get(bounded.id, null))
+                foreach (bound; _typing.bounds.get(bounded.id, null).filter!(b => b.valid))
                 {
                     foreach (index; resultOnlyParameters(bound.decl))
                     {
