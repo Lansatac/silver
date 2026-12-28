@@ -1282,7 +1282,7 @@ unittest
     }
 }
 
-def main(): Unit ! IoError => answer(stdin, stdout)
+def main(): Unit ! IoError => answer(stdin, stdout)?
 `;
     auto project = makeTree("frontend-serve", ["serve.ag": server]);
     scope (exit) removeTree(project);
@@ -1400,9 +1400,8 @@ unittest
     enum named = `def main(): Unit {
     mutable val i = 0
     while i < 5000000 {
-        match stdout.print("line {i}") {
-            Ok(_) => ()
-            Error(WriteFailed(path, reason)) => {
+        stdout.print("line {i}") catch {
+            WriteFailed(path, reason) => {
                 stderr.print("{path} {reason == ""}")!
                 return
             }
@@ -1443,8 +1442,8 @@ unittest
 {
     import std.stdio : File, stderr;
 
-    auto project = makeTree("frontend-unreadable", ["reads.ag": "def main(): Unit {\n    print(read())\n"
-        ~ "    print(stdin.readBytes(1))\n    print(stdin.readLineBytes())\n}\n"]);
+    auto project = makeTree("frontend-unreadable", ["reads.ag": "def main(): Unit {\n    _ = read() catch { e => { print(e); None } }\n"
+        ~ "    _ = stdin.readBytes(1) catch { e => { print(e); [] } }\n    _ = stdin.readLineBytes() catch { e => { print(e); None } }\n}\n"]);
     scope (exit) removeTree(project);
     foreach (backend, command; asOneProcess(project, "reads.ag"))
     {
@@ -1453,7 +1452,7 @@ unittest
             stderr, null, std.process.Config.none, project);
         output.writeEnd.close();
         auto text = output.readEnd.byLineCopy.join("\n");
-        assert(std.process.wait(pid) == 0 && text.count("Error(couldn't read input: ") == 3, backend ~ ":\n" ~ text);
+        assert(std.process.wait(pid) == 0 && text.count("couldn't read input: ") == 3, backend ~ ":\n" ~ text);
     }
 }
 

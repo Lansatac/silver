@@ -169,10 +169,10 @@ unittest
     version (Posix)
     {
         Run run;
-        if (!compileAndRun("def main(): Unit {\n    print(read())\n}", run, Optimization.none, tempDir)) return;
+        if (!compileAndRun("def main(): Unit {\n    _ = read() catch { e => { print(e); None } }\n}", run, Optimization.none, tempDir)) return;
 
         run.status.should.equal(0);
-        run.output.should.equal("Error(couldn't read input: Is a directory)\n");
+        run.output.should.equal("couldn't read input: Is a directory\n");
     }
 }
 

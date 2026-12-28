@@ -96,7 +96,7 @@ unittest
         auto original = stdin;
         stdin = File(tempDir, "rb");
         scope (exit) stdin = original;
-        runMain("print(read())").should.equal("Error(couldn't read input: Is a directory)\n");
+        runMain("_ = read() catch { e => { print(e); None } }").should.equal("couldn't read input: Is a directory\n");
     }
 }
 

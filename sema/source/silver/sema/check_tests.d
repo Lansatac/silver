@@ -3520,9 +3520,10 @@ unittest
     enum decls = "type Box<T>(value: T)\ntype Held = :Box<Int> | :Box<String>\ntype Oops(code: Int)\ntype Mine = :Int | :String\n"
         ~ "type Small = :Int8 | :String\ntype Holder(h: Held?)\n"
         ~ "def take(h: Held?): Unit => ()\ndef give(): Held ! Oops => Box(\"g\")\ndef boxed(): Box<Int> ! Oops => Box(9)\n"
+        ~ "def built(): Held ! Oops => Box(\"s\")\ndef small(): Small? ! Oops => 5\n"
         ~ "def passed(): Held? ! Oops {\n    val h: Held? = boxed()?\n    return h\n}\n";
-    auto a = analyzed(decls ~ "def main(): Unit {\n    val h: Held? = Box(7)\n    val e: Held ! Oops = Box(\"s\")\n"
-        ~ "    val i = 3\n    val m: Mine? = i\n    val l: Small? ! Oops = 5\n    val n: (Mine?)? = \"n\"\n"
+    auto a = analyzed(decls ~ "def main(): Unit {\n    val h: Held? = Box(7)\n"
+        ~ "    val i = 3\n    val m: Mine? = i\n    val n: (Mine?)? = \"n\"\n"
         ~ "    take(Box(1))\n    val held = Holder(Box(2))\n    val xs: [Held?] = [Box(4), None]\n}");
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("Box(7)", "Box<Int>");

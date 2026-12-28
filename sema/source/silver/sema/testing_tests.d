@@ -49,7 +49,7 @@ unittest
 unittest
 {
     enum check = "type Bad(n: Int)\ndef check(n: Int): Int ! Bad => if n < 0 => fail Bad(n) else n\n";
-    tested(check ~ "test \"a\" {\n    val error: Bad? = fails(() => check(-1)?)\n    expect(fails(() => check(-1)) == Bad(-1))\n"
+    tested(check ~ "test \"a\" {\n    val error: Bad? = fails(() => check(-1)?)\n    expect(fails(() => check(-1)?) == Bad(-1))\n"
         ~ "    val f: (() -> Int ! Bad) -> Bad? = fails\n    def nested(): Bad? => fails(() => check(1)?)\n    expect(fails(() => 1) == None)\n}")
         .shouldHaveNoDiagnostics();
     tested(check ~ "def outside(): Bad? => fails(() => check(1)?)").shouldReport(DiagnosticCode.FailsOutsideTest, At("fails", 1));

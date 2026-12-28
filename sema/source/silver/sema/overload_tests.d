@@ -344,8 +344,8 @@ unittest
     enum types = "type Box<T>(value: T)\ntype Held = :Box<Int> | :Box<String>\ntype A\ntype B\ntype Mine = :Int | :String\n"
         ~ "type S = :Float | :String\n";
     // The narrower parameter, the wider one and an argument, with the two declared both ways round.
-    enum rows = [["Box<Int>?", "Held?", "Box(1)"], ["Int?", "Mine?", "1"], ["Int?", "(Int?)?", "1"], ["Int ! A", "Int ! A | B", "1"],
-        ["Int8", "S", "1"], ["Int8 ! A", "Float32 ! A | B", "1"], ["Float", "Float32?", "1"], ["[UInt16]", "[Float32]", "[1]"],
+    enum rows = [["Box<Int>?", "Held?", "Box(1)"], ["Int?", "Mine?", "1"], ["Int?", "(Int?)?", "1"], ["() -> Int ! A", "() -> Int ! A | B", "() => 1"],
+        ["Int8", "S", "1"], ["() -> Int8 ! A", "() -> Float32 ! A | B", "() => 1"], ["Float", "Float32?", "1"], ["[UInt16]", "[Float32]", "[1]"],
         ["(Int?, [Int8])", "(Mine?, [Float])", "(1, [1])"], ["[String: Int8]", "[String: Float]", "[\"a\": 1]"],
         ["Box<Int8>", "Box<Float>?", "Box(1)"], ["() -> Int8", "() -> Float", "() => 1"]];
     string source = types, calls;
@@ -363,7 +363,7 @@ unittest
     {
         foreach (narrow; [1, 2]) a.shouldCall(At("f%sx%s".format(i, narrow), 3), At("f%sx%s".format(i, narrow), narrow));
     }
-    foreach (row; [["Held", "Box<Int>?", "Box(1)"], ["(Int?)?", "Int ! A", "1"], ["Int8", "Int16", "1"], ["Mine", "Float", "1"]])
+    foreach (row; [["Held", "Box<Int>?", "Box(1)"], ["(Int?)?", "Mine", "1"], ["Int8", "Int16", "1"], ["Mine", "Float", "1"]])
     {
         analyzedWith("%sdef f(x: %s): Unit => ()\ndef f(x: %s): Unit => ()".format(types, row[0], row[1]), "    f(" ~ row[2] ~ ")")
             .shouldReport(DiagnosticCode.AmbiguousOverload, At("f", 3));
@@ -407,10 +407,10 @@ unittest
     enum decls = "type A\ntype B\ntype Box<T>(value: T)\ntype W<T> = :Box<T> | :String\ntype S = :Float | :String\n"
         ~ "type M = :Int8 | :Int?\ntype L = :[Float] | :Box<Float>\ntype F = :(Int) -> Float | :S\n"
         ~ "def todo(): Never => todo()\n";
-    enum types = ["Int8", "Int", "Float", "Float32", "String", "S", "M", "L", "F", "Int?", "(Int8?)?", "Float?", "S?", "Int ! A",
-        "Int8 ! A | B", "Float? ! A", "Float32 ! A | B", "[Int8]", "[Float]", "[Float?]", "[S]?", "(Int8, Float)", "(Float, Int8)",
+    enum types = ["Int8", "Int", "Float", "Float32", "String", "S", "M", "L", "F", "Int?", "(Int8?)?", "Float?", "S?", "() -> Int ! A",
+        "() -> Int8 ! A | B", "() -> Float? ! A", "() -> Float32 ! A | B", "[Int8]", "[Float]", "[Float?]", "[S]?", "(Int8, Float)", "(Float, Int8)",
         "(Float, Float32?)", "(Int) -> Int8", "(Float) -> Float", "[String: Int8]", "[String: Float]", "Box<Int8>", "Box<Float>",
-        "Box<Float>?", "W<Int8>", "W<Float>", "T", "T?", "(T?)?", "T ! A", "T ! A | B", "[T]", "[T]?", "(T, T)", "(T, Int8)",
+        "Box<Float>?", "W<Int8>", "W<Float>", "T", "T?", "(T?)?", "() -> T ! A", "() -> T ! A | B", "[T]", "[T]?", "(T, T)", "(T, Int8)",
         "(Float, T)", "(T) -> T", "[String: T]", "Box<T>", "W<T>"];
     string name(size_t i, size_t j) => "f%sx%s".format(i, j);
     // The functions would type the lambda differently, so a call they tie on is an error and has no callee.

@@ -25,7 +25,7 @@ immutable Case[] ifs = [
     parsesAs("if val x = a { x } else if val y = b { y }",
         "(if (val x a) (block => x) (if (val y b) (block => y)))"),
     parsesAs("if val x = a ?? b => x", "(if (val x (Coalesce a b)) x)"),
-    parsesAs("if a is Some(x) && b is Ok(y) && x < y => x else y", "(if (And (And (is a Some(x)) (is b Ok(y))) (Less x y)) x y)"),
+    parsesAs("if a is Some(x) && b is C(y) && x < y => x else y", "(if (And (And (is a Some(x)) (is b C(y))) (Less x y)) x y)"),
     parsesAs("if a is n: Int { n } else if a is _: String => 0", "(if (is a n: Int) (block => n) (if (is a _: String) 0))"),
     parsesAs("while next() is Some(x) && x > 0 { x }", "(while (And (is (call next) Some(x)) (Greater x 0)) (block => x))"),
     parsesAs("if a is x => x", "(if (is a x) x)"),
