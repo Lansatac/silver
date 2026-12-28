@@ -76,9 +76,8 @@ def builtinNamed(name: String): String? => match name {
     _ => None
 }
 
-// A name no declaration can take: a built-in type's, `Self`, and the option's and error union's members.
+// A name no declaration can take: a built-in type's, `Self`, and the option's members.
 def isBuiltinName(name: String): Bool => builtinNamed(name) != None || name == "Self" || name == "Some" || name == "None"
-    || name == "Ok" || name == "Error"
 
 // A declared type's or interface's name, or that of the member a sum declares.
 def declaredName<X>(db: Db<Tables<X>>, item: ItemId, member: String): String => if member == "" => itemNameOf(db, item).name else member

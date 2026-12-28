@@ -736,11 +736,8 @@ private def dumpExpr(d: Dump, node: NodeId): String {
             val args = callArguments(d.t, node)
             val anyMutable = argumentMarks(d, args) != "[]"
             if length(args) == 1 && !anyMutable && kind(d.t, callee) == Identifier {
-                match text(d, mainToken(d.t, callee)) {
-                    "Some" => return "(some{where} {dumpExpr(d, args[0])})"
-                    "Ok" => return "(ok{where} {dumpExpr(d, args[0])})"
-                    "Error" => return "(error{where} {dumpExpr(d, args[0])})"
-                    _ => {}
+                if text(d, mainToken(d.t, callee)) == "Some" {
+                    return "(some{where} {dumpExpr(d, args[0])})"
                 }
             }
             "(call{where} {dumpExpr(d, callCallee(d.t, node))} {exprList(d, args)} {argumentMarks(d, args)})"
@@ -769,7 +766,7 @@ private def dumpExpr(d: Dump, node: NodeId): String {
             "(with{where} {dumpExpr(d, withObject(d.t, node))} {list(updates)})"
         }
         Return => if returnValue(d.t, node) == noNode => "(return{where} (unitlit{where}))" else "(return{where} {dumpExpr(d, returnValue(d.t, node))})"
-        Fail => "(return{where} (error{where} {dumpExpr(d, failValue(d.t, node))}))"
+        Fail => "(fail{where} {dumpExpr(d, failValue(d.t, node))})"
         Break => "(break{where})"
         Continue => "(continue{where})"
         Block => dumpBlock(d, node, [])
@@ -875,16 +872,11 @@ private def dumpConstructor(d: Dump, node: NodeId): String {
     if single == "None" && length(arguments) == 0 {
         return "(nonepat)"
     }
-    val wraps = single == "Some" || single == "Ok" || single == "Error"
-    if wraps && length(arguments) == 0 {
+    if single == "Some" && length(arguments) == 0 {
         arguments = ["(pat{pathSpan} (var \"_\" {pathSpan} _ _ mutable=false))"]
     }
-    if wraps && length(arguments) == 1 {
-        return match single {
-            "Some" => "(somepat {arguments[0]})"
-            "Ok" => "(okpat {arguments[0]})"
-            _ => "(errorpat {arguments[0]})"
-        }
+    if single == "Some" && length(arguments) == 1 {
+        return "(somepat {arguments[0]})"
     }
     "(ctor (named{pathSpan} {strings(path)} []) {list(arguments)})"
 }

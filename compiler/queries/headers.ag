@@ -317,8 +317,8 @@ type Scope(item: ItemId, file: FileId, params: [String], iface: ItemId?, followi
 type Following(root: ItemId, on: Set<ItemId>)
 
 // Where an interface name may stand for a type: nowhere; as the whole type of a module-level `def`'s
-// parameter; inside a `def`'s result; or as the whole result, where the success side of an error
-// union may be one too.
+// parameter; inside a `def`'s result; or as the whole result, where the success side of a
+// `T ! E` may be one too.
 type Allowed = NoInterface | WholeParameter | InResult | WholeResult
 
 // The problems found while resolving, and whether to keep them: an alias followed by another's
@@ -342,6 +342,16 @@ private def problem(mutable found: Found, scope: Scope, code: Code, message: Str
 private def resolveWritten<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allowed: Allowed, mutable found: Found): TypeId? =>
     if w.form == WMissing => None else Some(db&.resolve(scope, w, allowed, &found))
 
+// What a function returns, resolved as `resolveWritten` does a type: the one place for a `T ! E`.
+private def resolveResult<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allowed: Allowed, mutable found: Found): TypeId? {
+    if w.form != WUnion {
+        return db&.resolveWritten(scope, w, allowed, &found)
+    }
+    val success = db&.resolve(scope, w.parts[0], if allowed == WholeResult => InResult else NoInterface, &found)
+    val errors = db&.resolveAll(scope, w.parts[1..length(w.parts)], NoInterface, &found)
+    db.tables&.typeNumber(UnionOf(success, errors))
+}
+
 private def resolve<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allowed: Allowed, mutable found: Found): TypeId {
     match w.form {
         WMissing => db&.errorType()
@@ -362,13 +372,19 @@ private def resolve<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, allo
         }
         WTuple => db.tables&.typeNumber(TupleOf(db&.resolveAll(scope, w.parts, inside(allowed), &found)))
         WFunction => {
-            val all = db&.resolveAll(scope, w.parts, NoInterface, &found)
-            db.tables&.typeNumber(FunctionOf(all[0..length(all) - 1], w.mutables, all[length(all) - 1]))
+            val last = length(w.parts) - 1
+            val params = db&.resolveAll(scope, w.parts[0..last], NoInterface, &found)
+            val result = db&.resolveResult(scope, w.parts[last], NoInterface, &found) ?? db&.errorType()
+            db.tables&.typeNumber(FunctionOf(params, w.mutables, result))
         }
         WUnion => {
-            val success = db&.resolve(scope, w.parts[0], if allowed == WholeResult => InResult else NoInterface, &found)
+            val success = db&.resolve(scope, w.parts[0], inside(allowed), &found)
             val errors = db&.resolveAll(scope, w.parts[1..length(w.parts)], NoInterface, &found)
-            db.tables&.typeNumber(UnionOf(success, errors))
+            val union_ = db.tables&.typeNumber(UnionOf(success, errors))
+            problem(&found, scope, FailsOutsideResult, "`{db&.typeTextIn(scope.file, union_)}` is only written as what a function " ~
+                "returns, since no value is one: write `{db&.typeTextIn(scope.file, success)}` here, and do something about the " ~
+                "error where the call that can fail is made", w.start, w.end)
+            db&.errorType()
         }
         WJoined => {
             val parts = db&.resolveAll(scope, w.parts, InResult, &found)
@@ -522,7 +538,8 @@ private def noArguments<X>(mutable db: Db<Tables<X>>, scope: Scope, w: Written, 
 def bodyType<X>(mutable db: Db<Tables<X>>, item: ItemId, params: [String], t: Tree, n: NodeId, asResult: Bool): (TypeId?, [Problem]) {
     mutable val found = Found([], true, false, false, [:])
     val scope = Scope(item, itemFile(db, item), params, None, None, false)
-    val resolved = db&.resolveWritten(scope, written(t, n), if asResult => WholeResult else NoInterface, &found)
+    val resolved = if asResult => db&.resolveResult(scope, written(t, n), WholeResult, &found)
+        else db&.resolveWritten(scope, written(t, n), NoInterface, &found)
     (resolved, found.problems)
 }
 
@@ -589,7 +606,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, key: Int): Header? {
                 val allowed = if hasBody && (p.annotation.form == WNamed || p.annotation.form == WJoined) => WholeParameter else NoInterface
                 params ~= [Parameter(p.name, db&.resolve(scope, p.annotation, allowed, &found), p.isMutable)]
             }
-            val result = db&.resolveWritten(scope, f.result, if hasBody => WholeResult else NoInterface, &found)
+            val result = db&.resolveResult(scope, f.result, if hasBody => WholeResult else NoInterface, &found)
             if f.name == "main" && hasBody {
                 db&.checkMain(scope, f, params, result, &found)
             }
@@ -666,7 +683,7 @@ private def computeHeader<X>(mutable db: Db<Tables<X>>, key: Int): Header? {
                     problem(&found, scope, InvalidBound, "`{f.name}` has to take a `Self`, since a function is found by what it's " ~
                         "given; for one that only returns a `Self`, take `of: Of<Self>` to say which type is meant", f.start, f.end)
                 }
-                functions ~= [RequiredType(f.name, ps, db&.resolveWritten(scope, f.result, NoInterface, &found))]
+                functions ~= [RequiredType(f.name, ps, db&.resolveResult(scope, f.result, NoInterface, &found))]
             }
             Some(InterfaceHeader(parameters, requires, functions, found.problems))
         }
