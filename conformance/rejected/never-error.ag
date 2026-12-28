@@ -1,5 +1,5 @@
-// Where a person can see that a value can't fail, what asks for an error union is an error as on any
-// plain value, and only an error type can be left undecided.
+// Where a person can see that a call can't fail, handling its error is an error as on any plain
+// value, and only an error type can be left undecided.
 type Bad
 type Wrapped<E>(items: [E])
 def five(): Int ! Never => 5

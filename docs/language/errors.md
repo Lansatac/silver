@@ -61,7 +61,7 @@ def e(): Int ! ParseError | Missing => fail Empty         // as Empty is of Pars
 
 A declared sum is one type, so it doesn't fit a list of its own members: a `ParseError` can't be passed on by a function that returns `Int ! Empty | BadDigit | TooLarge`.
 
-This is what lets one function report the failures of everything it calls. It happens at [`?`](#passing-it-on-) and [`fail`](#failing-fail), and where a function is given as one that can fail in more ways.
+This is what lets one function report the failures of everything it calls. It happens at [`?`](#passing-it-on-) and [`fail`](#failing-fail).
 
 ### Where errors meet
 

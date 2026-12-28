@@ -122,10 +122,17 @@ conform<R, T> R: Iterable<R> when R: Range<T>   // every range is an `Iterable` 
 
 ### One conformance for a type and an interface
 
-Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as met, so those two overlap whether or not an `Int` is a `Json`. One for every type that meets a bound would then be for nearly everything, so its bounds are looked at: it's for a type that [could meet them](#every-type-that-meets-a-bound).
+Two declarations that could apply to the same type and interface are an error that names both, in every package that [sees](#who-sees-a-conformance) both. That covers the same pattern written twice, and overlapping ones such as `conform<T> [T]: Json when T: Json` beside `conform [Int]: Json`. A `when` bound counts as met, so those two overlap whether or not an `Int` is a `Json`. Two kinds of conformance would then be for more than they are, so their bounds are looked at: one for every type that meets a bound is for a type that [could meet it](#every-type-that-meets-a-bound), and one for functions that can fail is for one that can't as below.
 
-- `Never`, which an [error that can't happen](errors.md#never-as-an-error) is, meets a bound only through a conformance of its own, `conform Never: Show`: one for every type, as `conform<T> T: Show`, doesn't count where a call or an `if type` looks for a conformance.
-- A `T ! E` [isn't a value's type](errors.md#functions-that-can-fail), so nothing conforms it to an interface.
+- A `() -> Int` is a [`() -> Int ! Never`](errors.md#never-as-an-error), so a conformance for every `() -> T ! E` is for the functions that can't fail too, unless `E` has a bound that `Never` doesn't meet. `Never` meets one only through a conformance of its own, `conform Never: Show`: one for every type, as `conform<T> T: Show`, doesn't count, here or where a call or an `if type` looks for a conformance.
+
+  ```silver
+  conform (() -> Int): Tag
+  conform<T, E> (() -> T ! E): Tag                  // error: both are for () -> Int
+  conform<T, E> (() -> T ! E): Tag when E: Show     // fine, while nothing conforms Never to Show
+  ```
+
+- A `T ! E` alone [isn't a value's type](errors.md#functions-that-can-fail), so nothing conforms it to an interface.
 - A parameter of the interface that's only in a result is part of the conformance, so an array is a `Range` of one element type: `conform<T> [T]: Range<T>` and `conform [Int]: Range<String>` are two for one type and interface.
 - A parameter in an argument is part of what the conformance is for. With `interface Add<Rhs> { def add(a: Self, b: Rhs): Self }`, a `Vec` can be an `Add<Vec>` and an `Add<Float>`, each declared.
 

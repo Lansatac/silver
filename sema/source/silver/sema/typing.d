@@ -185,7 +185,7 @@ struct LoopFunctions
 }
 
 /// `a?.f(...)`, which calls `f` on `a`'s value. `called` is the call's type there, before it's
-/// made an option or error union again. `promotion` is what `a`'s value is promoted to as the
+/// made an option again. `promotion` is what `a`'s value is promoted to as the
 /// receiver, or `Type.init`; it's kept here rather than as `a`'s, since `a` itself isn't promoted.
 struct SafeCall
 {

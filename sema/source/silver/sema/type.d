@@ -27,8 +27,8 @@ final class TypeTable
     /// and it has no layout: where it's promoted, the dictionary is made.
     Type emptyDictionary;
     /// `Never` for a type parameter of the function that lowering is making an instance of. Unlike
-    /// `never`, it stays in an error union or a list, so a body written for a `T ! E` still sees
-    /// one there, until `settled` makes it `T`. The checker never sees it.
+    /// `never`, it stays in a `T ! E` or a list, so a body written for a function that can fail still
+    /// sees one there, until `settled` makes it `T`. The checker never sees it.
     Type unfailing;
 
     this()
@@ -193,21 +193,21 @@ final class TypeTable
         return _types[t.index].match!((const ErrorUnionData _) => true, _ => false);
     }
 
-    /// The `T` of the error union `t`.
+    /// The `T` of `t`, a `T ! E`.
     Type successOf(Type t) const
     {
         return _types[t.index].match!(
             (const ErrorUnionData u) => u.success,
-            (_) => assert(0, "not an error union"),
+            (_) => assert(0, "not a `T ! E`"),
         );
     }
 
-    /// The `E` of the error union `t`.
+    /// The `E` of `t`, a `T ! E`.
     Type errorOf(Type t) const
     {
         return _types[t.index].match!(
             (const ErrorUnionData u) => u.error,
-            (_) => assert(0, "not an error union"),
+            (_) => assert(0, "not a `T ! E`"),
         );
     }
 

@@ -174,7 +174,7 @@ private string printOptionInner(const TypeExpr inner)
     return needsParens ? "(" ~ printTypeExpr(inner) ~ ")" : printTypeExpr(inner);
 }
 
-/// A type carries one `!`, and `(Int) -> Int ! E` returns an error union, so either side of `!`
+/// A type carries one `!`, and `(Int) -> Int ! E` is a function that can fail, so either side of `!`
 /// needs parentheses when it's one of those.
 private string printErrorPart(const TypeExpr part)
 {
