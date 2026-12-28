@@ -10757,10 +10757,6 @@ private final class TypeChecker
     /// `literalTarget` finds inside `expected`'s option and error-union layers.
     private Fitted coercedLiteral(const Expr expr, Type type, Type expected, Site site)
     {
-        if ((_types.isOption(expected) || _types.isErrorUnion(expected)) && isBothSides(expr, type, expected))
-        {
-            return Fitted(_types.error);
-        }
         auto core = layerCore(expected);
         const(Type)[] tied;
         auto number = literalTarget(expr, core, tied);
@@ -10871,7 +10867,6 @@ private final class TypeChecker
         auto hasValue = type != _types.error && type != _types.never;
         if (_declarer.isSum(expected) || _types.isOption(expected) || _types.isErrorUnion(expected))
         {
-            if (!_declarer.isSum(expected) && isBothSides(expr, type, expected)) return _types.error;
             if (hasValue && type != expected && isAssignable(type, expected))
             {
                 _typing.promotions[expr.id] = expected;
@@ -10941,29 +10936,6 @@ private final class TypeChecker
         else among = call.callee.id in _resolutions.overloads;
         if (among is null) return null;
         return distinct(*among).all.joiner.filter!(c => signatureOf(c).params.length == count).array;
-    }
-
-    /// Reports `expr`, of `type`, when an error-union layer of `expected` lists it as an error and
-    /// it could also become that layer's success, since it would silently be a success.
-    private bool isBothSides(const Expr expr, Type type, Type expected)
-    {
-        if (type == _types.error || type == _types.never || _types.mentionsError(type) || _types.isErrorUnion(type)
-            || _types.isFailure(type) || isBareLiteralType(type)) return false;
-        for (auto layer = expected; _types.isOption(layer) || _types.isErrorUnion(layer);
-            layer = _types.isOption(layer) ? _types.optionInner(layer) : _types.successOf(layer))
-        {
-            if (!_types.isErrorUnion(layer) || _types.mentionsError(layer)) continue;
-            // A list can be a success only whole, and any one of it could be the error.
-            auto errors = _types.listed(type).filter!(m => errorFits(m, _types.errorOf(layer))).array;
-            if (errors.length == 0 || !isAssignable(type, _types.successOf(layer))) continue;
-            _collector.reportError(DiagnosticCode.ErrorOrSuccess, expr.span, errors.length == _types.listed(type).length
-                ? "`%s` is one of the errors of `%s` and can also be its success; write `Error(...)` to fail with it, or `Ok(...)` to succeed"
-                    .format(_types.describe(type), _types.describe(layer))
-                : "`%s` is one of the errors of `%s`, and the `%s` here can also be its success; `fail` with `%s` in an arm of its own, or write `Ok(...)` to succeed"
-                    .format(_types.describe(errors[0]), _types.describe(layer), _types.describe(type), _types.describe(errors[0])));
-            return true;
-        }
-        return false;
     }
 
     /// `type` with every option and error-union success layer taken off.

@@ -1,0 +1,63 @@
+// A plain value is always the success, also where it could be one of the function's errors: only `fail` fails.
+type Oops(code: Int)
+type H2 = :Oops | :Int
+type Bad
+type Worse
+type Input = :Bad | :Worse
+
+def direct(): H2 ! Oops => Oops(1)
+def returned(): H2 ! Oops { return Oops(2) }
+def optional(): H2? ! Oops => Oops(3)
+def branches(n: Int): H2 ! Oops => if n == 0 => Oops(4) else if n == 1 => 5 else fail Oops(6)
+def arms(n: Int): H2 ! Oops => match n {
+    0 => Oops(7)
+    1 => 8
+    _ => fail Oops(9)
+}
+def described(n: Int): String ! String => if n > 0 => fail "bad {n}" else "zero"
+def literal(n: Int): Int ! Int => if n > 0 => fail 10 else 11
+def pick<T>(n: Int, x: T, y: T): T ! T => if n > 0 => fail x else y
+
+// The error a `catch` names, one type or a list, whatever the call itself succeeds with.
+def risky(): Int ! Oops => fail Oops(12)
+def caught(): H2 ! Oops => risky() catch { e => e }
+def load(n: Int): Int ! Bad | Worse => if n > 0 => fail Worse else fail Bad
+def list(n: Int): Input ! Bad {
+    _ = load(n) catch { e => return e }
+    Worse
+}
+def input(): Input ! Bad | Worse => fail Bad
+def shared(): Input ! Bad => input() catch { e => e }
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("failed: {e}"); return } }
+    print("gave: {value}")
+}
+
+def main() {
+    report(direct); report(returned); report(optional)
+    for n in [0, 1, 2] { report(() => branches(n)?) }
+    for n in [0, 1, 2] { report(() => arms(n)?) }
+    report(caught); report(shared)
+
+    val written = (n: Int): String ! String => if n > 0 => fail "no" else "yes"
+    val inferred = (n: Int) => if n > 0 => fail "no" else "yes"
+    val passing = (n: Int) => described(n)?
+    val stated: (Int) -> H2 ! Oops = n => branches(n)?
+    val either = (n: Int) => if n > 0 => branches(2)? else Oops(13)
+    for n in [0, 1] {
+        report(() => list(n)?)
+        report(() => described(n)?)
+        report(() => literal(n)?)
+        report(() => pick(n, "x", "y")?)
+        report(() => written(n)?)
+        report(() => inferred(n)?)
+        report(() => passing(n)?)
+        report(() => stated(n + 1)?)
+        report(() => either(n)?)
+    }
+
+    val again = () => described(0)?
+    print(again() catch { e => "caught {e}" })
+    report(again)
+}

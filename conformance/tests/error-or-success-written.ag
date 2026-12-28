@@ -1,12 +1,12 @@
-// A value that could be an error or a success of its error union is written as one or the other.
+// A value that could be an error or the success is the success as it is, and the error only with `fail`.
 type Oops(code: Int)
 type H2 = :Oops | :Int
 
-def b(): H2 ! Oops => Ok(Oops(2))
+def b(): H2 ! Oops => Oops(2)
 def c(): H2 ! Oops => fail Oops(3)
 def f(): H2 ! Oops => 6
 def described(n: Int): String ! String => match n {
-    0 => Ok("zero")
+    0 => "zero"
     _ => fail "not zero: {n}"
 }
 

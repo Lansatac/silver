@@ -5,7 +5,7 @@ module silver.sema.error_tests;
 version (unittest):
 
 import silver.ast : DiagnosticCode;
-import silver.sema.check_tests : shouldDeclareType, shouldHaveType;
+import silver.sema.check_tests : shouldDeclareType, shouldHaveType, shouldPromoteTo;
 import silver.sema.resolution_tests;
 
 private enum declarations = `
@@ -243,16 +243,19 @@ def errorOf<T, E>(work: () -> T ! E): E? {
     a.shouldDeclareType(At("named", 1), "(Negative | Overflow | ParseError)?");
 }
 
-@("a value that's one of the errors and could also be the success has to say which it is")
+@("a plain value is the success, also where it's one of the errors")
 unittest
 {
-    enum types = "type H2 = :Missing | :Int\n";
-    analyzedErrors("", types ~ "def a(): H2 ! Missing => Missing(\"k\")\n")
-        .shouldReport(DiagnosticCode.ErrorOrSuccess, At("Missing", 5));
-    analyzedErrors("", "def a(m: Missing): Missing ! ConfigError => m\n")
-        .shouldReport(DiagnosticCode.ErrorOrSuccess, At("m", 2));
-    analyzedErrors("", types ~ "def b(): H2 ! Missing => fail Missing(\"k\")\ndef c(): H2 ! Missing => 1\n")
-        .shouldHaveNoDiagnostics();
+    auto a = analyzedErrors("val same = () => echo()?", `type H2 = :Missing | :Int
+def a(): H2 ! Missing => Missing("k")
+def b(): H2 ! Missing => fail Missing("k")
+def c(m: Missing): Missing ! ConfigError => m
+def echo(): String ! String => "zero"
+`);
+    a.shouldHaveNoDiagnostics();
+    a.shouldPromoteTo("Missing(\"k\")", 1, "H2 ! Missing");
+    a.shouldDeclareType(At("same", 1), "() -> String ! String");
+    analyzedFunctions("def a(m: Missing): Int ! Missing => m").shouldReport(DiagnosticCode.TypeMismatch, At("m", 2));
 }
 
 @("an error list can't list a type beside a sum that holds it, in either order, through an alias or in a sum's member")
@@ -492,12 +495,12 @@ def errorOf<T, E>(r: T ! E): E? => match r {
     a.shouldDeclareType(At("reason", 1), "(Negative | Overflow)?");
 }
 
-@("an error union as a value: one that's one of the errors and could also be the success is written with Ok or Error")
+@("an error union as a value: one that's one of the errors is the success, unless it's written with Error")
 unittest
 {
-    enum types = "type H2 = :Missing | :Int\n";
-    analyzedErrors("", types ~ "def a(m: Missing): (H2 ! Missing)? => m\n")
-        .shouldReport(DiagnosticCode.ErrorOrSuccess, At("m", 2));
-    analyzedErrors("", types ~ "def a(): H2 ! Missing => Ok(Missing(\"k\"))\ndef b(): H2 ! Missing => Error(Missing(\"k\"))\n")
-        .shouldHaveNoDiagnostics();
+    analyzedErrors("", `type H2 = :Missing | :Int
+def a(m: Missing): (H2 ! Missing)? => m
+def b(): H2 ! Missing => Ok(Missing("k"))
+def c(): H2 ! Missing => Error(Missing("k"))
+`).shouldHaveNoDiagnostics();
 }

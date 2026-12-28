@@ -167,9 +167,7 @@ enum DiagnosticCode : string
     /// A constructor pattern of a generic type without type arguments, on a value that can be
     /// more than one instance of it.
     AmbiguousInstance = "AG0093",
-    /// A value where an error union is expected that is one of its errors and could also become
-    /// its success, so it has to be written as `Error(...)` or `Ok(...)`.
-    ErrorOrSuccess = "AG0094",
+    // AG0094, a value that could be an error or the success, went when a plain value became always the success.
     /// A conformance for which a function of the interface isn't found, or doesn't return what it has to.
     UnmetConformance = "AG0095",
     /// A conformance to an interface that requires another the type has no conformance to.
