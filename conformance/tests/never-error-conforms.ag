@@ -1,0 +1,26 @@
+// An error nothing fails with is `Never`, which meets a bound on the error, and an `if type`, only by a
+// conformance of its own.
+type Bad
+interface Tag { def tag(x: Self): String }
+def tag(x: Never): String => "never"
+conform Never: Tag
+interface Show { def show(x: Self): String }
+def show(x: Bad): String => "bad"
+conform Bad: Show
+
+def tagged<T, E: Tag>(work: () -> T ! E): String {
+    _ = work() catch { e => return tag(e) }
+    "ok"
+}
+def shown<T, E>(work: () -> T ! E): String {
+    _ = work() catch { e => return if type E: Show => show(e) else "an error" }
+    (if type E: Tag => "tagged" else "untagged") ~ (if type E: Show => ", shown" else ", not shown")
+}
+def five(): Int => 5
+def fine(): Int ! Bad => 5
+def failing(): Int ! Bad => fail Bad
+
+def main() {
+    print([tagged(five), tagged(() => 5)])
+    print([shown(five), shown(() => 5), shown(fine), shown(() => fine()?), shown(failing)])
+}
