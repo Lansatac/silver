@@ -1,2 +1,6 @@
-AG0166: `v[0]` can fail with `Bad`, and a place has nowhere to say what to do about it; take the value out first, as in `mutable val x = v[0]!`, change `x` and put it back
-AG0166: `v[0]` can fail with `Bad`, and a place has nowhere to say what to do about it; take the value out first, as in `mutable val x = v[0]!`, change `x` and put it back
+AG0166: `opIndex` can fail with `Bad`, and an `x[i]` that's changed has no place to say what to do about it; take the value out first, as in `mutable val y = x[i]!`, change `y` and put it back with `x[i] = y`
+AG0166: `opIndex` can fail with `Bad`, and an `x[i]` that's changed has no place to say what to do about it; take the value out first, as in `mutable val y = x[i]!`, change `y` and put it back with `x[i] = y`
+AG0029: `grow` changes its first argument, so the receiver has to be a place: a `mutable val`, a `mutable` parameter or a field of one; name this value with a `mutable val` first
+AG0029: An element can't be marked `&`; pass the whole value, or copy the element into a `mutable val`
+AG0166: `opIndexAssign` can fail with `Bad`, and `x[i] = v` has no place to say what to do about it; write the call out, as in `x = opIndexAssign(x, i, v)!`
+AG0166: `length` can fail with `Bad`, and `x[a..]` has no place to say what to do about it; write the end out, as in `x[a..length(x)!]`

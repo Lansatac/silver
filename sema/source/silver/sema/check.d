@@ -2314,7 +2314,7 @@ private final class TypeChecker
     /// `(a, b)` returns `(a, b)?`. With `floored`, it's the type written there, with its floors as
     /// what the body returns. `named` is the function's name when it's a `def` whose result type is
     /// left out. With `apart`, errors are found though the values have no type by themselves, which
-    /// is reported: the type is then an error union with `error` as its value.
+    /// is reported: the type is then a `T ! E` with `error` for its `T`.
     private Type inferReturn(const Expr body, Site site, bool optional = false, Floored floored = Floored.init,
         string named = null, bool apart = false)
     {
@@ -2742,7 +2742,13 @@ private final class TypeChecker
     {
         auto type = symbol is null ? null : *symbol in _typing.symbolTypes;
         return type !is null && _types.isFunction(*type) && signatureOf(*type).params
-            .any!(p => _types.isFunction(p) && _types.isErrorUnion(signatureOf(p).ret));
+            .any!(p => takesFailing(p));
+    }
+
+    /// Whether a parameter of type `declared` is for work that can fail.
+    private bool takesFailing(Type declared)
+    {
+        return _types.isFunction(declared) && _types.isErrorUnion(signatureOf(declared).ret);
     }
 
     /// What an error says of the parameter that work which can fail was `passed` for, and what to
@@ -3077,24 +3083,52 @@ private final class TypeChecker
         if (type == Type.init) written = writeIndexed(target, &assign.value, Type.init, false, ctx);
         else if (type == _types.error && assign.compound) checkCompoundOperand(assign.value, ctx);
         else check(assign.value, type, ctx);
-        if (assign.compound) refuseFailingOperator(assign, ctx);
+        auto read = assign.compound ? assign.value.kind.match!((const BinaryExpr b) => b.left,
+            _ => assert(0, "a compound assignment is an operator's")) : &target;
+        if (refusesPlace(*read, !assignable || !written, ctx)) written = false;
+        if (assign.compound) refuseFailingOperator(assign, !written, ctx);
         if (assignable && written) writeAround(target, ctx);
         if (assign.compound && written) checkCompoundIndices(target, assign.value);
         if (assign.compound && assignable) checkCompoundWrites(assign);
     }
 
-    /// Reports an operator that can fail in `x op= v`, which nothing can be done about there.
-    private void refuseFailingOperator(const AssignStmt assign, BodyContext ctx)
+    /// Reports an operator that can fail in `x op= v`, which nothing can be done about there, unless
+    /// the assignment is wrong already.
+    private void refuseFailingOperator(const AssignStmt assign, bool wrong, BodyContext ctx)
     {
         auto failing = assign.value.id in _unhandled;
         if (failing is null) return;
         auto reason = _types.errorOf(failing.type);
         _unhandled.remove(assign.value.id);
+        if (wrong) return;
         auto op = assign.value.kind.match!((ref const BinaryExpr binary) => cast(string) binary.op, (ref const _) => assert(0, "a compound assignment is an operator's"));
         auto path = writtenPath(assign.target);
-        _collector.reportError(DiagnosticCode.UnhandledError, assign.target.span,
-            "This `%1$s` can fail with `%2$s`, and `%1$s=` has no place to say what to do about it; write it out, as in `%3$s = (%3$s %1$s ...)%4$s`"
-                .format(op, _types.describe(reason), path is null ? "x" : path, markFor(reason, ctx)));
+        reportNoPlace(assign.target.span, op, reason, "`%s=`".format(op), "write it out, as in `%1$s = (%1$s %2$s ...)%3$s`"
+            .format(path is null ? "x" : path, op, markFor(reason, ctx)));
+    }
+
+    /// Reports that `what` can fail with `reason` in a form, `form`, with nowhere to write a mark, and
+    /// what to write `instead`.
+    private void reportNoPlace(Span span, string what, Type reason, string form, string instead)
+    {
+        _collector.reportError(DiagnosticCode.UnhandledError, span,
+            "`%s` can fail with `%s`, and %s has no place to say what to do about it; %s"
+                .format(what, _types.describe(reason), form, instead));
+    }
+
+    /// Whether `place`, which is written or marked `&`, is read through an `opIndex` that can fail,
+    /// which has nowhere for a mark. It's reported unless the place is wrong already.
+    private bool refusesPlace(const Expr place, bool wrong, BodyContext ctx)
+    {
+        auto index = place.kind.match!((ref const IndexExpr i) => i.object, (const MemberAccess m) => m.object, _ => null);
+        if (index is null) return false;
+        auto failing = place.id in _unhandled;
+        if (failing is null) return refusesPlace(*index, wrong, ctx);
+        auto reason = _types.errorOf(failing.type);
+        _unhandled.remove(place.id);
+        if (!wrong) reportNoPlace(place.span, "opIndex", reason, "an `x[i]` that's changed",
+            "take the value out first, as in `mutable val y = x[i]%s`, change `y` and put it back with `x[i] = y`".format(markFor(reason, ctx)));
+        return true;
     }
 
     /// The mark that does something about an error of type `reason` in `ctx`: `?` where the function
@@ -3492,11 +3526,16 @@ private final class TypeChecker
         if (write.use.found && (params[0] != objectType || write.signature.ret != objectType))
         {
             auto ret = write.signature.ret;
-            problem = _types.isErrorUnion(ret) && _types.successOf(ret) == objectType && params[0] == objectType
-                ? "`x[i] = v` has no place to say what to do about an error, and `%s` can fail; write the call out, as in `x = opIndexAssign(x, i, v)%s`"
-                    .format(describeUse("opIndexAssign", write), markFor(_types.errorOf(ret), ctx))
-                : "`x[i] = v` assigns what `opIndexAssign` returns back to `x`, so it has to take and return `%s`, but `%s` doesn't"
-                    .format(_types.describe(objectType), describeUse("opIndexAssign", write));
+            if (_types.isErrorUnion(ret) && _types.successOf(ret) == objectType && params[0] == objectType)
+            {
+                auto reason = _types.errorOf(ret);
+                reportNoPlace(target.span, "opIndexAssign", reason, "`x[i] = v`",
+                    "write the call out, as in `x = opIndexAssign(x, i, v)%s`".format(markFor(reason, ctx)));
+                _typing.exprTypes[target.id] = _types.error;
+                return false;
+            }
+            problem = "`x[i] = v` assigns what `opIndexAssign` returns back to `x`, so it has to take and return `%s`, but `%s` doesn't"
+                .format(_types.describe(objectType), describeUse("opIndexAssign", write));
         }
         else if (exact && params[1] != indexType)
         {
@@ -4416,6 +4455,15 @@ private final class TypeChecker
                 auto lengthOf = at.id;
                 noteSyntaxUse(ctx.site, at.span, length);
                 auto end = length.signature.ret;
+                if (_types.isErrorUnion(end))
+                {
+                    auto reason = _types.errorOf(end);
+                    reportNoPlace(at.span, "length", reason, "`x[a..]`",
+                        "write the end out, as in `x[a..length(x)%s]`".format(markFor(reason, ctx)));
+                    checkArgument(*range.start, _types.error, ctx);
+                    _typing.exprTypes[index.index.id] = _types.error;
+                    return _types.error;
+                }
                 auto start = isIntLiteral(*range.start) && _types.isInteger(end)
                     ? check(*range.start, end, ctx)
                     : synthesize(*range.start, ctx);
@@ -4862,7 +4910,6 @@ private final class TypeChecker
     private bool holdsValue(const Expr operand, Type held, string mark)
     {
         if (held == _types.error || held == _types.never) return false;
-        if (_types.isOption(held)) return true;
         if (auto calls = unhandledIn(operand))
         {
             foreach (call; calls) _unhandled.remove(call);
@@ -4871,22 +4918,39 @@ private final class TypeChecker
                     ["?", "!", "??", "catch"].canFind(mark) ? "write the `%s` after each call in it".format(mark)
                         : "handle the error of each call inside it"));
         }
-        else _collector.reportError(DiagnosticCode.InvalidOperand, operand.span,
+        else if (_types.isOption(held)) return true;
+        // Work inside it with nothing done about its error is the mistake, and leaves it unable to fail.
+        else if (!holdsUnhandled(operand)) _collector.reportError(DiagnosticCode.InvalidOperand, operand.span,
             "`%s` needs an option or a call that can fail, got `%s`%s".format(mark, _types.describe(held),
                 mark == "?." ? "; a field or function of any other value is reached with `.`" : ""));
         return false;
     }
 
-    /// The calls that can fail, with nothing done about it, that `expr` can be the value of.
+    /// The calls that can fail, with nothing done about it, that `expr` can be the value of. One whose
+    /// error waits for a lambda that a trial doesn't look into may turn out not to fail.
     private Id!Expr[] unhandledIn(const Expr expr)
     {
         Id!Expr[] found;
         void visit(ref const Expr outcome)
         {
-            if (outcome.id in _unhandled) found ~= outcome.id;
+            auto failing = outcome.id in _unhandled;
+            if (failing !is null && !_types.mentionsError(_types.errorOf(failing.type))) found ~= outcome.id;
             eachOutcome(outcome, &visit);
         }
         visit(expr);
+        return found;
+    }
+
+    /// Whether `expr` has a call anywhere in it that can fail with nothing done about it.
+    private bool holdsUnhandled(const Expr expr)
+    {
+        bool found;
+        void visit(ref const Expr part)
+        {
+            found = found || (part.id in _unhandled) !is null;
+            if (!found) eachChild(part, &visit);
+        }
+        if (_unhandled.length > 0) visit(expr);
         return found;
     }
 
@@ -4905,7 +4969,7 @@ private final class TypeChecker
         auto type = _declarer.requireTyped(unwrapped(*caught.call, ctx, expected), caught.call.span);
         if (type == _types.error || type == _types.never) return type;
         if (caught.call.id in _typing.failing) return _types.optionInner(type);
-        if (!_types.isOption(type) && unhandledIn(*caught.call)) holdsValue(*caught.call, type, "catch");
+        if (!_types.isOption(type) && holdsUnhandled(*caught.call)) holdsValue(*caught.call, type, "catch");
         else _collector.reportError(DiagnosticCode.InvalidOperand, caught.call.span, _types.isOption(type)
             ? "`catch` handles an error, and this `%s` is an option; `??` gives a value in place of `None`".format(_types.describe(type))
             : "`catch` handles the error of a call that can fail, and this `%s` can't".format(_types.describe(type)));
@@ -5541,7 +5605,7 @@ private final class TypeChecker
         if (result != _types.error && !unpromoted(*binary.left))
         {
             if (unknown) left = _typing.exprTypes.get(binary.left.id, left);
-            _collector.reportError(DiagnosticCode.InvalidOperand, binary.left.span,
+            if (!holdsUnhandled(*binary.left)) _collector.reportError(DiagnosticCode.InvalidOperand, binary.left.span,
                 "`??` needs an option or a call that can fail, got `%s`".format(_types.describe(left)));
             return _types.error;
         }
@@ -5836,7 +5900,16 @@ private final class TypeChecker
         }
         // An argument that was already reported fits anything, so it says nothing of which was meant or
         // what that gives, and an error here would only add to its own.
-        if (among.length != 1 && typed.any!(t => t != Type.init && _types.mentionsError(t))) return Choice.init;
+        if (among.length != 1 && typed.any!(t => t != Type.init && _types.mentionsError(t)))
+        {
+            auto taking = tried.joiner.filter!(t => t.misfit != Misfit.arity).array;
+            foreach (i, arg; args)
+            {
+                if (!taking.any!(t => takesFailing(signatureOf(t.candidate).params[i])))
+                    foreach (t; taking) passFor(arg, signatureOf(t.candidate).params[i], spelled, t.candidate.func, call, ctx.site);
+            }
+            return Choice.init;
+        }
         if (among.length > 0)
         {
             const(Trial)[] unbeaten;
@@ -6017,7 +6090,7 @@ private final class TypeChecker
         return !mutable && isAssignable(actual, param) ? Fit.promoted : Fit.none;
     }
 
-    /// Whether `declared` has an error union where `actual`, which fits it, has something that can't
+    /// Whether `declared` has a function that can fail where `actual`, which fits it, has one that can't
     /// fail, as `() -> T ! E` does for a `() -> Int`. They're the same type when the error is a
     /// `Never`, but to choose a function, going from one to the other is a promotion, as `Int` to
     /// `Int?` is.
@@ -7262,7 +7335,7 @@ private final class TypeChecker
         if (at < 0 || at >= signature.params.length || declared.params[at] != _types.parameter(interface_.self.id, "Self")) return null;
         auto pattern = signature.params[at];
         if (!mentionsAny(pattern, funcParams) || _types.isParameter(pattern)) return null;
-        // One for error unions isn't for a type that can't fail where `Never` doesn't meet a bound.
+        // One for functions that can fail isn't for one that can't where `Never` doesn't meet a bound.
         Substitution covered;
         bindParams(pattern, goal.self, funcParams, covered, true);
         if (!coversWithNever(_typing, _types, pattern, covered)) return null;
@@ -8550,9 +8623,6 @@ private final class TypeChecker
             bindExpected(result, expected, params, whole, ctx.toward);
             if (!isBound(result, params, whole)) return true;
             auto lands = _types.substitute(result, whole);
-            auto fails = _types.isErrorUnion(signature.ret) ? _types.substitute(_types.errorOf(signature.ret), whole) : Type.init;
-            if (ctx.toward && ctx.towardErrors != Type.init && fails != Type.init && isBound(fails, params, whole)
-                && !errorFits(fails, ctx.towardErrors)) return false;
             if (!ctx.toward || !_types.isOption(lands) || !_types.isOption(expected)) return isAssignable(lands, expected);
             return isAssignable(_types.optionInner(lands), _types.optionInner(expected));
         }
@@ -9058,7 +9128,7 @@ private final class TypeChecker
     /// which is `func` when it's a module's function, if that takes work that can't fail.
     private void passFor(const Expr arg, Type declared, string name, Id!FunctionDecl func, const CallExpr call, Site site)
     {
-        if (!arg.id.isValid || !_types.isFunction(declared) || _types.isErrorUnion(signatureOf(declared).ret)) return;
+        if (!arg.id.isValid || !_types.isFunction(declared) || takesFailing(declared)) return;
         auto passed = Passed(name, func, call.args[0].id, site);
         _passed[arg.id] = passed;
         arg.kind.match!((const Lambda lambda) { _passed[lambda.body.id] = passed; }, (_) {});
@@ -9470,11 +9540,10 @@ private final class TypeChecker
     private Type reportFailsInside(const Expr expr, const MethodCall call, Type called)
     {
         auto path = writtenPath(*call.receiver);
-        _collector.reportError(DiagnosticCode.UnhandledError, expr.span,
-            ("`%1$s` can fail with `%2$s`, which `?.` has no place for; take the value out of the option first, as in %3$s")
-                .format(call.name, _types.describe(_types.errorOf(called)), call.receiverMarked
-                    ? "`mutable val x = %1$s!`, then call `x&.%2$s(...)` and put `x` back".format(path is null ? "option" : path, call.name)
-                    : "`if val x = %1$s => x.%2$s(...)`, and handle the error of that call".format(path is null ? "option" : path, call.name)));
+        reportNoPlace(expr.span, call.name, _types.errorOf(called), call.receiverMarked ? "`?&.`" : "`?.`",
+            "take the value out of the option first, as in " ~ (call.receiverMarked
+                ? "`mutable val x = %1$s!`, then call `x&.%2$s(...)` and put `x` back".format(path is null ? "option" : path, call.name)
+                : "`if val x = %1$s => x.%2$s(...)`, and handle the error of that call".format(path is null ? "option" : path, call.name)));
         return _types.error;
     }
 
@@ -9668,6 +9737,14 @@ private final class TypeChecker
         if (!isAssignable(called, placeType))
         {
             auto path = writtenPath(place);
+            if (_types.isErrorUnion(called) && isAssignable(_types.successOf(called), placeType))
+            {
+                auto reason = _types.errorOf(called);
+                reportNoPlace(expr.span, name, reason, safe ? "`?&.`" : "`&.`", (safe
+                    ? "take the value out of the option first, as in `if val x = %1$s => { %1$s = x.%2$s(...)%3$s }`"
+                    : "write it out, as in `%1$s = %1$s.%2$s(...)%3$s`").format(path, name, markFor(reason, ctx)));
+                return _types.error;
+            }
             auto gives = "`%s` gives `%s`, not `%s`".format(name, _types.describe(called), _types.describe(placeType));
             _collector.reportError(DiagnosticCode.TypeMismatch, expr.span, safe
                 ? "`%1$s?&.%2$s(...)` replaces the value in `%1$s` with `%2$s`'s result here, since no `%2$s` that changes its first argument fits, and %3$s"
@@ -9753,6 +9830,7 @@ private final class TypeChecker
                         : "to change the value in `%1$s` where it is, write `%1$s?&.%2$s(...)`".format(path, member)));
             return false;
         }
+        refusesPlace(object, true, BodyContext.init);
         if (namesPlace(object)) return checkAssignable(object, (assigns ? "assigned `%s`'s result" : "changed by `%s`").format(member));
         auto propagated = object.kind.match!((const PropagateExpr p) => writtenPath(*p.operand), _ => null);
         _collector.reportError(DiagnosticCode.InvalidAssignmentTarget, object.span,
@@ -9805,7 +9883,11 @@ private final class TypeChecker
     {
         if (type == Type.init) type = synthesize(arg, ctx);
         if (type == _types.error) return false;
-        if (!checkAssignable(arg, "marked `&`")) return false;
+        if (!checkAssignable(arg, "marked `&`"))
+        {
+            refusesPlace(arg, true, ctx);
+            return false;
+        }
         if (type == param || _types.mentionsError(param)) return true;
         _collector.reportError(DiagnosticCode.TypeMismatch, arg.span,
             "An argument marked `&` is written back, so it has to be exactly `%s`, not `%s`"
