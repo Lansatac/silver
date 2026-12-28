@@ -33,7 +33,7 @@ private struct Site
 {
     string module_;
     Id!FunctionDecl function_;
-    /// Whether that function is a test.
+    /// Whether that function is test code: a test, or any function of a companion test file.
     bool inTest;
     /// The nested `def`s around this whose result types are being worked out, innermost first.
     Unsettled* unsettled;
@@ -175,6 +175,8 @@ private final class TypeChecker
     /// to where it's used, so ranges are checked once all the bodies have been.
     private const(Expr)[] _numberLiterals;
     private bool[Id!Expr] _negatedLiterals;
+    /// The companion test files, by the names their modules have in the program.
+    private bool[string] _companions;
     /// Constants whose initializer already has an error, which evaluating would only repeat.
     private bool[Id!ConstDecl] _unevaluable;
     /// The module of each constant with no type written.
@@ -283,6 +285,10 @@ private final class TypeChecker
     Typing checkProgram(const Program program)
     {
         auto programModules = program.sortedModules;
+        foreach (mod; programModules)
+        {
+            if (mod.companionOf !is null) _companions[mod.name] = true;
+        }
 
         // phase 1: all declared types; phase 2: all signatures; phase 3: all bodies
         foreach (mod; programModules)
@@ -2058,8 +2064,9 @@ private final class TypeChecker
     /// Where the body of the module-level function `func` looks for conformances.
     private Site siteOf(Id!FunctionDecl func)
     {
-        return Site(_resolutions.declarations.functionModules[func], func,
-            _resolutions.declarations.functions[func].testName !is null);
+        auto module_ = _resolutions.declarations.functionModules[func];
+        return Site(module_, func,
+            _resolutions.declarations.functions[func].testName !is null || (module_ in _companions) !is null);
     }
 
     /// The function type of `lambda`, checking its body. `expected` supplies what it leaves out.
@@ -4625,7 +4632,7 @@ private final class TypeChecker
         if (isIntrinsic(*callee, "expect"))
         {
             _collector.reportError(DiagnosticCode.ExpectOutsideTest, call.span,
-                "`expect` records a failure for a test to report, so it can only be used in one; `assert` stops the program instead");
+                "`expect` records a failure for a test to report, so it can only be used in one or in a `.test.ag` file; `assert` stops the program instead");
         }
         reportCaughtOutsideTest(*callee, call.span);
         return type;
@@ -4727,12 +4734,12 @@ private final class TypeChecker
         if (isIntrinsic(f, "panics"))
         {
             _collector.reportError(DiagnosticCode.PanicsOutsideTest, span,
-                "`panics` survives a panic so that a test can check it, so it can only be used in one");
+                "`panics` survives a panic so that a test can check it, so it can only be used in one or in a `.test.ag` file");
             return true;
         }
         if (f != langFunction("lang.testing", "fails")) return false;
         _collector.reportError(DiagnosticCode.FailsOutsideTest, span,
-            "`fails` gives the error some work fails with so that a test can check it, so it can only be used in one; `catch` handles an error anywhere");
+            "`fails` gives the error some work fails with so that a test can check it, so it can only be used in one or in a `.test.ag` file; `catch` handles an error anywhere");
         return true;
     }
 

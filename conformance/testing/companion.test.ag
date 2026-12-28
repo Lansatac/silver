@@ -11,3 +11,31 @@ test "a companion has imports of its own" => expect(next(triple(1)) == 4)
 test "a companion has helpers of its own" => expect(tripleFloat(1.5) == 4.5)
 
 test "a companion's failure says where it is" => expect(double(1) == 3)
+
+type Odd(n: Int)
+
+def half(n: Int): Int ! Odd => if n % 2 == 0 => n / 2 else fail Odd(n)
+
+def expectHalf(n: Int, wanted: Int): Unit ! Odd => expect(half(n)? == wanted)
+
+def refuses(n: Int): Bool => fails(() => half(n)?) == Odd(n)
+
+def stops<T>(work: () -> T): Bool => panics(work) is Some
+
+test "a companion's helpers are test code" {
+    expectHalf(4, 2)?
+    expect(refuses(3) && !refuses(4))
+    expect(stops(() => 1 / 0) && !stops(() => 1))
+}
+
+test "an expectation that fails in a helper is the test's, which carries on" {
+    expectHalf(4, 3)?
+    print("still here")
+    expect(refuses(4))
+}
+
+test "`?` in a helper is as in any function, and only the test's own stops it" {
+    expect(fails(() => expectHalf(5, 2)?) == Odd(5))
+    expectHalf(7, 3)?
+    print("not reached")
+}

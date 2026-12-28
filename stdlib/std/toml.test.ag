@@ -9,10 +9,7 @@ def value(text: String): Toml? {
     doc["v"]
 }
 
-def error(text: String): TomlError? {
-    _ = parse(text) catch { e => return e }
-    None
-}
+def error(text: String): TomlError? => fails(() => parse(text)?)
 
 test "basic strings and their escapes" {
     expect(value("\"hello\"") == Some("hello"))

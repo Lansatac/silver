@@ -46,7 +46,25 @@ test "double is private, and still reachable here" => expect(double(square()) ==
 | Form | On failure | Available |
 | --- | --- | --- |
 | `assert(c)`, `assert(c, "message")` | panics | everywhere, never stripped |
-| `expect(c)`, `expect(c, "message")` | records the failure and continues | test code only: a test's body, and the lambdas and nested `def`s in it |
+| `expect(c)`, `expect(c, "message")` | records the failure and continues | [test code](#test-code) only |
+
+### Test code
+
+Test code is a test's body and every function of a companion file, with the lambdas and nested `def`s in them. So a helper the tests of `shape.ag` share can use `expect`, [`panics`](#panics) and [`fails`](#fails) when it's written in `shape.test.ag`, and not in `shape.ag`, which ships:
+
+```silver
+// shape.test.ag
+def expectArea(text: String, area: Int): Unit ! BadShape => expect(parseShape(text)?.area == area)
+
+test "squares and rectangles" {
+    expectArea("square 3", 9)?
+    expectArea("rectangle 2 5", 10)?
+}
+```
+
+An `expect` that fails in a helper is recorded for the test that called it, at the helper's line, and both carry on. A constant's value isn't test code.
+
+### What a failure shows
 
 Each word has one meaning wherever it appears. A later panic in a test just ends that test, and the report shows both.
 
@@ -66,7 +84,7 @@ panic: main.ag(2,1): Assertion failed: scores differ
 
 Without a message, the condition takes its place on the first line. A comparison is `==`, `!=`, `<`, `<=`, `>` or `>=`; any other condition, such as `a && b`, is shown without values. The message is evaluated only when the condition is false. `assert` can't be used as a function value, since it has to see the condition it's given.
 
-Postfix `?` in a test stops the test and reports that the value was `None`, or the error it found, as in `` `parse("1x")` failed with BadDigit(1), so the test stopped ``. In a lambda or nested `def` inside a test, `?` returns from that function as it does anywhere else.
+Postfix `?` in a test stops the test and reports that the value was `None`, or the error it found, as in `` `parse("1x")` failed with BadDigit(1), so the test stopped ``. In a lambda or nested `def` inside a test, `?` returns from that function as it does anywhere else, and so it does in a companion's helper, which has to say that it can fail: only a test's own body stops the test.
 
 ```silver
 test "first element" {
@@ -77,7 +95,7 @@ test "first element" {
 
 ## panics
 
-`panics(work)` runs `work`, a function taking nothing, and gives a `String?`: the message of the panic that ended it, or `None` if it returned. Whatever `work` returns is dropped. Like `expect`, it's available only in test code.
+`panics(work)` runs `work`, a function taking nothing, and gives a `String?`: the message of the panic that ended it, or `None` if it returned. Whatever `work` returns is dropped. Like `expect`, it's available only in [test code](#test-code).
 
 ```silver
 test "pow panics as arithmetic does" {
@@ -104,7 +122,7 @@ powers.ag(2,5): Expectation failed: panics(() => pow(2, 3)) == "Integer overflow
 
 ## fails
 
-`fails(work)` runs `work`, a function taking nothing, and gives the [error](errors.md) it fails with as an option, or `None` if it doesn't fail. What `work` returns is dropped. Like `expect` and `panics`, it's available only in test code.
+`fails(work)` runs `work`, a function taking nothing, and gives the [error](errors.md) it fails with as an option, or `None` if it doesn't fail. What `work` returns is dropped. Like `expect` and `panics`, it's available only in [test code](#test-code).
 
 ```silver
 test "parse says what's wrong, and where" {
@@ -116,7 +134,7 @@ test "parse says what's wrong, and where" {
 - The `?` is the lambda's, so it ends the work with the error, which `fails` gives. With no `fails` around it, the test's own `?` stops the test and reports the error, so what should succeed is written `parse(text)?`.
 - Work that can't fail gives `None`. Work that can fail in several ways gives any of them, so `fails(work) == Worse` compares a `(Bad | Worse)?`.
 - A panic in `work` isn't an error, and ends the test as it does anywhere. `panics` catches that.
-- Outside a test, [`catch`](errors.md#handling-it-catch) handles an error.
+- Outside test code, [`catch`](errors.md#handling-it-catch) handles an error.
 
 ## Running tests
 
