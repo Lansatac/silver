@@ -1,1 +1,1 @@
-AG0056: `?.` needs an option or an error union, got `Int`; a function is called on any other value with `.`
+AG0056: `?.` needs an option or a call that can fail, got `Int`; a field or function of any other value is reached with `.`

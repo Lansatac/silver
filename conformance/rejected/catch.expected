@@ -10,4 +10,4 @@ AG0066: This value of type `Int` is unused; bind it with `val`, or drop it with 
 AG0066: This value of type `Int` is unused; bind it with `val`, or drop it with `_ = ...`
 AG0067: `Bad` can't be a `Worse`
 AG0053: Type `Int?` is not assignable to type `Int`
-AG0053: Type `() -> Int ! Bad | Worse` is not assignable to type `() -> Int`
+AG0167: This function can fail with `Bad | Worse`, and one that can't is expected here; write a lambda that calls it and handles the error

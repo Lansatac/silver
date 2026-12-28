@@ -656,7 +656,7 @@ private final class Lowering
             _locals[SymbolId(param.id)] = local;
             params ~= local;
         }
-        auto body = coerce(lowerExpr(*func.body), signature.ret);
+        auto body = given(lowerExpr(*func.body));
         return Function(instanceName(key), _moduleName, params, null, signature.ret, body, FunctionOrigin.declared,
             printedName(key));
     }
@@ -832,8 +832,6 @@ private final class Lowering
         // something that can't finish.
         auto member = type == types.never ? null : _analysis.constructedMemberOf(e.id);
         Type built = member is null ? type : *member;
-        // A bare `Error(e)` is its error until the error union it lands in wraps it.
-        if (types.isFailure(built)) built = types.errorOf(built);
         auto value = lowerRaw(e, built);
         assert(type != types.never || cannotFinish(value), "an expression that's a `Never` can't finish");
         if (member !is null) value = inject(_analysis.memberIndexFor(type, built), value, type);
@@ -895,12 +893,9 @@ private final class Lowering
             // this; one that's dropped is nothing.
             (const ast.NoneLiteral _) => Expr(types.unit, span, ExprKind(UnitLit())),
             (const ast.PropagateExpr propagate) => lowerPropagate(propagate, type, span),
-            (const ast.OkExpr ok) => make(ExprKind(Inject(1, boxed(lowerExpr(*ok.value))))),
-            (const ast.ErrorExpr error) => types.isErrorUnion(type)
-                ? make(ExprKind(Inject(0, boxed(lowerExpr(*error.value)))))
-                : lowerExpr(*error.value),
             (const ast.AssertExpr assertion) => lowerAssert(assertion, type, span),
-            (const ast.ReturnExpr return_) => returnExpr(coerce(lowerExpr(*return_.value), _returnType)),
+            (const ast.ReturnExpr return_) => returnExpr(given(lowerExpr(*return_.value))),
+            (const ast.FailExpr fail) => failWith(lowerExpr(*fail.error), span),
             (const ast.BreakExpr _) => breakExpr(span, _loop),
             (const ast.ContinueExpr _) => continueExpr(span, _loop),
             (const ast.SafeMemberAccess access) => lowerSafeMember(e, access, type),
@@ -1422,7 +1417,7 @@ private final class Lowering
         auto left = lowerExpr(*binary.left);
         auto option = temp("option", left.type);
         auto present = left.type == type ? use(option, span) : payload(use(option, span), 1);
-        // An error union's value is kept as an option when the fallback is one.
+        // What a call gives is kept as an option when the fallback is one.
         if (types.isErrorUnion(left.type) && types.isOption(type) && present.type != type) present = inject(1, present, type);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)), boxed(present),
             boxed(lowerExpr(*binary.right)))));
@@ -1434,26 +1429,46 @@ private final class Lowering
     {
         auto operand = lowerExpr(*propagate.operand);
         auto option = temp("option", operand.type);
-        auto source = _sources.text(propagate.operand.span);
-        Expr leave;
-        if (types.isErrorUnion(operand.type))
-        {
-            auto error = payload(use(option, span), 0);
-            auto stop = Expr(types.string_, span, ExprKind(Prim(PrimOp.Concat, [
-                stringLiteral("%s: `%s` failed with ".format(located(span), source), span), formatted(error),
-                stringLiteral(", so the test stopped", span)])));
-            auto passed = _testBody ? Expr.init : inject(0, promote(error, error.type, types.errorOf(_returnType)), _returnType);
-            leave = _testBody ? testFailure(stop, true, span) : Expr(types.never, span, ExprKind(Return(boxed(passed))));
-        }
-        else
-        {
-            auto stop = "%s: `%s` was None, so the test stopped".format(located(span), source);
-            leave = _testBody ? testFailure(stringLiteral(stop, span), true, span)
-                : Expr(types.never, span, ExprKind(Return(boxed(noneOf(_returnType, span)))));
-        }
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)),
-            boxed(payload(use(option, span), 1)), boxed(leave))));
+            boxed(payload(use(option, span), 1)), boxed(leave(option, *propagate.operand, span)))));
         return Expr(type, span, ExprKind(Block([let(option, operand)], boxed(choice))));
+    }
+
+    /// Leaves the function with the `None` or the error that `held`, the value of `operand`, is.
+    private Expr leave(Local held, const ast.Expr operand, Span span)
+    {
+        auto source = _sources.text(operand.span);
+        if (types.isErrorUnion(held.type))
+        {
+            auto error = payload(use(held, span), 0);
+            if (!_testBody) return failWith(error, span);
+            return testFailure(Expr(types.string_, span, ExprKind(Prim(PrimOp.Concat, [
+                stringLiteral("%s: `%s` failed with ".format(located(span), source), span), formatted(error),
+                stringLiteral(", so the test stopped", span)]))), true, span);
+        }
+        if (!_testBody) return Expr(types.never, span, ExprKind(Return(boxed(noneOf(_returnType, span)))));
+        return testFailure(stringLiteral("%s: `%s` was None, so the test stopped".format(located(span), source), span), true, span);
+    }
+
+    /// Leaves the function with `error`, as one of those it can fail with.
+    private Expr failWith(Expr error, Span span)
+    {
+        auto failed = inject(0, promote(error, error.type, types.errorOf(_returnType)), _returnType);
+        return Expr(types.never, span, ExprKind(Return(boxed(failed))));
+    }
+
+    /// `value`, which the function's body or a `return` in it gives, as what the function returns:
+    /// for one that can fail, the success of that, made in each branch `value` can come from.
+    private Expr given(Expr value)
+    {
+        if (!types.isErrorUnion(_returnType) || isNever(value.type)) return coerce(value, _returnType);
+        return value.kind.match!(
+            (ref If choice) => Expr(_returnType, value.span,
+                ExprKind(If(choice.condition, boxed(given(*choice.trueBody)), boxed(given(*choice.falseBody))))),
+            (ref Block block) => block.result is null ? inject(1, coerce(value, types.successOf(_returnType)), _returnType)
+                : Expr(_returnType, value.span, ExprKind(Block(block.statements, boxed(given(*block.result)), block.binding))),
+            (ref _) => inject(1, coerce(value, types.successOf(_returnType)), _returnType),
+        );
     }
 
     /// `x!`: the value, or a panic that shows `x` as written and its error, or that it was `None`.
@@ -1472,8 +1487,8 @@ private final class Lowering
         return Expr(type, span, ExprKind(Block([let(held, operand)], boxed(choice))));
     }
 
-    /// `x?.f`: `None` or `x`'s error if `x` is one, and otherwise its field, which isn't wrapped
-    /// again when it's an option already.
+    /// `x?.f`: `None` if `x` is, and otherwise its field, which isn't wrapped again when it's an
+    /// option already. On a call that can fail it's `(x?).f`.
     private Expr lowerSafeMember(const ast.Expr e, const ast.SafeMemberAccess access, Type type)
     {
         auto span = e.span;
@@ -1484,7 +1499,7 @@ private final class Lowering
         auto value = shared_ !is null ? sharedField(record, *shared_, sharedFieldType(record.type, *shared_), span)
             : field(record, _analysis.fieldIndexOf(e.id), fieldTypes(record.type)[_analysis.fieldIndexOf(e.id)]);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(option, span), 1)),
-            boxed(promote(value, value.type, type)), boxed(absentOf(use(option, span), type, span)))));
+            boxed(promote(value, value.type, type)), boxed(absentOf(option, *access.object, type, span)))));
         return Expr(type, span, ExprKind(Block([let(option, object)], boxed(choice))));
     }
 
@@ -1507,21 +1522,6 @@ private final class Lowering
     private Expr promote(Expr value, Type from, Type to)
     {
         if (from == to || isNever(from)) return value;
-        if (types.isErrorUnion(to))
-        {
-            auto error = types.errorOf(to);
-            if (types.isFailure(from)) return inject(0, promote(value, types.errorOf(from), error), to);
-            if (!types.isErrorUnion(from) || types.successOf(from) != types.successOf(to))
-            {
-                return inject(1, promote(value, from, types.successOf(to)), to);
-            }
-            // Widening: the value as it is, or the error as one of `to`'s.
-            auto held = temp("widened", from);
-            auto widened = Expr(to, value.span, ExprKind(If(boxed(isMember(use(held, value.span), 1)),
-                boxed(inject(1, payload(use(held, value.span), 1), to)),
-                boxed(inject(0, promote(payload(use(held, value.span), 0), types.errorOf(from), error), to)))));
-            return Expr(to, value.span, ExprKind(Block([let(held, value)], boxed(widened))));
-        }
         auto members = _analysis.membersOf(to);
         if (members.length > 0)
         {
@@ -2632,14 +2632,6 @@ private final class Lowering
             (const ast.NonePattern _) {
                 tests ~= isMember(value, 0);
             },
-            (const ast.OkPattern ok) {
-                tests ~= isMember(value, 1);
-                takeApart(*ok.inner, payload(value, 1), tests, binds);
-            },
-            (const ast.ErrorPattern error) {
-                tests ~= isMember(value, 0);
-                takeApart(*error.inner, payload(value, 0), tests, binds);
-            },
             (const ast.LiteralPattern literal) {
                 auto expected = lowerExpr(*literal.value);
                 tests ~= isPrimitive(value.type) ? prim(PrimOp.Equal, types.bool_, value, expected) : equality(value, expected);
@@ -2766,7 +2758,7 @@ private final class Lowering
         }
         if (lambda.self.isValid) _selves[SymbolId(lambda.self)] = Self(slot, captures);
 
-        auto body = coerce(lowerExpr(*lambda.body), signature.ret);
+        auto body = given(lowerExpr(*lambda.body));
         auto name = lambda.name is null ? "lambda" : lambda.name;
         functions[slot] = Function(name, _moduleName, params, captures, signature.ret, body, FunctionOrigin.lambda,
             name);
@@ -2857,8 +2849,8 @@ private final class Lowering
         }
     }
 
-    /// `x?.f(y)`: `None` or `x`'s error if `x` is one, and otherwise the call on its value, which
-    /// stands in for `x` as the receiver, or whose field is called.
+    /// `x?.f(y)`: `None` if `x` is, and otherwise the call on its value, which stands in for `x` as
+    /// the receiver, or whose field is called. On a call that can fail it's `(x?).f(y)`.
     private Expr lowerSafeCall(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
     {
         if (call.receiverMarked) return lowerSafeChange(e, call, safe, type);
@@ -2885,7 +2877,7 @@ private final class Lowering
         }
         auto present = promote(called, called.type, type);
         auto choice = Expr(type, span, ExprKind(If(boxed(isMember(use(held, span), 1)), boxed(present),
-            boxed(absentOf(use(held, span), type, span)))));
+            boxed(absentOf(held, *receiver, type, span)))));
         return Expr(type, span, ExprKind(Block([let(held, object)], boxed(choice))));
     }
 
@@ -2899,7 +2891,7 @@ private final class Lowering
         return lowerDirectCall(e, call, type);
     }
 
-    /// `x?&.f(y)`: nothing, and `x` not written, if `x` is `None` or an error. Otherwise the value
+    /// `x?&.f(y)`: nothing, and `x` not written, if `x` is `None`. Otherwise the value
     /// in `x` is taken out, changed by the call as the `&` argument that stands for it, and put
     /// back in `x`, as a call with a path as its `&` argument takes the field out and puts it back.
     private Expr lowerSafeChange(const ast.Expr e, const ast.MethodCall call, const SafeCall safe, Type type)
@@ -2920,16 +2912,14 @@ private final class Lowering
         _places.remove(receiver.id);
         auto present = promote(called, called.type, type);
         return Expr(type, span, ExprKind(If(boxed(isMember(read(root, steps, span), 1)), boxed(present),
-            boxed(absentOf(read(root, steps, span), type, span)))));
+            boxed(noneOf(type, span)))));
     }
 
-    /// What `x?.f` or `x?.f(y)` of type `type` is when `held`, holding `x`, has no value: `None`,
-    /// or `x`'s error as one of `type`'s.
-    private Expr absentOf(Expr held, Type type, Span span)
+    /// What `x?.f` or `x?.f(y)` of type `type` is when `held`, holding `x`, has no value: `None`, or
+    /// when `x` is a call that failed, nothing, since it leaves the function.
+    private Expr absentOf(Local held, const ast.Expr x, Type type, Span span)
     {
-        if (!types.isErrorUnion(type)) return noneOf(type, span);
-        auto error = payload(held, 0);
-        return inject(0, promote(error, error.type, types.errorOf(type)), type);
+        return types.isErrorUnion(held.type) ? leave(held, x, span) : noneOf(type, span);
     }
 
     /// A call of a function that syntax uses, given its arguments as values.
@@ -3324,7 +3314,7 @@ private final class Lowering
             }
             body = Expr(types.bool_, span, ExprKind(Block(statements, boxed(boolLiteral(true, span)))));
         }
-        else if (isSum(type) || types.isOption(type) || types.isErrorUnion(type))
+        else if (isSum(type) || types.isOption(type))
         {
             // The arms test `a`'s tag, and the last needs no test.
             auto count = memberCount(type);
@@ -3427,12 +3417,6 @@ private final class Lowering
         {
             auto some = concat(text("Some("), formatted(payload(value(), 1)), text(")"));
             body = Expr(types.string_, span, ExprKind(If(boxed(isMember(value(), 1)), boxed(some), boxed(text("None")))));
-        }
-        else if (types.isErrorUnion(type))
-        {
-            auto ok = concat(text("Ok("), formatted(payload(value(), 1)), text(")"));
-            auto error = concat(text("Error("), formatted(payload(value(), 0)), text(")"));
-            body = Expr(types.string_, span, ExprKind(If(boxed(isMember(value(), 1)), boxed(ok), boxed(error))));
         }
         else if (isSum(type))
         {
@@ -3563,7 +3547,7 @@ private final class Lowering
             }
             body = Expr(types.uint_, span, ExprKind(Block(statements, boxed(use(hash, span)))));
         }
-        else if (isSum(type) || types.isOption(type) || types.isErrorUnion(type))
+        else if (isSum(type) || types.isOption(type))
         {
             auto count = memberCount(type);
             Expr chain;
@@ -3650,7 +3634,7 @@ private final class Lowering
     /// How many members a sum or option has.
     private size_t memberCount(Type type)
     {
-        return types.isOption(type) || types.isErrorUnion(type) ? 2 : _analysis.membersOf(type).length;
+        return types.isOption(type) ? 2 : _analysis.membersOf(type).length;
     }
 
     /// The type of member `index` of a sum or option.

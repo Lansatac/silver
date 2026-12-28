@@ -1,0 +1,33 @@
+// Where a mark after a call has no place, or would be on something that only holds one, the error
+// says how to write it.
+type Bad
+type P(x: Int)
+type V(n: Int)
+def load(n: Int): Int ! Bad => if n < 0 => fail Bad else n
+def find(): P? ! Bad => P(1)
+def plain(p: P): Int => p.x
+def fails(p: P): Int ! Bad => p.x
+def bump(mutable p: P): Unit ! Bad { p = P(p.x + 1) }
+def opAdd(a: V, b: V): V ! Bad => V(a.n + b.n)
+def opIndex(v: V, i: Int): Int => v.n
+def opIndexAssign(v: V, i: Int, n: Int): V ! Bad => V(n)
+
+def run(c: Bool): Unit ! Bad {
+    mutable val o: P? = P(1)
+    print(o?.fails())
+    o?&.bump()
+    mutable val v = V(1)
+    v += V(2)
+    v[0] = 2
+    print((if c => load(1) else load(2))?)
+    print({ load(1) } ?? 1)
+    print((if c => load(1) else 2) catch { _ => 3 })
+    print(find()?.x)
+    print(find()?.plain())
+}
+
+def main(): Unit {
+    mutable val v = V(1)
+    v += V(2)
+    v[0] = 2
+}

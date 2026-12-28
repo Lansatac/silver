@@ -1,7 +1,0 @@
-Ok(Some(3)) [Ok(Some(1)), Ok(Some(3)), Ok(None), Error(e)] Some(Ok(1)) Some(Ok(Some(3)))
-Int ! A1 | B1
-Int ! A1 | B1
-Int? ! String
-[Int ! String]
-[Int? ! String]
-[Int? ! String]

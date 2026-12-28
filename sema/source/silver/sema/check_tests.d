@@ -1344,8 +1344,6 @@ unittest
     rejects("    _ = (g, 1) == (x => x, 1)", "x => x");
     rejects("    _ = [g] == [x => x]", "x => x");
     rejects("    _ = Some(g) == Some(x => x)", "x => x");
-    analyzed("type Bad\n" ~ prefix ~ "    val r: ((Int) -> Int) ! Bad = Ok(g)\n    _ = r == Ok(x => x)\n}")
-        .shouldReport(DiagnosticCode.LambdaInComparison, At("x => x", 1));
     // A lambda passed to a call is used to work out the value compared, and isn't part of it.
     analyzed("def apply(run: (Int) -> Int): Int => run(1)\n" ~ prefix ~ "    _ = apply(x => x + 1) == 2\n}").shouldHaveNoDiagnostics();
 }
@@ -3514,7 +3512,7 @@ void shouldPromoteTo(const Analyzed a, string text, size_t nth, string expected,
     }
 }
 
-@("injection into a sum goes on through option and error-union layers")
+@("injection into a sum goes on through options, also in what a function that can fail gives")
 unittest
 {
     enum decls = "type Box<T>(value: T)\ntype Held = :Box<Int> | :Box<String>\ntype Oops(code: Int)\ntype Mine = :Int | :String\n"
@@ -3528,12 +3526,12 @@ unittest
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType("Box(7)", "Box<Int>");
     a.shouldPromoteTo("Box(7)", 1, "Held?");
-    a.shouldPromoteTo(`Box("s")`, 1, "Held ! Oops");
-    a.shouldPromoteTo(`Box("g")`, 1, "Held ! Oops");
+    a.shouldPromoteTo(`Box("s")`, 1, "Held");
+    a.shouldPromoteTo(`Box("g")`, 1, "Held");
     a.shouldPromoteTo("boxed()?", 1, "Held?");
     a.shouldPromoteTo("i", 2, "Mine?");
     a.shouldHaveType("5", "Int8");
-    a.shouldPromoteTo("5", 1, "Small? ! Oops");
+    a.shouldPromoteTo("5", 1, "Small?");
     a.shouldPromoteTo(`"n"`, 1, "(Mine?)?");
     a.shouldPromoteTo("Box(1)", 1, "Held?");
     a.shouldPromoteTo("Box(2)", 1, "Held?");

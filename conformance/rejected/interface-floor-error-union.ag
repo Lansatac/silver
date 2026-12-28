@@ -1,4 +1,4 @@
-// Only the success side of an error union that's the whole result type.
+// A `T ! E` is a whole result type, so a floor in one inside a tuple is refused with it.
 
 interface Indexed<T> {
     def length(value: Self): Int

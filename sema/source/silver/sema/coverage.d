@@ -73,7 +73,6 @@ private struct Coverage
         if (type == _types.bool_) return [PatternHead("false", "false"), PatternHead("true", "true")];
         return _types[type].match!(
             (const OptionData option) => [PatternHead("none", "None"), PatternHead("some", "Some", [option.inner])],
-            (const ErrorUnionData u) => [PatternHead("error", "Error", [u.error]), PatternHead("ok", "Ok", [u.success])],
             (const ErrorListData list) {
                 PatternHead[] heads;
                 foreach (i, member; list.members)

@@ -1,3 +1,0 @@
-AG0085: This `Ok` has no error union to take its type from; annotate one, as in `val x: Int ! E = Ok(...)`
-AG0067: `Ok` needs an error union, but the value is `Int`
-AG0053: Type `Error(Bad)` is not assignable to type `Int`

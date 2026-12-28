@@ -1,0 +1,21 @@
+// Work that can fail, given to a function that takes work that can't. A function beside it, named
+// with `All`, that takes work that can fail is what to call instead.
+type Oops(why: String)
+def half(x: Int): Int ! Oops => if x % 2 == 0 => x / 2 else fail Oops("odd")
+def save(x: Int): Unit ! Oops { _ = half(x)? }
+def ap2<T, U>(x: T, f: (T) -> U): U => f(x)
+def each(xs: [Int], f: (Int) -> Int): [Int] => xs
+def eachAll<E>(xs: [Int], f: (Int) -> Int ! E): [Int] ! E => xs
+def quiet(work: () -> Unit): Unit => work()
+def steps<S, T>(from: S, step: (S) -> (T, S)?): [T] => []
+
+def main(): Unit {
+    print(ap2(3, x => half(x)?))
+    print(ap2(3, half))
+    print(each([1], x => half(x)?))
+    print([1].each(half))
+    quiet(() => save(1)?)
+    print(steps(1, n => Some((half(n)?, n))))
+    val held: (Int) -> Int = half
+    print(held(1))
+}

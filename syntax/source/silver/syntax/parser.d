@@ -1694,12 +1694,10 @@ private final class Parser
         bool[] mutables;
         parseArguments(args, mutables);
         auto span = Span(file, callee.span.start, lastEnd());
-        auto reserved = callee.kind.match!((ref Identifier id) => id.typeArgs.length == 0 ? id.name : null, (ref _) => null);
-        if (args.length == 1 && mutables is null)
+        auto named = callee.kind.match!((ref Identifier id) => id.typeArgs.length == 0 ? id.name : null, (ref _) => null);
+        if (named == "Some" && args.length == 1 && mutables is null)
         {
-            if (reserved == "Some") return Expr(ids.next!Expr, span, ExprKind(SomeExpr(boxed(args[0]))));
-            if (reserved == "Ok") return Expr(ids.next!Expr, span, ExprKind(OkExpr(boxed(args[0]))));
-            if (reserved == "Error") return Expr(ids.next!Expr, span, ExprKind(ErrorExpr(boxed(args[0]))));
+            return Expr(ids.next!Expr, span, ExprKind(SomeExpr(boxed(args[0]))));
         }
         return Expr(ids.next!Expr, span, ExprKind(CallExpr(boxed(callee), args, mutables)));
     }
@@ -1768,7 +1766,6 @@ private final class Parser
     }
 
     /// A jump's value takes the rest of the expression, so `x ?? return a ?? b` returns `a ?? b`.
-    /// `fail e` is `return Error(e)`.
     private Expr parseJump()
     {
         auto start = here;
@@ -1780,9 +1777,7 @@ private final class Parser
         else if (keyword == TokenKind.kwFail)
         {
             if (!canBeginExpression(kind)) throw failure("an error after `fail`");
-            auto error = parseExpression();
-            auto wrapped = Expr(ids.next!Expr, spanFrom(start), ExprKind(ErrorExpr(boxed(error))));
-            jump = ExprKind(ReturnExpr(boxed(wrapped)));
+            jump = ExprKind(FailExpr(boxed(parseExpression())));
         }
         else if (canBeginExpression(kind)) jump = ExprKind(ReturnExpr(boxed(parseExpression())));
         else jump = ExprKind(ReturnExpr(boxed(Expr(ids.next!Expr, spanFrom(start), ExprKind(UnitLiteral())))));
@@ -2232,8 +2227,8 @@ private final class Parser
     private bool atTypePath() const
         => at(TokenKind.typeName) || (isValueWord(kind) && kindAt(1) == TokenKind.dot && touches(pos));
 
-    /// `Literal(text)` or `Red`, with type arguments if they're written. `Some`, `None`, `Ok` and
-    /// `Error` are written like constructors, as in expressions.
+    /// `Literal(text)` or `Red`, with type arguments if they're written. `Some` and `None`
+    /// are written like constructors, as in expressions.
     private Pattern parseConstructorPattern()
     {
         auto start = here;
@@ -2259,18 +2254,13 @@ private final class Parser
             return pattern(ConstructorPattern(type, arguments));
         }
         if (path == ["None"] && arguments.length == 0) return pattern(NonePattern());
-        // Alone, `Some`, `Ok` and `Error` take any payload, as `Some(_)` does.
-        if (arguments.length == 0 && (path == ["Some"] || path == ["Ok"] || path == ["Error"]))
+        // Alone, `Some` takes any payload, as `Some(_)` does.
+        if (arguments.length == 0 && path == ["Some"])
         {
             arguments = [Pattern(ids.next!Pattern, pathSpan, PatternKind(VarDecl(ids.next!VarDecl, discardName, pathSpan,
                 Expr.init, null, false)))];
         }
-        if (arguments.length == 1)
-        {
-            if (path == ["Some"]) return pattern(SomePattern(boxed(arguments[0])));
-            if (path == ["Ok"]) return pattern(OkPattern(boxed(arguments[0])));
-            if (path == ["Error"]) return pattern(ErrorPattern(boxed(arguments[0])));
-        }
+        if (arguments.length == 1 && path == ["Some"]) return pattern(SomePattern(boxed(arguments[0])));
         auto type = TypeExpr(ids.next!TypeExpr, pathSpan, TypeExprKind(NamedType(path, null)));
         return pattern(ConstructorPattern(type, arguments));
     }

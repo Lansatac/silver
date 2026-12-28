@@ -143,8 +143,9 @@ enum DiagnosticCode : string
     ExpectOutsideTest = "AG0083",
     /// An error list that repeats a type.
     InvalidErrorType = "AG0084",
-    /// `Ok(x)` or `Error(e)` where nothing says which error union it is.
-    UntypedErrorUnion = "AG0085",
+    /// A lambda, or a function with its result type left out, that only fails, so nothing says what
+    /// its value is.
+    OnlyFails = "AG0085",
     /// `panics` outside a test.
     PanicsOutsideTest = "AG0086",
     /// `fails` outside a test.
@@ -206,6 +207,12 @@ enum DiagnosticCode : string
     /// A type found from a lambda's body, checked with its parameter types already fixed, that
     /// doesn't fit where it goes, so that only checking the body again with others would do.
     LambdaTypesStand = "AG0163",
+    /// A `T ! E` written anywhere but as what a function returns.
+    FailsOutsideResult = "AG0165",
+    /// A call that can fail with nothing done about its error where it's made.
+    UnhandledError = "AG0166",
+    /// A function or lambda that can fail passed for one that can't.
+    WorkCanFail = "AG0167",
 
     // The members below have no number, because a panic prints with none (see `isPanic`). Their
     // values only tell them apart.

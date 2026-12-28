@@ -58,7 +58,9 @@ package struct Typing
     /// The calls `x&.f(args)` that mean `x = f(x, args)`, since `f` doesn't change its first
     /// argument, by the call, with the type of `x`.
     SideTable!(Id!Expr, Type) fallbacks;
-    /// For each `a?.f(...)`, by the call, what the call gives on `a`'s value.
+    /// What each call that can fail returns, a `T ! E`, where something is done about its error.
+    SideTable!(Id!Expr, Type) failing;
+    /// For each `a?.f(...)` with `a` an option, by the call, what the call gives on `a`'s value.
     SideTable!(Id!Expr, SafeCall) safeCalls;
     /// For a `for` over something other than an array or `a..b`, the functions it calls, by the `for`.
     SideTable!(Id!Expr, LoopFunctions) loops;
@@ -276,8 +278,8 @@ package bool coversWithNever(const ref Typing typing, const TypeTable types, Typ
 }
 
 /// The parts of `e` that run every time it does, before it uses their values, in the order they
-/// run: the parts of a form that builds a value of them (an array, dictionary, tuple, range, `Some`,
-/// `Ok` and `Error`) and of an interpolated string; the callee that's a value, the receiver and the
+/// run: the parts of a form that builds a value of them (an array, dictionary, tuple, range and `Some`)
+/// and of an interpolated string; the callee that's a value, the receiver and the
 /// arguments of a call or an operator, but not a `mutable` argument, which is a place, nor the right
 /// of `&&`, `||` and `??` or the arguments of `x?.f(y)`, which run only when the left says to; the
 /// object of a field read, also with `?.`, the operand of `!` and `?`, an index's object and index
@@ -326,7 +328,6 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
     const(Expr)[] given(const CallExpr call) => call.args.length.iota.filter!(i => !call.isMarked(i)).map!(i => call.args[i]).array;
     return e.kind.match!(
         (const SomeExpr some) => [*some.value],
-        (const OkExpr ok) => [*ok.value],
         (const ArrayLiteral literal) => literal.elements,
         (const TupleLiteral literal) => literal.elements,
         (const MapLiteral literal) {
@@ -335,7 +336,6 @@ private const(Expr)[] partsOf(const Expr e, const ref Resolution resolution, con
             return entries;
         },
         (const RangeExpr range) => bounds(range),
-        (const ErrorExpr error) => [*error.value],
         (const InterpolatedString interpolated) => interpolated.parts,
         (const MemberAccess member) => (e.id in resolution.resolutions) !is null || (e.id in resolution.overloads) !is null
             || (member.object.id in resolution.modulePaths) !is null ? null : [*member.object],

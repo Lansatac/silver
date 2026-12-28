@@ -559,7 +559,7 @@ def maybe(xs: [Int]): Range<Int>? => xs");
     analyzedModule(ranges ~ "def f(xs: [Int]): (Int, Range<Int>) => xs").shouldReport(DiagnosticCode.TypeMismatch, At("xs", 2));
     analyzedModule(ranges ~ "def f(): () -> Range<Int> => () => [1]").shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
     analyzedModule(ranges ~ "def f(): (Int, Range<Int> ! String) => (1, [1])")
-        .shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
+        .shouldReport(DiagnosticCode.FailsOutsideResult, At("Range<Int> ! String", 1));
     analyzedModule(ranges ~ "def f(): [Int] ! Range<Int> => [1]").shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
     analyzedModule(ranges ~ "native def f(): Range<Int>").shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
     analyzedModule(ranges ~ "val top: Range<Int> = 1").shouldReport(DiagnosticCode.InterfaceIsNotAType, At("Range", 2));
@@ -597,7 +597,7 @@ def use(): Int => size([1])");
 
 private enum failing = ranges ~ "type Missing\ntype Other\ndef find(xs: [Int]): [Int] ! Missing => xs\n";
 
-@("a floor can be the success side of an error union that's the whole type")
+@("a floor can be what a function that can fail gives when it works")
 unittest
 {
     auto a = analyzedModule(failing ~ "def passed(xs: [Int]): Range<Int> ! Missing {
@@ -624,8 +624,8 @@ def f(): Unit {
 
     // With no errors written, the error says where they go.
     analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> => find(xs)?").onlyMessage(DiagnosticCode.InvalidPropagation)
-        .should.equal("This `?` passes on `Missing`, so the function returns an error union; write the errors after the "
-            ~ "result type, as in `Range<Int> ! Missing`");
+        .should.equal("The function fails with `Missing` here, so write what it can fail with after the result type, "
+            ~ "as in `Range<Int> ! Missing`");
     analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => find(xs)?")
         .shouldReport(DiagnosticCode.InvalidPropagation, At("find(xs)?", 1));
     analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => if length(xs) == 0 => fail Missing else xs")
@@ -636,7 +636,7 @@ def f(): Unit {
     analyzedModule(failing ~ "def f(xs: [Int]): Range<Int> ! Other => 1").shouldReport(DiagnosticCode.UnsatisfiedBound, At("Range", 2));
 }
 
-@("what's beside a floor in an error union is checked against the errors as written")
+@("what's beside a floor in a function that can fail is checked against the errors as written")
 unittest
 {
     auto a = analyzedModule(failing ~ "def whole(xs: [Int]): Range<Int> ! Missing => xs

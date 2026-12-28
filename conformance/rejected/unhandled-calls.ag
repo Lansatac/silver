@@ -1,0 +1,49 @@
+// A call that can fail with nothing done about its error, wherever its value goes: one error each,
+// which offers `?` only where the function passes the error on.
+type Bad
+type Worse
+type Box(n: Int)
+def load(n: Int): Int ! Bad => if n < 0 => fail Bad else n
+def boxed(): Box ! Bad => Box(1)
+def many(): [Int] ! Bad => [1]
+def pair(): (Int, Int) ! Bad => (1, 2)
+def maybe(): Int? ! Bad => None
+def take(n: Int): Int => n
+def ap<T>(f: () -> T): T => f()
+
+def last(): Int ! Bad => load(1)
+def returned(): Int ! Bad { return load(1) }
+def other(): Int ! Worse => load(1)
+def inferred() => load(1)
+def branch(c: Bool): Int ! Bad => if c => load(1) else 2
+def cannot(): Int => load(1)
+
+def main(): Unit {
+    val kept = load(1)
+    print(kept + 1)
+    val typed: Int = load(1)
+    print(take(load(1)))
+    print(load(1))
+    print("{load(1)}")
+    print(load(1) + 1)
+    print(load(1) == 1)
+    print([load(1)])
+    match load(1) {
+        1 => print("one")
+        _ => print("other")
+    }
+    print(load(1) is 1)
+    print(ap(() => load(1)))
+    val f = (n: Int) => load(n)
+    print(f(1))
+    for n in many() { print(n) }
+    val (a, b) = pair()
+    print(boxed() with (n = 2))
+    print(boxed().n)
+    while val n = maybe() { print(n) }
+    val c = true
+    print(if c => load(1) else 2)
+    print(load(1) ?? load(2))
+}
+
+test "in a test" { print(load(1)) }

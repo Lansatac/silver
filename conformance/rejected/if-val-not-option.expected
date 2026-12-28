@@ -1,1 +1,1 @@
-AG0056: `if val` needs an option, got `Int`
+AG0056: `if val` needs an option or a call that can fail, got `Int`

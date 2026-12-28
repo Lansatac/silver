@@ -1,5 +1,5 @@
 /// Tests of errors: the lists of them, what a function that can fail returns and fails with, the
-/// operators that take a call's error, and what's rejected. The last ones are of an error union as a value.
+/// operators that take a call's error, and what's rejected.
 module silver.sema.error_tests;
 
 version (unittest):
@@ -51,14 +51,6 @@ def i(): [Int] ! Empty => []
     analyzedFunctions("def x(): Int ! Empty => Empty").shouldReport(DiagnosticCode.TypeMismatch, At("Empty", 3));
     analyzedFunctions(`def x(): Int ! ParseError => fail Missing("k")`)
         .shouldReport(DiagnosticCode.TypeMismatch, At(`Missing("k")`, 1));
-}
-
-@("name resolution reserves Ok and Error")
-unittest
-{
-    analyzed("type Ok\ndef main(): Unit => ()").shouldReport(DiagnosticCode.DuplicateDeclaration, At("Ok", 1));
-    analyzed("type Error(x: Int)\ndef main(): Unit => ()").shouldReport(DiagnosticCode.DuplicateDeclaration, At("Error", 1));
-    analyzed("alias Error = Int\ndef main(): Unit => ()").shouldReport(DiagnosticCode.DuplicateDeclaration, At("Error", 1));
 }
 
 @("an error list names declared types, each once, in any order")
@@ -148,7 +140,7 @@ unittest
         .shouldReport(DiagnosticCode.TypeMismatch, At(`lookup("k") ?? None`, 1));
 }
 
-@("an error union can't be left unused, though _ drops it")
+@("a call that can fail can't be left unused, though _ drops it")
 unittest
 {
     analyzedErrors(`parse("1")`).shouldReport(DiagnosticCode.UnusedValue, At(`parse("1")`, 1));
@@ -160,7 +152,7 @@ unittest
     analyzedErrors(`_ = parse("1")`).shouldHaveNoDiagnostics();
 }
 
-@("postfix ! takes the value of an error union or an option")
+@("postfix ! takes the value of a call that can fail or an option")
 unittest
 {
     auto a = analyzedErrors(`val number = parse("1")!
@@ -180,7 +172,7 @@ unittest
     a.shouldHaveNoDiagnostics();
     a.shouldHaveType(`parse("1") ?? 0`, "Int");
     a.shouldHaveType(`parse("1") ?? None`, "Int?");
-    analyzedErrors(`while val n = parse("1") { }`).shouldReport(DiagnosticCode.InvalidOperand, At(`parse("1")`, 1));
+    analyzedErrors(`while val n = parse("1") { }`).shouldReport(DiagnosticCode.UnhandledError, At(`parse("1")`, 1));
 }
 
 @("catch reaches through a sum the error list names, and must cover the errors")
@@ -253,7 +245,7 @@ def c(m: Missing): Missing ! ConfigError => m
 def echo(): String ! String => "zero"
 `);
     a.shouldHaveNoDiagnostics();
-    a.shouldPromoteTo("Missing(\"k\")", 1, "H2 ! Missing");
+    a.shouldPromoteTo("Missing(\"k\")", 1, "H2");
     a.shouldDeclareType(At("same", 1), "() -> String ! String");
     analyzedFunctions("def a(m: Missing): Int ! Missing => m").shouldReport(DiagnosticCode.TypeMismatch, At("m", 2));
 }
@@ -360,147 +352,4 @@ type Holder<T>(v: T)
 type Box<E> = :Bad | :Holder<() -> Int ! Box<Box<E>> | Holder<E>>
 def f(): Int ! Holder<Int> | Box<Int> => 1
 def main(): Unit => ()`).shouldReport(DiagnosticCode.PolymorphicRecursion, At("Box", 1));
-}
-
-@("an error union as a value: type checking promotes a value and checks Ok and Error against it")
-unittest
-{
-    auto a = analyzedErrors(`val a: Int ! Empty = 1
-    val b: Int ! Empty = Ok(1)
-    val c: Int ! Empty = Error(Empty)
-    val d: Int? ! Empty = None
-    val e = if true => 1 else Error(Empty)`);
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveType("if true => 1 else Error(Empty)", "Int ! Empty");
-    analyzedErrors(`val x: Int ! Empty = Error(Negative)`).shouldReport(DiagnosticCode.TypeMismatch, At("Negative)", 1));
-    analyzedErrors(`val x: Int ! Empty = Ok("a")`).shouldReport(DiagnosticCode.TypeMismatch, At(`"a"`, 1));
-    analyzedErrors(`val a: Int = parse("1")`).shouldReport(DiagnosticCode.TypeMismatch, At(`parse("1")`, 1));
-}
-
-@("an error union as a value: type checking reports an Ok or Error with no error union to take its type from")
-unittest
-{
-    analyzedErrors("val x = Error(Empty)").shouldReport(DiagnosticCode.UntypedErrorUnion, At("Error(Empty)", 1));
-    analyzedErrors("val x = Ok(1)").shouldReport(DiagnosticCode.UntypedErrorUnion, At("Ok(1)", 1));
-    analyzedErrors("print(Error(Empty))").shouldReport(DiagnosticCode.UntypedErrorUnion, At("Error(Empty)", 1));
-    analyzedErrors("val f = Error").shouldReport(DiagnosticCode.UnknownName, At("Error", 1));
-}
-
-@("an error union as a value: branches with different errors list them together")
-unittest
-{
-    auto a = analyzedErrors(`val c = true
-    val both = if c => parse("1") else factorial(1)
-    val bare = if c => parse("1") else Error(Negative)`);
-    a.shouldHaveNoDiagnostics();
-    a.shouldDeclareType(At("both", 1), "Int ! Negative | Overflow | ParseError");
-    a.shouldDeclareType(At("bare", 1), "Int ! Negative | ParseError");
-}
-
-@("an error union as a value: ?. and is take one")
-unittest
-{
-    auto access = analyzed(declarations ~ `type Point(x: Int, y: Int ! Empty)
-def point(): Point ! Empty => Point(1, 2)
-def main(): Unit {
-    val x = point()?.x
-    val y = point()?.y
-}`);
-    access.shouldHaveNoDiagnostics();
-    access.shouldHaveType("point()?.x", "Int ! Empty");
-    access.shouldHaveType("point()?.y", "Int ! Empty");
-    analyzedErrors(`val d = if parse("1") is Error(e) => 1 else 0`).shouldHaveNoDiagnostics();
-}
-
-@("an error union as a value: == compares an error union with a value or an Error, checking the other side against it")
-unittest
-{
-    analyzedErrors(`print(parse("1") == 1)
-    print(1 == parse("1"))
-    print(parse("1") == Error(Blank))
-    print(Error(BadDigit(1)) == parse("1"))
-    print(parse("1") == Ok(1))
-    print(factorial(1) != Error(Overflow))`).shouldHaveNoDiagnostics();
-    analyzedErrors(`print(parse("1") == "a")`).shouldReport(DiagnosticCode.InvalidOperand, At(`parse("1") == "a"`, 1));
-    analyzedErrors(`print(parse("1") < 2)`).shouldReport(DiagnosticCode.InvalidOperand, At(`parse("1")`, 1));
-}
-
-@("an error union as a value: match takes Ok and Error, reaching through a sum the error list names, and must cover both")
-unittest
-{
-    analyzed(declarations ~ `def read(): Int ! ParseError | Missing => 1
-def main(): Unit {
-    val a = match factorial(1) {
-        Ok(v) => v
-        Error(Negative) => 0
-        Error(Overflow) => 1
-    }
-    val b = match read() {
-        Ok(v) => v
-        Error(Blank) => 0
-        Error(BadDigit(at)) => at
-        Error(Missing(key)) => 2
-    }
-    val c = match read() {
-        Ok(_) => 0
-        Error(e: ParseError) => 1
-        Error(m: Missing) => 2
-    }
-}`).shouldHaveNoDiagnostics();
-    analyzedErrors(`val a = match factorial(1) {
-        Ok(v) => v
-        Error(Negative) => 0
-    }`).shouldReport(DiagnosticCode.NonExhaustiveMatch, At("match", 1));
-    analyzed(declarations ~ `def read(): Int ! ParseError | Missing => 1
-def main(): Unit {
-    val b = match read() {
-        Ok(v) => v
-        Error(Blank) => 0
-        Error(Missing(key)) => 2
-    }
-}`).shouldReport(DiagnosticCode.NonExhaustiveMatch, At("match", 1));
-    analyzed(declarations ~ `def read(): Int ! ParseError | Missing => 1
-def main(): Unit {
-    val b = match read() {
-        Ok(v) => v
-        Error(e: ParseError) => 0
-        Error(Blank) => 1
-        Error(Missing(key)) => 2
-    }
-}`).shouldReport(DiagnosticCode.UnreachableArm, At("Error(Blank)", 1));
-    analyzedErrors(`val a = match factorial(1) {
-        Ok(v) => v
-        Error(Missing(k)) => 0
-        _ => 1
-    }`).shouldReport(DiagnosticCode.PatternMismatch, At("Missing(k)", 1));
-    analyzedErrors(`val x: Int? = 1
-    val a = match x {
-        Ok(v) => v
-        _ => 1
-    }`).shouldReport(DiagnosticCode.PatternMismatch, At("Ok(v)", 1));
-}
-
-@("an error union as a value: a generic function binds the parts of an error union")
-unittest
-{
-    auto a = analyzedErrors(`val unwrapped = valueOr(parse("1"), 0)
-    val reason = errorOf(factorial(1))`, `def valueOr<T, E>(r: T ! E, fallback: T): T => r ?? fallback
-def errorOf<T, E>(r: T ! E): E? => match r {
-    Ok(_) => None
-    Error(e) => Some(e)
-}
-`);
-    a.shouldHaveNoDiagnostics();
-    a.shouldDeclareType(At("unwrapped", 1), "Int");
-    a.shouldDeclareType(At("reason", 1), "(Negative | Overflow)?");
-}
-
-@("an error union as a value: one that's one of the errors is the success, unless it's written with Error")
-unittest
-{
-    analyzedErrors("", `type H2 = :Missing | :Int
-def a(m: Missing): (H2 ! Missing)? => m
-def b(): H2 ! Missing => Ok(Missing("k"))
-def c(): H2 ! Missing => Error(Missing("k"))
-`).shouldHaveNoDiagnostics();
 }

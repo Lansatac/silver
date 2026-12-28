@@ -1,0 +1,28 @@
+// A `T ! E` is only written as what a function returns: a `def`, a function type or an interface's function.
+type Bad
+type Worse
+type Held(value: Int ! Bad)
+type Named = :Bad | :(Int ! Worse)
+alias Result = Int ! Bad
+alias Work = () -> Int ! Bad
+
+interface Source {
+    def take(x: Self): Int ! Bad
+    def give(x: Self, y: Int ! Bad): Unit
+}
+
+def param(x: Int ! Bad): Unit => ()
+def nested(): (Int ! Bad) ! Worse => 1
+def option(): (Int ! Bad)? => None
+def element(): [Int ! Bad] => []
+def key(d: [String: Int ! Bad]): Unit => ()
+def work(f: (Int ! Bad) -> Int): Unit => ()
+def pair(): (Int, Int ! Bad) => (1, 1)
+def id<T>(x: T): T => x
+
+def main(): Unit {
+    val held: Int ! Bad = 1
+    mutable val kept: Int ! Bad | Worse = 1
+    print(id<Int ! Bad>(1))
+    val f = (x: Int ! Bad) => 1
+}

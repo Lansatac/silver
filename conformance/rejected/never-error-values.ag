@@ -1,9 +1,0 @@
-// A `T ! Never` that's held is a plain value, so nothing about an error fits it.
-type Bad
-def five(): Int ! Never => 5
-def written(): Int ! Never => Ok(5)
-
-def main() {
-    val f = five() is Ok(_)
-    val g: Int ! Never = Error(Bad)
-}

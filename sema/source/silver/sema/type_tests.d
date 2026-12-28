@@ -35,7 +35,6 @@ private string shape(TypeTable table, Type type)
         (const TypeParamData _) => "Parameter",
         (const ErrorUnionData _) => "ErrorUnion",
         (const ErrorListData l) => "ErrorList/" ~ l.members.length.to!string,
-        (const FailureData _) => "Failure",
         (const UnfailingType _) => "Unfailing",
     );
 }
@@ -187,7 +186,7 @@ unittest
     shape(table, list).should.equal("ErrorList/2");
 }
 
-@("TypeTable describes an error union as it's written, with parentheses where one would parse otherwise")
+@("TypeTable describes what a function that can fail returns as it's written")
 unittest
 {
     auto table = new TypeTable;
@@ -195,10 +194,6 @@ unittest
     auto function_ = table.function_([table.string_], union_);
 
     assert(table.describe(union_) == "Int ! String");
-    assert(table.describe(table.option(union_)) == "(Int ! String)?");
     assert(table.describe(function_) == "(String) -> Int ! String");
-    assert(table.describe(table.errorUnion(function_, table.bool_)) == "((String) -> Int ! String) ! Bool");
-    assert(table.describe(table.errorUnion(union_, table.bool_)) == "(Int ! String) ! Bool");
-    assert(table.describe(table.failure(table.bool_)) == "Error(Bool)");
     assert(table.successOf(union_) == table.int_ && table.errorOf(union_) == table.string_);
 }

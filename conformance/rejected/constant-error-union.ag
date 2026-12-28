@@ -1,5 +1,8 @@
-// A constant can't be an error union.
+// A constant is a value, so it isn't a `T ! E`, and a call has no place in one, marked or not.
+def load(): Int ! String => 1
 val r: Int ! String = 1
+val kept = load()
+val marked = load()!
 
 def main(): Unit {
     print(1)

@@ -1,6 +1,6 @@
 // A result that is only a type parameter takes the expected type without its option and error-union
 // layers when every argument accepts that, and the whole of it otherwise; any other result is
-// matched inside the option or error union it can't be itself.
+// matched inside the option it can't be itself.
 type Box<T>(items: [T])
 
 def id<T>(x: T): T => x

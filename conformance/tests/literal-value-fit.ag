@@ -79,7 +79,7 @@ def main(): Unit {
     print(m(q))
     print(m(r))
 
-    // A float literal goes into a sum's float member inside an option or error union too.
+    // A float literal goes into a sum's float member inside an option or what a function that can fail gives too.
     val f: F? = 1.5
     print(f!)
     print(half()!)

@@ -1,1 +1,1 @@
-AG0056: `??` needs an option on its left, got `Int`
+AG0056: `??` needs an option or a call that can fail, got `Int`

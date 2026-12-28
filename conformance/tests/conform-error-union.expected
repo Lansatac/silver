@@ -1,7 +1,0 @@
-error bad 1
-int 3
-no
-int 5
-error bad 1
-error bad 1
-ok int 5

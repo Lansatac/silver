@@ -70,10 +70,9 @@ void eachChild(ref const Expr e, scope void delegate(ref const Expr) visit)
         },
         (ref const SomeExpr s) => maybe(s.value),
         (ref const PropagateExpr p) => maybe(p.operand),
-        (ref const OkExpr o) => maybe(o.value),
-        (ref const ErrorExpr x) => maybe(x.value),
         (ref const AssertExpr a) => maybe(a.operand),
         (ref const ReturnExpr r) => maybe(r.value),
+        (ref const FailExpr f) => maybe(f.error),
         (ref const ArrayLiteral a) => all(a.elements),
         (ref const MapLiteral m) {
             foreach (i, ref key; m.keys)

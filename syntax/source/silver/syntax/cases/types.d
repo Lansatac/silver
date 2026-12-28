@@ -273,10 +273,4 @@ immutable Case[] errorUnions = [
     declaresAs("type R = Good(value: Int) | :Int ! A | B", ["(type Good (value: Int))", "(type R = Good | Int ! A | B)", "(type B)"]),
     declaresAs("type R = :(Int ! A | B) | C", ["(type R = Int ! A | B | C)", "(type C)"]),
     declaresAs("def f(n: Int): Int ! Negative | Overflow => n", "(def f (n: Int): Int ! Negative | Overflow n)"),
-    parsesAs("a = Ok(1)", "(assign a (Ok 1))"),
-    parsesAs("a = Error(Empty)", "(assign a (Error Empty))"),
-    parsesAs("a = Error(BadDigit(2))", "(assign a (Error (call BadDigit 2)))"),
-    parsesAs("a = Error", "(assign a Error)"),
-    parsesAs("val r = match p { Ok(x) => 1\n Error(Empty) => 2 }", "(val r (match p (Ok(x) 1) (Error(Empty) 2)))"),
-    parsesAs("if p is Error(e) => e", "(if (is p Error(e)) e)"),
 ];

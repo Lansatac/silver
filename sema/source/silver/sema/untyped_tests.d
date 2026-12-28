@@ -136,20 +136,6 @@ unittest
     a.shouldDeclareType(At("nested", 1), "[[[Int]]]");
 }
 
-@("a bare Error takes its error union from where it goes, and never makes a type argument of its own")
-unittest
-{
-    auto a = analyzedUntyped(`    val t: Int ! String = Ok(1)
-    val direct: Int ! String = id(Error("a"))
-    val twice: Int ! String = id(id(Error("b")))
-    val beside = same(Error("c"), t)`);
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveType(`id(Error("a"))`, "Int ! String");
-    a.shouldHaveType(`id(Error("b"))`, "Int ! String");
-    a.shouldDeclareType(At("beside", 1), "Int ! String");
-    analyzedUntyped(`    val e = id(Error("x"))`).shouldReport(DiagnosticCode.UntypedErrorUnion, At("Error", 1));
-}
-
 @("an expression with nothing to make it anything is reported where it needs a type, however it's wrapped")
 unittest
 {
@@ -485,17 +471,6 @@ unittest
     a.shouldHaveType("id([n, n])", "[Int?]");
     a.shouldDeclareType(At("picked", 1), "[Int?]");
     a.shouldHaveType("id((x: Int) => n)", "(Int) -> Int?");
-}
-
-@("the least candidate is the one without the option that was added, though an error union of it isn't one of the other")
-unittest
-{
-    enum more = "type Oops(why: String)\ndef half(x: Int): Int ! Oops => if x % 2 == 0 => x / 2 else fail Oops(\"odd\")\n";
-    auto a = analyzedUntyped("    val n = 3\n    val e = two(n, Error(Oops(\"x\")))\n    val f = two(Error(Oops(\"x\")), n)", more);
-    a.shouldHaveNoDiagnostics();
-    a.shouldHaveType(`two(n, Error(Oops("x")))`, "[Int ! Oops]");
-    a.shouldHaveType(`two(Error(Oops("x")), n)`, "[Int ! Oops]");
-    analyzedUntyped("    val q: Int? ! Oops = half(4)", more).shouldReport(DiagnosticCode.TypeMismatch, At("half(4)", 1));
 }
 
 @("a lambda's written parameter type is the only one it takes for the type parameter there")

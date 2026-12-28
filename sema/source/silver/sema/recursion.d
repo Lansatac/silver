@@ -128,7 +128,6 @@ package void eachNominal(const TypeTable types, Type type, void delegate(Type, c
         (const OptionData o) => each([o.inner]),
         (const ErrorUnionData u) => each([u.success, u.error]),
         (const ErrorListData l) => each(l.members),
-        (const FailureData f) => each([f.error]),
         (const ArrayData a) => each([a.element]),
         (const FunctionData f) => each(f.params ~ f.ret),
         (const TupleData tuple) => each(tuple.elements),

@@ -188,12 +188,6 @@ final class TypeTable
         return registerTypeData(TypeData(ErrorListData(sorted.idup)));
     }
 
-    /// The type of a bare `Error(e)` with `e: error`, which every error union it fits takes.
-    Type failure(Type error)
-    {
-        return registerTypeData(TypeData(FailureData(error)));
-    }
-
     bool isErrorUnion(Type t) const
     {
         return _types[t.index].match!((const ErrorUnionData _) => true, _ => false);
@@ -208,19 +202,13 @@ final class TypeTable
         );
     }
 
-    /// The `E` of the error union or failure type `t`.
+    /// The `E` of the error union `t`.
     Type errorOf(Type t) const
     {
         return _types[t.index].match!(
             (const ErrorUnionData u) => u.error,
-            (const FailureData f) => f.error,
             (_) => assert(0, "not an error union"),
         );
-    }
-
-    bool isFailure(Type t) const
-    {
-        return _types[t.index].match!((const FailureData _) => true, _ => false);
     }
 
     bool isErrorList(Type t) const
@@ -317,7 +305,6 @@ final class TypeTable
             (const OptionData o) => mentionsParameter(o.inner),
             (const ErrorUnionData u) => mentionsParameter(u.success) || mentionsParameter(u.error),
             (const ErrorListData l) => l.members.any!(m => mentionsParameter(m)),
-            (const FailureData f) => mentionsParameter(f.error),
             (const ArrayData a) => mentionsParameter(a.element),
             (const FunctionData f) => f.params.any!(p => mentionsParameter(p)) || mentionsParameter(f.ret),
             (const TupleData tuple) => tuple.elements.any!(e => mentionsParameter(e)),
@@ -334,7 +321,6 @@ final class TypeTable
             (const OptionData o) => mentionsParameter(o.inner, param),
             (const ErrorUnionData u) => mentionsParameter(u.success, param) || mentionsParameter(u.error, param),
             (const ErrorListData l) => l.members.any!(m => mentionsParameter(m, param)),
-            (const FailureData f) => mentionsParameter(f.error, param),
             (const ArrayData a) => mentionsParameter(a.element, param),
             (const FunctionData f) => f.params.any!(p => mentionsParameter(p, param)) || mentionsParameter(f.ret, param),
             (const TupleData tuple) => tuple.elements.any!(e => mentionsParameter(e, param)),
@@ -368,7 +354,6 @@ final class TypeTable
             (const OptionData o) => mentionsError(o.inner),
             (const ErrorUnionData u) => mentionsError(u.success) || mentionsError(u.error),
             (const ErrorListData l) => l.members.any!(m => mentionsError(m)),
-            (const FailureData f) => mentionsError(f.error),
             (const ArrayData a) => mentionsError(a.element),
             (const FunctionData f) => f.params.any!(p => mentionsError(p)) || mentionsError(f.ret),
             (const TupleData tuple) => tuple.elements.any!(e => mentionsError(e)),
@@ -391,7 +376,6 @@ final class TypeTable
                 (const ErrorUnionData v) => sameApartFromError(u.success, v.success) && sameApartFromError(u.error, v.error),
                 _ => false),
             (const ErrorListData l) => other.match!((const ErrorListData m) => all(l.members, m.members), _ => false),
-            (const FailureData f) => other.match!((const FailureData g) => sameApartFromError(f.error, g.error), _ => false),
             (const ArrayData x) => other.match!((const ArrayData y) => sameApartFromError(x.element, y.element), _ => false),
             (const FunctionData f) => other.match!(
                 (const FunctionData g) => f.mutables == g.mutables && all(f.params, g.params) && sameApartFromError(f.ret, g.ret),
@@ -410,7 +394,6 @@ final class TypeTable
             (const OptionData o) => deepest([o.inner]),
             (const ErrorUnionData u) => deepest([u.success, u.error]),
             (const ErrorListData l) => deepest(l.members),
-            (const FailureData f) => deepest([f.error]),
             (const ArrayData a) => deepest([a.element]),
             (const FunctionData f) => deepest(f.params ~ f.ret),
             (const TupleData tuple) => deepest(tuple.elements),
@@ -435,23 +418,14 @@ final class TypeTable
         return replaced(t, (leaf) => leaf == unfailing ? never : leaf);
     }
 
-    /// `t`, in which `error` stands for a type that isn't known yet, with each error union in it whose
-    /// error is `error` as `error` too: it's its success type if nothing fails.
-    Type unsettled(Type t)
+    /// `t` with each type in it that has none inside it as `leaf` gives it.
+    private Type replaced(Type t, scope Type delegate(Type) leaf)
     {
-        return replaced(t, (leaf) => leaf, true);
-    }
-
-    /// `t` with each type in it that has none inside it as `leaf` gives it, and with `opens` as
-    /// `unsettled` says.
-    private Type replaced(Type t, scope Type delegate(Type) leaf, bool opens = false)
-    {
-        Type inner(Type i) => replaced(i, leaf, opens);
+        Type inner(Type i) => replaced(i, leaf);
         return _types[t.index].match!(
             (const OptionData o) => option(inner(o.inner)),
-            (const ErrorUnionData u) => opens && u.error == error ? error : errorUnion(inner(u.success), inner(u.error)),
+            (const ErrorUnionData u) => errorUnion(inner(u.success), inner(u.error)),
             (const ErrorListData l) => errorList(std.array.array(l.members.map!(m => inner(m)))),
-            (const FailureData f) => failure(inner(f.error)),
             (const ArrayData a) => array(inner(a.element)),
             (const FunctionData f) => function_(std.array.array(f.params.map!(p => inner(p))), inner(f.ret), f.mutables),
             (const TupleData tuple) => this.tuple(std.array.array(tuple.elements.map!(e => inner(e)))),
@@ -551,7 +525,6 @@ final class TypeTable
             (const OptionData o) => describeOptionInner(o.inner) ~ "?",
             (const ErrorUnionData u) => describeGrouped(u.success) ~ " ! " ~ describe(u.error),
             (const ErrorListData l) => l.members.map!(m => describeGrouped(m)).join(" | "),
-            (const FailureData f) => "Error(" ~ describe(f.error) ~ ")",
             (const NoneType _) => "None",
             (const ArrayData a) => "[" ~ describe(a.element) ~ "]",
             (const EmptyArrayType _) => "[]",
@@ -574,23 +547,17 @@ final class TypeTable
         auto needsParens = _types[inner.index].match!(
             (const OptionData _) => true,
             (const FunctionData _) => true,
-            (const ErrorUnionData _) => true,
             (const ErrorListData _) => true,
             _ => false,
         );
         return needsParens ? "(" ~ describe(inner) ~ ")" : describe(inner);
     }
 
-    /// A type carries one `!`, and `(Int) -> Int ! E` returns an error union, so the success side
-    /// or a listed error that's one of those needs parentheses.
+    /// `(Int) -> Int ! E` is a function that can fail, so a function on the success side or among
+    /// the errors needs parentheses.
     private string describeGrouped(Type part) const
     {
-        auto needsParens = _types[part.index].match!(
-            (const ErrorUnionData _) => true,
-            (const FunctionData _) => true,
-            _ => false,
-        );
-        return needsParens ? "(" ~ describe(part) ~ ")" : describe(part);
+        return isFunction(part) ? "(" ~ describe(part) ~ ")" : describe(part);
     }
 }
 
@@ -722,11 +689,5 @@ struct ErrorListData
     immutable(Type)[] members;
 }
 
-/// A bare `Error(e)`, before the error union it lands in gives it a success type.
-struct FailureData
-{
-    Type error;
-}
-
 alias TypeData = SumType!(Primitive, OptionData, NoneType, ArrayData, EmptyArrayType, EmptyDictionaryType, FunctionData, NominalData, TupleData,
-    ErrorType, TypeParamData, ErrorUnionData, ErrorListData, FailureData, UnfailingType);
+    ErrorType, TypeParamData, ErrorUnionData, ErrorListData, UnfailingType);

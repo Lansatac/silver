@@ -35,7 +35,7 @@ def bounded(n: Int): Int ! Negative | Overflow {
 }
 def anything(n: Int): Int ! Negative | Overflow | Missing => bounded(n)? * 2
 
-// An error union as an option, by its `??`.
+// A failing call as an option, by its `??`.
 def optional(key: String): Int? {
     val value = port(key) ?? { return None }
     value

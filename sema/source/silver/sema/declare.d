@@ -55,14 +55,24 @@ package final class Declarer
         return type.kind.match!(
             (const NamedType _) => resolveNamedType(type),
             (const OptionType option) => optionOf(resolveType(*option.inner), type.span),
-            (const ErrorUnionType u) => errorUnionOf(resolveType(*u.success), u.errors),
+            // Name resolution reported it: only a function returns one.
+            (const ErrorUnionType _) => _types.error,
             (const ArrayType array) => arrayOf(resolveType(*array.element)),
             (const DictionaryType d) => dictionaryOf(resolveType(*d.key), resolveType(*d.value), type.span),
             (const FunctionType func) => _types.function_(
-                func.params.map!(p => resolveType(p)).array, resolveType(*func.returnType), func.mutableParams),
+                func.params.map!(p => resolveType(p)).array, resolveResult(*func.returnType), func.mutableParams),
             (const UnitType _) => _types.unit,
             (const TupleType tuple) => tupleOf(tuple.elements.map!(e => resolveType(e)).array),
             (const JoinedType _) => floorType(type),
+        );
+    }
+
+    /// The type written as what a function returns, the one place for a `T ! E`.
+    package Type resolveResult(const TypeExpr type)
+    {
+        return type.kind.match!(
+            (const ErrorUnionType u) => errorUnionOf(resolveType(*u.success), u.errors),
+            (_) => resolveType(type),
         );
     }
 
@@ -155,15 +165,6 @@ package final class Declarer
         return _types.error;
     }
 
-    /// `constructor` is `Ok` or `Error`.
-    package Type reportUntypedErrorUnion(string constructor, Span span)
-    {
-        _collector.reportError(DiagnosticCode.UntypedErrorUnion, span,
-            "This `%s` has no error union to take its type from; annotate one, as in `val x: Int ! E = %s(...)`"
-                .format(constructor, constructor));
-        return _types.error;
-    }
-
     package Type reportUntypedEmptyArray(Span span)
     {
         _collector.reportError(DiagnosticCode.UntypedEmptyArray, span,
@@ -184,7 +185,6 @@ package final class Declarer
         if (type == _types.none) return reportUntypedNone(span);
         if (type == _types.emptyArray) return reportUntypedEmptyArray(span);
         if (type == _types.emptyDictionary) return reportUntypedEmptyDictionary(span);
-        if (_types.isFailure(type)) return reportUntypedErrorUnion("Error", span);
         return type;
     }
 
@@ -508,7 +508,7 @@ package final class Declarer
         }
         // One left out is `Unit` after a block, and after `=>` it's worked out from the body when
         // it's needed, which `error` stands for until then.
-        auto returnType = func.returnType !is null ? resolveType(*func.returnType) : func.blockBody ? _types.unit : _types.error;
+        auto returnType = func.returnType !is null ? resolveResult(*func.returnType) : func.blockBody ? _types.unit : _types.error;
         if (func.kind == FunctionKind.native || func.kind == FunctionKind.intrinsic)
         {
             foreach (param; func.params.filter!(p => p.mutable))

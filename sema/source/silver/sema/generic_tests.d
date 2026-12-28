@@ -490,10 +490,6 @@ unittest
 {
     analyzed("def f(o: Int?): Int => match o {\n    Some<Int>(x) => x\n    None => 0\n}\ndef main(): Unit {\n}")
         .shouldReport(DiagnosticCode.UnknownType, At("Some", 1));
-    analyzed("def f(r: Int ! String): Int => match r {\n    Ok<Int>(x) => x\n    Error(_) => 0\n}\ndef main(): Unit {\n}")
-        .shouldReport(DiagnosticCode.UnknownType, At("Ok", 1));
-    analyzed("def f(r: Int ! String): Int => match r {\n    Error<String>(_) => 0\n    Ok(x) => x\n}\ndef main(): Unit {\n}")
-        .shouldReport(DiagnosticCode.UnknownType, At("Error", 1));
 }
 
 @("a pattern whose type didn't resolve leaves the match's coverage unchecked")
@@ -589,7 +585,7 @@ unittest
         .shouldReport(DiagnosticCode.CannotInferTypeArgument, At("Box", 3));
 }
 
-@("`!` and `?` type their operand toward an option or error union of what's expected, through branches and nesting")
+@("`!` and `?` type their operand toward an option of what's expected, or a call that gives it, through branches and nesting")
 unittest
 {
     enum unwrapping = "type Oops\n"
@@ -607,32 +603,21 @@ unittest
     a.shouldHaveType("mk()", 2, "Int ! Oops");
     a.shouldHaveType("if b => maybe() else maybe()", "Int?");
     a.shouldHaveType("maybe()", 5, "Int?");
-    a.shouldHaveType("maybe()", 6, "(Int?)?");
+    a.shouldHaveType("maybe()", 6, "((Int?)?)?");
     a.shouldHaveType("nested()", "Int? ! Oops");
-    // With `!` the error isn't known, so nothing says whether `T` is an option or an error union.
-    analyzed(unwrapping ~ "def main(): Unit {\n    val y: Int = none()!\n}")
-        .shouldReport(DiagnosticCode.CannotInferTypeArgument, At("none()", 1));
+    // `none()` can't fail whatever `T` is, so it has to be an option.
+    auto bare = analyzed(unwrapping ~ "def main(): Unit {\n    val y: Int = none()!\n}");
+    bare.shouldHaveNoDiagnostics();
+    bare.shouldHaveType("none()", 1, "Int?");
 }
 
-@("`?` with a known error types a bare type parameter toward the whole option or error union, as the docs say")
+@("`?` makes a bare type parameter an option, also in a function that can fail, where it has no reason to give")
 unittest
 {
     enum none = "type Oops\ndef none<T>(): T => panic(\"none\")\n";
-    auto a = analyzed(none ~ "def f(): Int ! Oops {\n    val y: Int = none()?\n    y\n}\n"
-        ~ "def g(): Int? {\n    val y: Int = none()?\n    Some(y)\n}\ndef main(): Unit {}");
-    // Today `T` is bound to `Int`, the expected type with its error union stripped, and `?` reports AG0056.
+    auto a = analyzed(none ~ "def g(): Int? {\n    val y: Int = none()?\n    Some(y)\n}\ndef main(): Unit {}");
     a.shouldHaveNoDiagnostics();
-    a.shouldHaveType("none()", 1, "Int ! Oops");
-    a.shouldHaveType("none()", 2, "Int?");
-}
-
-@("the AG0078 for a bare type parameter under `!` doesn't suggest type arguments that `!` would reject")
-unittest
-{
-    import std.algorithm : canFind;
-
-    auto a = analyzed("def none<T>(): T => panic(\"none\")\ndef main(): Unit {\n    val y: Int = none()!\n}");
-    a.shouldReport(DiagnosticCode.CannotInferTypeArgument, At("none()", 1));
-    auto message = a.collector.diagnostics[0].message;
-    assert(!message.canFind("none<Int>()"), "`none<Int>()!` is AG0056: " ~ message);
+    a.shouldHaveType("none()", 1, "Int?");
+    analyzed(none ~ "def f(): Int ! Oops {\n    val y: Int = none()?\n    y\n}\ndef main(): Unit {}")
+        .shouldReport(DiagnosticCode.InvalidPropagation, At("none()?", 1));
 }

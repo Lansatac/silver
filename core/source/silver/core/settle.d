@@ -175,8 +175,7 @@ private struct Settler
         if (now == sum) return Place(Place.Kind.same);
         if (types.isErrorUnion(sum))
         {
-            // What's left can be an error union itself, so `now` doesn't say whether this one is.
-            if (settled(types.errorOf(sum)) != types.never) return Place(Place.Kind.same);
+            if (types.isErrorUnion(now)) return Place(Place.Kind.same);
             return Place(member == 1 ? Place.Kind.alone : Place.Kind.gone);
         }
         if (!types.isErrorList(sum)) return Place(Place.Kind.same);

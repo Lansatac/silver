@@ -1,4 +1,4 @@
-// `if val` unwraps an option or an error union, and `while val` an option.
+// `if val` unwraps an option or takes a call that can fail, and `while val` unwraps an option.
 def main(): Unit {
     val n = 4
     if val x = n => print(x)

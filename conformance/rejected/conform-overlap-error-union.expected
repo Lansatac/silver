@@ -1,1 +1,0 @@
-AG0097: `Int` already conforms to `Show`, and this conformance would apply to `Int` too; a type has one conformance to an interface

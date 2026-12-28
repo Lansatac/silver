@@ -673,7 +673,6 @@ final class Analysis
 Analysis analyze(const ref Program program, Collector collector, Target target = Target.host, bool testing = false)
 {
     import silver.sema.entry : checkEntryPoint, checkEntryPointSignature;
-    import silver.sema.olderrors : listOldErrors;
     import silver.sema.resolve : resolveNames;
 
     auto entryPoint = checkEntryPoint(program, collector, testing);
@@ -682,7 +681,6 @@ Analysis analyze(const ref Program program, Collector collector, Target target =
     auto made = new NodeIds(ModuleKey.analysis);
     auto resolution = resolveNames(program, collector, target, made);
     auto typing = checkTypes(program, resolution, collector, made);
-    listOldErrors(program, typing);
     checkEntryPointSignature(entryPoint, resolution, typing, collector);
     return new Analysis(resolution, typing, entryPoint);
 }

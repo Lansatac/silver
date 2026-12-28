@@ -68,7 +68,7 @@ def main(): Unit {
     tail[0] = 60
     print("{tail} {elementCopies() - start}")
 
-    // An option and an error union hold theirs by value.
+    // An option and what a function that can fail returns hold theirs by value.
     mutable val base = [1, 2]
     val maybe: [Int]? = Some(base)
     base[0] = 5
