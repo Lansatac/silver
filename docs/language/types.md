@@ -35,7 +35,7 @@ Values do not convert implicitly, with a small number of exceptions called *prom
 
 - `T` promotes to `T?`.
 - `T` promotes to `T ! E`, and an error union widens to one whose errors include its own.
-- A member of a sum type promotes to the sum.
+- A member of a sum type promotes to the sum, and so does a [list of errors](errors.md#a-list-of-errors) that are each a member of it.
 
 Expected types flow through assignments, arguments, returns, `if` arms, block values, constructor fields and collection elements. A number literal adapts to its expected type in the same way (see [Numbers](numbers.md)).
 
@@ -56,7 +56,7 @@ val d: UInt8? = 1          // the literal takes UInt8, then the option
 
 This one relation is what checking, [inference](generics.md#inference) and [overload choice](functions.md#overloading) all ask.
 
-A value whose type could reach the expected type by two different routes doesn't fit, and is an error. The one case is a value that's one of an error union's errors and could also become its success, as an `Oops` against `H2 ! Oops` with `type H2 = :Oops | :Int`; it's written `Ok(...)` or `Error(...)` (see [Errors](errors.md#values)).
+A value whose type could reach the expected type by two different routes doesn't fit, and is an error. The one case is a value that's one of an error union's errors and could also become its success, as an `Oops` against `H2 ! Oops` with `type H2 = :Oops | :Int`; it's written `Ok(...)` or `Error(...)` (see [Errors](errors.md#values)). A list of errors has two routes when any one of them does.
 
 Containers do not promote their contents once they are values. A *literal* checks each element against the expected element type, so `val xs: [Int?] = [1, None]` works, but a value of type `[Int]` is not a `[Int?]`. An empty `[]` and `None` have [no type of their own](#a-type-of-its-own) that a binding can take, so they need an expected type.
 

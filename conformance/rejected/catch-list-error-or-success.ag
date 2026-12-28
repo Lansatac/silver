@@ -1,0 +1,22 @@
+// A caught list that could be a function's success, where any one of it is an error of the function's too,
+// has to say which it is, as a value of one type does: it could be a `fail` left out.
+type Bad
+type Worse
+type Input = :Bad | :Worse
+
+def load(): Int ! Bad | Worse => fail Worse
+
+def one(): Input ! Bad {
+    _ = load() catch { e => return e }
+    Worse
+}
+
+def both(): Input ! Bad | Worse {
+    _ = load() catch { e => return e }
+    fail Worse
+}
+
+def main() {
+    _ = one()
+    _ = both()
+}

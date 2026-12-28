@@ -10946,10 +10946,14 @@ private final class TypeChecker
             layer = _types.isOption(layer) ? _types.optionInner(layer) : _types.successOf(layer))
         {
             if (!_types.isErrorUnion(layer) || _types.mentionsError(layer)) continue;
-            if (!errorFits(type, _types.errorOf(layer)) || !isAssignable(type, _types.successOf(layer))) continue;
-            _collector.reportError(DiagnosticCode.ErrorOrSuccess, expr.span,
-                "`%s` is one of the errors of `%s` and can also be its success; write `Error(...)` to fail with it, or `Ok(...)` to succeed"
-                    .format(_types.describe(type), _types.describe(layer)));
+            // A list can be a success only whole, and any one of it could be the error.
+            auto errors = _types.listed(type).filter!(m => errorFits(m, _types.errorOf(layer))).array;
+            if (errors.length == 0 || !isAssignable(type, _types.successOf(layer))) continue;
+            _collector.reportError(DiagnosticCode.ErrorOrSuccess, expr.span, errors.length == _types.listed(type).length
+                ? "`%s` is one of the errors of `%s` and can also be its success; write `Error(...)` to fail with it, or `Ok(...)` to succeed"
+                    .format(_types.describe(type), _types.describe(layer))
+                : "`%s` is one of the errors of `%s`, and the `%s` here can also be its success; `fail` with `%s` in an arm of its own, or write `Ok(...)` to succeed"
+                    .format(_types.describe(errors[0]), _types.describe(layer), _types.describe(type), _types.describe(errors[0])));
             return true;
         }
         return false;
@@ -11618,7 +11622,8 @@ private final class TypeChecker
             (const ErrorUnionData u) => _types.isErrorUnion(from) && _types.successOf(from) == u.success
                 ? errorFits(_types.errorOf(from), u.error) : isAssignable(from, u.success),
             (const ErrorListData _) => errorFits(from, to),
-            (const NominalData _) => _declarer.membersOf(to).canFind(from),
+            // A member, or a list of errors that are each one.
+            (const NominalData _) => _types.listed(from).all!(m => _declarer.membersOf(to).canFind(m)),
             // Both have the layout of an array with no elements, so no conversion hides here.
             (const ArrayData _) => _types.isArray(from) && _types.arrayElement(from) == _types.never,
             _ => false,

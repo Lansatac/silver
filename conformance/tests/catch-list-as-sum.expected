@@ -1,0 +1,26 @@
+2
+Bad(7)
+Some(Bad(7))
+Bad(7)
+Bad(7) Some(Bad(7)) Held(Bad(7), 0)
+[Worse, Bad(7)]
+Bad(7)
+false true
+bad 7, Input
+bad 7
+1
+Worse
+Some(Worse)
+Worse
+Worse Some(Worse) Held(Worse, 1)
+[Worse, Worse]
+Worse
+true false
+worse, Input
+worse
+2
+Other
+None
+2 is fine
+Other
+7

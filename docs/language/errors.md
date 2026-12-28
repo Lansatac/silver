@@ -112,7 +112,7 @@ val bad: Int ! ParseError = Error(BadDigit(2))
 - `Ok(x)` and `Error(e)` are reserved names, like `Some` and `None`. Each needs a type from context, so `val x = Error(Empty)` is an error.
 - `Error(e)` checks `e` against the error side, so a type in a list, or a member of a sum, is accepted.
 - An error is always written with `Error` or [`fail`](#failing-fail). An `E` doesn't promote into `T ! E`, so every place a function fails is visible.
-- A value that's one of the errors and could also become the success, as an `Oops` against `H2 ! Oops` with `type H2 = :Oops | :Int`, is an error rather than silently a success, since it could reach the error union by two routes (see [what fits](types.md#what-fits)). It's written `Ok(Oops(1))` or `Error(Oops(1))`, whichever is meant.
+- A value that's one of the errors and could also become the success, as an `Oops` against `H2 ! Oops` with `type H2 = :Oops | :Int`, is an error rather than silently a success, since it could reach the error union by two routes (see [what fits](types.md#what-fits)). It's written `Ok(Oops(1))` or `Error(Oops(1))`, whichever is meant. The same goes for a list of errors any of which the function could fail with: with `type Input = :Bad | :Worse`, returning `load(0) catch { e => e }` from a function that gives an `Input ! Bad` is an error where `e` is a `Bad | Worse`, since it could be a `fail` that was left out.
 - An error union prints as `Ok(42)` or `Error(BadDigit(2))`, and compares structurally with `==`. When one side of `==` is an error union, the other is checked against it, so `parseInt("7") == 7` and `parseInt("x") == Error(BadDigit(0))` both work.
 
 ## Failing: `fail`
@@ -186,7 +186,7 @@ for path in paths {
 val port = parseInt(setting) catch { _ => 8080 }
 ```
 
-- The arms are a [`match`](user-types.md#match)'s, with patterns on the error itself, and have to cover every error the call can fail with. A name takes the error as it is, so with `f(x): Int ! Bad | Worse`, the `e` in `e => ...` is a `Bad | Worse`, which can be printed, compared, matched and given to `fail`.
+- The arms are a [`match`](user-types.md#match)'s, with patterns on the error itself, and have to cover every error the call can fail with. A name takes the error as it is, so with `f(x): Int ! Bad | Worse`, the `e` in `e => ...` is a `Bad | Worse`, which can be printed, compared, matched and given to `fail`. Where a declared sum that has each of them as a member is expected, it [becomes one](user-types.md#promotion-into-a-sum), so with `type Input = :Bad | :Worse` it can be passed to an `explain(e: Input)`.
 - It takes the call right before it, as `?` and `!` do. `total + parseInt(s) catch { ... }` handles `parseInt`'s error, `x ?? load() catch { ... }` handles `load`'s, and `load() catch { ... } ?? x` uses `x` where `load` gives `None`.
 - It can start a line, since no statement starts with it.
 - The call's value and the arms' values [share a type](types.md#a-shared-type), as the arms of a `match` do. The call is typed first, so what an arm gives never says what the call's type arguments are, though [what's expected](#whats-expected-of-the-operand) does.
@@ -359,7 +359,7 @@ error: Missing(port)
 
 ## Open questions
 
-- How a function names a list of errors it receives, as a helper that describes a `Negative | Overflow` would. A list is written only after `!` today, so the helper takes a declared sum.
+- Whether a function should be able to name a list of errors it receives, as a helper that describes a `Negative | Overflow` would. A list is written only after `!` today. A helper that takes a declared sum with both as members can be [passed the list](user-types.md#promotion-into-a-sum), so it's only without such a sum that there's nothing to write.
 - Whether other maths written for speed counts as arithmetic under the standard library's rule, as `pow` on integers does.
 - A record of where an error was passed on by `?`, printed when it reaches `main` or a `!`.
 

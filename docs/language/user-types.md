@@ -105,6 +105,19 @@ Common types: a member and its sum join to the sum. Otherwise a sum is never inv
 
 Promotion into a sum takes a member to the sum, and then on through any option or error-union layers around it, as other promotions do. Under an error union that lists the member as an error, it isn't promoted, and has to be written as `Ok(...)` or `Error(...)` (see [Errors](errors.md#values)). A number literal adapts to one of the sum's number members, the one that overloaded functions taking each would be chosen by, as it's [an integer first](numbers.md#literals) and fits by its value. A `1` against `Int8 | String` adapts to `Int8`, against `Int8 | Float` to `Int8`, against `Int8 | Int` to `Int`, and against `Float32 | Float` to `Float`; a `300` against `Int8 | Float` is the `Float`. Against `Int8 | Int16` it's an error, since neither is the default, and against `Int? | String` it's also an error that says to write `Some(1)`, since only a member is promoted into its sum.
 
+A [list of errors](errors.md#a-list-of-errors), which is what a `catch` that names its error [holds](errors.md#handling-it-catch), promotes as a member does when each error in it is a member of the sum:
+
+```silver
+type Input = :Bad | :Worse
+
+def load(n: Int): Int ! Bad | Worse => ...
+def explain(e: Input): String => ...
+
+load(0) catch { e => explain(e) }       // e is a Bad | Worse, which becomes an Input
+```
+
+It goes one level deep: an error that's a member of a member doesn't count. And it's the value that's promoted, so a `(Bad | Worse)?` isn't an `Input?`, as a `Circle?` isn't a `Shape?`.
+
 ### Shared fields
 
 A sum can state fields that every member provides, written after its name. A marker of such a sum gives a value for each, in the fields' order, which makes a sum of markers an enum whose members carry data, and a product member provides them by having them:
