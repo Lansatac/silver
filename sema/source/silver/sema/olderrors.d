@@ -16,13 +16,21 @@ private enum listVariable = "SILVER_OLD_ERRORS";
 
 package void listOldErrors(const ref Program program, const ref Typing typing)
 {
-    import std.format : format;
     import std.process : environment;
     import std.stdio : File;
-    import std.string : splitLines, strip;
 
     auto list = environment.get(listVariable);
     if (list.length == 0) return;
+    auto text = oldErrors(program, typing);
+    // Written at once, since the tests' processes add to one file.
+    if (text.length > 0) File(list, "ab").rawWrite(text);
+}
+
+private string oldErrors(const ref Program program, const ref Typing typing)
+{
+    import std.format : format;
+    import std.string : splitLines, strip;
+
     string text;
     auto finder = Finder(program.sources, &typing, (Span span, string what) {
         auto source = program.sources.text(span).splitLines;
@@ -33,8 +41,7 @@ package void listOldErrors(const ref Program program, const ref Typing typing)
     {
         foreach (ref decl; mod.declarations) finder.declaration(decl);
     }
-    // Written at once, since the tests' processes add to one file.
-    if (text.length > 0) File(list, "ab").rawWrite(text);
+    return text;
 }
 
 private struct Finder
@@ -313,4 +320,66 @@ private struct Finder
             _ => false,
         );
     }
+}
+
+version (unittest)
+{
+    /// What the list has for `entry`, without the places.
+    private string[] listed(string entry)
+    {
+        import std.algorithm : findSplitAfter, map;
+        import std.array : array;
+        import std.string : splitLines;
+
+        import silver.loader : load, Packages;
+        import silver.sema.resolve : resolveNames;
+        import silver.sema.target : Target;
+        import silver.sema.check : checkTypes;
+
+        auto context = new SourceContext;
+        auto program = load(entry, "main.ag", Packages(), null, context);
+        auto made = new NodeIds(ModuleKey.analysis);
+        auto resolution = resolveNames(program, context.collector, Target.host, made);
+        auto typing = checkTypes(program, resolution, context.collector, made);
+        assert(!context.collector.hasErrors, context.collector.diagnostics[0].message);
+        return oldErrors(program, typing).splitLines.map!(line => line.findSplitAfter("): ")[1]).array;
+    }
+
+    private enum declarations = "type Bad(n: Int)\ntype Point(x: Int)\ndef f(n: Int): Int ! Bad => if n < 0 => fail Bad(n) else n\n"
+        ~ "def at(): Point ! Bad => Point(1)\ndef run<T>(work: () -> T): T => work()\n"
+        ~ "def tries<T, E>(work: () -> T ! E): T ! E => work()?\n";
+}
+
+@("the list has nothing for a call whose error is taken, passed on or left out where it's made")
+unittest
+{
+    import fluent.asserts;
+
+    listed(declarations ~ `def g(): Int ! Bad {
+    val a = f(1)? + f(2)! + (f(3) ?? 0) + tries(() => f(4)?)!
+    val b = if val n = f(5) => n else 0
+    val c = f(6) catch { Bad(n) => n }
+    _ = f(7)
+    val work: () -> Int ! Bad = () => f(8)?
+    work()? + a + b + c
+}
+def main(): Unit => ()`).should.equal(string[].init);
+}
+
+@("the list has each value, pattern and type of an error union, and each call nothing is done about")
+unittest
+{
+    import fluent.asserts;
+
+    listed(declarations ~ `def g(r: Int ! Bad): Int ! Bad {
+    val made: Int ! Bad = Ok(1)
+    val kept = f(2)
+    if f(3) is Error(_) => print("bad")
+    print(f(4))
+    _ = at()?.x
+    _ = run(() => f(5))
+    f(6)
+}
+def main(): Unit => ()`).should.equal(["type: Int ! Bad", "type: Int ! Bad", "`Ok`: Ok(1)", "call: f(2)", "call: f(3)",
+        "`Error` pattern: Error(_)", "call: f(4)", "`?.` on an error: at()?.x", "call: f(5)", "call: f(6)"]);
 }
