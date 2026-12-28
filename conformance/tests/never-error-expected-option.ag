@@ -1,18 +1,15 @@
-// An expected option is what a `T` is where a `T ! E` is what's returned, for a value passed as for a
-// lambda's.
-def attempt<T, E>(work: () -> T ! E): T ! E => work()
-def same<T, E>(x: T ! E): T ! E => x
-def second<T, E>(a: T, b: T ! E): T ! E => b
+// An expected option is what a `T` is where a `T ! E` is what's returned, also beside another
+// argument.
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
+def second<T, E>(a: T, b: () -> T ! E): T ! E => b()?
 
 def main() {
     val a: Int? = attempt(() => None)
     print(a)
-    val b: Int? = same(None)
-    print(b)
-    val c: Int? = second(5, None)
+    val c: Int? = second(5, () => None)
     print(c)
-    val d: (Int?)? = same(None)
+    val d: (Int?)? = attempt(() => None)
     print(d)
-    val e: (Int ! String)? = attempt(() => 2)
+    val e: Int? = attempt(() => 2)
     print(e)
 }

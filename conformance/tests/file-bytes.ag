@@ -2,13 +2,18 @@
 // refuses what isn't UTF-8.
 import lang.file
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit ! IoError {
     val data: [UInt8] = [0x0D, 0x0A, 0x0A, 0x0D, 0x00, 0xFF, 0xFE, 0x80, 0x41, 0xC3]
     writeBytes("data.bin", data)?
     val back = readBytes("data.bin")?
     print(back == data)
     print(back)
-    print(readFile("data.bin"))
+    report(() => readFile("data.bin")?)
 
     mutable val every: [UInt8] = []
     mutable val i = 0

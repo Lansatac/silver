@@ -1,0 +1,28 @@
+// The parts of a form, one of them an error union or a bare `Error`, share an error union
+// (docs/language/types.md, "A shared type").
+type A1
+type B1
+def fa(): Int ! A1 => 1
+def fb(): Int ! B1 => 2
+
+def kind(x: Int ! A1 | B1): String => "Int ! A1 | B1"
+def kind(x: Int? ! String): String => "Int? ! String"
+def kind(x: [Int ! String]): String => "[Int ! String]"
+def kind(x: [Int? ! String]): String => "[Int? ! String]"
+
+def main(): Unit {
+    val n = 3
+    val c = n > 2
+    val ok: Int? ! String = Ok(n)
+    val oks: [Int? ! String] = [Ok(1), n, None, Error("e")]
+    val inside: (Int ! String)? = Ok(1)
+    val chain: (Int? ! String)? = if n > 0 => n else if n == 0 => None else Error("neg")
+    print("{ok} {oks} {inside} {chain}")
+
+    print(kind(if c => fa() else fb()))
+    print(kind(if c => fa() else Error(B1)))
+    print(kind(if n == 0 => None else if n < 0 => Error("neg") else n))
+    print(kind([n, Error("x")]))
+    print(kind([n, None, Error("x")]))
+    print(kind([Error("x"), None, n]))
+}

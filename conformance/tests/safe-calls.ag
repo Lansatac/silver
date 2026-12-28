@@ -1,23 +1,15 @@
-// `a?.f(...)` calls `f` on `a`'s value, or is `None` or `a`'s error.
+// `a?.f(...)` calls `f` on `a`'s value, or is `None`.
 
-type Oops(n: Int)
-type Odd(n: Int)
 type Box(size: Int, scale: (Int) -> Int)
-type Halving(next: Int ! Odd)
-type Parse = :Odd | :Oops
 
 def twice(x: Int): Int => x * 2
 def plus(x: Int, y: Int): Int => x + y
 def positive(x: Int): Int? => if x > 0 => x else None
 def shown(x: Int?): String => "{x}"
-def half(x: Int): Int ! Odd => if x % 2 == 0 => x / 2 else Error(Odd(x))
-def count(ok: Bool): Int ! Oops => if ok => 8 else Error(Oops(1))
-def halving(ok: Bool): Halving ! Oops => if ok => Halving(half(3)) else Error(Oops(2))
 def head<T>(xs: [T]): T? => if xs.length() > 0 => xs[0] else None
 def mapped<T>(x: T?, f: (T) -> Int): Int? => x?.applied(f)
 def applied<T>(x: T, f: (T) -> Int): Int => f(x)
 def none<T>(x: Int): [T] => []
-def parsed(ok: Bool): Int ! Parse => if ok => 6 else Error(Oops(3))
 def say(x: Int): Unit => print("said {x}")
 
 def noisy(x: Int?): Int? {
@@ -28,11 +20,6 @@ def noisy(x: Int?): Int? {
 def argument(): Int {
     print("argument")
     1
-}
-
-def quarter(ok: Bool): Int ! Oops | Odd {
-    val n = count(ok)?.half()?.half()?
-    n
 }
 
 def main(): Unit {
@@ -64,30 +51,6 @@ def main(): Unit {
     // What's expected of the result says what's expected of the call.
     val empty: [String]? = some?.none()
     print(empty)
-
-    // On an error union the error is kept.
-    print(count(true)?.twice())
-    print(count(false)?.twice())
-
-    // Errors on both sides are listed together, also through a chain.
-    val both: Int ! Oops | Odd = count(true)?.half()
-    print(both)
-    val failed: Int ! Oops | Odd = count(false)?.half()
-    print(failed)
-    val chained: Int ! Oops | Odd = count(true)?.half()?.half()?.half()
-    print(chained)
-    print(quarter(true))
-    print(quarter(false))
-
-    // Or one takes the other in, as a sum does its member.
-    print(parsed(true)?.half())
-    print(parsed(false)?.half())
-
-    // A field that's an error union does the same.
-    val field: Int ! Oops | Odd = halving(true)?.next
-    print(field)
-    val missing: Int ! Oops | Odd = halving(false)?.next
-    print(missing)
 
     // A call giving `Unit?` can be a statement.
     some?.say()

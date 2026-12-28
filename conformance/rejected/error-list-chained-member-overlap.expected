@@ -1,1 +1,1 @@
-AG0084: `Holder<Int ! Bad>` is already listed, as a member of `Inner`
+AG0084: `Holder<() -> Int ! Bad>` is already listed, as a member of `Inner`

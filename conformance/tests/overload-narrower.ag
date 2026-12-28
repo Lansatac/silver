@@ -20,8 +20,6 @@ def d<T>(x: [String: T]): String => "[String: T]"
 def d<K, T>(x: [K: T]): String => "[K: T]"
 def f<T>(run: (T) -> T, x: T): String => "(T) -> T"
 def f<T, U>(run: (T) -> U, x: T): String => "(T) -> U"
-def r<T>(x: Int ! T): String => "Int ! T"
-def r<T, U>(x: U ! T): String => "U ! T"
 
 // With promotions.
 def held(x: Held?): String => "Held?"
@@ -30,8 +28,6 @@ def m(x: Mine?): String => "Mine?"
 def m(x: Int?): String => "Int?"
 def o(x: (Int?)?): String => "Int??"
 def o(x: Int?): String => "Int?"
-def e(x: Int ! A | B): String => "Int ! A | B"
-def e(x: Int ! A): String => "Int ! A"
 def n(x: Float): String => "Float"
 def n(x: Int8): String => "Int8"
 def n(x: Float32): String => "Float32"
@@ -54,13 +50,10 @@ def main(): Unit {
     print("{t((1, 2))} {t((1, "a"))}")
     print("{d(["a": 1])} {d([1: 1])}")
     print("{f((x: Int) => x, 1)} {f((x: Int) => "a", 1)}")
-    val fine: Int ! A = 1
-    print(r(fine))
 
     print("{held(Box(1))} {held(Box("s"))}")
     print("{m(i)} {m(1)} {m("t")}")
     print("{o(i)} {o(1)}")
-    print("{e(i)} {e(1)}")
     print("{n(1)} {n(300)} {n(1.5)}")
     print("{k(1)} {k(300)}")
     print("{p((1, 2))} {p((1.5, 2))}")

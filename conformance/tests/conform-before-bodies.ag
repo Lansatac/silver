@@ -5,7 +5,7 @@ interface Source<R> { def src(v: Self): R }
 type OutOfRange(v: Int)
 type Percent(value: Int)
 
-def percent(value: Int): Percent ! OutOfRange => if 0 <= value && value <= 100 => Percent(value) else Error(OutOfRange(value))
+def percent(value: Int): Percent ! OutOfRange => if 0 <= value && value <= 100 => Percent(value) else fail OutOfRange(value)
 
 type Bag(n: Int)
 conform Bag: Source<[Int]>

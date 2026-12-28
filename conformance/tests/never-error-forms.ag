@@ -1,35 +1,35 @@
-// Every form a function writes over a `T ! E` works when its error is `Never`, whatever `T` is.
+// Every form a function writes over a call that can fail works when its error is `Never`, whatever `T` is.
 type Bad(n: Int)
 type Worse
-type Holder<E>(cause: E)
-def forms<T, E>(x: T ! E, other: T): String {
-    val a = match x { Ok(v) => "ok {v}"; Error(e) => "err {e}" }
-    val b = x is Ok(_)
-    val c = if val v = x => "some {v}" else "none"
-    val d = x ?? other
-    val q = if x is Error(e) => "E {e}" else "fine"
-    "{a} / {b} / {c} / {d} / {q} / {x} / {x == x} / {x == Ok(other)}"
+def outcome<T, E>(work: () -> T ! E): String { val v = work() catch { e => return "err {e}" }; "ok {v}" }
+def forms<T, E>(work: () -> T ! E, other: T): String {
+    val a = outcome(work)
+    val b = if val v = work() => "some {v}" else "none"
+    val c = work() ?? other
+    "{a} / {b} / {c}"
 }
-def ok<T, E>(x: T): T ! E => Ok(x)
-def fails<T, E>(x: T, e: E): T ! E => if 1 > 2 => Error(e) else Ok(x)
-def pass<T, E>(x: T ! E): T ! E | Bad { val v = x?; if 1 > 2 => Error(Bad(3)) else Ok(v) }
-def force<T, E>(x: T ! E): T => x!
-def opt<T, E>(x: T? ! E): T? ! E { val v = x?; v }
+def ok<T, E>(x: T): T ! E => x
+def fails<T, E>(x: T, e: E): T ! E => if 1 > 2 => fail e else x
+def pass<T, E>(work: () -> T ! E): T ! E | Bad { val v = work()?; if 1 > 2 => fail Bad(3) else v }
+def force<T, E>(work: () -> T ! E): T => work()!
+def opt<T, E>(work: () -> T? ! E): T? ! E { val v = work()?; v }
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main() {
     val o: Int? = 3
     val no: Int? = None
-    val eb: Int ! Bad = Error(Bad(1))
-    val fine: Int ! Bad = 8
-    print(forms(5, 6))
-    print(forms(o, no))
-    print(forms(no, o))
-    val e2: Int ! Worse = Error(Worse)
-    print(forms<Int ! Worse, Never>(e2, 4))
+    val eb: () -> Int ! Bad = () => fail Bad(1)
+    val fine: () -> Int ! Bad = () => 8
+    print(forms(() => 5, 6))
+    print(forms(() => o, no))
+    print(forms(() => no, o))
     print(forms(fine, 5))
     print(forms(eb, 5))
-    print(ok(5)); print(ok(o)); print(ok(no))
-    print(pass(5)); print(pass(o)); print(pass(no)); print(pass(eb))
-    print(force(5)); print(force(o)); print(force(no))
-    print(opt(o)); print(opt(no)); print(opt(5))
-    val r: Int ! Bad = pass(5); print(r)
+    print(ok(5)); print(ok(o)); print(ok(no)); report(() => fails(5, Worse)?)
+    report(() => pass(() => 5)?); report(() => pass(() => o)?); report(() => pass(() => no)?); report(() => pass(eb)?)
+    print(force(() => 5)); print(force(() => o)); print(force(() => no))
+    print(opt(() => o)); print(opt(() => no)); print(opt(() => 5))
 }

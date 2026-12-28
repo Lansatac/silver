@@ -3,7 +3,10 @@ type Counter(value: Int)
 
 def bump(mutable c: Counter): Unit { c.value += 1 }
 
-def main(): Unit ! String {
-    mutable val counter: Counter ! String = Counter(0)
+def bumped(): Int? {
+    mutable val counter: Counter? = Counter(0)
     (counter?)&.bump()
+    1
 }
+
+def main(): Unit => ()

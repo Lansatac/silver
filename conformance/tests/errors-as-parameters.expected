@@ -1,0 +1,5 @@
+Int ! T
+Int ! A Int ! A
+UInt8 ! Oops
+[T, T ! E]
+[Int, Int ! A]

@@ -9,7 +9,7 @@ type TooLong
 
 def pick(xs: [Int]): Range<Int> & Indexed<Int> => xs
 
-def find(xs: [Int]): [Int] ! NotFound => if length(xs) == 0 => Error(NotFound(404)) else xs
+def find(xs: [Int]): [Int] ! NotFound => if length(xs) == 0 => fail NotFound(404) else xs
 
 // `?` passes an error on, as in any function returning an error union.
 def loaded(xs: [Int]): Range<Int> ! NotFound {
@@ -18,7 +18,7 @@ def loaded(xs: [Int]): Range<Int> ! NotFound {
 }
 
 def checked(xs: [Int]): Range<Int> & Indexed<Int> ! NotFound | TooLong {
-    if length(xs) > 3 { return Error(TooLong) }
+    if length(xs) > 3 { fail TooLong }
     val found = find(xs)?
     found.map(x => x * 2)
 }
@@ -28,7 +28,7 @@ def maybe(xs: [Int]): Range<Int>? ! NotFound {
     find(xs)?
 }
 
-def direct(xs: [Int]): Range<Int> ! NotFound => find(xs)
+def direct(xs: [Int]): Range<Int> ! NotFound => find(xs)?
 
 def rows(xs: [Int]): Range<Range<Int>> & Indexed<[Int]> => [xs, xs]
 
@@ -36,27 +36,26 @@ def rows(xs: [Int]): Range<Range<Int>> & Indexed<[Int]> => [xs, xs]
 def middle(items: Range<Int> & Indexed<Int>): Int => items[length(items) / 2]
 def ends<T>(items: Range<T> & Indexed<T>, more: Range<Int>): (T, [Int]) => (items[0], more.array())
 
-def main(): Unit {
-    print(loaded([1, 2]))
-    print(loaded([]))
-    match checked([1, 2]) {
-        Ok(doubled) => print(doubled[1])
-        Error(reason) => print(reason)
-    }
-    print(checked([1, 2, 3, 4]))
-    print(checked([]))
-    print(maybe([1]))
-    print(maybe([1, 2]))
-    print(maybe([]))
-    print(direct([5]))
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
-    val kept = find([7])
-    print(kept)
-    val plain: [Int] ! NotFound = [8]
-    print(plain)
+def main(): Unit {
+    report(() => loaded([1, 2])?)
+    report(() => loaded([])?)
+    print((checked([1, 2])!)[1])
+    report(() => checked([1, 2, 3, 4])?)
+    report(() => checked([])?)
+    report(() => maybe([1])?)
+    report(() => maybe([1, 2])?)
+    report(() => maybe([])?)
+    report(() => direct([5])?)
+
+    report(() => find([7])?)
     val later = (xs: [Int]): Range<Int> ! NotFound => (find(xs)?).filter(x => x > 1)
-    print(later([1, 2]))
-    print(later([]))
+    report(() => later([1, 2])?)
+    report(() => later([])?)
 
     print(rows([8])[1][0])
     val grid = [[1], [2]]

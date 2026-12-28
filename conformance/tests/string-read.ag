@@ -1,5 +1,10 @@
 val tag: String = "line: "
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit {
     val first = read()! ?? "missing"
     val second = read()! ?? "missing"
@@ -23,5 +28,5 @@ def main(): Unit {
     } else {
         print("done")
     }
-    print(read())
+    report(() => read()?)
 }

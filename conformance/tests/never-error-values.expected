@@ -1,0 +1,45 @@
+ok 5 / true / some 5 / 5 / fine / 5 / true / false
+ok Some(3) / true / some Some(3) / Some(3) / fine / Some(3) / true / false
+ok None / true / some None / None / fine / None / true / false
+ok Error(Worse) / true / some Error(Worse) / Error(Worse) / fine / Error(Worse) / true / false
+ok 8 / true / some 8 / 8 / fine / Ok(8) / true / false
+err Bad(1) / false / none / 5 / E Bad(1) / Error(Bad(1)) / true / false
+5
+Some(3)
+None
+Ok(5)
+Ok(Some(3))
+Ok(None)
+Error(Bad(1))
+5
+Some(3)
+None
+Some(3)
+None
+Some(5)
+Ok(5)
+Box(5)
+[1, 2]
+5
+Error(Bad(1))
+[Some(1), None, Some(5)]
+[2, 1]
+a9
+one
+b
+(5, [5, 5], Some(5))
+([1], [[1], [1]], Some([1]))
+Ok(5)
+Ok(5)
+true
+true
+5
+-1
+7
+5
+one 5
+5
+[1]
+true
+10
+[[1], [2]]

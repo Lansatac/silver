@@ -9,8 +9,8 @@ type Node = Leaf(items: [Int]) | Pair(left: [Int], right: [Int]) | Empty
 def wrap(xs: [Int]): [Int]? => Some(xs)
 def no(xs: [Int]): Bool => false
 def yes(xs: [Int]): Bool => true
-def check(xs: [Int]): Bool ! Bad => if xs[0] > 100 => Error(Bad) else xs[0] > 0
-def pick(xs: [Int]): [Int]? ! Bad => if xs[0] > 100 => Error(Bad) else Some(xs)
+def check(xs: [Int]): Bool ! Bad => if xs[0] > 100 => fail Bad else xs[0] > 0
+def pick(xs: [Int]): [Int]? ! Bad => if xs[0] > 100 => fail Bad else Some(xs)
 
 def early(o: [Int]?, mode: Int): Int {
     if o is Some(xs) && xs[0] > 0 {
@@ -147,11 +147,11 @@ def branches(): Unit {
 def exits(): Unit {
     val start = elementCopies()
     mutable val a = [1, 2, 3]
-    print(prop(a))
+    print(if val n = prop(a) => "Ok({n})" else "failed")
     a[0] = 200
-    print(prop(a) is Error(_))
+    print((prop(a) ?? None) is None)
     a[0] = -4
-    print(prop(a))
+    print(if val n = prop(a) => "Ok({n})" else "failed")
     a[0] = 5
     print("question mark {a} {elementCopies() - start}")
     print(retcond(a))

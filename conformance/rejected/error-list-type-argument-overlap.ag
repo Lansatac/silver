@@ -4,7 +4,7 @@
 type Bad(n: Int)
 type Empty
 type Holder<T>(v: T)
-type Wrapped = :String | :Holder<Int ! ParseError | Bad>
+type Wrapped = :String | :Holder<() -> Int ! ParseError | Bad>
 type ParseError = :Bad | :Empty
 
 def main(): Unit => ()

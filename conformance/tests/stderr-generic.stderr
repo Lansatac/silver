@@ -52,9 +52,5 @@ lambda | lambda
 lambda | lambda
 [a: 1, b: 2] | [a: 1, b: 2]
 [a: 1, b: 2] | [a: 1, b: 2]
-Ok(1) | Ok(1)
-Ok(1) | Ok(1)
-Error(bad) | Error(bad)
-Error(bad) | Error(bad)
 Ref(7) | Ref(7)
 Ref(7) | Ref(7)

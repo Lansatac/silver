@@ -3,12 +3,12 @@
 type Bad
 type Wrapped<E>(items: [E])
 def five(): Int ! Never => 5
-def written(): Int ! Never => Ok(5)
+def listed(): Int ! Never | Never => 5
 def fails(): Int ! Never => fail 5
 def make<T, E>(x: T): T ! E => x
 def unused<T, E>(x: T): T => x
 def wrapped<T, E>(x: T): T ! Wrapped<E> => x
-def twice<T, E>(work: () -> T ! E): T ! E => work()
+def twice<T, E>(work: () -> T ! E): T ! E => work()?
 def later<E>(): [E] => []
 
 def main(): Unit ! Bad {
@@ -17,11 +17,8 @@ def main(): Unit ! Bad {
     val c = make(5)?
     val d = twice(() => 5)!
     val e = five() ?? 3
-    val f = five() is Ok(_)
-    val g: Int ! Never = Error(Bad)
-    val h: Int ! Never | Never = 5
     val i = unused(5)
-    val j = wrapped(5)
+    val j = wrapped(5)!
     five()
     val k = later()
     fail Bad

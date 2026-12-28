@@ -1,0 +1,10 @@
+[ok circle, ok other, error]
+[low, ok, tiny, oops]
+[ok, an error]
+true
+true
+false
+true
+true
+error NotFound
+ok 4

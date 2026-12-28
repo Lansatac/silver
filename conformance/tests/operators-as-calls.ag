@@ -4,7 +4,7 @@ def id<T>(x: T): T => x
 def u(x: UInt8): String => "u(UInt8)"
 def u(x: Float): String => "u(Float)"
 def parseInt(text: String): Int? => if text == "1" => Some(1) else None
-def fa(ok: Bool): Int ! String => if ok => 3 else Error("no")
+def fa(ok: Bool): Int ! String => if ok => 3 else fail "no"
 def bytes(xs: [UInt8]): String => "bytes {xs}"
 
 type V(x: Int8)

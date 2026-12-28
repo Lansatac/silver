@@ -1,15 +1,13 @@
 // A prompt without a line ending comes out before what the program prints after reading.
 def main(): Unit {
     write("Name: ")
-    match read() {
-        Ok(Some(name)) => print("Hello, {name}")
-        Ok(None) => print("nothing")
-        Error(_) => print("failed")
+    match read() catch { _ => panic("failed") } {
+        Some(name) => print("Hello, {name}")
+        None => print("nothing")
     }
     write("Again: ")
-    match read() {
-        Ok(Some(name)) => print("Hello, {name}")
-        Ok(None) => print("nothing")
-        Error(_) => print("failed")
+    match read() catch { _ => panic("failed") } {
+        Some(name) => print("Hello, {name}")
+        None => print("nothing")
     }
 }

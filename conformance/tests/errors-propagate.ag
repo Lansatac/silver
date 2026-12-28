@@ -5,33 +5,33 @@ type Missing(key: String)
 type ConfigError = :ParseError | :Missing
 
 def parse(text: String): Int ! ParseError => match text {
-    "" => Error(Blank)
+    "" => fail Blank
     "8080" => 8080
     "21" => 21
     "4" => 4
-    _ => Error(BadDigit(1))
+    _ => fail BadDigit(1)
 }
 
 def lookup(key: String): String? => if key == "port" => Some("8080") else if key == "bad" => Some("80x") else None
 
 // `?` passes the error on, widening it into a list that holds it.
 def port(key: String): Int ! ParseError | Missing {
-    val raw = lookup(key) ?? { return Error(Missing(key)) }
+    val raw = lookup(key) ?? { fail Missing(key) }
     val number = parse(raw)?
     number
 }
 
 // Widening into a declared sum that has the error as a member.
 def config(key: String): Int ! ConfigError {
-    val raw = lookup(key) ?? { return Error(Missing(key)) }
+    val raw = lookup(key) ?? { fail Missing(key) }
     parse(raw)? + 1
 }
 
 // A single error widens into a list, and a list into a longer one.
-def checked(n: Int): Int ! Negative => if n < 0 => Error(Negative) else n
+def checked(n: Int): Int ! Negative => if n < 0 => fail Negative else n
 def bounded(n: Int): Int ! Negative | Overflow {
     val value = checked(n)?
-    if value > 100 => Error(Overflow) else value
+    if value > 100 => fail Overflow else value
 }
 def anything(n: Int): Int ! Negative | Overflow | Missing => bounded(n)? * 2
 
@@ -45,34 +45,39 @@ def optional(key: String): Int? {
 def countdown(mutable n: Int): Unit ! Negative {
     n -= 1
     if n < 0 {
-        return Error(Negative)
+        fail Negative
     }
 }
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit {
-    print(port("port"))
-    print(port("bad"))
-    print(port("host"))
-    print(config("port"))
-    print(config("bad"))
-    print(config("host"))
-    print(bounded(5))
-    print(bounded(-5))
-    print(bounded(500))
-    print(anything(5))
-    print(anything(-1))
+    report(() => port("port")?)
+    report(() => port("bad")?)
+    report(() => port("host")?)
+    report(() => config("port")?)
+    report(() => config("bad")?)
+    report(() => config("host")?)
+    report(() => bounded(5)?)
+    report(() => bounded(-5)?)
+    report(() => bounded(500)?)
+    report(() => anything(5)?)
+    report(() => anything(-1)?)
     print(optional("port"))
     print(optional("host"))
 
     // A lambda's return type is inferred from its `?`s.
     val doubled = (text: String) => parse(text)? * 2
-    print(doubled("21"))
-    print(doubled("2x"))
+    report(() => doubled("21")?)
+    report(() => doubled("2x")?)
     val both = (text: String): Int ! ParseError | Negative => checked(parse(text)?)? + 1
-    print(both("4"))
-    print(both(""))
+    report(() => both("4")?)
+    report(() => both("")?)
 
     mutable val n = 0
-    print(countdown(&n))
+    countdown(&n) catch { e => print("Error({e})") }
     print(n)
 }

@@ -1,0 +1,1 @@
+AG0088: `logged` needs `E` to be a `Show`, and `Never` isn't one: no conformance says so

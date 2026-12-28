@@ -3,7 +3,7 @@
 
 type Bad(n: Int)
 type Empty
-type Wrapped = :String | :(Int ! Bad | ParseError)
+type Wrapped = :String | :(() -> Int ! Bad | ParseError)
 type ParseError = :Bad | :Empty
 
 def main(): Unit => ()

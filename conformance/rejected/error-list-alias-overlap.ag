@@ -3,7 +3,7 @@
 
 type Bad(n: Int)
 type Empty
-alias Failure = Int ! ParseError | Bad
+alias Failure = () -> Int ! ParseError | Bad
 type ParseError = :Bad | :Empty
 
 def main(): Unit => ()

@@ -5,7 +5,7 @@ def read(mutable r: Memory): Int? { if r.at >= length(r.data) => None else { r.a
 conform Memory: Reader<Never>
 type Broken(left: Int)
 type Snapped(n: Int)
-def read(mutable r: Broken): Int? ! Snapped { r.left -= 1; if r.left < 0 => Error(Snapped(r.left)) else Ok(r.left) }
+def read(mutable r: Broken): Int? ! Snapped { r.left -= 1; if r.left < 0 => fail Snapped(r.left) else r.left }
 conform Broken: Reader<Snapped>
 def sum<R: Reader<E>, E>(r: R): Int ! E {
     mutable val from = r
@@ -18,25 +18,28 @@ def sum<R: Reader<E>, E>(r: R): Int ! E {
 }
 def first<R: Reader<E>, E>(r: R): String {
     mutable val from = r
-    val got = from&.read()
-    val s = match got { Ok(Some(n)) => "got {n}"; Ok(None) => "end"; Error(e) => "failed {e}" }
+    val got = from&.read() catch { e => return "failed {e}" }
+    val s = match got { Some(n) => "got {n}"; None => "end" }
     "{s} {got} {got == got}"
 }
 type ZipError<E> = BadHeader(at: Int) | Inner(cause: E)
 def zip<R: Reader<E>, E>(r: R): Int ! ZipError<E> {
     mutable val from = r
-    match from&.read() {
-        Ok(Some(n)) => if n == 1 => Ok(n) else Error(BadHeader(n))
-        Ok(None) => Error(BadHeader(-1))
-        Error(e) => Error(Inner(e))
+    match from&.read() catch { e => fail Inner(e) } {
+        Some(n) => if n == 1 => n else fail BadHeader(n)
+        None => fail BadHeader(-1)
     }
 }
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main() {
     print(sum(Memory([1, 2, 3], 0)))
-    print(sum(Broken(3)))
+    report(() => sum(Broken(3))?)
     print(first(Memory([1], 0))); print(first(Memory([], 0))); print(first(Broken(0))); print(first(Broken(1)))
-    print(zip(Memory([1], 0))); print(zip(Memory([2], 0))); print(zip(Broken(0)))
-    val z: Int ! ZipError<Never> = zip(Memory([], 0))
-    match z { Ok(n) => print(n); Error(BadHeader(k)) => print("bad {k}"); Error(Inner(_)) => print("inner") }
-    print(z == zip(Memory([], 0)))
+    report(() => zip(Memory([1], 0))?); report(() => zip(Memory([2], 0))?); report(() => zip(Broken(0))?)
+    // The error is a sum with a member that can't be made, and which a `catch` still lists.
+    _ = zip(Memory([], 0)) catch { BadHeader(k) => { print("bad {k}"); 0 }; Inner(_) => { print("inner"); 0 } }
 }

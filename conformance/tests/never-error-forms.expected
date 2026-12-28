@@ -1,12 +1,12 @@
-ok 5 / true / some 5 / 5 / fine / 5 / true / false
-ok Some(3) / true / some Some(3) / Some(3) / fine / Some(3) / true / false
-ok None / true / some None / None / fine / None / true / false
-ok Error(Worse) / true / some Error(Worse) / Error(Worse) / fine / Error(Worse) / true / false
-ok 8 / true / some 8 / 8 / fine / Ok(8) / true / false
-err Bad(1) / false / none / 5 / E Bad(1) / Error(Bad(1)) / true / false
+ok 5 / some 5 / 5
+ok Some(3) / some Some(3) / Some(3)
+ok None / some None / None
+ok 8 / some 8 / 8
+err Bad(1) / none / 5
 5
 Some(3)
 None
+Ok(5)
 Ok(5)
 Ok(Some(3))
 Ok(None)
@@ -17,4 +17,3 @@ None
 Some(3)
 None
 Some(5)
-Ok(5)

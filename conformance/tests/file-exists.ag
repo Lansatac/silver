@@ -15,11 +15,11 @@ def main(): Unit ! IoError {
     print(exists("a\u{0}b"))
     print(exists("here.txt/"))
     print(exists("./"))
-    print(isError(writeFile("missing/here.txt", "x")))
+    print(isError(() => writeFile("missing/here.txt", "x")?))
     print(exists("missing"))
 }
 
-def isError(result: Unit ! WriteFailed): Bool => match result {
-    Ok(_) => false
-    Error(_) => true
+def isError(work: () -> Unit ! WriteFailed): Bool {
+    work() catch { _ => return true }
+    false
 }

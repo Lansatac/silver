@@ -19,8 +19,6 @@ true
 Chain((1, Some(Chain((2, None)))))
 1
 Some(Chain((2, None)))
-Step(Ok(Step(Error(end), 1)), 0)
-0
 Tree(root, [Tree(a, []), Tree(b, [Tree(c, [])])])
 4
 c

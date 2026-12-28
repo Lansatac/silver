@@ -1,0 +1,13 @@
+// A lambda that can't fail makes the error `Never`, which has to meet the bound on the error.
+interface Show { def show(x: Self): String }
+def show(x: Int): String => "int"
+conform Int: Show
+
+def logged<T, E: Show>(work: () -> T ! E): String {
+    _ = work() catch { e => return show(e) }
+    "ok"
+}
+
+def main() {
+    print(logged(() => 5))
+}

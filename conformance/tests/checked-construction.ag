@@ -11,42 +11,47 @@ type Span(low: Int, high: Int)
 type NonEmpty<T>(items: [T])
 type Shape = Circle(radius: Float) | Nothing
 
-def span(low: Int, high: Int): Span ! Reversed => if low <= high => Span(low, high) else Error(Reversed(low, high))
-def nonEmpty<T>(items: [T]): NonEmpty<T> ! Empty => if length(items) > 0 => NonEmpty(items) else Error(Empty)
-def circle(radius: Float): Circle ! NotPositive => if radius > 0.0 => Circle(radius) else Error(NotPositive(radius))
+def span(low: Int, high: Int): Span ! Reversed => if low <= high => Span(low, high) else fail Reversed(low, high)
+def nonEmpty<T>(items: [T]): NonEmpty<T> ! Empty => if length(items) > 0 => NonEmpty(items) else fail Empty
+def circle(radius: Float): Circle ! NotPositive => if radius > 0.0 => Circle(radius) else fail NotPositive(radius)
 
 def describe(shape: Shape): String => match shape {
     Circle(r) => "circle {r}"
     Nothing => "nothing"
 }
 
-def widened(s: Span, by: Int): Span ! Reversed => span(s.low - by, s.high + by)
+def widened(s: Span, by: Int): Span ! Reversed => span(s.low - by, s.high + by)?
 
-def checked(low: Int, high: Int): String => match span(low, high) {
-    Ok(s) => "fine: {s}"
-    Error(Reversed(a, b)) => "{a} is above {b}"
+def checked(low: Int, high: Int): String {
+    val s = span(low, high) catch { Reversed(a, b) => return "{a} is above {b}" }
+    "fine: {s}"
 }
 
-def build(make: (Int, Int) -> Span ! Reversed, low: Int, high: Int): Span ! Reversed => make(low, high)
+def build(make: (Int, Int) -> Span ! Reversed, low: Int, high: Int): Span ! Reversed => make(low, high)?
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main(): Unit {
-    print(span(1, 2))
-    print(span(3, 2))
-    print(percent(40))
-    print(percent(101))
+    report(() => span(1, 2)?)
+    report(() => span(3, 2)?)
+    report(() => percent(40)?)
+    report(() => percent(101)?)
     print(checked(1, 5))
     print(checked(5, 1))
 
-    print(widened(span(1, 2)!, 3))
-    print(widened(span(1, 2)!, -3))
+    report(() => widened(span(1, 2)!, 3)?)
+    report(() => widened(span(1, 2)!, -3)?)
     print(percent(150) ?? percent(100)!)
 
     val words: [String] = []
-    print(nonEmpty(["x"]))
-    print(nonEmpty(words))
-    print(circle(2.0))
-    print(circle(-1.0))
+    report(() => nonEmpty(["x"])?)
+    report(() => nonEmpty(words)?)
+    report(() => circle(2.0)?)
+    report(() => circle(-1.0)?)
     print(describe(circle(2.0)!))
-    print(build(span, 3, 4))
-    print(build(span, 4, 3))
+    report(() => build(span, 3, 4)?)
+    report(() => build(span, 4, 3)?)
 }

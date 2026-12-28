@@ -1,0 +1,10 @@
+Step(Ok(Step(Error(end), 1)), 0)
+Ok(Step(Error(end), 1))
+true
+Tried(Ok(Safe))
+Tried(Error(Green))
+true
+true
+true
+Ok(1)|Error(not one: 2)
+Ok(1) | Ok(7)

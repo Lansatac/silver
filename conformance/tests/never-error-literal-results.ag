@@ -1,21 +1,27 @@
 // A number a lambda returns takes the type the rest of the call or what's expected gives it, whether or
 // not the lambda can fail.
 type Bad
-def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
 def orElse<T, E>(work: () -> T ! E, other: T): T => work() ?? other
 def map<T, U, E>(xs: [T], f: (T) -> U ! E): [U] ! E {
     mutable val out: [U] = []
     for x in xs { out ~= [f(x)?] }
-    Ok(out)
+    out
 }
 def half(x: Float): Float => x / 2
+
+def two(): Float ! Bad => attempt(() => 2)?
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main() {
     print(orElse(() => { if 1 < 2 { fail Bad }; 0 }, 1.5))
     print(orElse(() => { if 1 < 2 { fail Bad }; [0] }, [1.5]))
     print(orElse(() => 0, 1.5))
-    val a: Float ! Bad = attempt(() => 2)
-    print(a)
+    report(() => two()?)
     val b: Float = attempt(() => 2)
     print(b)
     val c: Float? = attempt(() => 2)

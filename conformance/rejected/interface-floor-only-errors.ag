@@ -9,8 +9,8 @@ conform<T> [T]: Indexed<T>
 
 type Missing
 
-def found(xs: [Int]): Range<Int> ! Missing => Error(Missing)
+def found(xs: [Int]): Range<Int> ! Missing => fail Missing
 
 def main(): Unit {
-    print(found([1]))
+    _ = found([1])
 }

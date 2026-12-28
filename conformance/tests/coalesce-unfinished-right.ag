@@ -51,7 +51,7 @@ def main() {
     val o: Int? = 5
     print(printed(o))
     print(printed(None))
-    print(failing(o) == 1)
+    print(failing(o)! == 1)
     print(shown(o))
     print(given(o))
     print(given(None))

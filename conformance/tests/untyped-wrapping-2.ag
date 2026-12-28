@@ -80,28 +80,6 @@ def row8(c: Bool): Unit {
     print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
 }
 
-// a bare Error
-def take9(x: Int ! String): Int ! String => x
-def ov9(x: Int ! String): String => "one"
-def ov9(x: Other): String => "other"
-
-def row9(c: Bool): Unit {
-    val t: Int ! String = Error("x")
-    val direct: Int ! String = Error("x")
-    val once: Int ! String = id(Error("x"))
-    val twice: Int ! String = id(id(Error("x")))
-    val boxed: Box<Int ! String> = wrap(Error("x"))
-    val taken = take9(Error("x"))
-    val takenOnce = take9(id(Error("x")))
-    val received = (Error("x")).take9()
-    val beside = same(Error("x"), t)
-    val besideOnce = same(id(Error("x")), t)
-    val chosen = ov9(Error("x"))
-    val chosenOnce = ov9(id(Error("x")))
-    print("Error('x'): {t} {direct} {once} {twice} {boxed}")
-    print("  {taken} {takenOnce} {received} {beside} {besideOnce} {chosen} {chosenOnce}")
-}
-
 // a lambda
 def take10(x: (Int) -> Int): (Int) -> Int => x
 def ov10(x: (Int) -> Int): String => "one"
@@ -128,6 +106,5 @@ def main(): Unit {
     row6(true)
     row7(true)
     row8(true)
-    row9(true)
     row10(true)
 }

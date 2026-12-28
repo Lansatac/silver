@@ -12,45 +12,43 @@ def contains(text: String, part: String): Bool {
     false
 }
 
-def main(): Unit {
-    print(readFile("missing.txt"))
-    print(readBytes("missing.txt"))
-    print(readFile("missing/nested.txt"))
-    print(readFile(""))
-    print(readBytes(""))
-    print(readFile("."))
-    print(readBytes("."))
-    print(writeFile(".", "x"))
-    print(writeBytes(".", []))
-    print(appendFile(".", "x"))
-    print(writeFile("", "x"))
-    print(appendFile("", "x"))
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
-    match readFile("a\u{0}b") {
-        Error(ReadFailed(path, reason)) => print("{length(bytes(path))}: {reason}")
-        _ => print("read")
+def main(): Unit {
+    report(() => readFile("missing.txt")?)
+    report(() => readBytes("missing.txt")?)
+    report(() => readFile("missing/nested.txt")?)
+    report(() => readFile("")?)
+    report(() => readBytes("")?)
+    report(() => readFile(".")?)
+    report(() => readBytes(".")?)
+    report(() => writeFile(".", "x")?)
+    report(() => writeBytes(".", [])?)
+    report(() => appendFile(".", "x")?)
+    report(() => writeFile("", "x")?)
+    report(() => appendFile("", "x")?)
+
+    print(readFile("a\u{0}b") catch {
+        ReadFailed(path, reason) => "{length(bytes(path))}: {reason}"
+        _ => "not read"
+    })
+    writeFile("a\u{0}b", "x") catch { WriteFailed(path, reason) => print("{length(bytes(path))}: {reason}") }
+    writeFile("missing/new.txt", "x") catch {
+        WriteFailed(path, reason) => print("not written to {path}: {reason != "" && !contains(reason, "missing")}")
     }
-    match writeFile("a\u{0}b", "x") {
-        Error(WriteFailed(path, reason)) => print("{length(bytes(path))}: {reason}")
-        _ => print("written")
+    appendFile("missing/new.txt", "x") catch {
+        WriteFailed(path, reason) => print("not appended to {path}: {reason != "" && !contains(reason, "new.txt")}")
     }
-    match writeFile("missing/new.txt", "x") {
-        Ok(_) => print("written")
-        Error(WriteFailed(path, reason)) => print("not written to {path}: {reason != "" && !contains(reason, "missing")}")
+    _ = readBytes("missing.txt") catch {
+        NotFound(path) => { print("no {path}"); [] }
+        ReadFailed(path, reason) => { print("{path}: {reason}"); [] }
     }
-    match appendFile("missing/new.txt", "x") {
-        Ok(_) => print("appended")
-        Error(WriteFailed(path, reason)) => print("not appended to {path}: {reason != "" && !contains(reason, "new.txt")}")
-    }
-    match readBytes("missing.txt") {
-        Ok(_) => print("read")
-        Error(NotFound(path)) => print("no {path}")
-        Error(ReadFailed(path, reason)) => print("{path}: {reason}")
-    }
-    match readFile("missing.txt") {
-        Ok(_) => print("read")
-        Error(NotFound(path)) => print("no {path}")
-        Error(NotUtf8) => print("not text")
-        Error(ReadFailed(path, reason)) => print("{path}: {reason}")
-    }
+    print(readFile("missing.txt") catch {
+        NotFound(path) => "no {path}"
+        NotUtf8 => "not text"
+        ReadFailed(path, reason) => "{path}: {reason}"
+    })
 }

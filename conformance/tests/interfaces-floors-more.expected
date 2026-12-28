@@ -8,7 +8,6 @@ Ok(Some([1, 2]))
 Error(NotFound(404))
 Ok([5])
 Ok([7])
-Ok([8])
 Ok(Filtered([1, 2], lambda))
 Error(NotFound(404))
 8

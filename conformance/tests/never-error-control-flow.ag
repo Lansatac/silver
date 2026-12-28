@@ -1,36 +1,31 @@
-// More forms over an error that is `Never`: leaving early, loops, lambdas, places and nested error unions.
+// More forms over an error that is `Never`: leaving early, loops, lambdas and places.
 type Bad(n: Int)
 type Worse
 type P(x: Int, xs: [Int])
 type Sum = A(n: Int) | B
 def e1<T, E>(f: () -> T ! E): T ! E | Worse { val v = f() ?? fail Worse; v }
-def e2<T, E>(f: () -> T ! E): T ! E { if f() is Error(e) { fail e }; f() }
-def e3<E>(f: () -> P ! E): [Int] ! E { val a = f()?.xs?; Ok(a ~ [f()?.x?]) }
+def e2<T, E>(f: () -> T ! E): T ! E { _ = f() catch { e => fail e }; f()? }
+def e3<E>(f: () -> P ! E): [Int] ! E { val a = (f()?).xs; a ~ [(f()?).x] }
 def e4<E>(f: () -> Int ! E): Int { mutable val n = 0; mutable val left = 3; while left > 0 { left -= 1; if val v = f() { n += v } }; n }
-def e5<E>(f: () -> Sum ! E): String => match f() { Ok(A(1)) => "one"; Ok(A(n)) => "a{n}"; Ok(B) => "b"; Error(_) => "e" }
-def e6<T, E>(f: () -> T ! E): (T ! E, [T ! E], (T ! E)?) { val x = f(); (x, [x, f()], Some(x)) }
-def e7<T, E>(f: () -> T ! E): T ! (Int ! E) { match f() { Ok(v) => Ok(v); Error(e) => Error(Error(e)) } }
-def e8<T, E>(f: () -> T ! E): (T ! E) ! Bad => Ok(f())
-def e9<T, E>(f: () -> T ! E, log: (E) -> Unit): T? => match f() { Ok(v) => Some(v); Error(e) => { log(e); None } }
-def e10<T, E>(x: T ! E): Bool => if x is Ok(_) && x is Ok(_) => true else false
-def e11<T, E>(x: T ! E): Bool => !(x is Error(_)) && (x is Ok(_) || x is Error(_))
-def e12<E>(x: Int ! E): Int => if x is Ok(n) && n > 3 => n else -1
-def e13<E>(x: Int ! E): Int ! E { mutable val y = x; y = Ok(7); y = y; if 1 > 2 { y = 9 }; y }
-def e14<E>(mutable x: Int ! E) { x = Ok((x ?? 0) + 1) }
-def e15<E>(n: Int, mk: (Int) -> E): Int ! E => if n > 0 => Ok(n) else Error(mk(n))
+def e5<E>(f: () -> Sum ! E): String => match f() catch { _ => return "e" } { A(1) => "one"; A(n) => "a{n}"; B => "b" }
+def e9<T, E>(f: () -> T ! E, log: (E) -> Unit): T? { val v = f() catch { e => { log(e); return None } }; Some(v) }
+def e15<E>(n: Int, mk: (Int) -> E): Int ! E => if n > 0 => n else fail mk(n)
 def e16<T, E>(f: () -> T? ! E): T ! E | Worse => f()? ?? fail Worse
-def e17<T, E>(x: T ! E): String => match (x, 1) { (Ok(v), 1) => "one {v}"; (Error(e), _) => "err {e}"; _ => "other" }
 def e18<E>(xs: [Int], f: (Int) -> Int ! E): Int ! E { mutable val t = 0; for x in xs { if x == 2 { continue }; t += f(x)? }; t }
-def e19<T, E>(x: T ! E): T ! E => { val g = () => x; g() }
-def e20<X, Y, E, F>(a: X ! E, b: Y ! F): (X, Y) ! E | F => (a?, b?)
+def e19<T, E>(f: () -> T ! E): T ! E => { val g = () => f()?; g()? }
+def e20<X, Y, E, F>(a: () -> X ! E, b: () -> Y ! F): (X, Y) ! E | F => (a()?, b()?)
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main() {
-    print(e1(() => 5)); print(e2(() => 5)); print(e3(() => P(1, [2]))); print(e4(() => 5)); print(e5(() => A(9))); print(e5(() => A(1))); print(e5(() => B))
-    print(e6(() => 5)); print(e6(() => [1])); print(e7(() => 5)); print(e8(() => 5)); print(e9(() => 5, e => ()))
-    print(e10(5)); print(e11(5)); print(e12(5)); print(e12(1)); print(e13(5))
-    mutable val m = 4; e14(&m); print(m)
+    report(() => e1(() => 5)?); print(e2(() => 5)); print(e3(() => P(1, [2]))); print(e4(() => 5)); print(e5(() => A(9))); print(e5(() => A(1))); print(e5(() => B))
+    print(e9(() => 5, e => ()))
     print(e15(3, n => panic("no")))
-    print(e16(() => Some(3))); print(e16(() => { val n: Int? = None; n }))
-    print(e17(5)); print(e18([1, 2, 3], x => x)); print(e19(5)); print(e19([1])); print(e20(1, "x"))
-    val bad: Int ! Bad = Error(Bad(1)); print(e20(1, bad)); print(e20(bad, 1)); print(e1(() => bad)); print(e2(() => bad))
+    report(() => e16(() => Some(3))?); report(() => e16(() => { val n: Int? = None; n })?)
+    print(e18([1, 2, 3], x => x)); print(e19(() => 5)); print(e19(() => [1])); print(e20(() => 1, () => "x"))
+    val bad: () -> Int ! Bad = () => fail Bad(1); report(() => e20(() => 1, bad)?); report(() => e20(bad, () => 1)?); report(() => e1(bad)?); report(() => e2(bad)?)
+    print(e4(bad)); print(e9(bad, e => print("logged {e}")))
     val g: (Int, Int) -> Unit = (a, b) => (); g(1, 2)
 }

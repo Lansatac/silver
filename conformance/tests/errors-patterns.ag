@@ -1,0 +1,41 @@
+// Patterns on an error union: `Ok` and `Error`, bare or around another, in a `match` and an `is`.
+type Shape = Circle(radius: Int) | Square(side: Int, name: String) | Nothing
+type Oops(n: Int)
+type Odd(n: Int)
+type NotFound
+type Denied
+
+def open(n: Int): Int ! NotFound | Denied => if n == 0 => fail NotFound else if n < 0 => fail Denied else n
+
+def bare(r: Shape ! String): String => match r {
+    Ok(Circle) => "ok circle"
+    Ok => "ok other"
+    Error => "error"
+}
+
+def result(r: Int ! Oops): String => match r {
+    Ok(1 | 2) => "low"
+    Ok(_) => "ok"
+    Error(Oops(0) | Oops(1)) => "tiny"
+    Error(_) => "oops"
+}
+
+def listed(r: Int ! Oops | Odd): String => match r {
+    Ok(Int) => "ok"
+    Error(_: Oops | Odd(_)) => "an error"
+}
+
+def main(): Unit {
+    val square: Shape ! String = Square(1, "t")
+    print([bare(Circle(2)), bare(square), bare(Error("bad"))])
+    print([result(2), result(9), result(Error(Oops(1))), result(Error(Oops(7)))])
+    print([listed(3), listed(Error(Odd(3)))])
+
+    print(open(1) is Ok(1))
+    print(open(0) is Error(NotFound))
+    print(open(-1) is Error(NotFound))
+    print(open(-1) is Error)
+    print(open(5) is Ok)
+    if open(0) is Error(reason) => print("error {reason}")
+    if open(4) is Ok(value) && value is 4 => print("ok {value}")
+}

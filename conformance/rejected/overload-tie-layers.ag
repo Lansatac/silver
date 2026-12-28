@@ -1,8 +1,8 @@
 // Both functions promote the `Int`, and how many layers each adds takes no part.
-type Oops(code: Int)
+type Mine = :Int | :String
 
 def n(x: (Int?)?): String => "Int??"
-def n(x: Int ! Oops): String => "Int ! Oops"
+def n(x: Mine): String => "Mine"
 
 def main(): Unit {
     val i = 1

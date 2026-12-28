@@ -12,11 +12,16 @@ def orEmpty<K, V>(keep: Bool, d: [K: V]): [K: V] => if keep { d } else { [:] }
 def nothing<K, V>(first: Bool): [K: V] => if first { [:] } else { [:] }
 def show(d: [String: Int]): Unit { print(d) }
 def checked(fails: Bool): [String: Int] ! String {
-    if fails { return Error("failed") }
+    if fails { fail "failed" }
     if fails { ["a": 1] } else { [:] }
 }
 def kind(x: [Int]): String => "array"
 def kind(x: [String: Int]): String => "dictionary"
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main(): Unit {
     val yes = true
@@ -54,7 +59,7 @@ def main(): Unit {
     show(if yes { write("arm "); [:] } else { [:] })
     val maybe: [String: Int]? = if yes { [:] } else { [:] }
     print(maybe)
-    print(checked(false))
+    report(() => checked(false)?)
 
     // As a sum's member, and choosing between overloads.
     val setting: Setting = [:]

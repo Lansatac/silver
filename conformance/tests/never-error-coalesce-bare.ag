@@ -1,7 +1,7 @@
 // The right of `??` says what the value of a call on its left is, where the call's lambda returns only
 // errors, or errors and a bare `None` or `[]`.
 type Bad
-def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
 
 def main() {
     print(attempt(() => fail Bad) ?? 2)

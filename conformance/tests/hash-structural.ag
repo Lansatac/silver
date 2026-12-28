@@ -48,7 +48,6 @@ def chain(n: Int): Chain? => if n == 0 => None else Chain(n, chain(n - 1))
 
 def adder(n: Int): (Int) -> Int => x => x + n
 def increment(x: Int): Int => x + 1
-def parsed(text: String): Int ! String => if text == "1" => 1 else Error("not one: {text}")
 
 def main(): Unit {
     print("primitives")
@@ -87,14 +86,11 @@ def main(): Unit {
     print(distinct([(1, 2), (2, 1), (1, 1), (2, 2)]))
     print(same(((1, 2), (3, 4)), ((1, 2), (3, 4))))
 
-    print("options and error unions")
+    print("options")
     print(same(Some(1), Some(1)))
     val none: Int? = None
     print(same(none, None))
     print(distinct([None, Some(0), Some(1)]))
-    print(same(parsed("1"), parsed("1")))
-    print(same(parsed("2"), parsed("2")))
-    print(hash(parsed("1")) != hash(parsed("2")))
 
     print("products")
     print(same(Point(1, 2), Point(1, 2)))

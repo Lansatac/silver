@@ -1,7 +1,7 @@
 type Missing(key: String)
 type BadDigit(at: Int)
 
-def lookup(key: String): String ! Missing => if key == "port" => "80" else Error(Missing(key))
+def lookup(key: String): String ! Missing => if key == "port" => "80" else fail Missing(key)
 
 def main(): Unit ! Missing | BadDigit {
     print(lookup("port")?)

@@ -1,7 +1,7 @@
 type Negative
 
 def option(n: Int): Int? {
-    if n < 0 { return Error(Negative) }
+    if n < 0 { fail Negative }
     n
 }
 

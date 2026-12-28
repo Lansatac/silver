@@ -20,16 +20,21 @@ def listed(n: Int): [Int]? => list(n)!
 def there(n: Int): [Int]? => { maybe(n)! }
 def held(n: Int): Holds => list(n)!
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main() {
     for n in [1, 2, 3] {
-        print(passed(n))
+        report(() => passed(n)?)
         print(caught(n))
-        print(branch(n))
-        print(member(n))
-        print(small(n))
-        print(nested(n, 3))
-        print(nested(n, None))
-        print(bare(n))
+        report(() => branch(n)?)
+        report(() => member(n)?)
+        report(() => small(n)?)
+        report(() => nested(n, 3)?)
+        report(() => nested(n, None)?)
+        report(() => bare(n)?)
     }
     print(listed(2))
     print(there(2))

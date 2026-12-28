@@ -40,8 +40,11 @@ def twoOptions(o: (Int?)?): String => match o { Some(Some(Int)) => "value"; Some
 def inTuple(p: (Int, Shape)): String => match p { (0, Shape) => "zero"; (Int, Circle) => "circle"; (Int, Dot) => "dot" }
 def inFields(b: Box<Shape>): String => match b { Box(Circle) => "circle"; Box(Shape) => "shape" }
 def inMember(x: Held): String => match x { Shape => "shape"; Int => "int" }
-def inResult(r: Int ! Odd): String => match r { Ok(Int) => "ok"; Error(Odd) => "odd" }
-def throughSum(r: String ! Odd | Held): String => match r { Ok(_) => "ok"; Error(Int) => "int"; Error(Shape) => "shape"; Error(Odd) => "odd" }
+def inResult(work: () -> Int ! Odd): String => match work() catch { Odd => return "odd" } { Int => "ok" }
+def throughSum(work: () -> String ! Odd | Held): String {
+    _ = work() catch { Int => return "int"; Shape => return "shape"; Odd => return "odd" }
+    "ok"
+}
 def inParameter<T>(o: T?): String => match o { Some(T) => "some"; None => "none" }
 
 def main(): Unit {
@@ -63,8 +66,8 @@ def main(): Unit {
     print([inTuple((0, Dot)), inTuple((1, Circle(1))), inTuple((1, Dot))])
     print([inFields(Box(Circle(1))), inFields(Box(Dot)), inMember(Dot), inMember(1)])
     val three: Held = 3
-    print([throughSum(Error(three)), throughSum(Error(Odd)), throughSum("s")])
-    print([inResult(1), inResult(Error(Odd)), inParameter(Some("s"))])
+    print([throughSum(() => fail three), throughSum(() => fail Odd), throughSum(() => "s")])
+    print([inResult(() => 1), inResult(() => fail Odd), inParameter(Some("s"))])
 
     // Inside the pattern of an `is` it tests for what's around it.
     val some: Int? = 3

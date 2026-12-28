@@ -1,6 +1,6 @@
 // A body that only gives an error says nothing of its success type.
 type Failed(code: Int)
-def failing() => Error(Failed(1))
+def failing() => fail Failed(1)
 
 def main() {
     _ = failing()

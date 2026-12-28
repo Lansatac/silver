@@ -1,4 +1,4 @@
-// Fields that close a cycle through products, options and error unions, read, built, compared,
+// Fields that close a cycle through products and options, read, built, compared,
 // hashed, printed and replaced wherever the types holding them are.
 import lang.hash
 
@@ -10,7 +10,6 @@ type Rock(a: Int, paper: Paper?)
 type Paper(b: Int, scissors: Scissors?)
 type Scissors(c: Int, rock: Rock?)
 type Deep(level: Int, next: (Deep?)?)
-type Attempt(depth: Int, result: Attempt ! String)
 type Loop(value: Int, again: (Int, Loop)?)
 type Wrap(inner: Wrap?)
 type Chain = End | Link(value: Int, next: Link?)
@@ -111,7 +110,7 @@ def main(): Unit {
     print(rock == Rock(1, Paper(2, Scissors(3, Rock(4, None)))))
     print(Pair(rock.paper, rock.paper?.scissors))
 
-    // Options of options, error unions and tuples on the cycle.
+    // Options of options and tuples on the cycle.
     val deep = Deep(0, Some(Some(Deep(1, Some(None)))))
     print(deep)
     print(deep.next)
@@ -123,10 +122,6 @@ def main(): Unit {
     }
     print(Deep(5, None) == Deep(5, None))
     print(Deep(5, Some(None)) == Deep(5, None))
-    val attempt = Attempt(0, Attempt(1, Error("gave up")))
-    print(attempt)
-    print(attempt.result)
-    print(attempt == Attempt(0, Attempt(1, Error("gave up"))))
     val loop = Loop(1, (2, Loop(3, None)))
     print(loop)
     if val again = loop.again {

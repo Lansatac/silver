@@ -1,0 +1,30 @@
+// Functions of one name that take error unions: the narrower one is called, and a literal takes the type
+// that's its own.
+type A
+type B
+type Oops(code: Int)
+
+def r<T>(x: Int ! T): String => "Int ! T"
+def r<T, U>(x: U ! T): String => "U ! T"
+def e(x: Int ! A | B): String => "Int ! A | B"
+def e(x: Int ! A): String => "Int ! A"
+def l(x: UInt8 ! Oops): String => "UInt8 ! Oops"
+def l(x: Float32 ! Oops): String => "Float32 ! Oops"
+
+def shape<T>(x: T): String => "T"
+def shape<T, E>(x: T ! E): String => "T ! E"
+def named(x: Int): String => "Int"
+def named(x: Int ! A): String => "Int ! A"
+def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def plain(): Int => 5
+def whole(): Int ! A => 5
+
+def main(): Unit {
+    val i = 1
+    val fine: Int ! A = 1
+    print(r(fine))
+    print("{e(i)} {e(1)}")
+    print(l(1))
+    print([shape(attempt(plain)), shape(attempt(whole))])
+    print([named(attempt(() => 5)), named(attempt(() => whole()))])
+}

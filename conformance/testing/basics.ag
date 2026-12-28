@@ -41,7 +41,7 @@ test "a lambda or nested def can expect" {
     even(3)
 }
 
-test "there's no input" => expect(read() == None)
+test "there's no input" => expect(read()? == None)
 
 test "assert still panics" {
     assert(double(3) == 7)

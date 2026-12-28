@@ -2,20 +2,27 @@
 // returns, as an arm of its value does.
 type Bad
 def find(n: Int): Int? => if n > 2 => None else n
-def check(n: Int): Int ! Bad => if n > 2 => Error(Bad) else n
+def check(n: Int): Int ! Bad => if n > 2 => fail Bad else n
 def once<T>(work: () -> T): T => work()
 def twice<T>(a: () -> T, b: () -> T): [T] => [a(), b()]
+
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
+def failed(n: Int): Int ! Bad => attempt(() => { if n > 2 { fail Bad }; 2 })?
+def passed(n: Int): Int ! Bad => attempt(() => { _ = check(n)?; 2 })?
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main() {
     for n in [1, 3] {
         val returned: Int? = once(() => { if n > 2 { return None }; 2 })
         val propagated: Int? = once(() => { _ = find(n)?; 2 })
         val float: Float? = once(() => { val x = find(n)?; if x > 5 { return None }; 2 })
-        val failed: Int ! Bad = once(() => { if n > 2 { fail Bad }; 2 })
-        val passed: Int ! Bad = once(() => { _ = check(n)?; 2 })
         print((returned, propagated, float))
-        print(failed)
-        print(passed)
+        report(() => failed(n)?)
+        report(() => passed(n)?)
         print(twice(() => { if n > 2 { return None }; 2 }, () => 3))
         print(once(() => once(() => { if n > 2 { return None }; 2 })) ?? 4)
     }

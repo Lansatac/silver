@@ -6,5 +6,5 @@ def other(n: Int): Int ! Negative {
 }
 
 def main(): Unit {
-    print(other(1))
+    _ = other(1)
 }

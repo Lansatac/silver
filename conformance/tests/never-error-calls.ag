@@ -2,20 +2,18 @@
 type Bad
 type WriteFailed(path: String)
 type File(name: String)
-type Box<T>(value: T)
 type Source<E>(give: () -> Int ! E)
 
 def twice<T, E>(work: () -> T ! E): T ! E {
     _ = work()?
-    work()
+    work()?
 }
 def create<T, E>(path: String, work: (File) -> T ! E): T ! E | WriteFailed {
     val made = work(File(path))?
-    if path == "full" => Error(WriteFailed(path)) else Ok(made)
+    if path == "full" => fail WriteFailed(path) else made
 }
 def make<T, E>(x: T): T ! E => x
 def nothing<T, E>(): T? ! E => None
-def boxed<E>(): Box<Int ! E> => Box(5)
 
 def give<E>(source: Source<E>, other: () -> Int ! E): Int ! E {
     val first = source.give
@@ -24,39 +22,40 @@ def give<E>(source: Source<E>, other: () -> Int ! E): Int ! E {
 def described<E>(a: Source<E>, b: Source<E>): String => "two sources"
 
 def plain(): Int => 5
-def failing(): Int ! Bad => Error(Bad)
+def failing(): Int ! Bad => fail Bad
 def optional(): Int? ! Bad => 7
+
+def written(): Int ! WriteFailed => create("t.txt", file => 5)?
+def made(): Int ! Bad => make(5)?
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
 
 def main(): Unit ! Never {
     val a: Int = twice(() => 5)
     print(a)
     val b: Int = twice(plain)
     print(b)
-    print(twice(failing))
-    print(twice(optional))
+    report(() => twice(failing)?)
+    report(() => twice(optional)?)
     print(twice(() => twice(plain)))
-    print(twice(() => twice(failing)))
+    report(() => twice(() => twice(failing)?)?)
     print(twice(() => ()))
 
-    val c: Int ! WriteFailed = create("t.txt", file => 5)
-    print(c)
-    print(create("full", file => 5))
-    print(create("full", file => ()))
-    print(create("t.txt", file => failing()))
-    match create("full", file => file.name) {
-        Ok(name) => print(name)
-        Error(e) => print("no room for {e.path}")
-    }
+    report(() => written()?)
+    report(() => create("full", file => 5)?)
+    report(() => create("full", file => ())?)
+    report(() => create("t.txt", file => failing()?)?)
+    print(create("full", file => file.name) catch { e => "no room for {e.path}" })
 
     print(make(5) + 1)
-    val d: Int ! Bad = make(5)
-    print(d)
+    report(() => made()?)
     val e: Int? = make(Some(3))
     print(e)
     val f: Int? = nothing<Int, Never>()
     print(f)
-    val g: Box<Int> = boxed()
-    print(g)
     val h: (Int) -> Int = make
     print(h(4))
     val i: (() -> Int) -> Int = twice
@@ -66,16 +65,8 @@ def main(): Unit ! Never {
     val steady = Source(() => 1)
     val broken: Source<Bad> = Source(failing)
     print(give(steady, plain))
-    print(give(broken, () => 5))
+    report(() => give(broken, () => 5)?)
     print(described(steady, Source(() => 2)))
     print(described(Source(() => 1), Source(() => 2)))
     print(described(Source(() => 1), broken))
-
-    val j: Int ! Never | Bad = d
-    val k: Int ! Bad = j
-    print(k == j)
-    val m: Int ! Never = 5
-    print(m + a)
-    val same: [[Int] ! Never] = [[1]]
-    print(same ~ [[2]])
 }

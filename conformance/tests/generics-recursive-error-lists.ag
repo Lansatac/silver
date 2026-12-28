@@ -3,53 +3,44 @@
 type Oops(code: Int)
 type Other(code: Int)
 
-def tries<E>(r: Int ! E, n: Int): Int ! E | Oops {
-    if n == 0 { return r? }
-    val widened: Int ! E | Oops = r
-    tries(widened, n - 1)
+def tries<E>(r: () -> Int ! E, n: Int): Int ! E | Oops {
+    if n == 0 { return r()? }
+    val widened: () -> Int ! E | Oops = () => r()?
+    tries(widened, n - 1)?
 }
 
 // Two functions, each adding its own error to the other's.
-def f<E>(r: Int ! E, n: Int): Int ! E | Oops | Other {
-    if n == 0 { return r? }
-    val w: Int ! E | Oops = r
-    g(w, n - 1)
+def f<E>(r: () -> Int ! E, n: Int): Int ! E | Oops | Other {
+    if n == 0 { return r()? }
+    val w: () -> Int ! E | Oops = () => r()?
+    g(w, n - 1)?
 }
 
-def g<X>(r: Int ! X, n: Int): Int ! X | Oops | Other {
-    if n == 0 { return r? }
-    val w: Int ! X | Other = r
-    f(w, n - 1)
+def g<X>(r: () -> Int ! X, n: Int): Int ! X | Oops | Other {
+    if n == 0 { return r()? }
+    val w: () -> Int ! X | Other = () => r()?
+    f(w, n - 1)?
 }
 
 // Two parameters, each merged into the other.
-def h<A, B>(a: Int ! A, b: Int ! B, n: Int): Int ! A | B {
-    if n == 0 { return a? }
-    val both: Int ! A | B = a
-    val swapped: Int ! B | A = b
-    h(both, swapped, n - 1)
+def h<A, B>(a: () -> Int ! A, b: () -> Int ! B, n: Int): Int ! A | B {
+    if n == 0 { return a()? }
+    val both: () -> Int ! A | B = () => a()?
+    val swapped: () -> Int ! B | A = () => b()?
+    h(both, swapped, n - 1)?
 }
 
+def failed(): Int ! Other => fail Other(1)
+def other(): Int ! Other => 7
+def oops(): Int ! Oops => 8
+
 def main(): Unit {
-    val start: Int ! Other = 5
-    match tries(start, 3) {
-        Ok(v) => print(v)
-        Error(_) => print("error")
+    val start: () -> Int ! Other = () => 5
+    print(tries(start, 3) catch { _ => 0 })
+    _ = tries(failed, 2) catch {
+        Other(code) => { print("other {code}"); 0 }
+        Oops(code) => { print("oops {code}"); 0 }
     }
-    val failed: Int ! Other = Error(Other(1))
-    match tries(failed, 2) {
-        Ok(v) => print(v)
-        Error(Other(code)) => print("other {code}")
-        Error(Oops(code)) => print("oops {code}")
-    }
-    val other: Int ! Other = 7
-    val oops: Int ! Oops = 8
-    match f(other, 3) {
-        Ok(v) => print(v)
-        Error(_) => print("error")
-    }
-    match h(other, oops, 3) {
-        Ok(v) => print(v)
-        Error(_) => print("error")
-    }
+    print(f(other, 3) catch { _ => 0 })
+    print(h(other, oops, 3) catch { _ => 0 })
 }

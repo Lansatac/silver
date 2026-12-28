@@ -5,7 +5,6 @@ UInt8
 [Int?] [Some(3), Some(3)]
 None None None Some(None)
 UInt8? (UInt8, Int?) [1, 2] Some(w)
-Ok(Some(3)) [Ok(Some(1)), Ok(Some(3)), Ok(None), Error(e)] Some(Ok(1))
 [Int?]
 [Int?]
 [UInt8?]
@@ -22,9 +21,6 @@ Int ! A1 | B1
 Int ! A1 | B1
 Int? ! String
 Int? ! String
-[Int ! String]
-[Int? ! String]
-[Int? ! String]
 Ok(None) Error(neg) Ok(Some(2)) Ok(None) Error(neg) Ok(Some(2))
 Some(2.5)
 Float 1.0 Int? None Int? ! Oops Error(Oops) Ok(None) Int? None Some(6)

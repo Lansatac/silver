@@ -6,39 +6,50 @@ type Point(x: Int, y: Int)
 
 def factorial(n: Int): Int ! Negative | Overflow {
     if n < 0 {
-        return Error(Negative)
+        fail Negative
     }
     if n > 20 {
-        return Error(Overflow)
+        fail Overflow
     }
     if n == 0 => 1 else factorial(n - 1)? * n
 }
 
-def parse(text: String): Int ! ParseError => if text == "" => Error(Blank) else if text == "x" => Error(BadDigit(0)) else 7
+def parse(text: String): Int ! ParseError => if text == "" => fail Blank else if text == "x" => fail BadDigit(0) else 7
 
-def read(key: String): Int ! ParseError | Missing => if key == "k" => parse("")? else Error(Missing(key))
+def read(key: String): Int ! ParseError | Missing => if key == "k" => parse("")? else fail Missing(key)
 
-def point(ok: Bool): Point ! Missing => if ok => Point(1, 2) else Error(Missing("p"))
+def point(ok: Bool): Point ! Missing => if ok => Point(1, 2) else fail Missing("p")
 
-def describe(n: Int): String => match factorial(n) {
-    Ok(value) => "{n}! is {value}"
-    Error(Negative) => "not defined below zero"
-    Error(Overflow) => "too large for an Int"
+def describe(n: Int): String {
+    val value = factorial(n) catch {
+        Negative => return "not defined below zero"
+        Overflow => return "too large for an Int"
+    }
+    "{n}! is {value}"
 }
 
 // A pattern reaches through a declared sum the list names.
-def explain(key: String): String => match read(key) {
-    Ok(v) => "value {v}"
-    Error(Blank) => "blank"
-    Error(BadDigit(at)) => "bad digit at {at}"
-    Error(TooLarge) => "too large"
-    Error(Missing(name)) => "no {name}"
+def explain(key: String): String {
+    val v = read(key) catch {
+        Blank => return "blank"
+        BadDigit(at) => return "bad digit at {at}"
+        TooLarge => return "too large"
+        Missing(name) => return "no {name}"
+    }
+    "value {v}"
 }
 
-def kind(key: String): String => match read(key) {
-    Ok(_) => "ok"
-    Error(e: ParseError) => "parse error {e}"
-    Error(m: Missing) => "missing {m.key}"
+def kind(key: String): String {
+    _ = read(key) catch {
+        e: ParseError => return "parse error {e}"
+        m: Missing => return "missing {m.key}"
+    }
+    "ok"
+}
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
 }
 
 def main(): Unit {
@@ -57,22 +68,21 @@ def main(): Unit {
     print(parse("1") ?? None)
     print(parse("x") ?? parse("1") ?? -1)
 
-    // `if val` binds the value, or with `Error(p)`, the error.
+    // `if val` binds the value, and `catch` the error.
     if val n = parse("1") {
         print("parsed {n}")
     }
     val fallback = if val n = parse("x") => n else -1
     print(fallback)
-    if read("q") is Error(reason) {
-        print("failed: {reason}")
-    }
-    if parse("x") is Error(BadDigit(at)) {
-        print("at {at}")
+    _ = read("q") catch { reason => { print("failed: {reason}"); 0 } }
+    _ = parse("x") catch {
+        BadDigit(at) => { print("at {at}"); 0 }
+        _ => 0
     }
 
-    // `?.` keeps the error.
-    print(point(true)?.x)
-    print(point(false)?.y)
+    // `?` takes the value, whose fields can follow.
+    report(() => (point(true)?).x)
+    report(() => (point(false)?).y)
 
     // `!` is the value when there is one.
     print(factorial(5)!)

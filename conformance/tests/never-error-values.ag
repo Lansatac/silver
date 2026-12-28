@@ -1,0 +1,74 @@
+// Every form a function writes over a `T ! E` it holds works when its error is `Never`, whatever `T` is.
+type Bad(n: Int)
+type Worse
+type Holder<E>(cause: E)
+def forms<T, E>(x: T ! E, other: T): String {
+    val a = match x { Ok(v) => "ok {v}"; Error(e) => "err {e}" }
+    val b = x is Ok(_)
+    val c = if val v = x => "some {v}" else "none"
+    val d = x ?? other
+    val q = if x is Error(e) => "E {e}" else "fine"
+    "{a} / {b} / {c} / {d} / {q} / {x} / {x == x} / {x == Ok(other)}"
+}
+def ok<T, E>(x: T): T ! E => Ok(x)
+def fails<T, E>(x: T, e: E): T ! E => if 1 > 2 => Error(e) else Ok(x)
+def pass<T, E>(x: T ! E): T ! E | Bad { val v = x?; if 1 > 2 => Error(Bad(3)) else Ok(v) }
+def force<T, E>(x: T ! E): T => x!
+def opt<T, E>(x: T? ! E): T? ! E { val v = x?; v }
+type P(x: Int, xs: [Int])
+type Box<T>(value: T)
+type Sum = A(n: Int) | B
+def boxed<E>(): Box<Int ! E> => Box(5)
+def collect<T, E>(xs: [T ! E]): [T] ! E { mutable val out: [T] = []; for x in xs { out ~= [x?] }; out }
+def later<T, E>(x: T ! E): () -> T ! E => () => x
+def attempt<T, E>(work: () -> T ! E): T ! E => work()
+def check(n: Int): Int ! Bad => if n > 2 => Error(Bad(n)) else n
+def small(n: Int): Int? {
+    val held = attempt(() => { val x = check(n)?; if x > 1 { return None }; x })
+    held ?? 5
+}
+def e3<E>(f: () -> P ! E): [Int] ! E { val a = f()?.xs?; Ok(a ~ [f()?.x?]) }
+def e5<E>(f: () -> Sum ! E): String => match f() { Ok(A(1)) => "one"; Ok(A(n)) => "a{n}"; Ok(B) => "b"; Error(_) => "e" }
+def e6<T, E>(f: () -> T ! E): (T ! E, [T ! E], (T ! E)?) { val x = f(); (x, [x, f()], Some(x)) }
+def e7<T, E>(f: () -> T ! E): T ! (Int ! E) { match f() { Ok(v) => Ok(v); Error(e) => Error(Error(e)) } }
+def e8<T, E>(f: () -> T ! E): (T ! E) ! Bad => Ok(f())
+def e10<T, E>(x: T ! E): Bool => if x is Ok(_) && x is Ok(_) => true else false
+def e11<T, E>(x: T ! E): Bool => !(x is Error(_)) && (x is Ok(_) || x is Error(_))
+def e12<E>(x: Int ! E): Int => if x is Ok(n) && n > 3 => n else -1
+def e13<E>(x: Int ! E): Int ! E { mutable val y = x; y = Ok(7); y = y; if 1 > 2 { y = 9 }; y }
+def e14<E>(mutable x: Int ! E) { x = Ok((x ?? 0) + 1) }
+def e17<T, E>(x: T ! E): String => match (x, 1) { (Ok(v), 1) => "one {v}"; (Error(e), _) => "err {e}"; _ => "other" }
+def e19<T, E>(x: T ! E): T ! E => { val g = () => x; g() }
+def main() {
+    val o: Int? = 3
+    val no: Int? = None
+    val eb: Int ! Bad = Error(Bad(1))
+    val fine: Int ! Bad = 8
+    print(forms(5, 6))
+    print(forms(o, no))
+    print(forms(no, o))
+    val e2: Int ! Worse = Error(Worse)
+    print(forms<Int ! Worse, Never>(e2, 4))
+    print(forms(fine, 5))
+    print(forms(eb, 5))
+    print(ok(5)); print(ok(o)); print(ok(no))
+    print(pass(5)); print(pass(o)); print(pass(no)); print(pass(eb))
+    print(force(5)); print(force(o)); print(force(no))
+    print(opt(o)); print(opt(no)); print(opt(5))
+    val r: Int ! Bad = pass(5); print(r)
+
+    val g: Box<Int> = boxed(); print(g)
+    print(collect([1, 2])); print(later(5)()); print(later(eb)()); print([small(1), small(2), small(3)])
+    print(e3(() => P(1, [2]))); print(e5(() => A(9))); print(e5(() => A(1))); print(e5(() => B))
+    print(e6(() => 5)); print(e6(() => [1])); print(e7(() => 5)); print(e8(() => 5))
+    print(e10(5)); print(e11(5)); print(e12(5)); print(e12(1)); print(e13(5))
+    mutable val m = 4; e14(&m); print(m)
+    print(e17(5)); print(e19(5)); print(e19([1]))
+    val j: Int ! Never | Bad = fine
+    val k: Int ! Bad = j
+    print(k == j)
+    val n: Int ! Never = 5
+    print(n + m)
+    val same: [[Int] ! Never] = [[1]]
+    print(same ~ [[2]])
+}

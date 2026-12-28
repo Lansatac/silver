@@ -1,8 +1,8 @@
 Int
 Int
-Int ! Bad
+Int
 T
-T
+[T]
 Int?
 Int
 Int
@@ -11,3 +11,12 @@ Int
 2
 Int
 P(2, 3)
+Int
+Int
+Int
+Int
+Int
+Int
+Some(5)
+1
+Int?

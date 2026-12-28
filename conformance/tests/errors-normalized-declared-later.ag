@@ -3,26 +3,28 @@
 
 type Bad(n: Int)
 type Empty
-alias Failure = Int ! ParseError
-type Wrapped = :String | :(Int ! ParseError)
+alias Failing = () -> Int ! ParseError
+type Wrapped = :String | :(() -> Int ! ParseError)
 type ParseError = :Bad | :Empty
 
-def pick<E, F>(c: Bool, x: Int ! E, y: Int ! F): Int ! E | F => if c => x else y
+def pick<E, F>(c: Bool, x: () -> Int ! E, y: () -> Int ! F): () -> Int ! E | F => () => if c => x()? else y()?
 
-def parsed(x: Int): Int ! ParseError => if x > 0 => x else if x == 0 => Error(Empty) else Error(Bad(x))
-def badOnly(x: Int): Int ! Bad => Error(Bad(x))
+def parsed(x: Int): Int ! ParseError => if x > 0 => x else if x == 0 => fail Empty else fail Bad(x)
+def badOnly(x: Int): Int ! Bad => fail Bad(x)
 
-def viaAlias(x: Int): Failure => pick(x > 0, parsed(x), badOnly(x))
+def viaAlias(x: Int): Failing => pick(x > 0, () => parsed(x)?, () => badOnly(x)?)
 
-def described(r: Failure): String => match r {
-    Ok(v) => "ok {v}"
-    Error(Bad(n)) => "bad {n}"
-    Error(Empty) => "empty"
+def described(work: Failing): String {
+    val v = work() catch {
+        Bad(n) => return "bad {n}"
+        Empty => return "empty"
+    }
+    "ok {v}"
 }
 
 def wrapped(w: Wrapped): String => match w {
     s: String => "text {s}"
-    r: Int ! ParseError => described(r)
+    work: () -> Int ! ParseError => described(work)
 }
 
 def main(): Unit {
@@ -30,5 +32,5 @@ def main(): Unit {
     print(described(viaAlias(0)))
     print(described(viaAlias(-2)))
     print(wrapped("hi"))
-    print(wrapped(pick(false, parsed(0), badOnly(3))))
+    print(wrapped(pick(false, () => parsed(0)?, () => badOnly(3)?)))
 }

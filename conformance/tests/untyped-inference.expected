@@ -1,5 +1,4 @@
 same
-same
 [None, Some(5)]
 [None, Some(2)]
 [None, Some(5)]
@@ -7,8 +6,6 @@ wide(UInt8)
 [2, 3, 4]
 ov([Int])
 wide(UInt8)
-Error(x)
-Error(x)
 o8(UInt8) 1
 o8(UInt8) 1
 ob(Box<Int>)

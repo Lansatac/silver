@@ -1,4 +1,4 @@
-// `x?&.f(args)` changes the value inside an option or error union held in a place: when `x` holds a
+// `x?&.f(args)` changes the value inside an option held in a place: when `x` holds a
 // value, `&.` on that value, put back in `x`; otherwise nothing is called and `x` isn't written.
 
 type Counter(value: Int)
@@ -14,11 +14,6 @@ def add(mutable c: Counter, by: Int): Int {
 def push(mutable items: [Int], item: Int): Unit { items ~= [item] }
 
 def added(c: Counter, by: Int): Counter => Counter(c.value + by)
-
-def fallible(mutable c: Counter, fail_: Bool): Int ! String {
-    c.value += 100
-    if fail_ => fail "no" else c.value
-}
 
 def total(c: Counter?): Int => c?.value ?? -1
 
@@ -55,18 +50,6 @@ def main(): Unit {
     none?&.added(4)
     print(total(some))
     print(total(none))
-
-    mutable val ok: Counter ! String = Counter(0)
-    val r = ok?&.fallible(false)
-    print(r)
-    val s = ok?&.fallible(true)
-    print(s)
-    print(ok?.value)
-
-    mutable val failed: Counter ! String = Error("bad")
-    val t = failed?&.add(1)
-    print(t)
-    print(failed?.value)
 
     mutable val numbers: [Int]? = [1, 2]
     for i in 0..3 {

@@ -34,9 +34,6 @@ Some(Some(Deep(1, Some(None))))
 Some(None)
 true
 false
-Attempt(0, Ok(Attempt(1, Error(gave up))))
-Ok(Attempt(1, Error(gave up)))
-true
 Loop(1, Some((2, Loop(3, None))))
 5
 Link(1, Some(Link(2, Some(Link(3, None)))))

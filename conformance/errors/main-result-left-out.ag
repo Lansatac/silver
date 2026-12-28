@@ -1,4 +1,4 @@
-// `main` written with `=>` and no result type takes the type of what it calls, here an error union.
+// `main` written with `=>` and no result type takes the type of what it calls, here one that can fail.
 type Failed(reason: String)
 
 def run(): Unit ! Failed {
@@ -6,4 +6,4 @@ def run(): Unit ! Failed {
     fail Failed("bad")
 }
 
-def main() => run()
+def main() => run()?

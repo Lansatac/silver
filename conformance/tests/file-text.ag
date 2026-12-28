@@ -12,7 +12,7 @@ def main(): Unit ! IoError {
     print(readFile("notes.txt")?)
 
     writeFile("empty.txt", "")?
-    print(readFile("empty.txt") == Ok(""))
+    print(readFile("empty.txt")? == "")
     print(readBytes("empty.txt")?)
 
     writeFile("caf\u{e9} \u{1f600}.txt", "na\u{ef}ve")?

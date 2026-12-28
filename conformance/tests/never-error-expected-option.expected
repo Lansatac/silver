@@ -1,5 +1,4 @@
 None
 None
 None
-None
-Some(Ok(2))
+Some(2)

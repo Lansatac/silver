@@ -14,6 +14,11 @@ def failing(o: Int?): Int ! String {
 }
 def small(): UInt8 => (return 2) * 1
 
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
+}
+
 def main(): Unit {
     print(plus())
     print(shifted())
@@ -24,7 +29,7 @@ def main(): Unit {
     print(negated())
     print(ordered())
     print(text())
-    print(failing(None))
-    print(failing(Some(8)))
+    report(() => failing(None)?)
+    report(() => failing(Some(8))?)
     print(small())
 }

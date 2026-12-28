@@ -4,7 +4,7 @@ def report(failed: Bool): Unit ! WriteFailed {
     sink.print("failed: {failed}")?
     sink.print("")?
     sink.writeBytes(bytes("bytes\n"))?
-    sink.flush()
+    sink.flush()?
 }
 
 def main(): Unit {

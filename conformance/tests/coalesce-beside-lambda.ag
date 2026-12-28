@@ -2,10 +2,10 @@
 // does a variable of the same type.
 type Bad
 def find(): Int? ! Bad => Some(3)
-def lose(): Int? ! Bad => Error(Bad)
+def lose(): Int? ! Bad => fail Bad
 def deep(): (Int?)? => Some(None)
-def either<T, E>(a: () -> T ! E, b: () -> T ! E): T ! E => a()
-def given<T, E>(a: T ! E, b: () -> T ! E): T ! E => a
+def either<T, E>(a: () -> T ! E, b: () -> T ! E): T ! E => a()?
+def given<T, E>(a: () -> T ! E, value: T, b: () -> T ! E): T ! E => a()?
 def plain<T>(a: () -> T, b: () -> T): T => a()
 
 def main() {
@@ -14,6 +14,6 @@ def main() {
     print(found)
     print(either(lose, () => n) ?? n)
     print(either(find, () => Some(n)) ?? 5)
-    print(given(lose(), () => n) ?? 5)
+    print(given(lose, Some(n), () => n) ?? 5)
     print(plain(deep, () => n) ?? 5)
 }

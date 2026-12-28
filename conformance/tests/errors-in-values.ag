@@ -1,0 +1,31 @@
+// An error union held in a field, passed to a generic function, compared, hashed and turned into text.
+import lang.hash
+
+type Step(result: Step ! String, depth: Int)
+type Color = Red | Green
+type Risky = Safe | Tried(result: Risky ! Color)
+
+def same<T>(a: T, b: T): Bool => hash(a) == hash(b)
+def shown<T>(value: T): String => String(value)
+def parsed(text: String): Int ! String => if text == "1" => 1 else fail "not one: {text}"
+def unfinished(c: Bool): Int ! String { if c { return 7 }; Ok(panic("o")) }
+
+def main(): Unit {
+    val step = Step(Step(Error("end"), 1), 0)
+    print(step)
+    print(step.result)
+    print(step == Step(Step(Error("end"), 1), 0))
+    val ok: Risky ! Color = Safe
+    print(Tried(ok))
+    print(Tried(Error(Green)))
+
+    print(same(parsed("1"), parsed("1")))
+    print(same(parsed("2"), parsed("2")))
+    print(hash(parsed("1")) != hash(parsed("2")))
+
+    print(String(parsed("1")) ~ "|" ~ shown(parsed("2")))
+    write(parsed("1"))
+    write(" | ")
+    stderr.print(parsed("2"))!
+    print(unfinished(true))
+}

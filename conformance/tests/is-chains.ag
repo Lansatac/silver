@@ -3,7 +3,6 @@ type Shape = Circle(radius: Float) | Square(side: Float) | Nothing
 type Entry(name: String, arity: Int)
 type Token = Word(text: String) | Number(value: Int) | End
 type Value = :Int | :String | :Shape
-type NotFound
 
 def describe(s: Shape): String {
     if s is Circle(radius) && radius > 1.0 {
@@ -39,7 +38,6 @@ def chain(a: Int?, b: Int?, c: Bool): String {
 def kind(v: Value): String => if v is n: Int && n > 9 => "big {n}" else if v is s: String => "text {s}"
     else if v is Shape => "a shape" else "other"
 
-def read(n: Int): Int ! NotFound => if n > 0 => n else Error(NotFound)
 
 def main(): Unit {
     print(describe(Circle(2.0)))
@@ -78,14 +76,12 @@ def main(): Unit {
         print("second loop {job}")
     }
 
-    // Names flow into nested patterns, error unions and blocks.
+    // Names flow into nested patterns and blocks.
     val nested: (Int?, Shape)? = Some((Some(3), Square(1.5)))
     if nested is Some((Some(count), Square(side))) && count > 2 {
         val area = side * side
         print("{count} {area}")
     }
-    if read(0) is Error(reason) => print("error {reason}")
-    if read(4) is Ok(value) && value is 4 => print("ok {value}")
 
     // Parentheses around part of the chain still carry its names.
     val o: Int? = 5

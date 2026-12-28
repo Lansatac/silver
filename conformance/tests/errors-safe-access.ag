@@ -1,0 +1,69 @@
+// `?.` and `?&.` on an error union keep its error, and list it with what the call can fail with.
+type Oops(n: Int)
+type Odd(n: Int)
+type Halving(next: Int ! Odd)
+type Parse = :Odd | :Oops
+type Point(x: Int, y: Int)
+type Counter(value: Int, xs: [Int])
+
+def twice(x: Int): Int => x * 2
+def half(x: Int): Int ! Odd => if x % 2 == 0 => x / 2 else fail Odd(x)
+def count(ok: Bool): Int ! Oops => if ok => 8 else fail Oops(1)
+def halving(ok: Bool): Halving ! Oops => if ok => Halving(half(3)) else fail Oops(2)
+def parsed(ok: Bool): Int ! Parse => if ok => 6 else fail Oops(3)
+def point(ok: Bool): Point ! Oops => if ok => Point(1, 2) else fail Oops(4)
+
+def quarter(ok: Bool): Int ! Oops | Odd {
+    val n = count(ok)?.half()?.half()?
+    n
+}
+
+def grow(mutable c: Counter, by: Int): Int {
+    c.value += by
+    c.xs ~= [by]
+    length(c.xs)
+}
+def fallible(mutable c: Counter, fails: Bool): Int ! String {
+    c.value += 100
+    if fails => fail "no" else c.value
+}
+def growOk(mutable c: Counter ! String, by: Int): Unit { _ = c?&.grow(by) }
+
+def main(): Unit {
+    print(point(true)?.x)
+    print(point(false)?.y)
+    print(count(true)?.twice())
+    print(count(false)?.twice())
+
+    // Errors on both sides are listed together, also through a chain.
+    val both: Int ! Oops | Odd = count(true)?.half()
+    print(both)
+    val failed: Int ! Oops | Odd = count(false)?.half()
+    print(failed)
+    val chained: Int ! Oops | Odd = count(true)?.half()?.half()?.half()
+    print(chained)
+    print(quarter(true))
+    print(quarter(false))
+
+    // Or one takes the other in, as a sum does its member.
+    print(parsed(true)?.half())
+    print(parsed(false)?.half())
+
+    // A field that's an error union does the same.
+    val field: Int ! Oops | Odd = halving(true)?.next
+    print(field)
+    val missing: Int ! Oops | Odd = halving(false)?.next
+    print(missing)
+
+    // `?&.` changes the value where it is, and does nothing to an error.
+    mutable val ok: Counter ! String = Counter(0, [])
+    print(ok?&.fallible(false))
+    print(ok?&.fallible(true))
+    growOk(&ok, 1)
+    growOk(&ok, 2)
+    print(ok)
+    mutable val bad: Counter ! String = Error("bad")
+    print(bad?&.grow(1))
+    growOk(&bad, 1)
+    print(bad?.value)
+}

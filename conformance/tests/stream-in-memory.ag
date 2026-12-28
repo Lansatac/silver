@@ -54,15 +54,14 @@ def shifted<E>(data: [UInt8]): [UInt8] ! ShiftedError<E> {
     out
 }
 
-def readBytes<R: Reader<E>, E>(s: Shifted<R>, count: Int): [UInt8] ! ShiftedError<E> => match s.inner.readBytes(count) {
-    Ok(data) => shifted(data)
-    Error(e) => fail Inner(e)
+def readBytes<R: Reader<E>, E>(s: Shifted<R>, count: Int): [UInt8] ! ShiftedError<E> {
+    val data = s.inner.readBytes(count) catch { e => fail Inner(e) }
+    shifted(data)?
 }
 
-def readLineBytes<R: Reader<E>, E>(s: Shifted<R>): [UInt8]? ! ShiftedError<E> => match s.inner.readLineBytes() {
-    Ok(Some(data)) => Some(shifted(data)?)
-    Ok(None) => None
-    Error(e) => fail Inner(e)
+def readLineBytes<R: Reader<E>, E>(s: Shifted<R>): [UInt8]? ! ShiftedError<E> => match s.inner.readLineBytes() catch { e => fail Inner(e) } {
+    Some(data) => Some(shifted(data)?)
+    None => None
 }
 
 conform<R, E> Shifted<R>: Reader<ShiftedError<E>> when R: Reader<E>
@@ -77,26 +76,33 @@ def copyLines<R: Reader<E>, W: Writer<F>, E, F>(from: R, to: W): Int ! E | F | N
     count
 }
 
-def show(outcome: Int ! Cut | Full | NotUtf8): String => match outcome {
-    Ok(n) => "{n} lines"
-    Error(Cut(at)) => "cut at {at}"
-    Error(Full(room)) => "only room for {room}"
-    Error(NotUtf8) => "not text"
+def show(work: () -> Int ! Cut | Full | NotUtf8): String {
+    val n = work() catch {
+        Cut(at) => return "cut at {at}"
+        Full(room) => return "only room for {room}"
+        NotUtf8 => return "not text"
+    }
+    "{n} lines"
+}
+
+def report<T, E>(work: () -> T ! E) {
+    val value = work() catch { e => { print("Error({e})"); return } }
+    print("Ok({value})")
 }
 
 def main(): Unit {
     val sink = Sink(Ref([]), 20)
-    print(show(copyLines(source(bytes("ab\ncd")), sink)))
+    print(show(() => copyLines(source(bytes("ab\ncd")), sink)?))
     print(get(sink.data))
-    print(show(copyLines(source([97, 10, 98, 0]), sink)))
-    print(show(copyLines(source([255, 10, 98]), sink)))
-    print(show(copyLines(source(bytes("a line that is too long")), sink)))
-    print(copyLines(Shifted(source(bytes("HAL\nHAL"))), sink))
+    print(show(() => copyLines(source([97, 10, 98, 0]), sink)?))
+    print(show(() => copyLines(source([255, 10, 98]), sink)?))
+    print(show(() => copyLines(source(bytes("a line that is too long")), sink)?))
+    report(() => copyLines(Shifted(source(bytes("HAL\nHAL"))), sink)?)
     print(get(sink.data))
-    print(copyLines(Shifted(source(bytes("HAL!"))), sink))
-    print(copyLines(Shifted(source([72, 0])), sink))
-    print(Shifted(Shifted(source(bytes("abc")))).readAll())
-    print(source(bytes("x\ny")).readAllBytes())
-    print(copyLines(source(bytes("to standard output")), stdout))
+    report(() => copyLines(Shifted(source(bytes("HAL!"))), sink)?)
+    report(() => copyLines(Shifted(source([72, 0])), sink)?)
+    report(() => Shifted(Shifted(source(bytes("abc")))).readAll()?)
+    report(() => source(bytes("x\ny")).readAllBytes()?)
+    report(() => copyLines(source(bytes("to standard output")), stdout)?)
 }
 

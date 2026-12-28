@@ -3,17 +3,18 @@
 type Bad
 type P(x: Int, y: Int)
 def opAdd(a: P, b: P): P => P(a.x + b.x, a.y + b.y)
-def attempt<T, E>(work: () -> T ! E): T ! E => work()
-def opened<T, E>(path: String, work: (Int) -> T ! E): T ! E => work(1)
-def both<T, E, F>(a: () -> T ! E, b: (T) -> T ! F): T ! E | F => b(a()?)
-def either<T, E>(a: T ! E, b: T ! E): T ! E => if a is Ok(_) => a else b
+def attempt<T, E>(work: () -> T ! E): T ! E => work()?
+def opened<T, E>(path: String, work: (Int) -> T ! E): T ! E => work(1)?
+def both<T, E, F>(a: () -> T ! E, b: (T) -> T ! F): T ! E | F => b(a()?)?
+def either<T, E>(a: () -> T ! E, b: () -> T ! E): T ! E => if val v = a() => v else b()?
+def id<T>(x: T): T => x
 def plain(): Int => 5
 def fine(): Int ! Bad => 5
 
 def named(x: Int): String => "Int"
-def named(x: Int ! Bad): String => "Int ! Bad"
+def named(x: Float): String => "Float"
 def shape<T>(x: T): String => "T"
-def shape<T, E>(x: T ! E): String => "T ! E"
+def shape<T>(x: [T]): String => "[T]"
 def size(x: String): String => "String"
 def size(x: Int?): String => "Int?"
 
@@ -21,16 +22,26 @@ def main() {
     // A function that can't fail and a lambda that can't are passed alike.
     print(named(attempt(plain)))
     print(named(attempt(() => 5)))
-    print(named(attempt(() => fine())))
+    print(named(attempt(() => fine()?)!))
     print(shape(attempt(plain)))
-    print(shape(attempt(() => 5)))
+    print(shape(attempt(() => [5])))
     print(size(attempt(() => 5)))
     print(named(attempt(() => attempt(() => 5))))
     print(named(both(() => 5, n => n)))
-    print(named(either(attempt(() => 5), 3)))
+    print(named(either(() => attempt(() => 5), () => 3)))
 
     print(length(opened("a", f => [f, 2])))
     print(opened("a", f => [f, 2]).length())
     print(opened("a", f => f + 1).named())
     print(attempt(() => P(1, 2)) + P(1, 1))
+
+    // In a call within a call, an operator and a branch.
+    print(named(id(attempt(() => 5))))
+    print(named(attempt(() => 5) + 1)); print(named(1 + attempt(() => 5) * 2))
+    print(named(if 1 > 2 => attempt(() => 5) else 3))
+    print(named(attempt(() => attempt(() => 5) + 1)))
+    val r: String = named(attempt(() => 5)); print(r)
+    val o: Int? = attempt(() => 5); print(o)
+    print([attempt(() => 5)].length())
+    print(size(attempt(() => attempt(() => Some(5)))))
 }

@@ -9,7 +9,6 @@ type Celsius(degrees: Float)
 def opString(c: Celsius): String => "{c.degrees}C"
 def increment(x: Int): Int => x + 1
 def text<T>(value: T): String => String(value)
-def failing(fails: Bool): Int ! String => if fails => Error("bad") else Ok(1)
 
 def main(): Unit {
     val small: Int8 = -8
@@ -33,7 +32,6 @@ def main(): Unit {
     print(String(Celsius(21.5)) ~ "|" ~ text([Celsius(1.0)]))
     print(String(increment) ~ "|" ~ text(increment))
     print(String(["a": 1]) ~ "|" ~ text(["b": 2]))
-    print(String(failing(false)) ~ "|" ~ text(failing(true)))
     print(String(Ref(7)) ~ "|" ~ text(Ref("r")))
     val line: (Int) -> Unit = print
     val piece: (String) -> Unit = write

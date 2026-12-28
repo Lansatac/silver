@@ -39,6 +39,8 @@ def m(x: M): String => match x {
     f: Float => "Float {f}"
 }
 
+def half(): F ! E => 2.5
+
 def main(): Unit {
     print(h(300))
     print(h(-129))
@@ -79,7 +81,6 @@ def main(): Unit {
 
     // A float literal goes into a sum's float member inside an option or error union too.
     val f: F? = 1.5
-    val e: F ! E = 2.5
     print(f!)
-    print(e!)
+    print(half()!)
 }
