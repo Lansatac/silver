@@ -250,6 +250,8 @@ private final class TypeChecker
     /// The blocks whose statements have been typed, which is done once however often the block's
     /// value is tried, each by what its statements read from around them.
     private Around[Id!Expr] _statementsTyped;
+    /// The `open` of the block whose statements are being typed.
+    private Seen[]* _openRead;
     /// What was reported typing each block's statements as `_statementsTyped` has them.
     private Diagnostic[][Id!Expr] _statementProblems;
     /// The problems of the blocks whose statements were typed for what's being checked, which
@@ -594,6 +596,9 @@ private final class TypeChecker
         Type errors;
         /// Whether a `return` among them didn't fit what its lambda was being asked to return.
         bool refused;
+        /// The locals they read that a trial had left without a type, as an `if val` of a call
+        /// whose lambda it didn't look in does.
+        Seen[] open;
 
         bool holds(const Around now) const
         {
@@ -864,10 +869,14 @@ private final class TypeChecker
 
     /// Notes that `symbol` was read as `type`, for the check being remembered. Only a local in a
     /// lambda can be another type the next time: its parameters, and what's declared from them.
+    /// So can one a trial leaves without a type.
     private void noteRead(SymbolId symbol, Type type)
     {
-        if (_reading.length == 0 || _lambdaTypings.length == 0) return;
+        auto open = _types.mentionsError(type);
+        if (!open && (_reading.length == 0 || _lambdaTypings.length == 0)) return;
         if (!symbol.match!((const Id!Param _) => true, (const Id!VarDecl _) => true, _ => false)) return;
+        if (open && _openRead !is null) *_openRead ~= Seen(symbol, type);
+        if (_reading.length == 0) return;
         auto reading = _reading[$ - 1];
         noteErrors(reading);
         if (!reading.seen.canFind!(s => s.symbol == symbol)) reading.seen ~= Seen(symbol, type);
@@ -2806,8 +2815,9 @@ private final class TypeChecker
         }
         if (auto typed = block in _statementsTyped)
         {
-            if (typed.holds(around))
+            if (typed.holds(around) && typed.open.all!(s => _typing.symbolTypes.get(s.symbol, Type.init) == s.type))
             {
+                if (_openRead !is null) *_openRead ~= typed.open;
                 standStatements(_statementProblems.get(block, null));
                 if (typed.leaves && ctx.leaves !is null) *ctx.leaves = true;
                 return refuse(typed.refused);
@@ -2816,8 +2826,12 @@ private final class TypeChecker
         auto inside = ctx;
         inside.leaves = &around.leaves;
         inside.refused = &around.refused;
+        auto openAround = _openRead;
+        _openRead = &around.open;
         scope (exit)
         {
+            _openRead = openAround;
+            if (openAround !is null) *openAround ~= around.open;
             _statementsTyped[block] = around;
             if (around.leaves && ctx.leaves !is null) *ctx.leaves = true;
             refuse(around.refused);

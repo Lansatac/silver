@@ -1,0 +1,49 @@
+// A block whose statements read a name bound to what a lambda's body decides, where what's around
+// it is tried before the body has been looked at.
+def may(n: Int): Int? => n
+def ap<T>(f: () -> T): T => f()
+def ov(n: Int): Int => n + 1
+def ov(b: Bool): Int => 7
+
+def chosen() => if val a = ap(() => may(8)) => {
+    val b = ov(a > 4)
+    b
+} else 1
+
+def compared() => if val a = ap(() => may(8)) => {
+    val b = a > 4
+    b
+} else false
+
+def returned() => if val a = ap(() => may(8)) => {
+    if a > 3 { return a }
+    5
+} else 1
+
+def matched() => match ap(() => 8) {
+    a => {
+        val b = a + 1
+        val c = {
+            val d = b * 2
+            d + a
+        }
+        c + b
+    }
+}
+
+def condition() => {
+    mutable val a = may(5)
+    if (if val b = ap(() => may(5)) => {
+        _ = b + b + 0
+        9
+    } else 1) > 3 { a = 1 }
+    a
+}
+
+def main(): Unit {
+    print(chosen())
+    print(compared())
+    print(returned())
+    print(matched())
+    print(condition()!)
+}
