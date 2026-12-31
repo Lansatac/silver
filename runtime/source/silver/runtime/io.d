@@ -3,7 +3,7 @@ module silver.runtime.io;
 
 import core.exception : OutOfMemoryError;
 
-import silver.runtime.buffer : newString;
+import silver.runtime.buffer : newString, noString, roomFor;
 import silver.runtime.registers : SavedRegisters, silver_save_registers;
 import silver.runtime.outputerror : describeOutputError;
 import silver.runtime.panic : outOfMemory, panic;
@@ -36,9 +36,9 @@ void silver_write(const(char)* data, size_t length) { output(data[0 .. length], 
 void silver_print(const(char)* data, size_t length) { output(data[0 .. length], true); }
 
 /// `readLine` in `lang.io`: 0 and the line, 1 at the end of input, 2 for a line that isn't UTF-8 when `text`
-/// asks for it (the line is consumed), or 3 and the system's message. The String is copied into a buffer (see
-/// `silver.runtime.buffer`), since every String on the heap must be in one.
-int silver_readLine(bool text, const(char)** data, size_t* length)
+/// asks for it (the line is consumed), or 3 and the system's message. The String is copied into a buffer of its
+/// own (see `silver.runtime.buffer`).
+int silver_readLine(bool text, const(char)** data, size_t* length, void** header)
 {
     import silver.runtime.streams : LineStatus;
     import std.utf : UTFException, validate;
@@ -46,8 +46,7 @@ int silver_readLine(bool text, const(char)** data, size_t* length)
     enum read = 0, end = 1, notUtf8 = 2;
     SavedRegisters saved = void;
     silver_save_registers(&saved);
-    *data = null;
-    *length = 0;
+    noString(data, length, header);
     // A test has no input.
     if (testing) return end;
     standardOutput.settleIfTerminal();
@@ -57,7 +56,7 @@ int silver_readLine(bool text, const(char)** data, size_t* length)
     {
         case LineStatus.end: return end;
         case LineStatus.outOfMemory: outOfMemory();
-        case LineStatus.failed: return failed(failure, data, length);
+        case LineStatus.failed: return failed(failure, data, length, header);
         case LineStatus.line: break;
     }
     try
@@ -67,7 +66,7 @@ int silver_readLine(bool text, const(char)** data, size_t* length)
             try validate(cast(const(char)[]) line);
             catch (UTFException) return notUtf8;
         }
-        newString(cast(const(char)[]) line, data, length);
+        newString(cast(const(char)[]) line, data, length, header);
         return read;
     }
     catch (OutOfMemoryError)
@@ -82,23 +81,23 @@ int silver_readLine(bool text, const(char)** data, size_t* length)
 }
 
 /// `readCount` in `lang.io`: 0 and the bytes, or 3 and the system's message.
-int silver_readCount(long count, const(char)** data, size_t* length)
+int silver_readCount(long count, const(char)** data, size_t* length, void** header)
 {
     import silver.runtime.streams : readCount;
 
     SavedRegisters saved = void;
     silver_save_registers(&saved);
-    *data = null;
-    *length = 0;
+    noString(data, length, header);
     if (testing || count <= 0) return 0;
     standardOutput.settleIfTerminal();
     Failure failure;
-    auto bytes = readCount(standardInput, cast(size_t) count, (size_t size) => cast(ubyte[]) room(size), failure);
-    if (failure) return failed(failure, data, length);
+    auto bytes = readCount(standardInput, cast(size_t) count, (size_t size) => cast(ubyte[]) roomFor(size, header),
+        failure);
+    if (failure) return failed(failure, data, length, header);
     // Much less than was asked for doesn't keep the room made for it.
     if (bytes.length < count && bytes.length < 1024)
     {
-        newString(cast(const(char)[]) bytes, data, length);
+        newString(cast(const(char)[]) bytes, data, length, header);
         return 0;
     }
     *data = cast(const(char)*) bytes.ptr;
@@ -108,12 +107,12 @@ int silver_readCount(long count, const(char)** data, size_t* length)
 
 /// `writeStandard` in `lang.io`: 0, or 3 and the system's message. Standard output goes first when it's standard
 /// error that's written, so what the two hold comes out in the order it was written.
-int silver_writeStandard(bool error, const(ubyte)* data, size_t dataLength, const(char)** message, size_t* messageLength)
+int silver_writeStandard(bool error, const(ubyte)* data, size_t dataLength, const(char)** message, size_t* messageLength,
+    void** messageHeader)
 {
     SavedRegisters saved = void;
     silver_save_registers(&saved);
-    *message = null;
-    *messageLength = 0;
+    noString(message, messageLength, messageHeader);
     auto text = cast(const(char)[]) data[0 .. dataLength];
     Failure failure;
     if (error)
@@ -123,36 +122,32 @@ int silver_writeStandard(bool error, const(ubyte)* data, size_t dataLength, cons
     }
     else if (testing) testedOutput(text, false);
     else failure = standardOutput.write(text);
-    return failure ? failed(failure, message, messageLength) : 0;
+    return failure ? failed(failure, message, messageLength, messageHeader) : 0;
 }
 
 /// `flushStandard` in `lang.io`: 0, or 3 and the system's message.
-int silver_flushStandard(bool error, const(char)** message, size_t* messageLength)
+int silver_flushStandard(bool error, const(char)** message, size_t* messageLength, void** messageHeader)
 {
     SavedRegisters saved = void;
     silver_save_registers(&saved);
-    *message = null;
-    *messageLength = 0;
+    noString(message, messageLength, messageHeader);
     auto failure = error ? standardError.flush() : standardOutput.flush();
-    return failure ? failed(failure, message, messageLength) : 0;
+    return failure ? failed(failure, message, messageLength, messageHeader) : 0;
 }
 
 /// `readWhole` in `lang.file`: a `FileStatus`, with the file or the system's message through the
 /// out slots.
-int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char)** data, size_t* length)
+int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char)** data, size_t* length, void** header)
 {
     import silver.runtime.files : FileStatus, readWhole;
 
     SavedRegisters saved = void;
     silver_save_registers(&saved);
-    *data = null;
-    *length = 0;
+    noString(data, length, header);
     try
     {
         // Read straight into a buffer of Silver's, so the file is held once.
-        auto outcome = readWhole(path[0 .. pathLength], text, (size_t size) {
-            return room(size);
-        });
+        auto outcome = readWhole(path[0 .. pathLength], text, (size_t size) => roomFor(size, header));
         if (outcome.status == FileStatus.done)
         {
             *data = outcome.text.ptr;
@@ -160,7 +155,7 @@ int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char
         }
         else
         {
-            newString(outcome.text, data, length);
+            newString(outcome.text, data, length, header);
         }
         return outcome.status;
     }
@@ -174,18 +169,17 @@ int silver_readWhole(const(char)* path, size_t pathLength, bool text, const(char
 /// `writeWhole` in `lang.file`: a `FileStatus`, with the system's message through the out slots
 /// when it failed.
 int silver_writeWhole(const(char)* path, size_t pathLength, const(ubyte)* data, size_t dataLength, bool append,
-    const(char)** message, size_t* messageLength)
+    const(char)** message, size_t* messageLength, void** messageHeader)
 {
     import silver.runtime.files : FileStatus, writeWhole;
 
     SavedRegisters saved = void;
     silver_save_registers(&saved);
-    *message = null;
-    *messageLength = 0;
+    noString(message, messageLength, messageHeader);
     try
     {
         auto outcome = writeWhole(path[0 .. pathLength], data[0 .. dataLength], append);
-        newString(outcome.text, message, messageLength);
+        newString(outcome.text, message, messageLength, messageHeader);
         return outcome.status;
     }
     catch (OutOfMemoryError)
@@ -213,23 +207,12 @@ bool silver_exists(const(char)* path, size_t length)
 // `write` called on Linux.
 extern (D):
 
-/// `size` bytes of a new buffer of Silver's, for the caller to fill.
-private char[] room(size_t size)
-{
-    import silver.runtime.buffer : silver_string_append;
-
-    const(char)* made;
-    size_t length;
-    silver_string_append(null, 0, null, size, false, &made, &length);
-    return (cast(char*) made)[0 .. length];
-}
-
 /// A failure as the status and message `lang.io`'s intrinsics give one.
-private int failed(Failure failure, const(char)** message, size_t* length)
+private int failed(Failure failure, const(char)** message, size_t* length, void** header)
 {
     enum failed = 3;
     auto described = describeOutputError(failure.error, failure.system);
-    newString(described.message, message, length);
+    newString(described.message, message, length, header);
     return failed;
 }
 

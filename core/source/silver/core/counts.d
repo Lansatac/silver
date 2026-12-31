@@ -1,15 +1,19 @@
-/// Puts the counting of array buffers into a lowered program, as `Dup` and `Drop` nodes both
-/// backends run, so an element assignment can tell whether anything but its local holds the buffer.
+/// Puts the counting of the buffers behind Strings and arrays into a lowered program, as `Dup` and
+/// `Drop` nodes both backends run, so an element assignment can tell whether anything but its local
+/// holds the buffer.
 ///
 /// A buffer's count is never less than the number of places holding a pointer into it: a local, an
 /// element of a buffer, or a field of something on the heap. A count that is too high costs a copy
 /// and one that is too low lets a write be seen through another value, so every `Dup` here is
 /// needed and every `Drop` could be left out.
 ///
-/// - A value is *owned* when its arrays' counts include it (a call's result, a new array, a `Dup`)
+/// - A value is *owned* when its buffers' counts include it (a call's result, a new array, a `Dup`)
 ///   and *borrowed* when it only reads a place that keeps holding them (a local, a field or element
-///   of one, a payload). It is *permanent* when its buffer is one a String can see (`bytes`'s
-///   result and slices of it): such a buffer is never written in place, so nothing counts it.
+///   of one, a payload). It is *uncounted* when it's in no buffer, as a String literal is: a `Dup`
+///   or `Drop` of one does nothing, so none is put in.
+/// - A String and the `[UInt8]` that `bytes` or `uncheckedString` makes of it, or it of, are one
+///   slice of one buffer, so the one is held as the other is, and its bytes are written in place
+///   only once nothing else holds either.
 /// - A param or capture is borrowed from the caller or the closure and never dropped. A `Let` owns
 ///   its value and is dropped where its scope ends and before a `Break`, `Continue` or `Return`
 ///   that leaves it, unless it only names part of a local that can't change (below).
@@ -28,9 +32,9 @@ import silver.ast : Span;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
 import silver.core.walk : isPathOf, rootOf, walk, writesAny;
-import silver.sema : FunctionData, Type;
+import silver.sema : FunctionData, Intrinsic, Type;
 
-/// Adds to `program` the `Dup`s and `Drop`s that keep its array buffers' counts. It makes new
+/// Adds to `program` the `Dup`s and `Drop`s that keep its buffers' counts. It makes new
 /// locals, so it runs before they're numbered.
 void insertCounts(ref Program program)
 {
@@ -52,8 +56,8 @@ private enum Held
     flat,
     borrowed,
     owned,
-    /// In a buffer that's shared for good, whose count nothing changes.
-    permanent,
+    /// In no buffer, so its count is one nothing changes.
+    uncounted,
 }
 
 private struct Value
@@ -107,8 +111,8 @@ private struct Counting
     Program* program;
     ValueLayout layout;
     Scope[] scopes;
-    /// The locals that aren't mutable and name a permanent value.
-    bool[const(Local)] permanent;
+    /// The locals that aren't mutable and name an uncounted value.
+    bool[const(Local)] uncounted;
     /// The locals a `Move` took out of the ones dropped, which a list of drops made before the
     /// `Move` was reached still names.
     bool[const(Local)] taken;
@@ -130,7 +134,7 @@ private struct Counting
 
     private bool holds(Type type)
     {
-        return type != program.types.never && layout.holdsArrays(type);
+        return type != program.types.never && layout.holdsCounted(type);
     }
 
     private Held heldAs(Type type, Held held)
@@ -316,14 +320,14 @@ private struct Counting
         );
     }
 
-    /// The mutable locals holding arrays that `e` names, which is every local a borrowed value of
+    /// The mutable locals holding counted buffers that `e` names, which is every local a borrowed value of
     /// it could have been read from and that can be written.
     private const(Local)[] writable(const Expr e)
     {
         const(Local)[] found;
         walk(e, (const Expr inner) {
             auto local = localOf(inner);
-            if (local !is null && local.mutable && layout.holdsArrays(local.type) && !found.canFind!(l => l is local))
+            if (local !is null && local.mutable && layout.holdsCounted(local.type) && !found.canFind!(l => l is local))
             {
                 found ~= local;
             }
@@ -390,7 +394,7 @@ private struct Counting
         if (leave.tail && isCall(e)) return Value(plain(e, true).expr, held);
 
         auto value = plain(e);
-        if (value.held == Held.permanent) held = Held.permanent;
+        if (value.held == Held.uncounted) held = Held.uncounted;
         // What `e` took out of a local with a `Move` is no longer the local's to drop.
         auto drops = stillOwed(leave.drops);
         // A local dropped as soon as its value has been read hands the value on instead.
@@ -522,7 +526,7 @@ private struct Counting
                 held = Held.owned;
             }
             else held = arms.any!(arm => arrives(*arm) && arm.held == Held.borrowed) ? Held.borrowed
-                : arms.any!(arm => arrives(*arm)) ? Held.permanent : Held.flat;
+                : arms.any!(arm => arrives(*arm)) ? Held.uncounted : Held.flat;
         }
         // Inside a condition, the true branch can be a `binding` block, whose locals this `If` passes on.
         return Value(Expr(e.type, e.span, ExprKind(If(boxed(condition.expr), boxed(whenTrue.expr), boxed(whenFalse.expr)))),
@@ -638,7 +642,7 @@ private struct Counting
                     break;
                 case Mode.consume:
                     auto value = plain(arg);
-                    values[i] = Value(own(value), value.held == Held.permanent ? Held.permanent : Held.flat);
+                    values[i] = Value(own(value), value.held == Held.uncounted ? Held.uncounted : Held.flat);
                     break;
             }
         }
@@ -712,8 +716,8 @@ private struct Counting
             (ref BoolLit _) => Value(e, Held.flat),
             (ref IntLit _) => Value(e, Held.flat),
             (ref FloatLit _) => Value(e, Held.flat),
-            (ref StringLit _) => Value(e, Held.flat),
-            (ref LocalRef use) => Value(e, use.local in permanent ? Held.permanent : Held.borrowed),
+            (ref StringLit _) => Value(e, Held.uncounted),
+            (ref LocalRef use) => Value(e, use.local in uncounted ? Held.uncounted : Held.borrowed),
             (ref Call call) {
                 auto target = call.target;
                 auto modes = program.functions[target].params.map!(p => p.mutable ? Mode.place : Mode.borrow).array;
@@ -732,22 +736,10 @@ private struct Counting
                 return reading(e, call.args, args => node(ForeignCall(native, args)));
             },
             (ref IntrinsicCall call) {
-                import silver.sema : Intrinsic;
-
                 auto intrinsic = call.intrinsic;
-                // A String's buffer is shared for good, and so is one a String is made to see.
-                if (intrinsic == Intrinsic.bytes)
-                {
-                    return Value(node(IntrinsicCall(intrinsic, [plain(call.args[0]).expr])), Held.permanent);
-                }
-                if (intrinsic == Intrinsic.uncheckedString)
-                {
-                    auto viewed = plain(call.args[0]);
-                    auto arg = viewed.held == Held.permanent || !holds(viewed.expr.type) ? viewed.expr
-                        : Expr(viewed.expr.type, viewed.expr.span, ExprKind(Share(boxed(viewed.expr))));
-                    return flat(IntrinsicCall(intrinsic, [arg]));
-                }
-                return reading(e, call.args, args => node(IntrinsicCall(intrinsic, args)));
+                Expr make(Expr[] args) => node(IntrinsicCall(intrinsic, args));
+                if (isView(call)) return together(e, call.args, [Mode.pass], &make, false, values => values[0].held);
+                return reading(e, call.args, &make);
             },
             (ref Prim prim) {
                 auto op = prim.op;
@@ -784,7 +776,9 @@ private struct Counting
             (ref Update update) => updating(e, update),
             (ref Inject inject) {
                 if (inject.payload is null) return Value(e, Held.flat);
-                return Value(node(Inject(inject.member, boxed(own(plain(*inject.payload))))), Held.owned);
+                auto payload = plain(*inject.payload);
+                return Value(node(Inject(inject.member, boxed(own(payload)))),
+                    payload.held == Held.uncounted ? Held.uncounted : Held.owned);
             },
             (ref IsMember test) {
                 auto member = test.member;
@@ -841,9 +835,11 @@ private struct Counting
             },
             (ref Capture capture) => Value(node(Capture(boxed(plain(*capture.closure).expr), capture.target, capture.index)),
                 Held.borrowed),
-            (ref TestFailure failure) => flat(TestFailure(boxed(plain(*failure.message).expr), failure.ends)),
+            (ref TestFailure failure) {
+                auto ends = failure.ends;
+                return reading(e, [*failure.message], args => node(TestFailure(boxed(args[0]), ends)));
+            },
             (ref Dup dup) => Value(node(Dup(boxed(plain(*dup.value).expr))), Held.owned),
-            (ref Share share) => Value(node(Share(boxed(plain(*share.value).expr))), Held.permanent),
             (ref Move move) {
                 auto local = localOf(*move.place);
                 if (local is null || local in assigned)
@@ -863,7 +859,7 @@ private struct Counting
         return value;
     }
 
-    /// A record is borrowed while every array it holds by value is, so that building one only to
+    /// A record is borrowed while every buffer it holds by value is, so that building one only to
     /// take it apart costs nothing. What goes in a box is stored, and so owned.
     private Value construction(Expr e, ref Construct construct)
     {
@@ -883,7 +879,7 @@ private struct Counting
             held = Held.owned;
         }
         else if (values.any!(v => v.held == Held.borrowed)) held = Held.borrowed;
-        else if (values.any!(v => v.held == Held.permanent)) held = Held.permanent;
+        else if (values.any!(v => v.held == Held.uncounted)) held = Held.uncounted;
         return Value(Expr(e.type, e.span, ExprKind(Construct(values.map!(v => v.expr).array))), held);
     }
 
@@ -900,7 +896,7 @@ private struct Counting
             held = Held.owned;
         }
         else if (values.any!(v => v.held == Held.borrowed)) held = Held.borrowed;
-        else if (values.any!(v => v.held == Held.permanent)) held = Held.permanent;
+        else if (values.any!(v => v.held == Held.uncounted)) held = Held.uncounted;
         return Value(Expr(e.type, e.span, ExprKind(Update(boxed(values[0].expr), update.index, boxed(values[1].expr)))), held);
     }
 
@@ -919,9 +915,9 @@ private struct Counting
                     partNamed[let.local] = let.value;
                     return [Stmt(s.span, StmtKind(Let(let.local, value.expr)))];
                 }
-                if (!let.local.mutable && value.held == Held.permanent)
+                if (!let.local.mutable && value.held == Held.uncounted)
                 {
-                    permanent[let.local] = true;
+                    uncounted[let.local] = true;
                     return [Stmt(s.span, StmtKind(Let(let.local, value.expr)))];
                 }
                 auto owned = Stmt(s.span, StmtKind(Let(let.local, own(value))));
@@ -943,6 +939,12 @@ private struct Counting
         );
     }
 
+    /// Whether `call` gives the slice it's given as another type, a String's as a `[UInt8]` or back.
+    private static bool isView(const IntrinsicCall call)
+    {
+        return call.intrinsic == Intrinsic.bytes || call.intrinsic == Intrinsic.uncheckedString;
+    }
+
     /// Whether `e` reads a local that isn't mutable, or a field, payload, element or slice of one.
     private static bool isPartOfConstant(const Expr e)
     {
@@ -952,6 +954,7 @@ private struct Counting
             (const Payload payload) => isPartOfConstant(*payload.subject),
             (const Index index) => isPartOfConstant(*index.array),
             (const Slice slice) => isPartOfConstant(*slice.array),
+            (const IntrinsicCall call) => isView(call) && isPartOfConstant(call.args[0]),
             (_) => false,
         );
     }

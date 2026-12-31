@@ -4,7 +4,7 @@ module silver.runtime.process;
 import core.exception : OutOfMemoryError;
 import core.stdc.stdlib : exit;
 
-import silver.runtime.buffer : newString;
+import silver.runtime.buffer : newString, noString;
 import silver.runtime.io : flushOutput;
 import silver.runtime.environment : environmentValue;
 import silver.runtime.registers : SavedRegisters, silver_save_registers;
@@ -24,17 +24,16 @@ noreturn silver_exit(ubyte status, const(char)* location, size_t locationLength)
 
 /// `readEnvironment` in `lang.process`: 0 and the value through the out slots, or 1 when the variable
 /// is none (not set, or not UTF-8).
-int silver_readEnvironment(const(char)* name, size_t nameLength, const(char)** data, size_t* length)
+int silver_readEnvironment(const(char)* name, size_t nameLength, const(char)** data, size_t* length, void** header)
 {
     SavedRegisters saved = void;
     silver_save_registers(&saved);
-    *data = null;
-    *length = 0;
+    noString(data, length, header);
     try
     {
         auto value = environmentValue(name[0 .. nameLength]);
         if (value is null) return 1;
-        newString(value, data, length);
+        newString(value, data, length, header);
         return 0;
     }
     catch (OutOfMemoryError)

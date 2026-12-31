@@ -5,10 +5,10 @@
 /// The collector is druntime's, and what it can't see of generated code's registers is saved first,
 /// by `silver.runtime.registers`.
 ///
-/// Its own entry points (`GC.qalloc`, `GC.query`) take a lock on every call, which a Silver program
-/// doesn't need: only one thread uses the collector while it runs (see "One thread, no collector
-/// lock" in `notes/runtime.md`). So allocation and the block lookup go to the collector's
-/// implementation directly, without the lock.
+/// Its own entry point (`GC.qalloc`) takes a lock on every call, which a Silver program doesn't
+/// need: only one thread uses the collector while it runs (see "One thread, no collector lock" in
+/// `notes/runtime.md`). So allocation goes to the collector's implementation directly, without the
+/// lock.
 module silver.runtime.memory;
 
 import core.exception : OutOfMemoryError;
@@ -25,9 +25,9 @@ alias BlkInfo = core.memory.GC.BlkInfo;
 
 // This calls druntime's internals, and leaves out the lock because of how they behave in this version,
 // so a new one needs the argument in "One thread, no collector lock" in `notes/runtime.md` checked again.
-static assert(__VERSION__ == 2113, "druntime changed: re-read ConservativeGC.qalloc, mallocNoSync, "
-    ~ "addrOfNoSync and Gcx.fullcollect against collectable and blockOf, Gcx.updateCollectThresholds "
-    ~ "against pace, and the argument in notes/runtime.md, before raising this");
+static assert(__VERSION__ == 2113, "druntime changed: re-read ConservativeGC.qalloc, mallocNoSync "
+    ~ "and Gcx.fullcollect against collectable, Gcx.updateCollectThresholds against pace, "
+    ~ "and the argument in notes/runtime.md, before raising this");
 
 /// druntime's collector itself, which its entry points call with the lock held.
 private __gshared Gcx* heap;
@@ -93,12 +93,6 @@ BlkInfo collectable(size_t size, uint attributes) nothrow
         allocating = false;
         outOfMemory();
     }
-}
-
-/// The start of the collector's block that `p` points into, or null if it isn't in one.
-void* blockOf(const(void)* p) nothrow @nogc
-{
-    return heap.findBase(cast(void*) p);
 }
 
 /// `size` bytes for an object of fixed size, which no pointer walks along: see `buffer` for what

@@ -1,6 +1,6 @@
-// A String isn't counted, so the bytes one shares with a `[UInt8]` are never written in place: the
-// first assignment to the array copies, and the String keeps its text. Each line ends with how
-// many assignments have copied.
+// The bytes a String shares with a `[UInt8]` aren't written in place while anything holds the
+// String: the first assignment to the array copies, and the String keeps its text. Each line ends
+// with how many assignments have copied.
 import lang.internal
 import lang.string
 
@@ -22,7 +22,7 @@ def main(): Unit {
     seen[1] = 66
     print("{built} {seen} {also} {elementCopies() - start}")
 
-    // Bytes that become a String are that String's from then on.
+    // Bytes that become a String are shared with it.
     mutable val data: [UInt8] = [104, 105]
     data[0] = 72
     print("{data} {elementCopies() - start}")

@@ -186,10 +186,6 @@ private struct Printer
                 output ~= "move";
                 arguments([*move.place]);
             },
-            (const Share share) {
-                output ~= "share";
-                arguments([*share.value]);
-            },
             (const If if_) {
                 output ~= "if (";
                 expr(*if_.condition);

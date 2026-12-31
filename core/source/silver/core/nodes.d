@@ -127,7 +127,7 @@ struct Expr
 
 alias ExprKind = SumType!(UnitLit, BoolLit, IntLit, FloatLit, StringLit, LocalRef, Call, CallClosure, MakeClosure,
     ForeignCall, IntrinsicCall, Prim, Convert, If, Block, Loop, Break, Continue, Return, Construct, Field, Update,
-    Inject, IsMember, Payload, ArrayLit, Index, Slice, Length, Cell, Capture, TestFailure, Dup, Move, Share);
+    Inject, IsMember, Payload, ArrayLit, Index, Slice, Length, Cell, Capture, TestFailure, Dup, Move);
 
 /// `()`.
 struct UnitLit
@@ -413,8 +413,8 @@ struct TestFailure
     bool ends;
 }
 
-/// `value`, with the count of every array buffer its type holds by value raised by one
-/// (`ValueLayout.holdsArrays`): the copy this makes of it is another holder of each. Lowering makes
+/// `value`, with the count of every buffer its type holds by value, a String's or an array's, raised by one
+/// (`ValueLayout.holdsCounted`): the copy this makes of it is another holder of each. Lowering makes
 /// none; `insertCounts` puts them in.
 struct Dup
 {
@@ -425,19 +425,11 @@ struct Dup
 /// has to be written again before it's next read, or never read again. `place` is a `LocalRef`, a
 /// `Field` or the `Payload` of a place, or an `Index` of a `LocalRef`. An element can only be taken out of a buffer
 /// nothing else holds: when the array's buffer has another holder, the element stays and its
-/// arrays' counts are raised instead, as a `Dup` of it would. Lowering makes these, where it knows
+/// counts are raised instead, as a `Dup` of it would. Lowering makes these, where it knows
 /// the write back follows with nothing run in between.
 struct Move
 {
     Expr* place;
-}
-
-/// `value`, a `[UInt8]`, whose buffer is from now on one a String can see: it's never written in
-/// place again, and its count means nothing. A String isn't counted, so nothing could say when it
-/// had gone. `insertCounts` puts one around what `uncheckedString` is given.
-struct Share
-{
-    Expr* value;
 }
 
 struct Block
@@ -493,7 +485,7 @@ struct Eval
     Expr expr;
 }
 
-/// Lowers by one the count of every array buffer `value`'s type holds by value: what held it no
+/// Lowers by one the count of every buffer `value`'s type holds by value: what held it no
 /// longer does. `value` reads a place.
 struct Drop
 {

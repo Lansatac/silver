@@ -10,22 +10,25 @@
 /// element is still inside it: optimized code can walk an array holding nothing else, and the
 /// collector takes a pointer to a block's very end for the block after it.
 ///
-/// Every value's pointer is null, into a private global, or into a buffer. That's what lets
-/// `headerOf` trust whatever GC block a pointer is in, so memory from anywhere else (`to!string`,
-/// `readln`) has to be copied in first. `newString` does that.
+/// A String or array value carries its buffer's header, so memory from anywhere else (`to!string`,
+/// `readln`) has to be copied into a buffer first, which `newString` does. A value in no buffer of
+/// its own (an empty one, a literal's text, an array of elements made of nothing) has a header that
+/// is no buffer's, with no room and a count of zero.
 ///
-/// A buffer also counts the places that hold a pointer into it, for an array: a local, an element
-/// of another buffer, a field of something on the heap. An array value carries its buffer's
-/// header, and generated code raises and lowers the count itself, with no test, and writes an
-/// element in place only when the count is one. The count is never less than the number of
-/// holders, and may be more, which only costs a copy. Nothing is freed by it: the collector does
-/// that. A String isn't counted and carries no header, so a buffer a String and a `[UInt8]` share
-/// has `permanent` added to its count, which nothing brings back down to one.
+/// The count is of the places that hold a pointer into the buffer: a local, an element of another
+/// buffer, a field of something on the heap. Generated code raises and lowers it itself, and writes
+/// an element in place only when it's one. A String and a `[UInt8]` made from one another hold the
+/// same buffer, each counted. The count is never less than the number of holders, and may be more,
+/// which only costs a copy. Nothing is freed by it: the collector does that.
+///
+/// A count above zero is that number. Whatever raises or lowers one tests it first, and leaves any
+/// other as it is: zero is for a header that nothing counts, which can be in read-only memory, and
+/// less is kept for a buffer that threads share, which nothing makes yet.
 module silver.runtime.buffer;
 
 import core.stdc.string : memcpy;
 
-import silver.runtime.memory : BlkAttr, blockOf, collectable;
+import silver.runtime.memory : BlkAttr, collectable;
 
 private struct Header
 {
@@ -33,15 +36,13 @@ private struct Header
     size_t used;
     /// Bytes of elements the block has room for.
     size_t capacity;
-    /// How many places hold a pointer into the buffer, which generated code keeps (`count` is 16
-    /// bytes in, as it knows). A negative count is kept for a buffer that threads share, which
-    /// nothing makes yet.
+    /// How many places hold a pointer into the buffer, when it's above zero. `count` is 16 bytes in,
+    /// as generated code knows.
     long count;
 }
 
-/// Added to the count of a buffer that is never written in place again, as generated code adds it
-/// to one a String is made to see. A String's own buffer starts with it.
-private enum long permanent = 1L << 61;
+/// The header of what's in no buffer. Generated code has one of its own.
+private immutable Header noBuffer;
 
 // Elements are at most 8-aligned, and the block 16-aligned.
 static assert(Header.sizeof == 24 && Header.count.offsetof == 16);
@@ -52,37 +53,19 @@ private __gshared long elementCopies;
 /// The bytes at a block's end that no element uses.
 private enum slack = 1;
 
-/// The last block looked up or allocated, since an append in a loop keeps asking about the same
-/// one and the collector's lookup costs several times this check. Thread-local, and as a GC root
-/// it keeps the block alive, so its memory can't be reused for a block with other bounds while
-/// it's cached.
-private Header* lastBlock;
-
 private char* elementsOf(Header* header) nothrow @nogc
 {
     return cast(char*)(header + 1);
 }
 
-/// The header of the buffer `data` points into, or null if it isn't on the heap.
-private Header* headerOf(const(void)* data) nothrow
+/// One of the places that hold the buffer at `header` no longer does.
+private void letGo(Header* header) nothrow @nogc
 {
-    auto cached = lastBlock;
-    if (cached !is null && data >= elementsOf(cached) && data < elementsOf(cached) + cached.capacity)
-    {
-        return cached;
-    }
-    auto block = blockOf(data);
-    if (block is null) return null;
-    lastBlock = cast(Header*) block;
-    return lastBlock;
+    if (header.count > 0) header.count--;
 }
 
-/// `silver_array_append`'s flags.
-enum uint growing = 1;
-enum uint counted = 2;
-
-/// A new buffer holding `used` bytes of elements with room for `room`, with `count` as its count.
-private Header* newBuffer(size_t used, size_t room, size_t elementSize, long count) nothrow
+/// A new buffer holding `used` bytes of elements with room for `room`, held once.
+private Header* newBuffer(size_t used, size_t room, size_t elementSize) nothrow
 {
     // A block of single bytes can't hold a pointer, so the GC needn't look through a String's text.
     auto attributes = elementSize == 1 ? BlkAttr.NO_SCAN : BlkAttr.NONE;
@@ -90,55 +73,19 @@ private Header* newBuffer(size_t used, size_t room, size_t elementSize, long cou
     auto made = cast(Header*) block.base;
     made.used = used;
     made.capacity = block.size - Header.sizeof - slack;
-    made.count = count;
-    lastBlock = made;
+    made.count = 1;
     return made;
 }
 
 extern (C) nothrow:
 
-/// The String `(data, length)` followed by `sourceLength` bytes from `source`, in place if `data`
-/// ends at its buffer's frontier with room, and otherwise in a new buffer whose frontier the
-/// result owns. A null `source` leaves the new bytes for the caller to write. `grow` leaves slack
-/// for further appends. A String carries no header, so its buffer is found from `data`, and it
-/// isn't counted: a new buffer's count says it's never written in place.
-void silver_string_append(const(char)* data, size_t length, const(char)* source, size_t sourceLength, bool grow,
-    const(char)** resultData, size_t* resultLength)
-{
-    if (sourceLength == 0)
-    {
-        *resultData = data;
-        *resultLength = length;
-        return;
-    }
-    *resultLength = length + sourceLength;
-
-    // A value without elements starts a buffer of its own, wherever its pointer is.
-    if (length > 0)
-    {
-        auto old = headerOf(data);
-        if (old !is null && data + length == elementsOf(old) + old.used && old.capacity - old.used >= sourceLength)
-        {
-            if (source !is null) memcpy(elementsOf(old) + old.used, source, sourceLength);
-            old.used += sourceLength;
-            *resultData = data;
-            return;
-        }
-    }
-
-    auto total = length + sourceLength;
-    auto elements = elementsOf(newBuffer(total, grow ? total * 2 : total, 1, permanent));
-    if (length > 0) memcpy(elements, data, length);
-    if (source !is null) memcpy(elements + length, source, sourceLength);
-    *resultData = elements;
-}
-
-/// The array `(data, length)`, whose buffer's header is `header`, followed by `sourceLength`
-/// elements from `source`, in place or in a new buffer as `silver_string_append` has it, with the
-/// result's header going to `resultHeader`. Lengths count elements of `elementSize` bytes, which
-/// isn't 0: arrays with nothing to store have no buffer. `flags` has `growing` to leave slack for
-/// further appends, and `counted` for a buffer generated code counts. `header` is null for making
-/// a new array, and a header that is no buffer's has no room, so nothing is appended to it in place.
+/// The String or array `(data, length)`, whose buffer's header is `header`, followed by
+/// `sourceLength` elements from `source`: in place if it ends at its buffer's frontier with room,
+/// and otherwise in a new buffer whose frontier the result owns. A null `source` leaves the new
+/// elements for the caller to write. The result's header goes to `resultHeader`. Lengths count
+/// elements of `elementSize` bytes, which isn't 0: arrays with nothing to store have no buffer.
+/// `growing` leaves slack for further appends. A header that is no buffer's has no room, so nothing
+/// is appended to it in place, and one is given for making something new.
 ///
 /// The result takes over what held `data`: in place the count stays as it is, and a new buffer
 /// starts at one while the old one loses a holder. True when the elements of `data` were copied
@@ -146,7 +93,7 @@ void silver_string_append(const(char)* data, size_t length, const(char)* source,
 /// counts, since only it knows what an element is made of. When the old buffer had no other holder
 /// the elements have only moved.
 bool silver_array_append(const(void)* data, size_t length, void* header, const(void)* source, size_t sourceLength,
-    size_t elementSize, uint flags, const(void)** resultData, size_t* resultLength, void** resultHeader)
+    size_t elementSize, bool growing, const(void)** resultData, size_t* resultLength, void** resultHeader)
 {
     auto old = cast(Header*) header;
     if (sourceLength == 0)
@@ -174,11 +121,11 @@ bool silver_array_append(const(void)* data, size_t length, void* header, const(v
             return false;
         }
         copied = old.count != 1;
-        old.count--;
+        letGo(old);
     }
 
     auto total = existing + added;
-    auto made = newBuffer(total, flags & growing ? total * 2 : total, elementSize, flags & counted ? 1 : permanent);
+    auto made = newBuffer(total, growing ? total * 2 : total, elementSize);
     auto elements = elementsOf(made);
     if (existing > 0) memcpy(elements, data, existing);
     if (source !is null) memcpy(elements + existing, source, added);
@@ -194,9 +141,9 @@ bool silver_array_append(const(void)* data, size_t length, void* header, const(v
 void* silver_array_copy(const(void)* data, size_t length, size_t elementSize, void* header, void** resultHeader)
 {
     auto bytes = length * elementSize;
-    auto made = newBuffer(bytes, bytes, elementSize, 1);
+    auto made = newBuffer(bytes, bytes, elementSize);
     memcpy(elementsOf(made), data, bytes);
-    (cast(Header*) header).count--;
+    letGo(cast(Header*) header);
     elementCopies++;
     *resultHeader = made;
     return elementsOf(made);
@@ -210,8 +157,33 @@ long silver_element_copies()
 
 extern (D):
 
-/// `text` as a String in a buffer of its own.
-void newString(const(char)[] text, const(char)** data, size_t* length) nothrow
+/// `text` as a String in a buffer of its own, held once.
+void newString(const(char)[] text, const(char)** data, size_t* length, void** header) nothrow
 {
-    silver_string_append(null, 0, text.ptr, text.length, false, data, length);
+    silver_array_append(null, 0, cast(void*) &noBuffer, text.ptr, text.length, 1, false, cast(const(void)**) data, length,
+        header);
+}
+
+/// The empty String, which has no buffer.
+void noString(const(char)** data, size_t* length, void** header) nothrow @nogc
+{
+    *data = null;
+    *length = 0;
+    *header = cast(void*) &noBuffer;
+}
+
+/// A new buffer of `size` bytes, held once, for the caller to fill.
+char[] roomFor(size_t size, void** header) nothrow
+{
+    const(void)* data;
+    size_t length;
+    silver_array_append(null, 0, cast(void*) &noBuffer, null, size, 1, false, &data, &length, header);
+    return (cast(char*) data)[0 .. length];
+}
+
+/// Another place holds the buffer at `header`.
+void hold(void* header) nothrow @nogc
+{
+    auto held = cast(Header*) header;
+    if (held.count > 0) held.count++;
 }

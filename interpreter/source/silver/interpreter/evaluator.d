@@ -16,7 +16,7 @@ import silver.interpreter.stack : runOnLargeStack, stackNearlyFull, stackOverflo
 import silver.interpreter.foreign : addressText, callC, findNative, flushNativeOutput, fromCString, openNativeOutput, toCString;
 import silver.interpreter.values;
 import silver.runtime.environment : environmentValue;
-import silver.runtime.files : pathExists, readWhole, writeWhole;
+import silver.runtime.files : FileStatus, pathExists, readWhole, writeWhole;
 import silver.runtime.outputerror : describeOutputError;
 import silver.runtime.streams : carryBytes, Failure, InputStream, LineStatus, OutputStream;
 import silver.runtime.floattext : float32Text, floatText;
@@ -347,10 +347,6 @@ final class Evaluator
             case tagOf!(K, IntrinsicCall): return evaluate(e, e.kind.member!IntrinsicCall, frame);
             case tagOf!(K, Dup): return evaluate(e, e.kind.member!Dup, frame);
             case tagOf!(K, Move): return evaluate(e, e.kind.member!Move, frame);
-            case tagOf!(K, Share):
-                auto shared_ = evaluate(*e.kind.member!Share.value, frame);
-                if (shared_.has!BytesValue && shared_.as!BytesValue.buffer !is null) shared_.as!BytesValue.buffer.count |= permanentCount;
-                return shared_;
             default: assert(0, "an Expr is one of these");
         }
     }
@@ -389,7 +385,7 @@ final class Evaluator
     {
         auto message = evaluate(*failure.message, frame);
         if (message.has!Jump) return message;
-        return fail(message.as!string, failure.ends);
+        return fail(byteString(message).idup, failure.ends);
     }
 
     pragma(inline, false)
@@ -581,15 +577,16 @@ final class Evaluator
         return Value(cast(long) array.as!ArrayValue.length);
     }
 
-    // Counts. An array's buffer counts the places holding it, as the runtime's does, and `Dup`,
-    // `Drop` and `Move` are run as compiled code runs them, so both copy at the same assignments.
+    // Counts. The buffer of a String or an array counts the places holding it, as the runtime's does,
+    // and `Dup`, `Drop` and `Move` are run as compiled code runs them, so both copy at the same
+    // assignments.
 
-    /// Where a value of some type holds counted arrays by value.
+    /// Where a value of some type holds Strings and counted arrays by value.
     private static final class Counted
     {
         enum Kind
         {
-            array,
+            buffer,
             record,
             option,
             errorUnion,
@@ -608,10 +605,10 @@ final class Evaluator
         if (auto known = type in _counted) return *known;
         Counted counted;
         auto types = _program.types;
-        if (_layout.holdsArrays(type))
+        if (_layout.holdsCounted(type))
         {
             counted = new Counted;
-            if (types.isArray(type)) counted.kind = Counted.Kind.array;
+            if (_layout.isCounted(type)) counted.kind = Counted.Kind.buffer;
             else if (types.isOption(type))
             {
                 counted.kind = Counted.Kind.option;
@@ -627,7 +624,7 @@ final class Evaluator
                 counted.kind = Counted.Kind.record;
                 foreach (i, field; _layout.fieldTypes(type))
                 {
-                    if (_layout.isBoxedField(type, i) || !_layout.holdsArrays(field)) continue;
+                    if (_layout.isBoxedField(type, i) || !_layout.holdsCounted(field)) continue;
                     counted.fields ~= i;
                     counted.parts ~= countedIn(field);
                 }
@@ -637,41 +634,35 @@ final class Evaluator
         return counted;
     }
 
-    /// Raises or lowers by one the count of every array `value` holds by value.
-    private static void count(Value value, Counted counted, int change)
+    /// Raises by one, or lowers with `lower`, the count of every String and counted array `value` holds by value.
+    private static void count(Value value, Counted counted, bool lower = false)
     {
         if (counted is null) return;
         final switch (counted.kind)
         {
-            case Counted.Kind.array:
-                // Nothing floors a count, here or compiled, so lowering one that nothing holds is a
-                // fault in how the counts were put in, which this stops at.
-                if (value.has!BytesValue)
-                {
-                    auto buffer = value.as!BytesValue.buffer;
-                    if (buffer is null) return;
-                    if (change < 0 && buffer.count <= 0) throw countBelowZero();
-                    buffer.count += change;
-                }
-                else if (value.has!ArrayValue)
-                {
-                    auto buffer = value.as!ArrayValue.buffer;
-                    if (buffer is null) return;
-                    if (change < 0 && buffer.count <= 0) throw countBelowZero();
-                    buffer.count += change;
-                }
+            case Counted.Kind.buffer:
+                CountedBuffer buffer;
+                if (value.has!BytesValue) buffer = value.as!BytesValue.buffer;
+                else if (value.has!ArrayValue) buffer = value.as!ArrayValue.buffer;
+                // A literal's text and what's empty have none.
+                if (buffer is null) return;
+                // A buffer is held once when it's made, so lowering the count of one that nothing holds
+                // is a fault in how the counts were put in, which this stops at. Compiled, it's left.
+                if (lower && buffer.count <= 0) throw countBelowZero();
+                if (lower) buffer.letGo();
+                else buffer.hold();
                 return;
             case Counted.Kind.record:
                 auto fields = value.as!Record.fields;
-                foreach (i, field; counted.fields) count(fields[field], counted.parts[i], change);
+                foreach (i, field; counted.fields) count(fields[field], counted.parts[i], lower);
                 return;
             case Counted.Kind.option:
                 auto option = value.as!Record;
-                if (option.tag == 1) count(option.fields[0], counted.parts[0], change);
+                if (option.tag == 1) count(option.fields[0], counted.parts[0], lower);
                 return;
             case Counted.Kind.errorUnion:
                 auto either = value.as!Record;
-                count(either.fields[0], counted.parts[either.tag], change);
+                count(either.fields[0], counted.parts[either.tag], lower);
                 return;
         }
     }
@@ -681,14 +672,14 @@ final class Evaluator
     {
         auto value = evaluate(*dup.value, frame);
         if (value.has!Jump) return value;
-        count(value, countedIn(e.type), 1);
+        count(value, countedIn(e.type));
         return value;
     }
 
     /// A count that nothing held was lowered, which the counts put in the Core got wrong.
     private static CompilerFault countBelowZero()
     {
-        return new CompilerFault("an array's count was lowered below zero, so the counts in the Core are wrong");
+        return new CompilerFault("a buffer's count was lowered below zero, so the counts in the Core are wrong");
     }
 
     /// What's at a place, which then no longer holds it. An element is only taken out of a buffer
@@ -703,7 +694,7 @@ final class Evaluator
         auto element = evaluate(*move.place, frame);
         if (element.has!Jump) return element;
         auto counted = countedIn(e.type);
-        if (counted !is null && array.has!ArrayValue && array.as!ArrayValue.buffer.count != 1) count(element, counted, 1);
+        if (counted !is null && array.has!ArrayValue && array.as!ArrayValue.buffer.count != 1) count(element, counted);
         return element;
     }
 
@@ -755,7 +746,9 @@ final class Evaluator
         return types.isArray(type) && same(types.arrayElement(type), types.uint8);
     }
 
-    /// The bytes of a String or a `[UInt8]`, which is an ArrayValue only when it was written `[]`.
+    /// The bytes of a String or a `[UInt8]`, which is an ArrayValue only when it was written `[]`. They're
+    /// only as they are now: what's kept past the node being run is copied, since once nothing holds
+    /// their buffer it can be written in place.
     private static const(char)[] byteString(Value array)
     {
         return array.has!string ? array.as!string : array.has!BytesValue ? array.as!BytesValue.bytes : null;
@@ -886,18 +879,18 @@ final class Evaluator
             auto held = lhs.as!ArrayValue;
             if (elements.length == 0) return Value(held);
             auto buffer = held.buffer;
-            auto fits = held.length > 0 && !buffer.uncounted && held.start + held.length == buffer.items.length;
+            auto fits = held.length > 0 && held.start + held.length == buffer.items.length;
             if (counts || !fits)
             {
                 auto element = countedIn(_program.types.arrayElement(type));
                 if (counts && element !is null)
                 {
-                    foreach (added; elements) count(added, element, 1);
+                    foreach (added; elements) count(added, element);
                 }
                 // With no other holder its elements only move; otherwise the old buffer keeps them too.
                 if (!fits && held.length > 0 && buffer.count != 1 && element !is null)
                 {
-                    foreach (kept; held.elements) count(kept, element, 1);
+                    foreach (kept; held.elements) count(kept, element);
                 }
             }
             if (fits)
@@ -905,14 +898,8 @@ final class Evaluator
                 buffer.items ~= elements;
                 return Value(ArrayValue(buffer, held.start, held.length + elements.length));
             }
-            if (held.length > 0) buffer.count--;
+            if (held.length > 0) buffer.letGo();
             return Value(ArrayValue.of(held.elements ~ elements));
-        }
-        if (lhs.has!string)
-        {
-            auto text = lhs.as!string;
-            text ~= bytes;
-            return Value(text);
         }
 
         const(char)[] added = bytes;
@@ -922,15 +909,17 @@ final class Evaluator
             foreach (i, element; elements) each[i] = cast(char) element.as!long;
             added = each;
         }
+        if (added.length == 0) return lhs;
+        // Text in no buffer goes into a new one with what's added.
+        if (lhs.has!string) return Value(BytesValue.of(cast(char[])(lhs.as!string ~ added)));
         auto held = lhs.has!BytesValue ? lhs.as!BytesValue : BytesValue.init;
-        if (added.length == 0) return Value(held);
         auto buffer = held.buffer;
-        if (held.length > 0 && !buffer.uncounted && held.start + held.length == buffer.bytes.length)
+        if (held.length > 0 && held.start + held.length == buffer.bytes.length)
         {
             buffer.bytes ~= added;
             return Value(BytesValue(buffer, held.start, held.length + added.length));
         }
-        if (held.length > 0) buffer.count--;
+        if (held.length > 0) buffer.letGo();
         return Value(BytesValue.of(held.bytes ~ added));
     }
 
@@ -961,12 +950,11 @@ final class Evaluator
         Value[] parts;
         auto jump = all(prim.args, frame, parts);
         if (jump.has!Jump) return jump;
-        if (same(e.type, _program.types.string_)) return Value(cast(string) parts.map!(p => byteString(p)).join);
-        if (isBytes(e.type)) return Value(BytesValue.of(cast(char[]) parts.map!(p => byteString(p)).join));
+        if (same(e.type, _program.types.string_) || isBytes(e.type)) return Value(BytesValue.of(cast(char[]) parts.map!(p => byteString(p)).join));
         auto joined = parts.map!(p => p.as!ArrayValue.elements).join;
         if (auto element = _program.types.isArray(e.type) ? countedIn(_program.types.arrayElement(e.type)) : null)
         {
-            foreach (held; joined) count(held, element, 1);
+            foreach (held; joined) count(held, element);
         }
         return Value(ArrayValue.of(joined));
     }
@@ -983,7 +971,9 @@ final class Evaluator
             case PrimOp.Not:
                 return Value(!lhs.as!bool);
             case PrimOp.Format:
-                return Value(formatted(lhs, prim.args[0].type));
+                // A function's name is in no buffer, as a literal's text is in none.
+                if (lhs.has!Closure) return Value(_program.functions[lhs.as!Closure.target].printedName);
+                return newText(formatted(lhs, prim.args[0].type));
             case PrimOp.Hash:
                 return Value(cast(long) hashed(lhs));
             case PrimOp.CountOnes:
@@ -1024,7 +1014,7 @@ final class Evaluator
                 : floatPrim(prim.op, lhs.as!double, rhs);
         }
         if (lhs.has!bool) return compare(prim.op, lhs.as!bool, rhs.as!bool);
-        if (lhs.has!string) return compare(prim.op, lhs.as!string, rhs.as!string);
+        if (isText(lhs)) return compare(prim.op, byteString(lhs), byteString(rhs));
         if (lhs.has!Unit) return compare(prim.op, 0, 0);
         assert(0, "lowering only makes a Prim of primitives, arrays aside");
     }
@@ -1050,7 +1040,7 @@ final class Evaluator
             auto x = value.as!double;
             return mixHash(x == 0.0 ? 0 : *cast(ulong*) &x);
         }
-        if (value.has!string) return hashBytes(cast(const(ubyte)[]) value.as!string);
+        if (isText(value)) return hashBytes(cast(const(ubyte)[]) byteString(value));
         if (value.has!CellValue) return mixHash(cast(size_t) cast(void*) value.as!CellValue);
         if (value.has!Handle) return mixHash(cast(size_t) value.as!Handle.address);
         assert(value.has!Closure, "lowering hashes only primitives, Refs, native types and function values with `Hash`");
@@ -1383,13 +1373,12 @@ final class Evaluator
             case LineStatus.failed: return withFailure(failure);
             case LineStatus.line: break;
         }
-        auto held = cast(string) line.idup;
         if (text)
         {
-            try validate(held);
+            try validate(cast(const(char)[]) line);
             catch (UTFException) return withStatus(2, "");
         }
-        return withStatus(0, held);
+        return withStatus(0, cast(const(char)[]) line);
     }
 
     /// `readCount` in `lang.io`: 0 and the bytes, or 3 and the system's message.
@@ -1401,7 +1390,7 @@ final class Evaluator
         if (_useStdOut) _standardOutput.settleIfTerminal();
         Failure failure;
         auto data = readCount(_standardInput, cast(size_t) count, size => new ubyte[size], failure);
-        return failure ? withFailure(failure) : withStatus(0, cast(string) data);
+        return failure ? withFailure(failure) : withStatus(0, Value(BytesValue.of(cast(char[]) data)));
     }
 
     /// `writeStandard` in `lang.io`: 0, or 3 and the system's message.
@@ -1432,11 +1421,11 @@ final class Evaluator
     /// A failure as the status and message `lang.io`'s intrinsics give one.
     private static Value withFailure(Failure failure)
     {
-        return withStatus(3, describeOutputError(failure.error, failure.system).message.idup);
+        return withStatus(3, describeOutputError(failure.error, failure.system).message);
     }
 
     /// `path` as the program means it, relative to the directory it was started in.
-    private string located(string path)
+    private const(char)[] located(const(char)[] path)
     {
         import std.path : buildPath, isRooted;
 
@@ -1445,7 +1434,24 @@ final class Evaluator
 
     private static Value withStatus(int status, const(char)[] text)
     {
-        return Value(Record(0, [Value(long(status)), Value(cast(string) text)]));
+        return withStatus(status, newText(text));
+    }
+
+    private static Value withStatus(int status, Value text)
+    {
+        return Value(Record(0, [Value(long(status)), text]));
+    }
+
+    /// `text` as a String in a buffer of its own, held once, as the runtime makes every String it gives back.
+    private static Value newText(const(char)[] text)
+    {
+        return Value(BytesValue.of(text.dup));
+    }
+
+    /// Whether `value` is a String, which a value of a type that isn't an array's is when it holds bytes.
+    private static bool isText(Value value)
+    {
+        return value.has!string || value.has!BytesValue;
     }
 
     pragma(inline, false)
@@ -1457,10 +1463,10 @@ final class Evaluator
         final switch (call.intrinsic)
         {
             case Intrinsic.write:
-                write(args[0].as!string);
+                write(byteString(args[0]));
                 return Value(Unit());
             case Intrinsic.print:
-                write(args[0].as!string, true);
+                write(byteString(args[0]), true);
                 return Value(Unit());
             case Intrinsic.readLine:
                 return readLine(args[0].as!bool);
@@ -1471,52 +1477,46 @@ final class Evaluator
             case Intrinsic.flushStandard:
                 return flushStandard(args[0].as!bool);
             case Intrinsic.readWhole:
-                auto read = readWhole(located(args[0].as!string), args[1].as!bool);
-                return withStatus(read.status, read.text);
+                auto read = readWhole(located(byteString(args[0])), args[1].as!bool);
+                // A file's bytes were read into memory of their own.
+                return read.status == FileStatus.done ? withStatus(read.status, Value(BytesValue.of(cast(char[]) read.text)))
+                    : withStatus(read.status, read.text);
             case Intrinsic.writeWhole:
-                auto written = writeWhole(located(args[0].as!string), cast(const(ubyte)[]) byteString(args[1]),
+                auto written = writeWhole(located(byteString(args[0])), cast(const(ubyte)[]) byteString(args[1]),
                     args[2].as!bool);
                 return withStatus(written.status, written.text);
             case Intrinsic.exists:
-                return Value(pathExists(located(args[0].as!string)));
+                return Value(pathExists(located(byteString(args[0]))));
             case Intrinsic.readEnvironment:
-                auto value = environmentValue(args[0].as!string);
+                auto value = environmentValue(byteString(args[0]));
                 return value is null ? withStatus(1, "") : withStatus(0, value);
             case Intrinsic.exit:
                 auto status = cast(ubyte) args[0].as!long;
                 // A test is failed; the run it's in goes on.
-                if (_testing) throw new TestStop("%s: exit(%s) called in a test".format(args[1].as!string, status));
+                if (_testing) throw new TestStop("%s: exit(%s) called in a test".format(byteString(args[1]), status));
                 throw new ProgramExited(status);
             case Intrinsic.panic:
-                throw panicAt(e.span, DiagnosticCode.ExplicitPanic, args[0].as!string);
+                throw panicAt(e.span, DiagnosticCode.ExplicitPanic, byteString(args[0]).idup);
             case Intrinsic.exitWithError:
-                throw new ProgramFailed(args[0].as!string);
+                throw new ProgramFailed(byteString(args[0]).idup);
             case Intrinsic.programArguments:
                 Value[] each;
-                foreach (argument; _arguments) each ~= Value(argument);
-                // Compiled, the runtime makes this array and nothing counts it.
+                foreach (argument; _arguments) each ~= newText(argument);
                 auto given = ArrayValue.of(each);
-                if (given.buffer !is null)
-                {
-                    given.buffer.uncounted = true;
-                    given.buffer.count = permanentCount;
-                }
+                // Compiled, the runtime goes on holding this array.
+                if (given.buffer !is null) given.buffer.hold();
                 return Value(given);
             case Intrinsic.bytes:
-                // The String's own bytes, which nothing may write.
-                auto text = args[0].as!string;
-                return Value(text.length == 0 ? BytesValue.init : BytesValue(new ByteBuffer(cast(char[]) text, true), 0, text.length));
+                return args[0];
             case Intrinsic.uncheckedString:
-                // A `Share` has marked the buffer, unless it was a String's all along.
-                if (!args[0].has!BytesValue) return Value("");
-                return Value(cast(string) args[0].as!BytesValue.bytes);
+                return args[0].has!ArrayValue ? Value("") : args[0];
             case Intrinsic.elementCopies:
                 return Value(_elementCopies);
             case Intrinsic.toCString:
-                return Value(Handle(toCString(args[0].as!string)));
+                return Value(Handle(toCString(byteString(args[0]))));
             case Intrinsic.fromCString:
                 auto text = fromCString(args[0].as!Handle.address);
-                return text is null ? Value(Record(0, null)) : Value(Record(1, [Value(text)]));
+                return text is null ? Value(Record(0, null)) : Value(Record(1, [newText(text)]));
             case Intrinsic.length, Intrinsic.get, Intrinsic.set, Intrinsic.update, Intrinsic.assert_, Intrinsic.expect, Intrinsic.uncheckedChar:
             case Intrinsic.hash, Intrinsic.countOnes:
                 assert(0, "lowering makes `length` a Length, `assert` and `expect` a test, `uncheckedChar` a Convert, `hash` a derived function, `countOnes` a CountOnes, and the others operations on a Cell");
@@ -1534,7 +1534,7 @@ final class Evaluator
                 {
                     // The panic left the calls it ended without giving back their frames.
                     _frames.release(mark);
-                    return Value(Record(1, [Value(error.diagnostic.message)]));
+                    return Value(Record(1, [newText(error.diagnostic.message)]));
                 }
                 return Value(Record(0, null));
         }
@@ -1739,7 +1739,7 @@ final class Evaluator
         return types.isOption(type) && (types.optionInner(type) in _program.nativeTypes) !is null;
     }
 
-    /// A primitive or function `value` of `type`, as `print` shows it.
+    /// A primitive or native `value` of `type`, as `print` shows it.
     private string formatted(Value value, Type type)
     {
         import std.conv : to;
@@ -1757,10 +1757,8 @@ final class Evaluator
         {
             return type == types.float32 ? float32Text(cast(float) value.as!double) : floatText(value.as!double);
         }
-        if (value.has!string) return value.as!string;
-        if (value.has!Handle) return addressText(value.as!Handle.address);
-        assert(value.has!Closure, "lowering formats anything else itself");
-        return _program.functions[value.as!Closure.target].printedName;
+        assert(value.has!Handle, "lowering formats anything else itself");
+        return addressText(value.as!Handle.address);
     }
 
     pragma(inline, false)
@@ -1796,7 +1794,7 @@ final class Evaluator
                 auto dropped = &s.kind.member!Drop().value;
                 auto held = evaluate(*dropped, frame);
                 if (held.has!Jump) return held;
-                count(held, countedIn(dropped.type), -1);
+                count(held, countedIn(dropped.type), true);
                 return Value(Unit());
             default:
                 assert(0, "a Stmt is one of these");
@@ -1822,14 +1820,15 @@ final class Evaluator
         auto slot = assign.local.slot;
         // A statement has no expression around it of its own to give the panic its place.
         RuntimeError outOfRange() => new RuntimeError(Diagnostic(DiagnosticCode.IndexOutOfRange, s.span, "Index is out of range"));
-        if (frame[slot].has!BytesValue)
+        if (isText(frame[slot]))
         {
-            auto bytes = frame[slot].as!BytesValue;
+            // A literal's text is in no buffer, so it's copied into one.
+            auto bytes = frame[slot].has!BytesValue ? frame[slot].as!BytesValue : BytesValue(null, 0, frame[slot].as!string.length);
             if (at >= bytes.length) throw outOfRange();
-            if (bytes.buffer.count != 1)
+            if (bytes.buffer is null || bytes.buffer.count != 1)
             {
-                bytes.buffer.count--;
-                bytes = BytesValue.of(bytes.bytes.dup);
+                if (bytes.buffer !is null) bytes.buffer.letGo();
+                bytes = BytesValue.of(byteString(frame[slot]).dup);
                 _elementCopies++;
                 frame[slot] = Value(bytes);
             }
@@ -1846,10 +1845,10 @@ final class Evaluator
             {
                 foreach (i, kept; elements.elements)
                 {
-                    if (i != at) count(kept, element, 1);
+                    if (i != at) count(kept, element);
                 }
             }
-            elements.buffer.count--;
+            elements.buffer.letGo();
             elements = ArrayValue.of(elements.elements.dup);
             _elementCopies++;
             frame[slot] = Value(elements);
@@ -1875,7 +1874,7 @@ final class Evaluator
     }
 
     /// What the program prints, for the intrinsics that print.
-    private void write(string text, bool newLine = false)
+    private void write(const(char)[] text, bool newLine = false)
     {
         if (_useStdOut) check(_standardOutput.writeText(text, newLine));
         else _output ~= newLine ? text ~ "\n" : text;

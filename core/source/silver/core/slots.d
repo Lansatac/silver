@@ -90,7 +90,6 @@ void numberLocals(ref Program program)
                 (ref TestFailure failure) => visit(*failure.message),
                 (ref Dup dup) => visit(*dup.value),
                 (ref Move move) => visit(*move.place),
-                (ref Share share) => visit(*share.value),
                 (ref UnitLit _) {},
                 (ref BoolLit _) {},
                 (ref IntLit _) {},

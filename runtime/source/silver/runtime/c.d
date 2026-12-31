@@ -5,7 +5,7 @@ import core.exception : OutOfMemoryError;
 import core.memory : GC;
 import core.stdc.string : memcpy, strlen;
 
-import silver.runtime.buffer : newString;
+import silver.runtime.buffer : newString, noString;
 import silver.runtime.memory : collectable;
 import silver.runtime.registers : SavedRegisters, silver_save_registers;
 import silver.runtime.panic : outOfMemory;
@@ -23,14 +23,13 @@ const(char)* silver_toCString(const(char)* data, size_t length)
 }
 
 /// Copies the bytes up to the NUL into a String, if they're UTF-8.
-bool silver_fromCString(const(char)* text, const(char)** data, size_t* length)
+bool silver_fromCString(const(char)* text, const(char)** data, size_t* length, void** header)
 {
     import std.utf : UTFException, validate;
 
     SavedRegisters saved = void;
     silver_save_registers(&saved);
-    *data = null;
-    *length = 0;
+    noString(data, length, header);
     auto bytes = text[0 .. strlen(text)];
     try
     {
@@ -45,15 +44,15 @@ bool silver_fromCString(const(char)* text, const(char)** data, size_t* length)
     {
         return false;
     }
-    newString(bytes, data, length);
+    newString(bytes, data, length, header);
     return true;
 }
 
 /// `0x` and the address in lowercase hex digits.
-void silver_format_address(const(void)* address, const(char)** data, size_t* length)
+void silver_format_address(const(void)* address, const(char)** data, size_t* length, void** header)
 {
     char[2 + 2 * size_t.sizeof] buffer = void;
-    newString(addressText(address, buffer[]), data, length);
+    newString(addressText(address, buffer[]), data, length, header);
 }
 
 extern (D):
