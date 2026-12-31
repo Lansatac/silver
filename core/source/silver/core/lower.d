@@ -799,7 +799,6 @@ private final class Lowering
                 (const Capture capture) => visitExpr(*capture.closure),
                 (const Dup dup) => visitExpr(*dup.value),
                 (const Move move) => visitExpr(*move.place),
-                (const Share share) => visitExpr(*share.value),
                 (_) {},
             );
         }
@@ -1933,14 +1932,14 @@ private final class Lowering
         );
     }
 
-    /// `place ~= ys` for an array inside an element, where `appended` is `Append(read of place, ys)`:
-    /// the array is taken out of the place, extended and put back, so it stays held once when it
+    /// `place ~= ys` for an array or a String inside an element, where `appended` is
+    /// `Append(read of place, ys)`: it is taken out of the place, extended and put back, so it stays held once when it
     /// was, as `xs ~= ys` leaves `xs`. Nothing may run between
     /// taking it out and putting it back, so `ys` is evaluated first, after the read it follows,
     /// which is kept for its panic. Nothing when a box is in the way, which keeps what it holds.
     private Stmt[] appendInPlace(const ast.Expr place, Expr appended, Span span)
     {
-        if (!layout.holdsArrays(settled(appended.type))) return null;
+        if (!layout.holdsCounted(settled(appended.type))) return null;
         auto parts = appended.kind.match!((ref Prim prim) => prim.op == PrimOp.Append ? prim.args : null, (ref _) => null);
         if (parts.length != 2) return null;
 
@@ -2029,7 +2028,7 @@ private final class Lowering
         auto root = placeOf(assign.target, steps);
         auto taken = value.kind.match!(
             (ref Prim prim) {
-                if (prim.op != PrimOp.Append || !layout.holdsArrays(settled(value.type)) || !isRead(prim.args[0], root, steps)) return false;
+                if (prim.op != PrimOp.Append || !layout.holdsCounted(settled(value.type)) || !isRead(prim.args[0], root, steps)) return false;
                 if (isBoxedPath(root.type, steps)) return false;
                 prim.args = [moved(prim.args[0]), prim.args[1]];
                 return true;
@@ -2061,11 +2060,11 @@ private final class Lowering
         return false;
     }
 
-    /// Whether replacing the field at the end of `steps` in a local of `type` leaves counted arrays
+    /// Whether replacing the field at the end of `steps` in a local of `type` leaves counted buffers
     /// that the local held and no longer does.
     private bool replacesHeld(Type type, const Step[] steps)
     {
-        return steps.length > 0 && layout.holdsArrays(settled(steps[$ - 1].type)) && !isBoxedPath(type, steps);
+        return steps.length > 0 && layout.holdsCounted(settled(steps[$ - 1].type)) && !isBoxedPath(type, steps);
     }
 
     /// The field of `root` at the end of `steps`.
@@ -2076,10 +2075,10 @@ private final class Lowering
         return value;
     }
 
-    /// `place` taken out of where it is, which matters only for what holds a counted array.
+    /// `place` taken out of where it is, which matters only for what holds a counted buffer.
     private Expr moved(Expr place)
     {
-        if (!layout.holdsArrays(settled(place.type))) return place;
+        if (!layout.holdsCounted(settled(place.type))) return place;
         return Expr(place.type, place.span, ExprKind(Move(boxed(place))));
     }
 
@@ -3398,7 +3397,7 @@ private final class Lowering
             auto s = temp("text", types.string_, true);
             auto label = newLabel();
             auto i = temp("i", types.int_, true);
-            Expr appended(Expr part) => prim(PrimOp.Append, types.string_, use(s, span), part);
+            Expr appended(Expr part) => prim(PrimOp.Append, types.string_, moved(use(s, span)), part);
             auto at = Expr(element, span, ExprKind(Index(boxed(value()), boxed(use(i, span)))));
             auto lengthOf = Expr(types.int_, span, ExprKind(Length(boxed(value()))));
             body = Expr(types.string_, span, ExprKind(Block([
@@ -3908,8 +3907,8 @@ def f(a: String, b: String): String {
 `, "f");
     print(append.program).should.equal(
 `def f(a: String, b: String): String {
-    let mutable s: String = a
-    s = Append(s, b)
+    let mutable s: String = dup(a)
+    s = Append(move(s), b)
     s
 }`);
 }

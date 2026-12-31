@@ -1,6 +1,6 @@
 /// What a value holds as part of itself and what it holds through a pointer, which lowering, the
-/// counting pass and both backends have to agree on: a count is kept for each array buffer a value
-/// holds by value, and for none it reaches through a pointer.
+/// counting pass and both backends have to agree on: a count is kept for each buffer a value holds
+/// by value, a String's or an array's, and for none it reaches through a pointer.
 module silver.core.layout;
 
 import std.algorithm : all, any, canFind;
@@ -114,37 +114,37 @@ final class ValueLayout
         return false;
     }
 
-    /// Whether `type` is an array whose elements are stored, so it has a buffer with a count. A
-    /// String's buffer isn't counted.
-    bool isCountedArray(Type type)
+    /// Whether a value of `type` is a slice of a buffer with a count: a String, or an array whose
+    /// elements are stored.
+    bool isCounted(Type type)
     {
-        return _types.isArray(type) && !isEmpty(_types.arrayElement(type));
+        return type == _types.string_ || _types.isArray(type) && !isEmpty(_types.arrayElement(type));
     }
 
-    /// Whether a value of `type` holds a counted array by value: it is one, or a record, option or
-    /// error union with one in a part that isn't boxed. What a sum's payload, a boxed field, a
-    /// closure or a `Ref` holds isn't part of the value.
-    bool holdsArrays(Type type)
+    /// Whether a value of `type` holds a String or a counted array by value: it is one, or a record,
+    /// option or error union with one in a part that isn't boxed. What a sum's payload, a boxed
+    /// field, a closure or a `Ref` holds isn't part of the value.
+    bool holdsCounted(Type type)
     {
         if (auto known = type in _holds) return *known;
         // Boxing ends every cycle of types held by value, as it does for their layout.
         assert(type !in _holdsPending, "a type that holds itself by value");
         _holdsPending[type] = true;
-        auto holds = holdsArraysNew(type);
+        auto holds = holdsCountedNew(type);
         _holdsPending.remove(type);
         _holds[type] = holds;
         return holds;
     }
 
-    private bool holdsArraysNew(Type type)
+    private bool holdsCountedNew(Type type)
     {
-        if (_types.isArray(type)) return isCountedArray(type);
-        if (_types.isOption(type)) return holdsArrays(_types.optionInner(type));
-        if (_types.isErrorUnion(type)) return holdsArrays(_types.successOf(type)) || holdsArrays(_types.errorOf(type));
+        if (type == _types.string_ || _types.isArray(type)) return isCounted(type);
+        if (_types.isOption(type)) return holdsCounted(_types.optionInner(type));
+        if (_types.isErrorUnion(type)) return holdsCounted(_types.successOf(type)) || holdsCounted(_types.errorOf(type));
         if (!isRecord(type)) return false;
         foreach (i, field; fieldTypes(type))
         {
-            if (!isBoxedField(type, i) && holdsArrays(field)) return true;
+            if (!isBoxedField(type, i) && holdsCounted(field)) return true;
         }
         return false;
     }

@@ -1,0 +1,87 @@
+// A String is counted as an array is, and its bytes are in the buffer it's in: writing them copies
+// while anything holds the String, whose text never changes, and is in place once nothing does. Each
+// line ends with how many assignments have copied.
+import lang.internal
+import lang.ref
+import lang.string
+
+type Named(name: String, n: Int)
+type Shape = Circle(label: String) | Square(size: Int)
+
+def made(n: Int): String => "text {n}"
+
+def main(): Unit {
+    val start = elementCopies()
+
+    // Held by a local, which a slice of it is another holder of.
+    val local = made(1)
+    mutable val a = bytes(local)
+    a[0] = 84
+    a[1] = 69
+    print("{local} {decode(a)} {elementCopies() - start}")
+    mutable val whole = bytes(made(2))
+    val part = decode(whole[0..4]) ?? ""
+    whole[0] = 84
+    whole[1] = 69
+    print("{part} {decode(whole)} {elementCopies() - start}")
+
+    // By a field and an element.
+    val named = Named(made(3), 3)
+    mutable val b = bytes(named.name)
+    b[0] = 84
+    b[1] = 69
+    print("{named} {decode(b)} {elementCopies() - start}")
+    mutable val list = [made(4), made(5)]
+    mutable val c = bytes(list[0])
+    c[0] = 84
+    c[1] = 69
+    print("{list} {decode(c)} {elementCopies() - start}")
+
+    // By a sum's payload, a closure and a `Ref`.
+    val shape: Shape = Circle(made(6))
+    if shape is Circle(label) {
+        mutable val d = bytes(label)
+        d[0] = 84
+        d[1] = 69
+        print("{shape} {decode(d)} {elementCopies() - start}")
+    }
+    val captured = made(7)
+    val read = () => captured
+    mutable val e = bytes(captured)
+    e[0] = 84
+    e[1] = 69
+    print("{read()} {decode(e)} {elementCopies() - start}")
+    val cell = Ref(made(8))
+    mutable val f = bytes(cell.get())
+    f[0] = 84
+    f[1] = 69
+    print("{cell.get()} {decode(f)} {elementCopies() - start}")
+
+    // By an option, and by two Strings at once.
+    val maybe = Some(made(9))
+    mutable val g = bytes(maybe!)
+    g[0] = 84
+    g[1] = 69
+    print("{maybe} {decode(g)} {elementCopies() - start}")
+    val first = made(10)
+    val second = first
+    mutable val h = bytes(second)
+    h[0] = 84
+    h[1] = 69
+    print("{first} {second} {decode(h)} {elementCopies() - start}")
+
+    // Bytes made into a String, and written while it holds them.
+    mutable val data: [UInt8] = [104, 105]
+    data[0] = 72
+    val text = decode(data) ?? ""
+    data[0] = 104
+    data[1] = 73
+    print("{text} {decode(data)} {elementCopies() - start}")
+
+    // Appending to one leaves the other as it was, whether or not there was room.
+    mutable val grown = made(11)
+    mutable val before = bytes(grown)
+    for i in 0..20 { grown ~= "{i}" }
+    before ~= [33]
+    print("{grown} {decode(before)} {elementCopies() - start}")
+}

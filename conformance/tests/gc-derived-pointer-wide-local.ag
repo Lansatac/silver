@@ -1,6 +1,6 @@
 // gc-derived-pointer-across-allocation, with the array a field of a local too wide to be kept a
-// scalar at a time, which stays in memory. The array is a String's bytes, whose block has no count
-// that a later drop would read, so optimized code can keep only xs - k across the loop's
+// scalar at a time, which stays in memory. Nothing drops the array, as in
+// gc-derived-pointer-string-bytes, so optimized code can keep only xs - k across the loop's
 // allocations unless the local's memory is kept.
 type Db(xs: [UInt8], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int)
 
@@ -19,17 +19,19 @@ def noise(i: Int): Int {
     more[0] + 1
 }
 
-def walk(n: Int, k: Int): Int {
-    val db = Db(bytes(make(n)), 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0)
+def walk(xs: [UInt8], k: Int): Int {
+    val db = Db(xs, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0)
     mutable val sum = 0
     for i in k..32768 + k { sum += Int(db.xs[i - k]) + noise(i) }
     sum + db.o
 }
 
+def run(n: Int, k: Int): Int => walk(bytes(make(n)), k)
+
 def main(): Unit {
     mutable val wrong = 0
     for round in 0..4 {
-        if walk(15, 3000000000) != 32768 * 97 { wrong += 1 }
+        if run(15, 3000000000) != 32768 * 97 { wrong += 1 }
     }
     print(wrong)
 }

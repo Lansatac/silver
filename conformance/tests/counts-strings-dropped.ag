@@ -1,0 +1,65 @@
+// Once every String in a buffer is gone, its bytes are written in place again. Each line ends with
+// how many assignments have copied, which is none until the last ones.
+import lang.internal
+import lang.string
+
+type Named(name: String, n: Int)
+
+def made(n: Int): String => "text {n}"
+def named(n: Int): [UInt8] {
+    val it = Named(made(n), n)
+    bytes(it.name)
+}
+def size(text: String): Int => length(bytes(text))
+
+def main(): Unit {
+    val start = elementCopies()
+
+    // One that was never kept.
+    mutable val a = bytes(made(1))
+    a[0] = 84
+    print("{decode(a)} {elementCopies() - start}")
+
+    // One in a local whose scope ended, or that was given something else.
+    mutable val b: [UInt8] = []
+    if length(a) > 0 {
+        val text = made(2)
+        b = bytes(text)
+    }
+    b[0] = 84
+    print("{decode(b)} {elementCopies() - start}")
+    mutable val text = made(3)
+    mutable val c = bytes(text)
+    text = "gone"
+    c[0] = 84
+    print("{text} {decode(c)} {elementCopies() - start}")
+
+    // One in a record that a function left behind.
+    mutable val d = named(4)
+    d[0] = 84
+    print("{decode(d)} {elementCopies() - start}")
+
+    // Bytes that were a String for a while, and are again each time round.
+    mutable val data: [UInt8] = [97, 97, 97, 97]
+    mutable val total = 0
+    for i in 0..4 {
+        val seen = decode(data) ?? ""
+        total += size(seen)
+        print("{seen} {elementCopies() - start}")
+        if size(seen) == 4 { data = bytes("{i}{i + 1}{i + 2}{i + 3}") }
+        data[i] = 45
+    }
+    if val seen = decode(data) { total += size(seen) }
+    data[0] = 46
+    print("{decode(data)} {total} {elementCopies() - start}")
+
+    // A literal's text is in no buffer, so its bytes are copied into one, once.
+    mutable val literal = bytes("literal")
+    literal[0] = 76
+    literal[1] = 73
+    print("{decode(literal)} {elementCopies() - start}")
+    mutable val empty = bytes("")
+    empty ~= bytes("literal")
+    empty[0] = 76
+    print("{decode(empty)} {elementCopies() - start}")
+}

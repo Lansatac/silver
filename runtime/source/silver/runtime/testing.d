@@ -19,6 +19,8 @@ import core.stdc.stdio : fflush, fprintf, fwrite, snprintf, stdout;
 import core.stdc.stdlib : abort, getenv, realloc, strtoull;
 import core.stdc.string : strlen;
 
+import silver.runtime.buffer : newString;
+
 /// Whether the program is running its tests rather than `main`.
 __gshared bool testing;
 /// Whether a test is running, which is when a panic returns to the guard.
@@ -37,6 +39,14 @@ private __gshared const(char)* caughtMessage;
 private __gshared size_t caughtLength;
 /// How many pointers LLVM's setjmp buffer holds.
 private enum jumpSize = 5;
+
+/// The message of the panic that ended the `panics` call that has just left, without its location. It's
+/// copied, since the panic left whatever held it without letting go of it, or it was the runtime's own.
+extern (C) void silver_panics_message(const(char)** data, size_t* length, void** header) nothrow
+{
+    newString(caughtMessage[0 .. caughtLength], data, length, header);
+    caughtMessage = null;
+}
 
 extern (C) nothrow @nogc:
 
@@ -149,14 +159,6 @@ void silver_panics_leave(void** jump)
 {
     panicsDepth--;
     jump[0 .. jumpSize] = outerGuards[panicsDepth * jumpSize .. (panicsDepth + 1) * jumpSize];
-}
-
-/// The message of the panic that ended the `panics` call that has just left, without its location.
-void silver_panics_message(const(char)** data, size_t* length)
-{
-    *data = caughtMessage;
-    *length = caughtLength;
-    caughtMessage = null;
 }
 
 private noreturn leave() @nogc

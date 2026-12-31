@@ -87,7 +87,6 @@ void walk(const Expr e, scope void delegate(const Expr) onExpr, scope void deleg
             (const TestFailure failure) => visit(*failure.message),
             (const Dup dup) => visit(*dup.value),
             (const Move move) => visit(*move.place),
-            (const Share share) => visit(*share.value),
         );
     }
 

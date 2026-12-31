@@ -6,8 +6,9 @@ module silver.interpreter.values;
 /// - Every integer type is a `long` holding the value's 64-bit two's complement, as `IntLit`
 ///   stores it. The `Expr`'s type says which width and signedness the bits mean.
 /// - Tuples, user types and sums, options among them, are all a `Record`.
-/// - A `[UInt8]` is a `BytesValue`, whose buffer holds bytes as a String does, so that one can be
-///   viewed as the other without copying. Written `[]` it can still arrive as an empty `ArrayValue`.
+/// - A String and a `[UInt8]` are each a `BytesValue`, so that one can be viewed as the other without
+///   copying, or a D `string` when they're a literal's text, which is in no buffer and so is never
+///   counted or written. A `[UInt8]` written `[]` can still arrive as an empty `ArrayValue`.
 /// - A `Ref` is a `CellValue`, the one value that changes after it's built.
 /// - A value of a native type is a `Handle`, the real pointer the C function gave.
 /// - A `Jump` isn't a Silver value. It's what evaluating a `Break`, `Continue` or `Return` gives,
@@ -187,17 +188,29 @@ struct Unit
 {
 }
 
-/// Added to the count of a buffer that is never written in place again, as compiled code adds it.
-enum long permanentCount = 1L << 61;
+/// How many places hold a pointer into a buffer, counted as the runtime's buffers are: a count that
+/// isn't above zero is left as it is.
+abstract class CountedBuffer
+{
+    long count = 1;
 
-/// What an array is a slice of: every element written so far, and how many places hold a pointer
-/// into it, as the runtime's buffers count them. `uncounted` is for one compiled code has no buffer
-/// of its own to count for, which is never written or extended in place.
-final class Buffer
+    /// Another place holds it.
+    final void hold()
+    {
+        if (count > 0) count++;
+    }
+
+    /// One of the places that held it no longer does.
+    final void letGo()
+    {
+        if (count > 0) count--;
+    }
+}
+
+/// What an array is a slice of: every element written so far.
+final class Buffer : CountedBuffer
 {
     Value[] items;
-    long count = 1;
-    bool uncounted;
 
     this(Value[] items)
     {
@@ -226,29 +239,25 @@ struct ArrayValue
     }
 }
 
-/// What a `[UInt8]` is a slice of, counted as a `Buffer` is. A String's own bytes are `uncounted`,
-/// since the String is immutable to D as well.
-final class ByteBuffer
+/// What a String or a `[UInt8]` is a slice of.
+final class ByteBuffer : CountedBuffer
 {
     char[] bytes;
-    long count = 1;
-    bool uncounted;
 
-    this(char[] bytes, bool uncounted = false)
+    this(char[] bytes)
     {
         this.bytes = bytes;
-        this.uncounted = uncounted;
-        if (uncounted) count = permanentCount;
     }
 }
 
-/// `[UInt8]`, as an `ArrayValue` is of anything else.
+/// A String or a `[UInt8]`, as an `ArrayValue` is an array of anything else.
 struct BytesValue
 {
     ByteBuffer buffer;
     size_t start;
     size_t length;
 
+    /// A new one holding `bytes`, which nothing else has.
     static BytesValue of(char[] bytes)
     {
         return bytes.length == 0 ? BytesValue.init : BytesValue(new ByteBuffer(bytes), 0, bytes.length);

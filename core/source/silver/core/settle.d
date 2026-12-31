@@ -101,7 +101,6 @@ private struct Settler
             (TestFailure k) => made(TestFailure(at(k.message), k.ends)),
             (Dup k) => made(Dup(at(k.value))),
             (Move k) => made(Move(at(k.place))),
-            (Share k) => made(Share(at(k.value))),
         );
     }
 

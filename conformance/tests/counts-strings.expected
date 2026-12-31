@@ -1,0 +1,11 @@
+text 1 Some(TExt 1) 1
+text Some(TExt 2) 2
+Named(text 3, 3) Some(TExt 3) 3
+[text 4, text 5] Some(TExt 4) 4
+Circle(text 6) Some(TExt 6) 5
+text 7 Some(TExt 7) 6
+text 8 Some(TExt 8) 7
+Some(text 9) Some(TExt 9) 8
+text 10 text 10 Some(TExt 10) 9
+Hi Some(hI) 10
+text 11012345678910111213141516171819 Some(text 11!) 10

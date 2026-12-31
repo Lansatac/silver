@@ -2,16 +2,18 @@
 /// name on its command line.
 module silver.runtime.arguments;
 
-import silver.runtime.buffer : newString, silver_array_append;
+import silver.runtime.buffer : hold, newString, noString, silver_array_append;
 
+/// A String or an array, as generated code lays one out in memory.
 private struct Slice
 {
-    const(char)* data;
+    const(void)* data;
     size_t length;
+    void* header;
 }
 
-/// The arguments as a `[String]`. A root for the collector, being in the data segment.
-private __gshared Slice[] arguments;
+/// The arguments as a `[String]`, which this holds. A root for the collector, being in the data segment.
+private __gshared Slice arguments;
 
 /// Takes the arguments that follow the program's name before `main` runs, or returns what ends the
 /// program when one isn't UTF-8. On Windows they're read as the system holds them, in UTF-16, since
@@ -36,23 +38,26 @@ string takeArguments(string[] given)
         auto each = given.length > 0 ? given[1 .. $] : null;
     }
     if (auto mistake = argumentsMistake(each)) return mistake;
+    noString(cast(const(char)**) &arguments.data, &arguments.length, &arguments.header);
     if (each.length == 0) return null;
     // In a buffer of its own, as every array on the heap has to be.
-    const(void)* data;
-    size_t length;
-    void* header;
-    silver_array_append(null, 0, null, null, each.length, Slice.sizeof, 0, &data, &length, &header);
-    arguments = (cast(Slice*) data)[0 .. length];
-    foreach (i, argument; each) newString(argument, &arguments[i].data, &arguments[i].length);
+    silver_array_append(null, 0, arguments.header, null, each.length, Slice.sizeof, false, &arguments.data, &arguments.length,
+        &arguments.header);
+    foreach (i, ref slice; (cast(Slice*) arguments.data)[0 .. each.length])
+    {
+        newString(each[i], cast(const(char)**) &slice.data, &slice.length, &slice.header);
+    }
     return null;
 }
 
 /// The arguments, for the entry point lowering makes for a `main` that takes them. Every call
-/// gives the same array, so an append to it copies or writes past what this one holds.
-extern (C) void silver_arguments(const(void)** data, size_t* length) nothrow @nogc
+/// gives the same array, which this goes on holding, so nothing writes it in place.
+extern (C) void silver_arguments(const(void)** data, size_t* length, void** header) nothrow @nogc
 {
-    *data = arguments.ptr;
+    hold(arguments.header);
+    *data = arguments.data;
     *length = arguments.length;
+    *header = arguments.header;
 }
 
 // Copies of the compiler's, so a compiled program says what `silverc` does. A test in the front end

@@ -11,8 +11,8 @@
 ///
 /// Composite values (String, Option, closures) cross as separate scalars or a pointer, never
 /// as a struct by value: hand-written IR doesn't get the platform's struct-passing rules
-/// applied, and the two sides would silently disagree. A String is returned through two
-/// out-pointers, for the same reason.
+/// applied, and the two sides would silently disagree. A String is returned through three
+/// out-pointers, for the same reason, the third for the header of its buffer.
 ///
 /// D exceptions mustn't unwind through Silver frames, which are `nounwind` whatever table they have,
 /// so every `extern(C)` function is `nothrow` and turns failures, running out of memory among them,
