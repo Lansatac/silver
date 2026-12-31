@@ -66,6 +66,10 @@ final class Local
     string name;
     Type type;
     bool mutable;
+    /// For a param, whether the function holds what's in it, as it does a local's: the caller hands
+    /// that over, and the function drops it. `insertCounts` works it out, and both backends read it only
+    /// in the `Dup`s and `Drop`s it puts in to match.
+    bool owned;
     /// Which of its function's locals it is, counting params, then captures, then each `Let`: a
     /// backend can keep a call's locals in an array of the function's `localCount`.
     size_t slot;

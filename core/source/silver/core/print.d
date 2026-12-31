@@ -49,6 +49,7 @@ private struct Printer
         {
             if (i > 0) output ~= ", ";
             if (param.mutable) output ~= "mutable ";
+            if (param.owned) output ~= "owned ";
             declaration(param);
         }
         output ~= "): %s ".format(types.describe(func.returnType));
