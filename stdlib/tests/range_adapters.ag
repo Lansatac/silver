@@ -196,9 +196,9 @@ test "stepping from both ends meets in the middle" {
     expect(same(beforeLast.array(), [20, 30, 40]))
     val turned = xs.reverse()
     val (head, rest) = next(turned) ?? panic("empty")
-    val (tail, middle) = nextBack(rest) ?? panic("empty")
+    val (end, middle) = nextBack(rest) ?? panic("empty")
     expect(head == 5)
-    expect(tail == 1)
+    expect(end == 1)
     expect(middle.array() == [4, 3, 2])
 }
 

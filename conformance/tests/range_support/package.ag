@@ -243,8 +243,8 @@ def next<R: Range<T>, T, S: Range<U>, U>(f: FlatMapped<R, T, S>): (U, FlatMapped
     while val outer = next(remaining) {
         val (item, after) = outer
         if val pair = next(f.transform(item)) {
-            val (head, tail) = pair
-            return (head, FlatMapped(after, f.transform, Some(tail)))
+            val (head, rest) = pair
+            return (head, FlatMapped(after, f.transform, Some(rest)))
         }
         remaining = after
     }

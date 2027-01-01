@@ -1,0 +1,11 @@
+def g(mutable xs: [Int]): Unit {
+    xs ~= [1]
+}
+
+def f(n: Int): Unit {
+    mutable val xs = [n]
+    tail g(&xs)
+}
+
+def main(): Unit {
+}

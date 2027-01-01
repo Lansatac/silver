@@ -1825,6 +1825,108 @@ private final class TypeChecker
         if (func.body is null) return;
         if (_unhandled.length > 0) reportUnhandled(*func.body);
         rejectReadsBeforeChanges(*func.body);
+        checkTailCalls(*func.body, signatureOf(_typing.symbolTypes[SymbolId(func.id)]).ret);
+    }
+
+    /// Checks each `tail` in `body`, a function's or lambda's that returns `returns`. Run once the body is
+    /// typed, since what's called, and for a lambda what it returns, is known only then.
+    private void checkTailCalls(const Expr body, Type returns)
+    {
+        void visit(ref const Expr expr)
+        {
+            auto lambda = expr.kind.match!((ref const Lambda l) => l.body, _ => null);
+            if (lambda !is null)
+            {
+                auto type = _typing.exprTypes.get(expr.id, _types.error);
+                if (_types.isFunction(type)) checkTailCalls(*lambda, signatureOf(type).ret);
+                return;
+            }
+            expr.kind.match!(
+                (ref const ReturnExpr ret) {
+                    if (ret.tail) checkTailCall(*ret.value, returns);
+                },
+                (_) {},
+            );
+            eachChild(expr, &visit);
+        }
+        visit(body);
+    }
+
+    /// Reports `operand`, what `tail` is written before, when it can't be made with nothing left for the
+    /// function, which returns `returns`, to do after it. One with an error of its own is left at that.
+    private void checkTailCall(const Expr operand, Type returns)
+    {
+        void report(Span span, string message)
+        {
+            _collector.reportError(DiagnosticCode.InvalidTailCall, span, message);
+        }
+
+        auto passesOn = false;
+        const(Expr)* call = &operand;
+        if (auto marked = operand.kind.match!((ref const PropagateExpr p) => p.operand, _ => null))
+        {
+            call = marked;
+            passesOn = true;
+        }
+        if (!isCall(*call))
+        {
+            return report(operand.span, "`tail` goes before a call, which takes the function's place; write `return` for any other value");
+        }
+        auto type = _typing.exprTypes.get(call.id, _types.error);
+        if (type == _types.error || _types.mentionsError(type) || _types.mentionsError(returns)) return;
+        if (call.id in _resolutions.constructions)
+        {
+            return report(call.span, "`tail` goes before a call of a function, and this constructs a value; write `return`");
+        }
+        if (call.id in _resolutions.conversions)
+        {
+            return report(call.span, "`tail` goes before a call of a function, and this converts a value; write `return`");
+        }
+        if (call.id in _typing.safeCalls)
+        {
+            return report(call.span, "`?.` makes this call only when there's a value, and wraps what it gives, so it isn't a tail call; write `return`");
+        }
+        if (call.id in _typing.fallbacks)
+        {
+            return report(call.span, "This means `x = f(x)`, which assigns what the call gives, so it isn't a tail call");
+        }
+        auto chosen = call.id in _typing.methodCallees;
+        auto callee = chosen !is null ? chosen : calleeOf(call.id);
+        if (callee !is null)
+        {
+            auto decl = _resolutions.declarations.functions[*callee];
+            if (decl.kind == FunctionKind.native || decl.kind == FunctionKind.intrinsic)
+            {
+                return report(call.span, "`%s` isn't written in Silver, so `tail` can't call it; write `return`".format(decl.name));
+            }
+        }
+
+        // One that can fail with nothing done about it is an error of its own, as is one that gives a type the
+        // function can't return.
+        auto failing = call.id in _typing.failing;
+        if (!passesOn && failing !is null) return;
+        if (failing is null && !_types.isErrorUnion(returns) && !isAssignable(type, returns)) return;
+        if (passesOn && failing is null)
+        {
+            return report(operand.span, "`?` takes the value out of the option once the call is done, so it isn't a tail call; write `tail` before the call alone, or `return`");
+        }
+        auto gives = failing is null ? type : *failing;
+        if (gives != returns)
+        {
+            return report(operand.span, "`tail` needs a call that gives exactly what the function returns, `%s`, and this gives `%s`; write `return`"
+                .format(_types.describe(returns), _types.describe(gives)));
+        }
+
+        bool withCallee;
+        string name;
+        auto made = asMade(*call, withCallee, name);
+        foreach (i, ref arg; made.args)
+        {
+            if (!made.isMarked(i)) continue;
+            auto symbol = arg.kind.match!((ref const Identifier _) => arg.id in _resolutions.resolutions, _ => null);
+            if (symbol !is null && (*symbol).match!((const Id!Param _) => true, _ => false)) continue;
+            report(arg.span, "A `tail` call can change only a whole `mutable` parameter: this function's own variables are gone once the call starts; write `return`");
+        }
     }
 
     /// Reports each call in `body`, a function's or lambda's, that can fail with nothing done about it.

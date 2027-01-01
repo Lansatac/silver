@@ -67,6 +67,7 @@ def sum(n: Int, acc: Int): Int {
 
 - It can appear wherever `return` can.
 - The operand must be a call of a function or a function value. A constructor, a conversion or a native function can't be the operand.
+- A call that can fail is marked `?`, as anywhere else: `tail f(x)?` gives back what `f` does, its error included.
 - The call's return type must be exactly the function's. Nothing can be done with the result after the call, so it can't be promoted: in a function returning `Int?`, `tail f(x)` needs `f` to return `Int?` as well.
 - An argument marked `&` must be a whole mutable parameter of the current function. A `mutable val` or a field path would have to be written back after the current call has ended.
 - A call without `tail` has no such guarantee, even when it's the last thing a function does.
@@ -569,5 +570,7 @@ A function that's useful to call by name keeps a plain name, even where syntax u
 - `(x.f)(args)` reading a field `x` doesn't have is `AG0057`, which says that `x.f(args)` calls the function when a module-level function `f` is in scope and `x` is a name or field path.
 - A receiver marked `&.` that isn't a place is `AG0028` when it's a `val` or a parameter that isn't `mutable`, and `AG0029` otherwise. `x?.f(args)` choosing a function that changes its first argument is `AG0029`, since what's before `?.` isn't a place.
 - `x?&.f(args)` is `?&.` written without a space, one postfix operator: `x? &.f()` is `(x?)&.f()`, and `&?.` is a syntax error. Its receiver is checked as `x&.f(args)`'s is, as the whole of `x`, so `AG0028`, `AG0029`, `AG0037`, `AG0069` and `AG0107` are reported as for `x&.f(args)`; `AG0029` for `a?.b?&.f()` and `(x?)&.f()`, whose receivers aren't places. A function that doesn't change its first argument means that the value in `x` is replaced by `f`'s result (`AG0053` when it isn't the value's type). `x?.f(args)` choosing a function that changes its first argument says to write `x?&.f(...)` when `x` is a name or field path.
-- `tail` isn't available.
+- An operand that `tail` can't be written before is `AG0168`. That includes the functions built into the compiler, such as `print`, a call through `?.`, and `x&.f()` where it means `x = x.f()`. The compiler written in Silver doesn't report it yet.
+- A `tail` call costs no stack on either backend, optimized or not, whatever it passes and returns. Arguments go in registers as long as they last, and the rest through memory set aside for calls that pass the same, so passing many costs a copy.
+- Optimized, most functions that end by calling each other by name without `tail` run at any depth too, but nothing promises it: that's what `tail` is for.
 - Type functions aren't built. A function for a type only in its result takes a parameter of the marker type `Of<T>` from `std.of`, as [Interfaces](interfaces.md#current-implementation) describes, and `Point.describe()` is still a method call with `Point`'s constructor as its receiver.

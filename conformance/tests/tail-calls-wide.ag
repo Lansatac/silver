@@ -1,0 +1,68 @@
+// A tail call passes on values of any size, in any order, and gives back one of any size.
+type Wide(name: String, rows: [Int], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int,
+    l: Int, m: Int, n: Int)
+
+def down(w: Wide, n: Int): Int {
+    if n == 0 { return w.a + w.b + w.rows[0] }
+    tail up(n - 1, w with (a = w.a + 1))
+}
+def up(n: Int, w: Wide): Int {
+    if n == 0 { return w.a + w.n }
+    tail down(w with (b = w.b + 1, rows = [n]), n - 1)
+}
+
+// Swapped, calling itself and another.
+def turns(v: Wide, w: Wide, n: Int): Int {
+    if n == 0 { return v.a * 1000000 + w.a }
+    tail turns(w, v with (a = v.a + 1), n - 1)
+}
+def swap(v: Wide, n: Int, w: Wide): (Int, Int) {
+    if n == 0 { return (v.a, w.a) }
+    tail swapped(n - 1, w, v)
+}
+def swapped(n: Int, v: Wide, w: Wide): (Int, Int) {
+    if n == 0 { return (v.a, w.a) }
+    tail swap(v with (a = v.a + 1), n - 1, w)
+}
+
+def give(n: Int, w: Wide): Wide {
+    if n == 0 { return w }
+    tail given(w with (a = w.a + 1), n - 1)
+}
+def given(w: Wide, n: Int): Wide {
+    if n == 0 { return w with (name = "{w.name}!") }
+    tail give(n - 1, w)
+}
+
+def change(mutable w: Wide, mutable v: Wide, n: Int): Unit {
+    if n == 0 { return }
+    w.a += 1
+    v.rows = [n]
+    tail changed(n - 1, &v, &w)
+}
+def changed(n: Int, mutable w: Wide, mutable v: Wide): Unit {
+    if n == 0 { return }
+    w.b += 2
+    tail change(&w, &v, n - 1)
+}
+
+def through(f: (Wide, Wide) -> Wide, v: Wide, w: Wide, n: Int): Wide {
+    if n == 0 { tail f(w, v) }
+    tail through(f, w, v, n - 1)
+}
+
+def main(): Unit {
+    val deep = 100000
+    val w = Wide("w", [1], 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+    val v = w with (name = "v", a = 5)
+    print("{down(w, deep)} {up(deep + 1, w)}")
+    print("{turns(w, v, deep)} {turns(w, v, deep + 1)}")
+    print("{swap(w, deep, v)} {swap(w, deep + 1, v)}")
+    print(give(deep, w))
+    print(give(deep + 1, w))
+    mutable val a = w
+    mutable val b = v
+    change(&a, &b, deep)
+    print("{a}\n{b}\n{w}")
+    print(through((x, y) => x with (b = y.a), v, w, deep + 1))
+}

@@ -26,8 +26,8 @@ type TokenKind = End
     // closing `"""`.
     | MultilineStart | LineText | StringBreak | MultilineEnd
     | KwAlias | KwBreak | KwCatch | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn
-    | KwInterface | KwIntrinsic | KwIs | KwMatch | KwModule | KwMutable | KwNative | KwPrivate | KwReturn | KwTrue
-    | KwType | KwVal | KwWhile | KwWith | Underscore
+    | KwInterface | KwIntrinsic | KwIs | KwMatch | KwModule | KwMutable | KwNative | KwPrivate | KwReturn | KwTail
+    | KwTrue | KwType | KwVal | KwWhile | KwWith | Underscore
     | LeftParen | RightParen | LeftBracket | RightBracket | LeftBrace | RightBrace
     | Comma | Dot | DotDot | Colon | Question | QuestionDot | QuestionQuestion | Bang | BangEqual | Assign
     | EqualEqual | FatArrow | ThinArrow | LessThan | LessOrEqual | LessLess
@@ -51,7 +51,7 @@ def passedOver(kind: TokenKind): Bool => isComment(kind) || kind == Skipped
 def isKeyword(kind: TokenKind): Bool => match kind {
     KwAlias | KwBreak | KwCatch | KwContinue | KwDef | KwElse | KwFail | KwFalse | KwFor | KwIf | KwImport | KwIn => true
     KwInterface | KwIntrinsic | KwIs | KwMatch | KwModule | KwMutable | KwNative | KwPrivate | KwReturn => true
-    KwTrue | KwType | KwVal | KwWhile | KwWith | Underscore => true
+    KwTail | KwTrue | KwType | KwVal | KwWhile | KwWith | Underscore => true
     _ => false
 }
 
@@ -79,6 +79,7 @@ def keywordKind(word: String): TokenKind => match word {
     "native" => KwNative
     "private" => KwPrivate
     "return" => KwReturn
+    "tail" => KwTail
     "true" => KwTrue
     "type" => KwType
     "val" => KwVal
@@ -103,7 +104,7 @@ def canBegin(kind: TokenKind): Bool => match kind {
     RawString | RawMultiline | MultilineStart => true
     LeftParen | LeftBracket | LeftBrace | MinusSign | Bang | Tilde => true
     KwVal | KwMutable | KwDef | KwType | KwNative | KwIntrinsic | KwPrivate | KwWhile | KwFor | KwIf => true
-    KwReturn | KwFail | KwBreak | KwContinue | KwTrue | KwFalse | KwImport | KwModule | KwMatch | KwAlias => true
+    KwReturn | KwTail | KwFail | KwBreak | KwContinue | KwTrue | KwFalse | KwImport | KwModule | KwMatch | KwAlias => true
     KwInterface | Underscore | Bad => true
     _ => false
 }

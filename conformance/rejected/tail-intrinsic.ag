@@ -1,0 +1,4 @@
+def f(s: String): Unit => tail print(s)
+
+def main(): Unit {
+}

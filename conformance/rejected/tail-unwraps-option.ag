@@ -1,0 +1,6 @@
+def g(n: Int): Int? => if n == 0 => None else Some(n)
+
+def f(n: Int): Int? => tail g(n)?
+
+def main(): Unit {
+}

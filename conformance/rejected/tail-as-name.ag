@@ -1,0 +1,4 @@
+def main(): Unit {
+    val tail = 1
+    print(tail)
+}

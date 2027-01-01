@@ -63,6 +63,7 @@ enum TokenKind : ubyte
     kwNative,
     kwPrivate,
     kwReturn,
+    kwTail,
     kwTrue,
     kwType,
     kwVal,
@@ -176,6 +177,7 @@ TokenKind keywordKind(const(char)[] word)
     case "native": return TokenKind.kwNative;
     case "private": return TokenKind.kwPrivate;
     case "return": return TokenKind.kwReturn;
+    case "tail": return TokenKind.kwTail;
     case "true": return TokenKind.kwTrue;
     case "type": return TokenKind.kwType;
     case "val": return TokenKind.kwVal;
@@ -216,7 +218,7 @@ bool canBegin(TokenKind kind)
         TokenKind.minus, TokenKind.bang, TokenKind.tilde,
         TokenKind.kwVal, TokenKind.kwMutable, TokenKind.kwDef, TokenKind.kwType, TokenKind.kwNative,
         TokenKind.kwIntrinsic, TokenKind.kwPrivate, TokenKind.kwWhile, TokenKind.kwFor, TokenKind.kwIf,
-        TokenKind.kwReturn, TokenKind.kwFail, TokenKind.kwBreak, TokenKind.kwContinue, TokenKind.kwTrue, TokenKind.kwFalse,
+        TokenKind.kwReturn, TokenKind.kwTail, TokenKind.kwFail, TokenKind.kwBreak, TokenKind.kwContinue, TokenKind.kwTrue, TokenKind.kwFalse,
         TokenKind.kwImport, TokenKind.kwModule, TokenKind.kwMatch, TokenKind.kwAlias, TokenKind.kwInterface,
         TokenKind.underscore, TokenKind.error:
         return true;
@@ -1007,6 +1009,7 @@ unittest
     assert(separated("a = b\n(c)"));
     assert(separated("a = b\n[c]"));
     assert(separated("return\na"));
+    assert(separated("a\ntail f()"));
     assert(separated("val w = Box<Int>\n(1)"));
     assert(separated("if a\n{ 1 }"));
     assert(separated("def f\n(): Int => 1"));
@@ -1015,6 +1018,7 @@ unittest
     // The token before can't end one.
     assert(!separated("a = 1 +\n    2"));
     assert(!separated("a =\n    1"));
+    assert(!separated("tail\n    f()"));
     assert(!separated("mutable\nval\na = 1"));
     assert(!separated("a = b.\n    c"));
     assert(!separated("val f: (Int) ->\n    Int = g"));

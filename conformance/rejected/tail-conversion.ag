@@ -1,0 +1,4 @@
+def f(n: Int): Float => tail Float(n)
+
+def main(): Unit {
+}

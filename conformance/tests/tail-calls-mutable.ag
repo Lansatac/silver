@@ -1,0 +1,73 @@
+// A tail call changes its caller's own `mutable` parameters, passed on whole and in any order, and what it
+// leaves in them is what the function that made the first call gets back.
+type Totals(up: Int, down: Int, last: [Int])
+
+def count(mutable a: Int, mutable b: Int, n: Int): Unit {
+    if n == 0 { return }
+    a += 1
+    b += 2
+    tail count(&b, &a, n - 1)
+}
+
+def up(mutable xs: [Int], n: Int): Int {
+    if n == 0 { return length(xs) }
+    xs[0] += n
+    tail down(n - 1, &xs)
+}
+def down(n: Int, mutable xs: [Int]): Int {
+    if n == 0 { return -length(xs) }
+    if n % 100000 == 1 { xs ~= [n] }
+    xs[1] += 1
+    tail up(&xs, n - 1)
+}
+
+// A parameter that isn't passed on keeps what it had when the call was made.
+def settle(mutable t: Totals, mutable word: String, n: Int): String {
+    if n == 0 { return word }
+    t.up += n
+    word = "{n}"
+    tail finish(&t, n - 1)
+}
+def finish(mutable t: Totals, n: Int): String {
+    t.down -= n
+    t.last = [n]
+    mutable val rest = "{n}"
+    if n == 0 { return rest }
+    settle(&t, &rest, n - 1) ~ rest
+}
+
+// Through a value, and to a function that reads what it's given while the caller's is changed.
+def apply(f: (mutable Int, Int) -> Unit, mutable x: Int, n: Int): Unit {
+    if n == 0 { tail f(&x, 10) }
+    x += 1
+    tail apply(f, &x, n - 1)
+}
+def both(mutable x: Int, before: Int, n: Int): Int {
+    if n == 0 { return x * 10 + before }
+    val was = x
+    x += 1
+    tail both(&x, was, n - 1)
+}
+
+def main(): Unit {
+    val deep = 300000
+    mutable val a = 0
+    mutable val b = 0
+    count(&a, &b, deep + 1)
+    print("{a} {b}")
+
+    mutable val xs = [0, 0]
+    val kept = xs
+    print(up(&xs, deep))
+    print("{xs} {kept}")
+
+    mutable val t = Totals(0, 0, [])
+    mutable val word = "first"
+    print(settle(&t, &word, 5))
+    print("{t} {word}")
+
+    mutable val x = 0
+    apply((mutable y, by) => { y *= by }, &x, deep)
+    print(x)
+    print(both(&x, 0, deep))
+}

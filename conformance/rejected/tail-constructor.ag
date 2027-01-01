@@ -1,0 +1,6 @@
+type Box(n: Int)
+
+def f(n: Int): Box => tail Box(n)
+
+def main(): Unit {
+}

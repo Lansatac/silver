@@ -1151,7 +1151,9 @@ private def synthesize<X>(mutable db: Db<Tables<X>>, cx: Context, mutable c: Che
         }
         Member => db&.checkMember(cx, &c, n)
         With => db&.checkWith(cx, &c, n)
-        Return => db&.checkReturn(cx, &c, n)
+        // `tail f(x)` gives what `return f(x)` does; whether the call can take the function's place is
+        // for the backends' compiler alone so far (AG0168).
+        Return | Tail => db&.checkReturn(cx, &c, n)
         Fail => {
             _ = db&.check(cx, &c, failValue(cx.t, n), later(cx))
             cx.never

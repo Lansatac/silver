@@ -11,8 +11,8 @@ module silver.interpreter.values;
 ///   counted or written. A `[UInt8]` written `[]` can still arrive as an empty `ArrayValue`.
 /// - A `Ref` is a `CellValue`, the one value that changes after it's built.
 /// - A value of a native type is a `Handle`, the real pointer the C function gave.
-/// - A `Jump` isn't a Silver value. It's what evaluating a `Break`, `Continue` or `Return` gives,
-///   in place of the value an expression of type `Never` hasn't got.
+/// - A `Jump` isn't a Silver value. It's what evaluating a `Break`, `Continue`, `Return` or `TailCall`
+///   gives, in place of the value an expression of type `Never` hasn't got.
 ///
 /// It's a union written by hand because `std.sumtype` gives a type that holds itself, as this
 /// does through `ArrayValue`, a destructor that runs for every copy.
@@ -307,7 +307,7 @@ struct Closure
 }
 
 /// Leaves the loop named `label`, starts its body again, or leaves the function, whose frame
-/// holds the value returned.
+/// holds the value returned, or which is to be replaced by a call the evaluator holds (`tail`).
 struct Jump
 {
     enum Kind
@@ -315,6 +315,7 @@ struct Jump
         break_,
         continue_,
         return_,
+        tail,
     }
 
     Kind kind;

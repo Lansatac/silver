@@ -20,10 +20,10 @@ def main(): Unit {
     print("now {maybe}")
     print(Ref(Ref("nested")))
 
-    val tail = Node(2, Ref(None))
-    val head = Node(1, Ref(Some(tail)))
+    val last = Node(2, Ref(None))
+    val head = Node(1, Ref(Some(last)))
     print(head)
-    tail.next.set(Some(Node(3, Ref(None))))
+    last.next.set(Some(Node(3, Ref(None))))
     print(head)
 
     val cells = [1, 2, 3].map(Ref<Int>)

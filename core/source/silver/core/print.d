@@ -107,6 +107,10 @@ private struct Printer
                 output ~= "return ";
                 expr(*return_.value);
             },
+            (const TailCall tail) {
+                output ~= "tail ";
+                expr(*tail.call);
+            },
             (const TestFailure failure) {
                 output ~= failure.ends ? "stop test" : "fail test";
                 arguments([*failure.message]);

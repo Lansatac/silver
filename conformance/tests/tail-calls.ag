@@ -1,0 +1,113 @@
+// A call marked `tail` takes the place of the function that makes it, so these run at a depth that no
+// stack holds without it: a function calling itself, two calling each other, and calls through function
+// values, whatever they pass and give back.
+type Four(a: Int, b: Float, c: Bool, d: Int)
+
+def sum(n: Int, acc: Int): Int {
+    if n == 0 { return acc }
+    tail sum(n - 1, acc + n)
+}
+
+def even(n: Int): Bool {
+    if n == 0 { return true }
+    tail odd(n - 1)
+}
+def odd(n: Int): Bool {
+    if n == 0 { return false }
+    tail even(n - 1)
+}
+
+// Three in a cycle, each ending with either of the others, wherever `return` can go.
+def red(n: Int): String {
+    if n == 0 => return "red"
+    if n % 3 == 0 => tail green(n - 1) else tail blue(n - 1)
+}
+def green(n: Int): String => match n {
+    0 => "green"
+    _ => tail blue(n - 1)
+}
+def blue(n: Int): String {
+    val next = (if n == 0 => None else Some(n - 1)) ?? return "blue"
+    for i in 0..3 {
+        while true {
+            if i == next % 3 { tail red(next) }
+            break
+        }
+    }
+    "not reached"
+}
+
+// Through a value that is a function, a lambda that reads what's around it, and a nested function.
+def hop(n: Int): Int => if n <= 0 => n else tail pick(n)(n - 1)
+def pick(n: Int): (Int) -> Int {
+    if n % 3 == 0 { return hop }
+    if n % 3 == 1 { return m => tail hop(m - n % 2) }
+    def skip(m: Int): Int {
+        if m > n { return -1 }
+        tail hop(m)
+    }
+    skip
+}
+def passes(n: Int, f: (Int) -> Int): Int {
+    if n == 0 { return f(1) }
+    tail passes(n - 1, if n % 1000 == 1 => m => m + n else f)
+}
+
+def countdown(from: Int, by: Int): Int {
+    def go(at: Int, steps: Int): Int {
+        if at <= 0 { return steps }
+        tail go(at - by, steps + 1)
+    }
+    go(from, 0)
+}
+
+// Arrays, Strings and a tuple given back, and more passed on than registers hold.
+def ping(n: Int, xs: [Int], s: String, x: Float, acc: Int): (Int, String, [Int], Float) {
+    if n == 0 { return (acc, s, xs, x) }
+    tail pong([n, 1], n - 1, s ~ "", x + 1.0, acc + length(xs), true)
+}
+def pong(xs: [Int], n: Int, s: String, x: Float, acc: Int, more: Bool): (Int, String, [Int], Float) {
+    if n == 0 { return (acc, "{s}!", xs, x) }
+    tail ping(n - 1, xs ~ [n], "{n % 10}", x, if more => acc + 1 else acc)
+}
+def build(n: Int, xs: [Int]): [Int] {
+    if n == 0 { return xs }
+    tail rebuild(if length(xs) > 3 => [n] else xs ~ [n], n - 1)
+}
+def rebuild(xs: [Int], n: Int): [Int] => tail build(n, xs)
+def left(f: Four, n: Int): Four {
+    if n == 0 { return f }
+    tail right(n - 1, f with (b = f.b + 0.5, c = !f.c))
+}
+def right(n: Int, f: Four): Four {
+    if n == 0 { return f }
+    tail left(Four(f.d, f.b, f.c, f.a + 1), n - 1)
+}
+
+def repeat<T>(n: Int, x: T, f: (T) -> T): T {
+    if n == 0 { return x }
+    tail repeat(n - 1, f(x), f)
+}
+
+// A call that isn't marked, of a function that others tail call.
+def both(n: Int): (Bool, Bool) => (even(n), odd(n))
+
+def main(): Unit {
+    val deep = 300000
+    print(sum(deep, 0))
+    print(both(deep))
+    print("{red(deep)} {red(deep + 1)} {red(deep + 2)}")
+    print(hop(deep))
+    print(passes(deep, m => m))
+    print(countdown(deep, 1))
+    print(ping(deep, [1, 2], "a", 1.5, 0))
+    print(ping(deep + 1, [1, 2], "a", 1.5, 0))
+    print(build(deep, []))
+    print(left(Four(1, 2.0, true, 3), deep))
+    print(right(deep + 1, Four(1, 2.0, true, 3)))
+    print(repeat(deep, "x", s => if s == "x" => "xy" else "x"))
+    val through = even
+    for f in [even, odd, through] {
+        print(f(deep))
+    }
+}

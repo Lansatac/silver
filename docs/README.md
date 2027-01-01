@@ -29,7 +29,7 @@ Silver is designed to be compiled a package at a time. A package compiles to its
 | [Numbers](language/numbers.md) | Numeric types, literals, operators, overflow, conversions | Implemented |
 | [Bindings](language/bindings.md) | `val`, `mutable val`, discards, shadowing, constants | Partial: a constant can't call a function, or be an array or a dictionary |
 | [Compile-time evaluation](language/compile-time.md) | What runs while compiling, what can't, failures, cycles, what a constant can be | Not built |
-| [Functions](language/functions.md) | Declarations, lambdas, mutable parameters, method-call syntax, overloading, operator functions | Partial: no tail calls |
+| [Functions](language/functions.md) | Declarations, lambdas, mutable parameters, method-call syntax, overloading, operator functions | Partial: no type functions |
 | [Control flow](language/control-flow.md) | Blocks, `if`, `while`, `for`, jumps, panics | Implemented |
 | [Options](language/options.md) | `T?`, `Some`, `None` and their operators | Implemented |
 | [Errors](language/errors.md) | `T ! E`, `fail`, `?`, `catch` and `!` on errors, what panics, `main` | Implemented |

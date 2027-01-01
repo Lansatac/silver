@@ -70,9 +70,9 @@ def main(): Unit {
 
     val chain = Chain((1, Chain((2, None))))
     print(chain)
-    val (head, tail) = chain.link
+    val (head, rest) = chain.link
     print(head)
-    print(tail)
+    print(rest)
 
     val tree = Tree("root", [Tree("a", []), Tree("b", [Tree("c", [])])])
     print(tree)

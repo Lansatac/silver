@@ -1,0 +1,12 @@
+type Box(xs: [Int])
+
+def g(mutable xs: [Int]): Unit {
+    xs ~= [1]
+}
+
+def f(mutable box: Box): Unit {
+    tail g(&box.xs)
+}
+
+def main(): Unit {
+}

@@ -63,6 +63,7 @@ void numberLocals(ref Program program)
                 },
                 (ref Loop loop) => visit(*loop.body),
                 (ref Return return_) => visit(*return_.value),
+                (ref TailCall tail) => visit(*tail.call),
                 (ref Construct construct) => all(construct.fields),
                 (ref Field field) => visit(*field.object),
                 (ref Update update) {

@@ -168,6 +168,8 @@ type NodeKind = NoNode
     | FieldUpdate
     // The keyword; the value?.
     | Return
+    // `tail`; the call.
+    | Tail
     | Fail
     | Break
     | Continue
@@ -471,6 +473,7 @@ def withUpdates(t: Tree, node: NodeId): [NodeId] => childrenFrom(t, node, 1)
 
 def fieldUpdateValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
+// What a `return` or a `tail` gives, none for a `return` alone.
 def returnValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)
 
 def failValue(t: Tree, node: NodeId): NodeId => child(t, node, 0)

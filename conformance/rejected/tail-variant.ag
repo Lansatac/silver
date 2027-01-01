@@ -1,0 +1,4 @@
+def f(n: Int): Int? => tail Some(n)
+
+def main(): Unit {
+}

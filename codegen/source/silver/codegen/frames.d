@@ -188,13 +188,13 @@ private auto callIn(string instruction, const(string)[][string] structs)
     {
         if (!instruction.startsWith(prefix)) continue;
         auto rest = instruction[prefix.length .. $];
-        // Return attributes, such as `zeroext` or `noalias`, come before the type.
+        // Return attributes, such as `zeroext` or `noalias`, and a convention come before the type.
         while (true)
         {
             auto space = rest.indexOf(' ');
             if (space < 0) break;
             auto word = rest[0 .. space];
-            if (!["zeroext", "signext", "noalias", "noundef", "nonnull", "inreg", "fastcc", "ccc"].canFind(word)) break;
+            if (!["zeroext", "signext", "noalias", "noundef", "nonnull", "inreg", "fastcc", "tailcc", "ccc"].canFind(word)) break;
             rest = rest[space + 1 .. $];
         }
         auto typeEnd = typeLength(rest);

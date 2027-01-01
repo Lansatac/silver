@@ -1,0 +1,8 @@
+def more(xs: [Int]): [Int] => xs ~ [1]
+
+def f(mutable xs: [Int]): Unit {
+    tail xs&.more()
+}
+
+def main(): Unit {
+}

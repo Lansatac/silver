@@ -907,6 +907,148 @@ def main() {
     run.should.equal(Run(0, "2\n3\n"));
 }
 
+// Each of these overflows unmarked: every one unoptimized, and two optimized as well, the one whose
+// arguments don't fit in registers and the one that gives back more than LLVM returns in them.
+@("calls marked `tail` run at any depth, optimized or not, whatever they pass and give back")
+unittest
+{
+    enum source = `
+type Wide(rows: [Int], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int,
+    m: Int, n: Int, o: Int)
+type Bad(code: Int)
+
+def sum(n: Int, acc: Int): Int {
+    if n == 0 { return acc }
+    tail sum(n - 1, acc + n)
+}
+def ping(n: Int, xs: [Int], s: String, x: Float, acc: Int): (Int, String, [Int]) {
+    if n == 0 { return (acc, s, xs) }
+    tail pong([n], n - 1, s, x + 1.0, acc + length(xs), true)
+}
+def pong(xs: [Int], n: Int, s: String, x: Float, acc: Int, b: Bool): (Int, String, [Int]) {
+    if n == 0 { return (acc, s, xs) }
+    tail ping(n - 1, xs, s, x, if b => acc + 1 else acc)
+}
+def even(n: Int): Bool {
+    if n == 0 { return true }
+    tail odd(n - 1)
+}
+def odd(n: Int): Bool {
+    if n == 0 { return false }
+    tail even(n - 1)
+}
+def hop(n: Int): Int {
+    if n <= 0 { return n }
+    tail pick(n)(n - 1)
+}
+def pick(n: Int): (Int) -> Int {
+    if n % 3 == 0 { return hop }
+    m => tail hop(m - n % 2)
+}
+def dig(n: Int): Int ! Bad {
+    if n < 0 { fail Bad(n) }
+    tail dug(n - 2)?
+}
+def dug(n: Int): Int ! Bad {
+    if n == 1 { return 11 }
+    tail dig(n)?
+}
+def log(mutable xs: [Int], n: Int): Unit {
+    if n == 0 { return }
+    xs[0] += 1
+    tail logged(n - 1, &xs)
+}
+def logged(n: Int, mutable xs: [Int]): Unit {
+    if n == 0 { return }
+    xs[1] += 1
+    tail log(&xs, n - 1)
+}
+def down(w: Wide, n: Int): Wide {
+    if n == 0 { return w }
+    tail up(n - 1, w with (a = w.a + 1))
+}
+def up(n: Int, w: Wide): Wide {
+    if n == 0 { return w }
+    tail down(w with (b = w.b + 1), n - 1)
+}
+def steps(n: Int): Int {
+    def go(at: Int, made: Int): Int {
+        if at <= 0 { return made }
+        tail go(at - 1, made + 1)
+    }
+    go(n, 0)
+}
+
+def main(): Unit {
+    val deep = 5000000
+    print(sum(deep, 0))
+    print(ping(deep, [1, 2], "a", 1.5, 0))
+    print(even(deep))
+    print(hop(deep))
+    print("{dig(deep) ?? 0} {dig(deep + 1) ?? 0}")
+    mutable val xs = [0, 0]
+    log(&xs, deep)
+    print(xs)
+    print(down(Wide([1], 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), deep))
+    print(steps(deep))
+}
+`;
+    enum expected = "12500002500000\n(5000001, a, [2])\ntrue\n-1\n0 11\n[2500000, 2500000]\n"
+        ~ "Wide([1], 2500000, 2500000, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)\n5000000\n";
+    foreach (optimization; [Optimization.none, Optimization.full])
+    {
+        Run run;
+        if (!compileAndRun(source, run, optimization)) return;
+        run.should.equal(Run(0, expected));
+    }
+}
+
+// What each passes is fresh, so nothing makes the calls shorter. The first takes seven registers and
+// the second five: more than Linux has and than Windows has, where each used to overflow.
+@("functions that end by calling each other with more than registers hold run at any depth optimized, though none of the calls is marked")
+unittest
+{
+    Run run;
+    if (!compileAndRun(`
+def make(n: Int, k: Int): [Int] => if k > 0 => make(n + 1, k - 1) else [n, n]
+def word(n: Int, s: [Int], t: [Int]): Int {
+    if n == 0 { return length(s) }
+    if n % 3 == 0 { space(n - 1, make(n, 1), make(n, 2)) } else { digit(n - 1, make(n, 2), t) }
+}
+def space(n: Int, s: [Int], t: [Int]): Int {
+    if n == 0 { return -length(s) }
+    if n % 5 == 0 { word(n - 1, t, make(n, 1)) } else { digit(n - 1, make(n, 2), make(n, 1)) }
+}
+def digit(n: Int, s: [Int], t: [Int]): Int {
+    if n == 0 { return length(t) }
+    if n % 7 == 0 { word(n - 1, make(n, 1), s) } else { space(n - 1, t, make(n, 2)) }
+}
+def main() {
+    print(word(20000000, [1], [2]))
+}
+`, run, Optimization.full)) return;
+    run.should.equal(Run(0, "-2\n"));
+    if (!compileAndRun(`
+def make(n: Int, k: Int): String => if k > 0 => make(n + 1, k - 1) else "{n}"
+def even(n: Int, a: Int, s: String): Int {
+    if n == 0 { return if s == "1" => a else 0 }
+    if n % 5 == 0 { odd(n - 1, a + n % 2, make(n, 1)) } else { third(n - 1, a + 1, make(n, 2)) }
+}
+def odd(n: Int, a: Int, s: String): Int {
+    if n == 0 { return if s == "2" => a else 1 }
+    if n % 7 == 0 { even(n - 1, a + n % 3, make(n, 2)) } else { third(n - 1, a + 2, make(n, 1)) }
+}
+def third(n: Int, a: Int, s: String): Int {
+    if n == 0 { return if s == "3" => a else 2 }
+    if n % 3 == 0 { even(n - 1, a + n % 4, make(n, 0)) } else { odd(n - 1, a - 1, make(n, 2)) }
+}
+def main() {
+    print(even(20000000, 1, "a"))
+}
+`, run, Optimization.full)) return;
+    run.should.equal(Run(0, "1\n"));
+}
+
 @("a loop keeps up to six pointers alive with one asm, since one per pointer stopped LLVM inlining a range's steps")
 unittest
 {
