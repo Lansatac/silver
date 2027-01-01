@@ -86,6 +86,7 @@ private struct Settler
             },
             (Loop k) => made(Loop(at(k.body), k.label)),
             (Return k) => made(Return(at(k.value))),
+            (TailCall k) => made(TailCall(at(k.call))),
             (Construct k) => made(Construct(all(k.fields))),
             (Field k) => made(Field(at(k.object), k.index)),
             (Update k) => made(Update(at(k.object), k.index, at(k.value))),

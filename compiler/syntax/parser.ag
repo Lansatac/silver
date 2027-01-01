@@ -1754,7 +1754,7 @@ private def parseUnary(mutable p: Parser): NodeId ! SyntaxError {
 // folded left so `m.f(1)` is a call of `m.f`.
 private def parsePostfix(mutable p: Parser): NodeId ! SyntaxError {
     val k = current(p)
-    if k == KwReturn || k == KwFail || k == KwBreak || k == KwContinue {
+    if k == KwReturn || k == KwTail || k == KwFail || k == KwBreak || k == KwContinue {
         return p&.parseJump()?
     }
     val start = p.pos
@@ -1972,6 +1972,13 @@ private def parseJump(mutable p: Parser): NodeId ! SyntaxError {
             }
             val error = p&.parseExpression()?
             p&.make(Fail, keyword, keyword, [error])
+        }
+        KwTail => {
+            if !canBeginExpression(current(p)) {
+                fail failure(p, "a call after `tail`")
+            }
+            val call = p&.parseExpression()?
+            p&.make(Tail, keyword, keyword, [call])
         }
         _ => {
             val value = if canBeginExpression(current(p)) => p&.parseExpression()? else noNode
@@ -2479,6 +2486,6 @@ private def canBeginExpression(k: TokenKind): Bool => match k {
     Ident | TypeName | Integer | HexInteger | BinaryInteger | FloatNumber | CharToken | StringStart => true
     RawString | RawMultiline | MultilineStart => true
     LeftParen | LeftBracket | LeftBrace | MinusSign | PlusSign | Bang | Tilde | KwTrue | KwFalse | Underscore => true
-    KwMatch | KwFor | KwWhile | KwIf | KwReturn | KwFail | KwBreak | KwContinue => true
+    KwMatch | KwFor | KwWhile | KwIf | KwReturn | KwTail | KwFail | KwBreak | KwContinue => true
     _ => false
 }

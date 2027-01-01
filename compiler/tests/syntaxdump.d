@@ -364,7 +364,7 @@ string dumpExpr(Expr e)
         (Lambda l) => "(lambda%s %s %s %s %s block=%s)".format(where, each(l.params, &dumpParam), optional(l.returnType, &dumpType),
             dumpExpr(*l.body), optionalString(l.name), l.blockBody),
         (AssertExpr a) => "(assert%s %s)".format(where, dumpExpr(*a.operand)),
-        (ReturnExpr r) => "(return%s %s)".format(where, dumpExpr(*r.value)),
+        (ReturnExpr r) => "(%s%s %s)".format(r.tail ? "tail" : "return", where, dumpExpr(*r.value)),
         (FailExpr f) => "(fail%s %s)".format(where, dumpExpr(*f.error)),
         (BreakExpr b) => "(break%s)".format(where),
         (ContinueExpr c) => "(continue%s)".format(where),

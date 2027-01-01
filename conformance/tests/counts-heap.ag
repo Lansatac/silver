@@ -20,8 +20,8 @@ def main(): Unit {
 
     // A boxed field: `next` is held through a pointer, and what's in the box stays there.
     mutable val items = [1, 2]
-    val tail = Node(items, None)
-    val list = Node(items, Some(tail))
+    val last = Node(items, None)
+    val list = Node(items, Some(last))
     items[0] = 10
     print("{items} {list} {elementCopies() - start}")
     if val second = list.next {

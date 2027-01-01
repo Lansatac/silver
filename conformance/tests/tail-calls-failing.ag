@@ -1,0 +1,55 @@
+// A call that can fail is marked `?` as any other is, and `tail f(x)?` gives back whatever `f` does, its
+// error included, with nothing left to do after it: these run at any depth.
+type Negative(at: Int)
+type Odd
+
+def dig(n: Int, step: Int): Int ! Negative {
+    if n < 0 { fail Negative(n) }
+    if n == 0 { return step }
+    tail dug(step, n - step)?
+}
+def dug(step: Int, n: Int): Int ! Negative {
+    if n == 7 { return 77 }
+    tail dig(n, step)?
+}
+
+def first(n: Int): String ! Negative | Odd {
+    if n < 0 { fail Negative(n) }
+    tail second(n - 2)?
+}
+def second(n: Int): String ! Negative | Odd {
+    if n == 1 { fail Odd }
+    if n == 0 { return "even" }
+    tail first(n)?
+}
+
+def check(n: Int): Unit ! Odd {
+    if n == 1 { fail Odd }
+    if n == 0 { return }
+    tail check(n - 2)?
+}
+
+def through(n: Int, f: (Int) -> Int ! Odd): Int ! Odd {
+    if n == 0 { tail f(n)? }
+    tail through(n - 1, f)?
+}
+
+def search(n: Int, want: Int): Int? {
+    if n == 0 { return None }
+    if n == want { return Some(n * 2) }
+    tail search(n - 1, want)
+}
+
+def steps(n: Int, step: Int): Int => dig(n, step) catch { Negative(at) => at }
+
+def main(): Unit {
+    val deep = 300000
+    print("{steps(deep, 1)} {steps(deep, 2)} {steps(deep, 7)}")
+    print(first(deep) catch { Negative(at) => "negative {at}"; Odd => "odd" })
+    print(first(deep + 1) catch { Negative(at) => "negative {at}"; Odd => "odd" })
+    check(deep) catch { Odd => print("odd") }
+    check(deep + 1) catch { Odd => print("odd") }
+    print(through(deep, n => n + 5) ?? 0)
+    print(through(deep, n => if n == 0 => fail Odd else n) ?? -1)
+    print("{search(deep, 3)} {search(deep, -1)}")
+}

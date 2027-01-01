@@ -766,6 +766,7 @@ private def dumpExpr(d: Dump, node: NodeId): String {
             "(with{where} {dumpExpr(d, withObject(d.t, node))} {list(updates)})"
         }
         Return => if returnValue(d.t, node) == noNode => "(return{where} (unitlit{where}))" else "(return{where} {dumpExpr(d, returnValue(d.t, node))})"
+        Tail => "(tail{where} {dumpExpr(d, returnValue(d.t, node))})"
         Fail => "(fail{where} {dumpExpr(d, failValue(d.t, node))})"
         Break => "(break{where})"
         Continue => "(continue{where})"

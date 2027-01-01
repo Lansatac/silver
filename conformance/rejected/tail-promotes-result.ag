@@ -1,0 +1,8 @@
+type Bad
+
+def g(n: Int): Int => n
+
+def f(n: Int): Int ! Bad => tail g(n)
+
+def main(): Unit {
+}

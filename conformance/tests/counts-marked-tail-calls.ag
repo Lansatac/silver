@@ -1,0 +1,53 @@
+// What a function holds is given up before a call it marks `tail`, which nothing can follow, so a function
+// it reaches writes an array in place, however deep it is and whatever the call passes. Each line ends
+// with how many assignments have copied.
+import lang.internal
+
+type Wide(rows: [Int], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int,
+    m: Int, n: Int, o: Int)
+
+def hold(mutable grid: [Int], n: Int): Int {
+    val copy = grid
+    if n == 0 { return length(copy) }
+    tail bump(&grid, n - length(copy) + 1)
+}
+def bump(mutable grid: [Int], n: Int): Int {
+    grid[0] += 1
+    tail hold(&grid, n)
+}
+// Itself, and one given more than registers hold.
+def again(mutable grid: [Int], n: Int): Unit {
+    if n == 0 { return }
+    grid[1] += 1
+    val copy = grid
+    tail again(&grid, n - length(copy) + 1)
+}
+def many(n: Int, xs: [Int], ys: [Int], mutable grid: [Int]): Int {
+    val copy = grid
+    if n == 0 { return length(xs) + length(ys) + length(copy) }
+    tail more(&grid, copy, [n], n - 1)
+}
+def more(mutable grid: [Int], xs: [Int], ys: [Int], n: Int): Int {
+    val wide = Wide(grid, n, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    tail sets(&grid, wide.a, [0], ys)
+}
+def sets(mutable grid: [Int], n: Int, xs: [Int], ys: [Int]): Int {
+    grid[0] += 1
+    tail many(n, xs, ys, &grid)
+}
+// Through a function value.
+def through(mutable grid: [Int], n: Int, f: (mutable [Int], Int) -> Int): Int {
+    val copy = grid
+    if n == 0 { tail f(&grid, length(copy)) }
+    tail through(&grid, n - 1, (mutable g, m) => { g[0] += m; m })
+}
+
+def main(): Unit {
+    val start = elementCopies()
+    mutable val grid = [0, 0]
+    print("{hold(&grid, 1000)} {grid} {elementCopies() - start}")
+    again(&grid, 1000)
+    print("{grid} {elementCopies() - start}")
+    print("{many(1000, [], [], &grid)} {grid} {elementCopies() - start}")
+    print("{through(&grid, 1000, (mutable g, m) => m)} {grid} {elementCopies() - start}")
+}

@@ -155,7 +155,7 @@ val ceres: Asteroid = Asteroid(9.4e20, 4.7e5, "rock")
 
 type Planet(mass: Float, radius: Float) =
     Earth(5.97e24, 6.37e6) | Mars(6.42e23, 3.39e6) | :Asteroid
-    | Comet(tail: Float, radius: Float, mass: Float)
+    | Comet(length: Float, radius: Float, mass: Float)
     | Ceres(ceres.mass, ceres.radius)
 
 def density(p: Planet): Float => p.mass / volume(p.radius)

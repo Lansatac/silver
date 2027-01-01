@@ -1,0 +1,12 @@
+type Bad
+type Worse
+
+def g(n: Int): Int ! Bad {
+    if n == 0 { fail Bad }
+    n
+}
+
+def f(n: Int): Int ! Bad | Worse => tail g(n)?
+
+def main(): Unit {
+}

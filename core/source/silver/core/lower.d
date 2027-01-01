@@ -15,6 +15,7 @@ import silver.core.layout : ValueLayout;
 import silver.core.nodes;
 import silver.core.settle : settle;
 import silver.core.slots : numberLocals;
+import silver.core.tails : passTailCallsOn;
 import silver.sema : Analysis, DerivedOrder, DerivedPart, DictionaryFunctions, FunctionUse, IndexFunctions, LoopFunctions, SafeCall, Provision, SharedProvider, ConstBuilt, ConstChar, ConstFloat32, ConstPromoted, float32Of, floatOfInteger, ConstInt, ConstUInt, ConstUnit, ConstValue, ArrayData, ErrorListData, ErrorUnionData, FunctionData, Intrinsic, NominalData, Primitive,
     Bound, OptionData, Substitution, SymbolId, TupleData, Type, TypeTable, Witness;
 
@@ -49,6 +50,7 @@ Program lowerFrom(Id!(ast.FunctionDecl) root, const Analysis analysis, const ast
     program.natives = lowering.natives;
     lowering.describeTypes(program);
     checkNatives(program);
+    passTailCallsOn(program);
     insertCounts(program);
     numberLocals(program);
     return program;
@@ -81,6 +83,7 @@ Program lowerTests(const ref ast.Program program, const Analysis analysis)
     lowered.tests = tests;
     lowering.describeTypes(lowered);
     checkNatives(lowered);
+    passTailCallsOn(lowered);
     insertCounts(lowered);
     numberLocals(lowered);
     return lowered;
@@ -773,6 +776,7 @@ private final class Lowering
                 },
                 (const Loop loop) => visitExpr(*loop.body),
                 (const Return return_) => visitExpr(*return_.value),
+                (const TailCall tail) => visitExpr(*tail.call),
                 (const Construct construct) => all(construct.fields),
                 (const Field field) => visitExpr(*field.object),
                 (const Update update) {
@@ -858,6 +862,8 @@ private final class Lowering
         {
             return Expr(type, span, kind);
         }
+
+        if (auto call = e.kind.match!((ref const ast.ReturnExpr r) => r.tail ? r.value : null, _ => null)) return lowerTail(*call, span);
 
         // What uses the value of a part that can't finish never does: the parts run in order as far
         // as the first such one.
@@ -3764,6 +3770,36 @@ private final class Lowering
     private Expr continueExpr(Span span, size_t label)
     {
         return Expr(types.never, span, ExprKind(Continue(label)));
+    }
+
+    /// `tail f(args)`, or `tail f(args)?` where `f` can fail as the function does, which passes on all that
+    /// `f` gives, its error included.
+    private Expr lowerTail(const ast.Expr operand, Span span)
+    {
+        auto call = operand.kind.match!((ref const ast.PropagateExpr p) => p.operand, _ => &operand);
+        auto value = lowerExpr(*call);
+        // A call that's never made, because an argument can't finish, is only that argument.
+        if (value.type != _returnType)
+        {
+            assert(isNever(value.type), "sema lets `tail` go only before what gives exactly what the function returns");
+            return value;
+        }
+        return tailOf(value, span);
+    }
+
+    /// Leaves the function with the value of `e`, whose call takes the function's place. What a type
+    /// parameter's bound supplies can instead be a native or an operation of the backends', which calls
+    /// nothing back, so its value is returned.
+    private Expr tailOf(Expr e, Span span)
+    {
+        Expr left(K)(K kind) => Expr(types.never, span, ExprKind(kind));
+        return e.kind.match!(
+            (ref Call _) => left(TailCall(boxed(e))),
+            (ref CallClosure _) => left(TailCall(boxed(e))),
+            (ref Block block) => block.result is null ? left(Return(boxed(e)))
+                : left(Block(block.statements, boxed(tailOf(*block.result, span)))),
+            (ref _) => left(Return(boxed(e))),
+        );
     }
 
     private Expr returnExpr(Expr value)

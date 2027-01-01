@@ -4,7 +4,7 @@ import lang.hash
 
 type Node(value: Int, next: Node?)
 type Pair<A, B>(first: A, second: B)
-type List<T>(head: T, tail: List<T>?)
+type List<T>(head: T, rest: List<T>?)
 type Tree(key: Int, left: Tree?, right: Tree?)
 type Rock(a: Int, paper: Paper?)
 type Paper(b: Int, scissors: Scissors?)
@@ -40,7 +40,7 @@ def keys(tree: Tree?): [Int] => match tree {
     Some(t) => keys(t.left) ~ [t.key] ~ keys(t.right)
 }
 
-def sizeOf<T>(list: List<T>?): Int => if val l = list => 1 + sizeOf(l.tail) else 0
+def sizeOf<T>(list: List<T>?): Int => if val l = list => 1 + sizeOf(l.rest) else 0
 
 def links(chain: Chain): Int => match chain {
     End => 0

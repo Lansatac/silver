@@ -189,7 +189,7 @@ panic: main.ag(12,5): invalid state
 
 A panic is for a bug. A failure a correct program can meet, such as a missing file or text that isn't a number, is an option or an error: see [Errors](errors.md).
 
-How deep a program can recurse isn't specified. It differs between the interpreter and compiled programs, and between a compiled program and the same one optimized (`-O`), where a recursion can become a loop that uses no stack at all. Whether one does depends on more than the program says, such as how wide the values it passes on are. So a recursion too deep for one of them can finish on another, run for ever, or reach a different panic first:
+How deep a program can recurse isn't specified. It differs between the interpreter and compiled programs, and between a compiled program and the same one optimized (`-O`), where a recursion can become a loop that uses no stack at all. Whether one does depends on more than the program says, such as how wide the values it passes on are. So a recursion too deep for one of them can finish on another, run for ever, or reach a different panic first. A call marked [`tail`](functions.md#tail-calls) uses no stack on any of them:
 
 ```silver
 type State(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int, m: Int, n: Int, o: Int, p: Int, total: Int)

@@ -1,0 +1,6 @@
+def g(n: Int): Int => n
+
+def f(n: Int): Int? => tail g(n)
+
+def main(): Unit {
+}

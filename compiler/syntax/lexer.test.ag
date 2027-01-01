@@ -21,6 +21,7 @@ test "a line break separates only where the token before can end a statement and
     expect(separated("a = b\n(c)"))
     expect(separated("a = b\n[c]"))
     expect(separated("return\na"))
+    expect(separated("a\ntail f()"))
     expect(separated("val w = Box<Int>\n(1)"))
     expect(separated("if a\n\{ 1 }"))
     expect(separated("def f\n(): Int => 1"))
@@ -29,6 +30,7 @@ test "a line break separates only where the token before can end a statement and
     // The token before can't end one.
     expect(!separated("a = 1 +\n    2"))
     expect(!separated("a =\n    1"))
+    expect(!separated("tail\n    f()"))
     expect(!separated("mutable\nval\na = 1"))
     expect(!separated("a = b.\n    c"))
     expect(!separated("val f: (Int) ->\n    Int = g"))

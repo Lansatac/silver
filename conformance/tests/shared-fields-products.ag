@@ -9,7 +9,7 @@ val ceres: Asteroid = Asteroid("rock", 4.7e5, 9.4e20)
 
 type Planet(mass: Float, radius: Float) =
     Earth(5.97e24, 6.37e6) | Mars(6.42e23, 3.39e6) | :Asteroid
-    | Comet(tail: Float, radius: Float, mass: Float)
+    | Comet(length: Float, radius: Float, mass: Float)
     | Ceres(ceres.mass, ceres.radius)
     | :Rock<Float>
 
@@ -26,8 +26,8 @@ def density(p: Planet): Float => p.mass / volume(p.radius)
 // Shared fields in constants: read from a product member's value through the sum.
 val belt: Planet = vesta
 val beltMass: Float = belt.mass
-val tail: Planet = Comet(1.0e4, 5.0e3, 2.2e14)
-val tailRadius: Float = tail.radius
+val comet: Planet = Comet(1.0e4, 5.0e3, 2.2e14)
+val cometRadius: Float = comet.radius
 val moon: Satellite = Moon(Some(Moon(None, 1.0)), 7.3e22)
 val moonMass: Float = moon.mass
 
@@ -42,7 +42,7 @@ def main(): Unit {
     for p in planets {
         val about = match p {
             a: Asteroid => a.composition
-            c: Comet => "tail {c.tail}"
+            c: Comet => "length {c.length}"
             r: Rock<Float> => "rock of {r.mass}"
             _ => "{p}"
         }
@@ -53,7 +53,7 @@ def main(): Unit {
     for b in bodies { print(b.radius) }
 
     print(beltMass)
-    print(tailRadius)
+    print(cometRadius)
     print(moonMass)
     val satellites: [Satellite] = [Station, Moon(Some(Moon(None, 2.0)), 3.0)]
     for s in satellites {

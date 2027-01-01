@@ -59,7 +59,7 @@ If one of the lines were `"rect 1 x"`, `?` would pass the error up to `main`, an
 
 ## Status
 
-Silver is young. The language may still change in ways that break existing programs. Most of what's designed is built, including generics, interfaces, modules and packages, a test runner, and a standard library with strings, math, files, processes, time, JSON and TOML. There are some gaps: tail calls aren't guaranteed, interfaces can't yet be used as types of values, and there's no package registry (git packages are supported). Compile-time evaluation is a goal that isn't started yet. The [documentation index](docs/README.md) gives a status for each area of the language and standard library.
+Silver is young. The language may still change in ways that break existing programs. Most of what's designed is built, including generics, interfaces, modules and packages, a test runner, and a standard library with strings, math, files, processes, time, JSON and TOML. There are some gaps: interfaces can't yet be used as types of values, and there's no package registry (git packages are supported). Compile-time evaluation is a goal that isn't started yet. The [documentation index](docs/README.md) gives a status for each area of the language and standard library.
 
 ## Getting started
 

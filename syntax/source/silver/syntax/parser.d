@@ -1537,7 +1537,7 @@ private final class Parser
     /// folded left so `f(1)(2)` is `call (call f 1) 2`; `m.f(1)` is a method call whose callee is `m.f`.
     private Expr parsePostfix()
     {
-        if (kind == TokenKind.kwReturn || kind == TokenKind.kwFail || kind == TokenKind.kwBreak || kind == TokenKind.kwContinue)
+        if (kind == TokenKind.kwReturn || kind == TokenKind.kwTail || kind == TokenKind.kwFail || kind == TokenKind.kwBreak || kind == TokenKind.kwContinue)
             return parseJump();
         auto startAt = pos;
         auto lhs = parsePrimary();
@@ -1778,6 +1778,11 @@ private final class Parser
         {
             if (!canBeginExpression(kind)) throw failure("an error after `fail`");
             jump = ExprKind(FailExpr(boxed(parseExpression())));
+        }
+        else if (keyword == TokenKind.kwTail)
+        {
+            if (!canBeginExpression(kind)) throw failure("a call after `tail`");
+            jump = ExprKind(ReturnExpr(boxed(parseExpression()), true));
         }
         else if (canBeginExpression(kind)) jump = ExprKind(ReturnExpr(boxed(parseExpression())));
         else jump = ExprKind(ReturnExpr(boxed(Expr(ids.next!Expr, spanFrom(start), ExprKind(UnitLiteral())))));
@@ -2400,7 +2405,7 @@ private bool canBeginExpression(TokenKind kind)
         TokenKind.multilineStart, TokenKind.leftParen, TokenKind.leftBracket,
         TokenKind.leftBrace, TokenKind.minus, TokenKind.plus, TokenKind.bang, TokenKind.tilde, TokenKind.kwTrue,
         TokenKind.kwFalse, TokenKind.underscore, TokenKind.kwMatch, TokenKind.kwFor, TokenKind.kwWhile, TokenKind.kwIf,
-        TokenKind.kwReturn, TokenKind.kwFail, TokenKind.kwBreak, TokenKind.kwContinue:
+        TokenKind.kwReturn, TokenKind.kwTail, TokenKind.kwFail, TokenKind.kwBreak, TokenKind.kwContinue:
         return true;
     default:
         return false;

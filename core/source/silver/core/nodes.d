@@ -130,7 +130,7 @@ struct Expr
 }
 
 alias ExprKind = SumType!(UnitLit, BoolLit, IntLit, FloatLit, StringLit, LocalRef, Call, CallClosure, MakeClosure,
-    ForeignCall, IntrinsicCall, Prim, Convert, If, Block, Loop, Break, Continue, Return, Construct, Field, Update,
+    ForeignCall, IntrinsicCall, Prim, Convert, If, Block, Loop, Break, Continue, Return, TailCall, Construct, Field, Update,
     Inject, IsMember, Payload, ArrayLit, Index, Slice, Length, Cell, Capture, TestFailure, Dup, Move);
 
 /// `()`.
@@ -303,6 +303,15 @@ struct Continue
 struct Return
 {
     Expr* value;
+}
+
+/// Leaves the function with what `call`, a `Call` or a `CallClosure`, gives, which is exactly the function's
+/// return type, in the stack space the function had: a `tail` call. Nothing of the function's is left
+/// while the call runs, so nothing it's given is in a place of the function's own. An argument for a mutable
+/// param is one of the function's own mutable params. Type `Never`.
+struct TailCall
+{
+    Expr* call;
 }
 
 /// A tuple, or a value of a declared type that isn't a sum, from its fields in order.

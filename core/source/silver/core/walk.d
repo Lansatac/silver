@@ -60,6 +60,7 @@ void walk(const Expr e, scope void delegate(const Expr) onExpr, scope void deleg
             },
             (const Loop loop) => visit(*loop.body),
             (const Return return_) => visit(*return_.value),
+            (const TailCall tail) => visit(*tail.call),
             (const Construct construct) => all(construct.fields),
             (const Field field) => visit(*field.object),
             (const Update update) {

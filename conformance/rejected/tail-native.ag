@@ -1,0 +1,6 @@
+native def labs(n: Int): Int
+
+def f(n: Int): Int => tail labs(n)
+
+def main(): Unit {
+}

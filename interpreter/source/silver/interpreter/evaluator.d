@@ -279,9 +279,67 @@ final class Evaluator
         auto frame = newFrame(*func);
         frame[0 .. args.length] = args[];
         auto result = enter(*func, frame, captures);
+        if (result.has!Jump) result = followTails(func, frame, mark);
         _frames.release(mark);
         return result;
     }
+
+    /// Makes the call that function `func`, running in `frame`, left with, in `frame`'s place, and then any
+    /// that one leaves with in turn, so that however many there are, one is running at a time. Gives what the
+    /// last returns. `mark` is from before `frame` was taken. `places` is where each of `func`'s mutable
+    /// params is in `caller`, by param, which has the value a function leaves it with before the next starts.
+    private Value followTails(const(Function)* func, Value[] frame, FrameStack.Mark mark, size_t[] places = null, Value[] caller = null)
+    {
+        void writeBack()
+        {
+            foreach (i, place; places)
+            {
+                if (func.params[i].mutable) caller[place] = frame[func.params[i].slot];
+            }
+        }
+
+        while (true)
+        {
+            auto next = _tail;
+            _tail = PendingCall.init;
+            writeBack();
+            auto callee = &_program.functions[next.target];
+            size_t[] onward;
+            foreach (i, param; callee.params)
+            {
+                if (!param.mutable) continue;
+                // Another name for a param of the function that's ending, and so for its caller's local.
+                auto passed = mutableLocal(next.args[i]);
+                foreach (j, own; func.params)
+                {
+                    if (own !is passed) continue;
+                    if (onward is null) onward = new size_t[callee.params.length];
+                    onward[i] = places[j];
+                }
+            }
+            _frames.release(mark);
+            func = callee;
+            places = onward;
+            frame = newFrame(*func);
+            foreach (i, param; func.params) frame[param.slot] = param.mutable ? caller[places[i]] : next.values[i];
+            auto result = enter(*func, frame, next.captures);
+            if (result.has!Jump) continue;
+            writeBack();
+            return result;
+        }
+    }
+
+    /// The call a `TailCall` leaves its function with, its arguments worked out but those for mutable
+    /// params, until whatever called the function makes it.
+    private static struct PendingCall
+    {
+        size_t target;
+        Value[] captures;
+        const(Expr)[] args;
+        Value[] values;
+    }
+
+    private PendingCall _tail;
 
     /// A call's locals, each at its `Local.slot`, and after them the value a `Return` leaves with,
     /// taken from `_frames`, which the caller gives back when the call ends.
@@ -290,14 +348,16 @@ final class Evaluator
         return _frames.take(func.localCount + 1);
     }
 
-    /// Runs `func` in `frame`, which already holds its arguments.
+    /// Runs `func` in `frame`, which already holds its arguments. Gives what it returns, or the `Jump` of a
+    /// `TailCall` it ends with, which whatever entered it makes (`followTails`).
     private Value enter(ref const Function func, Value[] frame, Value[] captures)
     {
         // At the function being entered, as compiled code checks on entry.
         if (stackNearlyFull()) throw new RuntimeError(Diagnostic(DiagnosticCode.StackOverflow, func.body.span, stackOverflow));
         foreach (i, capture; func.captures) frame[capture.slot] = captures[i];
         auto result = evaluate(func.body, frame);
-        return result.has!Jump ? frame[$ - 1] : result;
+        if (!result.has!Jump || result.as!Jump.kind == Jump.Kind.tail) return result;
+        return frame[$ - 1];
     }
 
     /// The value of `e`, or the `Jump` that leaves it, which whatever evaluated `e` gives in turn
@@ -328,6 +388,7 @@ final class Evaluator
             case tagOf!(K, Break): return Value(Jump(Jump.Kind.break_, e.kind.member!Break.label));
             case tagOf!(K, Continue): return Value(Jump(Jump.Kind.continue_, e.kind.member!Continue.label));
             case tagOf!(K, Return): return evaluate(e.kind.member!Return, frame);
+            case tagOf!(K, TailCall): return evaluate(e.kind.member!TailCall, frame);
             case tagOf!(K, Construct): return evaluate(e.kind.member!Construct, frame);
             case tagOf!(K, Field): return evaluate(e.kind.member!Field, frame);
             case tagOf!(K, Update): return evaluate(e.kind.member!Update, frame);
@@ -397,6 +458,39 @@ final class Evaluator
         return Value(Jump(Jump.Kind.return_));
     }
 
+    /// The callee and then the arguments are evaluated here, and the call is made once this function's frame
+    /// is gone.
+    pragma(inline, false)
+    private Value evaluate(ref const TailCall tail, Value[] frame)
+    {
+        PendingCall next;
+        auto call = tail.call;
+        if (call.kind.typeIndex == tagOf!(ExprKind, Call))
+        {
+            next.target = call.kind.member!Call.target;
+            next.args = call.kind.member!Call.args;
+        }
+        else
+        {
+            auto callee = evaluate(*call.kind.member!CallClosure.callee, frame);
+            if (callee.has!Jump) return callee;
+            auto closure = callee.as!Closure;
+            next.target = closure.target;
+            next.captures = closure.captures;
+            next.args = call.kind.member!CallClosure.args;
+        }
+        auto params = _program.functions[next.target].params;
+        next.values = new Value[next.args.length];
+        foreach (i, ref arg; next.args)
+        {
+            if (params[i].mutable) continue;
+            next.values[i] = evaluate(arg, frame);
+            if (next.values[i].has!Jump) return next.values[i];
+        }
+        _tail = next;
+        return Value(Jump(Jump.Kind.tail));
+    }
+
     pragma(inline, false)
     private Value evaluate(ref const MakeClosure closure, Value[] frame)
     {
@@ -449,7 +543,17 @@ final class Evaluator
             }
         }
         auto result = enter(*func, callee, captures);
-        if (anyMutable)
+        if (result.has!Jump)
+        {
+            size_t[] places;
+            if (anyMutable)
+            {
+                places = new size_t[args.length];
+                foreach (i, ref arg; args) if (params[i].mutable) places[i] = mutableLocal(arg).slot;
+            }
+            result = followTails(func, callee, mark, places, frame);
+        }
+        else if (anyMutable)
         {
             foreach (i, ref arg; args)
             {
@@ -482,7 +586,7 @@ final class Evaluator
             auto left = evaluate(*loop.body, frame);
             if (!left.has!Jump) continue;
             auto jump = left.as!Jump;
-            if (jump.kind == Jump.Kind.return_ || jump.label != loop.label) return left;
+            if (jump.kind == Jump.Kind.return_ || jump.kind == Jump.Kind.tail || jump.label != loop.label) return left;
             if (jump.kind == Jump.Kind.break_) return Value(Unit());
         }
     }

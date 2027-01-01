@@ -171,10 +171,10 @@ def computeRim(mutable db: World, i: Int): Int {
 // Head asks Tail, which asks Head back: a cycle whose members ask for inputs too.
 def head(mutable db: World, i: Int): Int => db&.ask(headQ(), i)
 
-def tail(mutable db: World, i: Int): Int => db&.ask(tailQ(), i)
+def tailOf(mutable db: World, i: Int): Int => db&.ask(tailQ(), i)
 
 def computeHead(mutable db: World, i: Int): Int {
-    val value = db&.tail(i) + 100 * db&.num(0)
+    val value = db&.tailOf(i) + 100 * db&.num(0)
     value
 }
 
@@ -492,20 +492,20 @@ def headTailWorld(a: Int, b: Int): World {
 test "a cycle worked out again after its inputs change answers as a fresh database asked in the other order" {
     mutable val db = headTailWorld(1, 1)
     expect(db&.head(0) == -1)
-    expect(db&.tail(0) == -2)
+    expect(db&.tailOf(0) == -2)
     db&.setNum(0, 2)
     db&.setNum(1, 2)
     mutable val fresh = headTailWorld(2, 2)
-    val freshTail = fresh&.tail(0)
+    val freshTail = fresh&.tailOf(0)
     val freshHead = fresh&.head(0)
     expect(freshHead == -1 && freshTail == -2)
     // Checking Head works out Tail again inside it, and both stay in the cycle.
     expect(db&.head(0) == freshHead)
-    expect(db&.tail(0) == freshTail)
+    expect(db&.tailOf(0) == freshTail)
     // Nor stay that way after an unrelated edit.
     db&.setCount(7)
     expect(db&.head(0) == freshHead)
-    expect(db&.tail(0) == freshTail)
+    expect(db&.tailOf(0) == freshTail)
 }
 
 test "a cycle member worked out again in a check, when only it changed, stays in the cycle" {
@@ -514,9 +514,9 @@ test "a cycle member worked out again in a check, when only it changed, stays in
     db&.setNum(1, 2)
     mutable val fresh = headTailWorld(1, 2)
     val freshHead = fresh&.head(0)
-    val freshTail = fresh&.tail(0)
+    val freshTail = fresh&.tailOf(0)
     expect(db&.head(0) == freshHead)
-    expect(db&.tail(0) == freshTail)
+    expect(db&.tailOf(0) == freshTail)
 }
 
 test "an answer worked out in a check from one that passed only by assuming the check keeps nothing old" {

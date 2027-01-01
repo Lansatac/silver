@@ -213,6 +213,10 @@ enum DiagnosticCode : string
     UnhandledError = "AG0166",
     /// A function or lambda that can fail passed for one that can't.
     WorkCanFail = "AG0167",
+    /// A `tail` before something that can't reuse the function's stack space: what isn't a call of a function
+    /// written in Silver, a call whose result isn't what the function returns as it is, or one that changes
+    /// something of the function's own.
+    InvalidTailCall = "AG0168",
 
     // The members below have no number, because a panic prints with none (see `isPanic`). Their
     // values only tell them apart.

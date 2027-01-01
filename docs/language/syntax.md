@@ -92,6 +92,3 @@ The condition of an `if` or `while`, the iterable of a `for` and the subject of 
 
 What follows [`is`](user-types.md#is) is a pattern, not an operand: it runs as far as a pattern can, so a `|` after `is` separates alternatives, and the pattern ends at what can't continue one, such as `&&`, `||`, `=>`, `{`, `)`, `,` or `]`. So `a | b is P` tests `a | b`, and `x is P == y` is an error, as `a == b == c` is.
 
-## Current implementation
-
-- `tail` isn't reserved yet.

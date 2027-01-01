@@ -1,0 +1,6 @@
+def f(n: Int): Int {
+    tail
+}
+
+def main(): Unit {
+}

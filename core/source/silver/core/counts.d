@@ -33,6 +33,7 @@
 ///   `Dup`. Every other param is borrowed, so a call that only reads its argument changes no count.
 ///   Which are owned is worked out over the whole program, since handing an owned param on can make the
 ///   next one owned (`Ownership`).
+/// - Nothing can follow a `TailCall`, whatever it calls, so it's always made as those in a cycle are.
 /// - A function value is called without knowing which function it is, so all of them take their
 ///   params one way, `valuesOwn`. A lambda is only called as a value, so its own params are taken that
 ///   way, and any other function with a param that isn't is called through an adapter.
@@ -45,6 +46,7 @@ import std.sumtype : match;
 import silver.ast : Span;
 import silver.core.layout : ValueLayout;
 import silver.core.nodes;
+import silver.core.tails : tailCalledTypes;
 import silver.core.walk : isPathOf, rootOf, walk, writesAny;
 import silver.sema : FunctionData, Intrinsic, Type;
 
@@ -89,6 +91,8 @@ private struct Ownership
         callers.length = count;
         makers.length = count;
         _isWaiting.length = count;
+        auto tailed = tailCalledTypes(*program);
+        auto afterTail = new bool[count];
         foreach (i, ref func; program.functions)
         {
             bodies ~= func.body;
@@ -105,7 +109,9 @@ private struct Ownership
                 e.kind.match!(
                     (const Call call) => note(callers[call.target]),
                     (const MakeClosure closure) {
-                        if (program.functions[closure.target].origin != FunctionOrigin.lambda) note(makers[closure.target]);
+                        if (program.functions[closure.target].origin == FunctionOrigin.lambda) return;
+                        note(makers[closure.target]);
+                        if (e.type in tailed) afterTail[closure.target] = true;
                     },
                     (_) {},
                 );
@@ -113,10 +119,10 @@ private struct Ownership
         }
         findCycles();
         // An adapter that has something to drop is still there while the function it calls runs, so where
-        // that can go on to call it again there's to be nothing.
+        // that can go on to call it again, or a `TailCall` can be of it, there's to be nothing.
         foreach (i, users; makers)
         {
-            if (users.length == 0 || cycles[i] != cycles[$ - 1]) continue;
+            if (users.length == 0 || !afterTail[i] && cycles[i] != cycles[$ - 1]) continue;
             foreach (param; program.functions[i].params) param.owned = param.owned || valuesOwn && canOwn(param);
         }
         foreach_reverse (i; 0 .. count) wait(i);
@@ -157,7 +163,11 @@ private struct Ownership
 
             ending(body);
             walk(body, (const Expr e) {
-                e.kind.match!((const Return return_) => ending(*return_.value), (_) {});
+                e.kind.match!(
+                    (const Return return_) => ending(*return_.value),
+                    (const TailCall tail) => ending(*tail.call),
+                    (_) {},
+                );
             }, (const Stmt _) {});
             if (makers[i].length > 0 || program.functions[i].origin == FunctionOrigin.lambda) ends(values, i);
         }
@@ -671,8 +681,9 @@ private struct Counting
     /// `e`, a call a function ends with, with `leave`'s drops before it, except of what its arguments
     /// borrow from or it's passed to write, which follow it. A call on a cycle of functions ending with
     /// calls has nothing follow it: each param that would borrow from something this function holds is
-    /// made owned, and takes over the hold.
-    private Expr ending(Expr e, Leave* leave)
+    /// made owned, and takes over the hold. Nor does one that's a `TailCall`'s (`marked`), which is given
+    /// back as that.
+    private Expr ending(Expr e, Leave* leave, bool marked = false)
     {
         Expr[] args;
         Expr delegate(Expr[]) make;
@@ -688,7 +699,7 @@ private struct Counting
                 make = args => node(Call(target, args));
                 isMutable = i => program.functions[target].params[i].mutable;
                 isOwned = i => program.functions[target].params[i].owned;
-                if (cycle == cycles[target]) makeOwned = i => demand(target, i);
+                if (marked || cycle == cycles[target]) makeOwned = i => demand(target, i);
             },
             (ref CallClosure call) {
                 auto signature = functionData(call.callee.type);
@@ -735,7 +746,11 @@ private struct Counting
             else before ~= dropped;
         }
         auto taken = handingOn(values.map!(value => value.expr).array, before, true, true);
-        if (taken.any!(arg => arg.type == program.types.never)) return make(taken);
+        Expr called(Expr[] args)
+        {
+            return marked ? Expr(program.types.never, e.span, ExprKind(TailCall(boxed(make(args))))) : make(args);
+        }
+        if (taken.any!(arg => arg.type == program.types.never)) return called(taken);
 
         // A copy of what stays where it is only has its counts raised, and is read there: a wide value
         // is passed as its address, which has to be good once this function is gone.
@@ -768,8 +783,9 @@ private struct Counting
                 arg = use(kept, arg.span);
             }
         }
-        auto call = make(taken);
+        auto call = called(taken);
         statements ~= before;
+        assert(!marked || following.length == 0, "a `TailCall` takes over what it's given, and what it writes is its caller's");
         if (following.length == 0) return after(statements, call);
         if (e.type == program.types.unit) return node(Block(statements ~ Stmt(e.span, StmtKind(Eval(call))) ~ following, null));
         auto result = new Local("value", e.type);
@@ -1209,6 +1225,10 @@ private struct Counting
             (ref Return return_) {
                 auto leave = Leave(true, dropsLeaving(e.span));
                 return flat(Return(boxed(visit(*return_.value, &leave).expr)));
+            },
+            (ref TailCall tail) {
+                auto leave = Leave(true, dropsLeaving(e.span));
+                return Value(ending(*tail.call, &leave, true), Held.flat);
             },
             (ref Construct construct) => construction(e, construct),
             (ref Field field) {

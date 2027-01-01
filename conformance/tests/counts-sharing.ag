@@ -64,9 +64,9 @@ def main(): Unit {
     whole[2] = 30
     middle[1] = 300
     print("{whole} {middle} {elementCopies() - start}")
-    mutable val tail = [5, 6, 7][1..]
-    tail[0] = 60
-    print("{tail} {elementCopies() - start}")
+    mutable val part = [5, 6, 7][1..]
+    part[0] = 60
+    print("{part} {elementCopies() - start}")
 
     // An option and what a function that can fail returns hold theirs by value.
     mutable val base = [1, 2]

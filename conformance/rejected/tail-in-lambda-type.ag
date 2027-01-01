@@ -1,0 +1,9 @@
+def g(n: Int): Int => n
+
+def f(n: Int): Int? {
+    val h = (m: Int): Int? => tail g(m)
+    h(n)
+}
+
+def main(): Unit {
+}

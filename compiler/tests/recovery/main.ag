@@ -79,13 +79,13 @@ private def checkFile(path: String, source: String): (Int, Int) {
             val close = lastToken(t, body)
             val firstStatement = firstToken(t, statements[0])
             val header = slice(source, tokenStart(t, from), tokenStart(t, firstStatement))
-            val tail = slice(source, tokenStart(t, close), tokenStart(t, to))
+            val ending = slice(source, tokenStart(t, close), tokenStart(t, to))
             mutable val (f, n) = mutate(path, source, t, from, firstStatement, "", reach, "")
             mutable val s = 0
             while s < length(statements) {
                 val end = if s + 1 < length(statements) => firstToken(t, statements[s + 1]) else close
                 val after = if s + 2 < length(statements) => firstToken(t, statements[s + 2]) else close
-                val (f2, n2) = mutate(path, source, t, firstToken(t, statements[s]), end, header, tokenStart(t, after), tail)
+                val (f2, n2) = mutate(path, source, t, firstToken(t, statements[s]), end, header, tokenStart(t, after), ending)
                 f += f2
                 n += n2
                 s += 1

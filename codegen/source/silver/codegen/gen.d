@@ -382,6 +382,10 @@ private final class FunctionState
     size_t[] open;
     /// For a recursive function, its params, which are kept where it returns (`keptOnReturn`).
     const(Local)[] tailKept;
+    /// The function's index in the program.
+    size_t index;
+    /// Whether the function starts again in place of a call of itself that it ends with (`emitAgain`).
+    bool again;
     /// Whether the function has the runtime hand back a String or buffer, which comes through
     /// these two slots, allocated once at the top of the function.
     bool usesOutSlots;
@@ -398,9 +402,12 @@ private final class FunctionState
     enum outData = "%.out.data";
     enum outLength = "%.out.length";
     enum outHeader = "%.out.header";
-    /// Where a function returning several scalars keeps its result, and the block that returns it.
+    /// Where a function returning several scalars keeps its result, which a tail function can be given by
+    /// what called it, and the block that returns it.
     enum resultSlot = "%.result";
     enum returnBlock = ".return";
+    /// Where a function that starts again does, once it has what it was given in its slots.
+    enum againBlock = ".again";
     /// The block holding the function's one call of `silver_panic` for its checks.
     enum panicBlock = ".panic";
 
@@ -476,10 +483,10 @@ private final class FunctionState
 
     /// Calls `callee` with `arguments`, each already written with its type (`i64 %x`). The value
     /// is the result's temp, or null for a `void` function. `convention` is written before the
-    /// return type when given.
-    Fragment call(string returnType, string callee, const string[] arguments, string convention = null)
+    /// return type when given, and `kind` before the instruction, as `musttail ` is.
+    Fragment call(string returnType, string callee, const string[] arguments, string convention = null, string kind = null)
     {
-        auto text = "call %s%s %s(%s)".format(convention is null ? "" : convention ~ " ", returnType, callee,
+        auto text = "%scall %s%s %s(%s)".format(kind, convention is null ? "" : convention ~ " ", returnType, callee,
             arguments.join(", "));
         return returnType == "void" ? Fragment.instruction(text) : result(text);
     }
@@ -542,6 +549,14 @@ private final class Generator
     private Layout[Type] _typeLayouts;
     private string[] _structDefinitions;
     private bool[Type] _scalarsPending;
+    /// The tail functions, and the types of function values that are all called as tail functions are
+    /// (`planTails`), each as `signatureOf` writes it.
+    private bool[size_t] _tails;
+    private bool[string] _tailSignatures;
+    /// The functions with a `TailCall` of themselves, which start again in its place (`emitAgain`).
+    private bool[size_t] _loops;
+    /// The global each layout of arguments goes through to a tail function, by its LLVM type.
+    private string[string] _areas;
     /// The functions on a cycle of calls (`recursiveFunctions`), and their LLVM names.
     private bool[size_t] _recursive;
     private bool[string] _recursiveNames;
@@ -557,6 +572,7 @@ private final class Generator
 
     string emitProgram()
     {
+        planTails();
         _recursive = recursiveFunctions();
         foreach (index; _recursive.byKey) _recursiveNames[mangled(index)] = true;
         // Which functions check the stack depends on their frames, which the emitted code decides.
@@ -590,7 +606,8 @@ private final class Generator
     private string emitEntry()
     {
         auto main = _program.entryPoint == size_t.max ? emitTestEntry()
-            : "define void @silver_main() #0 {\n.entry:\n  call void %s()\n  ret void\n}\n".format(mangled(_program.entryPoint));
+            : "define void @silver_main() #0 {\n.entry:\n  call %svoid %s()\n  ret void\n}\n".format(
+                _program.entryPoint in _tails ? "tailcc " : "", mangled(_program.entryPoint));
         return main ~ "\ndeclare i32 @silver_start(i32, ptr)\n\n"
             ~ "define i32 @main(i32 %argc, ptr %argv) #0 {\n.entry:\n"
             ~ "  %status = call i32 @silver_start(i32 %argc, ptr %argv)\n  ret i32 %status\n}\n";
@@ -625,14 +642,23 @@ private final class Generator
             ~ "  %fresh = icmp eq i32 %jumped, 0\n"
             ~ "  br i1 %fresh, label %run, label %done\nrun:\n  notail call void %test()\n  br label %done\ndone:\n  ret void\n}\n\n"
             ~ "define void @silver_main() #0 {\n.entry:\n  call void @silver_test_start(ptr @silver.test.escape)\n";
+        string adapters;
         foreach (i, test; _program.tests)
         {
+            auto code = mangled(test.function_);
+            if (test.function_ in _tails)
+            {
+                // The guard calls every test alike.
+                auto adapter = "@silver.test.%s".format(i);
+                adapters ~= "define private void %s() #0 {\n.entry:\n  call tailcc void %s()\n  ret void\n}\n\n".format(adapter, code);
+                code = adapter;
+            }
             text ~= ("  %%begin.%1$s = call i1 @silver_test_begin(i64 %1$s)\n"
                 ~ "  br i1 %%begin.%1$s, label %%run.%1$s, label %%next.%1$s\nrun.%1$s:\n"
                 ~ "  call void @silver.test.guard(ptr %2$s)\n  call void @silver_test_end()\n"
-                ~ "  br label %%next.%1$s\nnext.%1$s:\n").format(i, mangled(test.function_));
+                ~ "  br label %%next.%1$s\nnext.%1$s:\n").format(i, code);
         }
-        return text ~ "  ret void\n}\n";
+        return adapters ~ text ~ "  ret void\n}\n";
     }
 
     private string emitDeclares()
@@ -681,39 +707,61 @@ private final class Generator
     {
         auto span = func.body.span;
         auto returnType = resultTypeOf(func.returnType, span);
-        _function = new FunctionState(planSlots(func), layoutOf(func.returnType, span));
+        auto severalScalars = isStruct(returnType);
+        auto tail = (index in _tails) !is null;
+        auto startsAgain = endsWithItself(index, func);
+        _function = new FunctionState(planSlots(index, func, startsAgain), layoutOf(func.returnType, span));
+        _function.index = index;
+        _function.again = startsAgain;
 
         string[] params;
         Fragment receive;
-        foreach (param; func.params)
+        // Where each param's arguments are: LLVM parameters, or what a tail function has read from its area.
+        const(string)[][] given;
+        foreach (param; func.params) given ~= incoming(param, paramTypes(param, span).length);
+        if (tail)
+        {
+            auto passing = passingOf(func);
+            receive = receiveTail(passing, func, given, params);
+            if (passing.resultInPlace) returnType = "void";
+        }
+        foreach (at, param; func.params)
         {
             auto passed = paramTypes(param, span);
-            auto names = incoming(param, passed.length);
-            // A param passed by address is read in its caller's place, which nothing writes until
-            // the call returns, and copied out wherever it's kept.
-            if (param in _function.slots.borrowed)
+            auto names = given[at];
+            if (!param.mutable && isPassedByAddress(param.type, span))
             {
+                // A tail function has copied it out of the area already.
+                if (tail) continue;
                 params ~= "ptr noalias nocapture nonnull readonly " ~ names[0];
+                // A param passed by address is read in its caller's place, which nothing writes until
+                // the call returns, and copied out wherever it's kept, unless it's given another value here.
+                if (param in _function.slots.borrowed) continue;
+                receive = receive.then(move(layoutOf(param.type, span), _function.slots[param], names[0]));
                 continue;
             }
-            foreach (i, type; passed) params ~= type ~ " " ~ names[i];
+            if (!tail) foreach (i, type; passed) params ~= type ~ " " ~ names[i];
             // A mutable param's slot is its caller's, which it was passed.
             if (!param.mutable) receive = receive.then(storeScalars(layoutOf(param.type, span), _function.slots[param], 0, names));
         }
         if (func.origin == FunctionOrigin.lambda)
         {
-            params ~= "ptr %.env";
+            if (!tail) params ~= "ptr %.env";
             receive = receive.then(receiveCaptures(func));
+        }
+        if (startsAgain)
+        {
+            receive = receive.then(Fragment.jump(FunctionState.againBlock)).then(Fragment.label(FunctionState.againBlock));
         }
 
         if (index in _recursive) _function.tailKept = func.params;
-        auto body = isStruct(returnType)
+        auto body = severalScalars
             ? emitInto(func.body, _function.returnLayout, FunctionState.resultSlot, true)
             : emitTail(func.body);
         auto whole = Fragment.label(".entry")
             .then(receive)
             .then(body)
-            .then(emitEnding(body.operands, func.body.type == _program.types.never))
+            .then(emitEnding(body.operands, func.body.type == _program.types.never, returnType))
             .then(emitPanicBlock());
 
         // The allocas go right after the entry label.
@@ -727,7 +775,7 @@ private final class Generator
         allocas ~= _function.cImages ~ _function.unplanned;
         // Only `silver_main` is called from outside the module.
         auto linkage = func.origin == FunctionOrigin.declared ? "internal " : "private ";
-        auto head = "define %s%s %s(%s) #0 {".format(linkage, returnType, mangled(index), params.join(", "));
+        auto head = "define %s%s%s %s(%s) #0 {".format(linkage, tail ? "tailcc " : "", returnType, mangled(index), params.join(", "));
         auto code = whole.code.dup;
         // The check's own values and its call of `silver_panic`, which every function is allowed.
         auto frame = frameBound(allocas ~ code, params.length, _structFields) + checkFrame;
@@ -741,17 +789,18 @@ private final class Generator
     /// How the function ends, `operands` being its body's value. LLVM returns one value, so several
     /// scalars go back as a struct, which the caller takes apart at once. The body and every
     /// `Return` have written them to the result slot, and the struct is built from it in one block,
-    /// so that a caller the function is inlined into gets each scalar and not a phi of structs.
-    private Fragment emitEnding(const string[] operands, bool neverEnds)
+    /// so that a caller the function is inlined into gets each scalar and not a phi of structs. A tail
+    /// function given a place for a wide result, whose `returnType` is then `void`, has left it there.
+    private Fragment emitEnding(const string[] operands, bool neverEnds, string returnType)
     {
         auto layout = _function.returnLayout;
         auto scalars = layout.scalars;
-        auto returnType = structOf(scalars);
-        if (!isStruct(returnType))
+        if (!isStruct(structOf(scalars)))
         {
             return neverEnds ? Fragment.unreachable() : Fragment.ret(returnType, operands.length == 0 ? null : operands[0]);
         }
         auto last = neverEnds ? Fragment.unreachable() : Fragment.jump(FunctionState.returnBlock);
+        if (!isStruct(returnType)) return last.then(Fragment.label(FunctionState.returnBlock)).then(Fragment.ret("void", null));
         auto built = Fragment.constant("undef");
         foreach (i, scalar; scalars)
         {
@@ -1040,7 +1089,30 @@ private final class Generator
             return leaf(source.code.then(write(source, layout, pointer)));
         }
 
+        if (tail && _function.again && callsItself(_function.index, e)) return emitAgain(e).withValue(null);
+
+        // A tail function that leaves a wide result where it's told can leave it right here. What a tail
+        // function keeps where it returns is kept before a call it ends with, as `emitTail` does, not after.
+        Fragment called(bool callsTail, scope Callee delegate() calleeOf)
+        {
+            auto inPlace = callsTail && isResultInPlace(e.type, e.span);
+            if (!inPlace && _function.index !in _tails) return whole();
+            auto callee = calleeOf();
+            if (!inPlace)
+            {
+                auto value = emitCall(e, callee, tail);
+                return value.then(write(Source(Fragment.init, null, value.operands), layout, pointer)).withValue(null);
+            }
+            auto arguments = emitArguments(callee.args, callee.signature, e.span);
+            auto kept = tail ? keptOnReturn(e.span) : Fragment.init;
+            return callee.code.then(arguments.code).then(kept)
+                .then(callTail(callee, arguments.operands, pointer, e.span)).withValue(null);
+        }
+
         return e.kind.match!(
+            (const Call call) => called((call.target in _tails) !is null, () => calleeOf(call)),
+            (const CallClosure call) =>
+                called(isTailSignature(signatureOf(call.callee.type), call.callee.span), () => calleeOf(call)),
             (const Update update) {
                 if (layout.width == 1) return whole();
                 auto object = emitInto(*update.object, layout, pointer);
@@ -1188,19 +1260,32 @@ private final class Generator
     }
 
     /// Where every local of `func` lives. Slots are allocated in the order lifetimes start, so a
-    /// reused name is numbered as its `Let` is met, and a `Let`'s comes before those in its value.
-    private Slots planSlots(const Function func)
+    /// reused name is numbered as its `Let` is met, and a `Let`'s comes before those in its value. A param
+    /// passed by address stays in its caller's place, except where the function starts again with another
+    /// value for it (`startsAgain`), or nothing of its caller's is left.
+    private Slots planSlots(size_t index, const Function func, bool startsAgain)
     {
         Slots slots;
         Lifetimes lifetimes;
-        foreach (param; func.params)
+        auto replaced = new bool[func.params.length];
+        if (index in _tails) replaced[] = true;
+        else if (startsAgain)
+        {
+            eachAgain(index, func, (const Expr[] args) {
+                foreach (i, ref arg; args)
+                {
+                    if (!arg.kind.match!((const LocalRef use) => use.local is func.params[i], _ => false)) replaced[i] = true;
+                }
+            });
+        }
+        foreach (i, param; func.params)
         {
             auto passed = paramTypes(param, func.body.span);
             if (passed.length == 0) continue;
-            auto byAddress = !param.mutable && isPassedByAddress(param.type, func.body.span);
-            if (byAddress) slots.borrowed[param] = true;
-            if (param.mutable || byAddress) slots.bind(param, incoming(param, 1)[0]);
-            lifetimes.declare(param, param.mutable || byAddress ? null : llvmType(param.type, func.body.span));
+            auto lent = !param.mutable && !replaced[i] && isPassedByAddress(param.type, func.body.span);
+            if (lent) slots.borrowed[param] = true;
+            if (param.mutable || lent) slots.bind(param, incoming(param, 1)[0]);
+            lifetimes.declare(param, param.mutable || lent ? null : llvmType(param.type, func.body.span));
         }
         foreach (capture; func.captures)
         {
@@ -1268,6 +1353,10 @@ private final class Generator
             (const Return return_) {
                 lifetimes.leaveAll();
                 trace(lifetimes, *return_.value);
+            },
+            (const TailCall tail) {
+                lifetimes.leaveAll();
+                trace(lifetimes, *tail.call);
             },
             (const Construct construct) => all(construct.fields),
             (const Field field) => trace(lifetimes, *field.object),
@@ -1451,29 +1540,79 @@ private final class Generator
 
     private Fragment emit(const Expr e, const Call call)
     {
-        return emitCall(e, call, false);
+        return emitCall(e, calleeOf(call), false);
     }
 
-    /// A call, which for one in tail position (`tail`) is preceded by `keptOnReturn`.
-    private Fragment emitCall(const Expr e, const Call call, bool tail)
+    /// What a call calls: a function, or the code of a function value, which takes its environment too.
+    private static struct Callee
+    {
+        /// What works out a function value and its code.
+        Fragment code;
+        string name;
+        /// A function value's environment, or null for a function.
+        string env;
+        /// Whether it's called as a tail function.
+        bool tail;
+        Signature signature;
+        const(Expr)[] args;
+    }
+
+    /// What decides how a call is passed.
+    private static struct Signature
+    {
+        const(Type)[] params;
+        const(bool)[] mutables;
+        Type ret;
+    }
+
+    private static Signature signatureOf(const Function func)
+    {
+        return Signature(func.params.map!(p => cast(const) p.type).array, func.params.map!(p => p.mutable).array, func.returnType);
+    }
+
+    private Signature signatureOf(Type function_)
+    {
+        import std.range : iota;
+
+        auto data = functionData(function_);
+        return Signature(data.params, data.params.length.iota.map!(i => data.isMutable(i)).array, data.ret);
+    }
+
+    private Callee calleeOf(const Call call)
     {
         auto func = _program.functions[call.target];
-        Type[] types;
-        foreach (param; func.params) types ~= param.type;
-        auto arguments = emitArguments(call.args, types, func.params.map!(p => p.mutable).array, e.span);
-        auto kept = tail ? keptOnReturn(e.span) : Fragment.init;
-        auto called = arguments.code.then(kept)
-            .then(callFunction(func.returnType, mangled(call.target), arguments.operands, e.span));
-        return endIfNever(called, e.type);
+        return Callee(Fragment.init, mangled(call.target), null, (call.target in _tails) !is null, signatureOf(func), call.args);
+    }
+
+    /// A function value's code takes the arguments, then its environment. The function value is worked out
+    /// before the arguments are.
+    private Callee calleeOf(const CallClosure call)
+    {
+        auto signature = signatureOf(call.callee.type);
+        auto closure = emitExpr(*call.callee);
+        auto parts = operandsOf(*call.callee, closure.operands, 2);
+        auto code = _function.load("ptr", parts[0]);
+        return Callee(closure.then(code), code.value, parts[1], isTailSignature(signature, call.callee.span), signature, call.args);
+    }
+
+    /// A call, which for one in tail position (`last`) is preceded by `keptOnReturn`.
+    private Fragment emitCall(const Expr e, Callee callee, bool last)
+    {
+        auto arguments = emitArguments(callee.args, callee.signature, e.span);
+        auto kept = last ? keptOnReturn(e.span) : Fragment.init;
+        auto env = callee.env is null ? null : ["ptr " ~ callee.env];
+        auto called = callee.tail ? callTail(callee, arguments.operands, null, e.span)
+            : callFunction(callee.signature.ret, callee.name, arguments.operands ~ env, e.span);
+        return endIfNever(callee.code.then(arguments.code).then(kept).then(called), e.type);
     }
 
     /// Calls `callee`, which returns a value of `type`. Several scalars come back as a struct,
     /// which is taken apart at once.
-    private Fragment callFunction(Type type, string callee, const string[] arguments, Span span)
+    private Fragment callFunction(Type type, string callee, const string[] arguments, Span span, string convention = null)
     {
         auto scalars = scalarsOf(type, span);
         auto returned = structOf(scalars);
-        auto called = _function.call(returned, callee, arguments);
+        auto called = _function.call(returned, callee, arguments, convention);
         if (!isStruct(returned)) return called;
         auto fields = called;
         string[] operands;
@@ -1493,10 +1632,11 @@ private final class Generator
         string[] operands;
     }
 
-    /// Arguments as a call passes them, each written with its type, and their code. `types` is the
-    /// type of each param, and `mutables` which are mutable.
-    private Arguments emitArguments(const Expr[] args, const Type[] types, const bool[] mutables, Span span)
+    /// Arguments as a call of `signature` passes them, each written with its type, and their code.
+    private Arguments emitArguments(const Expr[] args, Signature signature, Span span)
     {
+        auto types = signature.params;
+        auto mutables = signature.mutables;
         Arguments result;
         foreach (i, ref arg; args)
         {
@@ -1703,27 +1843,447 @@ private final class Generator
         return code.then(Fragment.unreachable()).then(Fragment.label(_function.newLabel("after.noreturn")));
     }
 
-    /// A call through a function value: its code takes the arguments, then its environment.
     private Fragment emit(const Expr e, const CallClosure call)
     {
-        return emitCallClosure(e, call, false);
+        return emitCall(e, calleeOf(call), false);
     }
 
-    /// A call through a function value, which for one in tail position (`tail`) is preceded by
-    /// `keptOnReturn`.
-    private Fragment emitCallClosure(const Expr e, const CallClosure call, bool tail)
+    // Tail calls. LLVM makes a call take the place of its caller for certain (`musttail`) only when it
+    // returns what the caller does in registers and, on Windows, needs no more of the stack for arguments
+    // than the caller was given. So the functions a `TailCall` can leave or reach, the tail functions, are
+    // called in a way that needs none: what doesn't fit in registers goes through memory that is no
+    // function's, and a wide result goes where the first caller that isn't leaving says. Every other
+    // function is called as before. A call of the function that makes it is a jump back to its start.
+
+    /// The registers a tail function's arguments can be in: on Windows four, whatever their types, and
+    /// elsewhere six for integers and pointers and eight for floats.
+    private static struct FreeRegisters
     {
-        auto signature = functionData(call.callee.type);
-        auto closure = emitExpr(*call.callee);
-        auto parts = operandsOf(*call.callee, closure.operands, 2);
-        auto code = _function.load("ptr", parts[0]);
-        bool[] mutables;
-        foreach (i; 0 .. signature.params.length) mutables ~= signature.isMutable(i);
-        auto arguments = emitArguments(call.args, signature.params, mutables, e.span);
-        auto kept = tail ? keptOnReturn(e.span) : Fragment.init;
-        auto called = closure.then(code).then(arguments.code).then(kept)
-            .then(callFunction(signature.ret, code.value, arguments.operands ~ ("ptr " ~ parts[1]), e.span));
-        return endIfNever(called, e.type);
+        version (Windows) private int _any = 4;
+        else private int _integers = 6, _floats = 8;
+
+        /// Takes one for an argument of the LLVM type `type`, if there is one.
+        bool take(string type)
+        {
+            version (Windows) auto left = &_any;
+            else auto left = type == "double" || type == "float" ? &_floats : &_integers;
+            if (*left == 0) return false;
+            --*left;
+            return true;
+        }
+    }
+
+    /// Whether a tail function that returns a `type` is given the place for its result: LLVM returns up to
+    /// three scalars in registers on every platform, whatever their types.
+    private bool isResultInPlace(Type type, Span span)
+    {
+        return scalarsOf(type, span).length > 3;
+    }
+
+    /// Works out the functions that start again in place of a call of themselves, and the tail functions: one
+    /// that makes any other `TailCall`, the one it calls, and, for a call through a function value, every
+    /// function used as a value that is passed the same. What holds a function value doesn't know which
+    /// function it is, so one tail function used as a value makes every one passed the same one too.
+    private void planTails()
+    {
+        // The functions used as values, each with where one is.
+        Span[size_t] values;
+        foreach (i, ref func; _program.functions)
+        {
+            walk(func.body, (const Expr e) {
+                e.kind.match!(
+                    (const MakeClosure closure) { values[closure.target] = e.span; },
+                    (const TailCall tail) {
+                        if (callsItself(i, *tail.call))
+                        {
+                            _loops[i] = true;
+                            return;
+                        }
+                        _tails[i] = true;
+                        tail.call.kind.match!(
+                            (const Call call) { _tails[call.target] = true; },
+                            (const CallClosure call) {
+                                _tailSignatures[written(signatureOf(call.callee.type), e.span)] = true;
+                            },
+                            (_) => assert(0, "a `TailCall` is a call"),
+                        );
+                    },
+                    (_) {},
+                );
+            }, (const Stmt _) {});
+        }
+        foreach (i; passedTooMuch()) _tails[i] = true;
+        foreach (target, span; values)
+        {
+            if (target in _tails) _tailSignatures[written(signatureOf(_program.functions[target]), span)] = true;
+        }
+        foreach (target, span; values)
+        {
+            if (isTailSignature(signatureOf(_program.functions[target]), span)) _tails[target] = true;
+        }
+    }
+
+    /// The functions that end by calling each other in a cycle where LLVM can't make a jump of each call,
+    /// since an argument or a result doesn't fit in registers. Called as tail functions, they run at any
+    /// depth optimized, as the cycles that do fit there do, though nothing promises it without a `TailCall`.
+    /// A cycle that passes on a value by address is left as it is: a tail function copies each of those.
+    private size_t[] passedTooMuch()
+    {
+        auto callees = new size_t[][](_program.functions.length);
+        foreach (i, ref func; _program.functions)
+        {
+            eachEnding(func, (const Expr e) {
+                auto target = e.kind.match!((const Call call) => call.target, _ => size_t.max);
+                if (target != size_t.max && !callsItself(i, e)) callees[i] ~= target;
+            });
+        }
+        bool[size_t] tooMuch, byAddress;
+        auto cycles = cyclesOf(callees);
+        foreach (i, cycle; cycles)
+        {
+            if (cycle == size_t.max) continue;
+            auto passing = passingOf(_program.functions[i]);
+            if (passing.resultInPlace || passing.area !is null) tooMuch[cycle] = true;
+            if (passing.arguments.any!(argument => argument.wide !is null)) byAddress[cycle] = true;
+        }
+        size_t[] found;
+        foreach (i, cycle; cycles) if (cycle != size_t.max && cycle in tooMuch && cycle !in byAddress) found ~= i;
+        return found;
+    }
+
+    private bool isTailSignature(Signature signature, Span span)
+    {
+        return _tailSignatures.length > 0 && (written(signature, span) in _tailSignatures) !is null;
+    }
+
+    /// `signature` as what is passed for it and returned, which is the same for two that are called alike.
+    private string written(Signature signature, Span span)
+    {
+        string[] passed;
+        foreach (i, type; signature.params)
+        {
+            passed ~= !signature.mutables[i] && isPassedByAddress(type, span) ? [layoutOf(type, span).type]
+                : passedAs(type, signature.mutables[i], span);
+        }
+        return "%-(%s, %) -> %s".format(passed, resultTypeOf(signature.ret, span));
+    }
+
+    /// How a tail function is passed what it's given: the place for a wide result and then a function
+    /// value's environment, where it has them, and as many arguments as fit go in registers, and the other
+    /// arguments, every value passed by address among them, in `area`. A caller writes that once every
+    /// argument is worked out and the function reads it before anything else, so nothing is made or called
+    /// while it holds anything, and one for each layout is enough.
+    private static struct TailPassing
+    {
+        bool resultInPlace;
+        Argument[] arguments;
+        /// The global, and the LLVM type it's laid out as, or null when everything fits in registers.
+        string area;
+        string areaType;
+        size_t areaFields;
+
+        static struct Argument
+        {
+            string type;
+            /// For a value that is otherwise passed by address, how it's laid out.
+            Layout wide;
+            bool inRegister;
+            /// Which field of the area it is, when it isn't in a register.
+            size_t field;
+        }
+    }
+
+    private TailPassing passingOf(const Function func)
+    {
+        return passingOf(signatureOf(func), func.origin == FunctionOrigin.lambda, func.body.span);
+    }
+
+    private TailPassing passingOf(Signature signature, bool takesEnvironment, Span span)
+    {
+        TailPassing passing;
+        passing.resultInPlace = isResultInPlace(signature.ret, span);
+        FreeRegisters free;
+        if (passing.resultInPlace) free.take("ptr");
+        if (takesEnvironment) free.take("ptr");
+        string[] fields;
+        foreach (i, type; signature.params)
+        {
+            auto wide = !signature.mutables[i] && isPassedByAddress(type, span) ? layoutOf(type, span) : null;
+            foreach (scalar; passedAs(type, signature.mutables[i], span))
+            {
+                auto argument = TailPassing.Argument(scalar, wide, wide is null && free.take(scalar));
+                if (!argument.inRegister)
+                {
+                    argument.field = fields.length;
+                    fields ~= wide is null ? stored(scalar) : wide.type;
+                }
+                passing.arguments ~= argument;
+            }
+        }
+        if (fields.length > 0)
+        {
+            passing.areaType = structOf(fields);
+            passing.areaFields = fields.length;
+            passing.area = areaOf(passing.areaType);
+        }
+        return passing;
+    }
+
+    /// The global that arguments laid out as `type` go through.
+    private string areaOf(string type)
+    {
+        if (auto existing = type in _areas) return *existing;
+        auto name = "@silver.arguments.%s".format(_areas.length);
+        _areas[type] = name;
+        _globals ~= "%s = internal global %s zeroinitializer".format(name, type);
+        return name;
+    }
+
+    private Fragment areaField(TailPassing passing, size_t field)
+    {
+        return passing.areaFields == 1 ? Fragment.constant(passing.area) : fieldPointer(passing.areaType, passing.area, field);
+    }
+
+    /// The LLVM `params` of the tail function `func`, passed as `passing` says, and the code that reads the
+    /// rest from its area: `given`, by param, has an operand for each argument once it has run, and a
+    /// param passed by address is copied to its slot.
+    private Fragment receiveTail(TailPassing passing, const Function func, ref const(string)[][] given, ref string[] params)
+    {
+        if (passing.resultInPlace) params ~= "ptr " ~ FunctionState.resultSlot;
+        if (func.origin == FunctionOrigin.lambda) params ~= "ptr %.env";
+        Fragment code;
+        size_t next = 0;
+        foreach (at, param; func.params)
+        {
+            auto names = given[at].dup;
+            foreach (ref name; names)
+            {
+                auto argument = passing.arguments[next++];
+                if (argument.inRegister)
+                {
+                    params ~= argument.type ~ " " ~ name;
+                    continue;
+                }
+                auto field = areaField(passing, argument.field);
+                code = code.then(field);
+                if (argument.wide !is null)
+                {
+                    code = code.then(move(argument.wide, _function.slots[param], field.value));
+                    continue;
+                }
+                // A mutable param's slot is its caller's place, by the name the LLVM parameter would have.
+                auto held = _function.result("load %s, ptr %s".format(stored(argument.type), field.value), param.mutable ? name : null);
+                auto value = fromStored(argument.type, held.value);
+                code = code.then(held).then(value);
+                name = value.value;
+            }
+            given[at] = names;
+        }
+        return code.withValue(null);
+    }
+
+    /// The `arguments` a call of the tail function `callee` passes in registers, `operands` being what
+    /// `emitArguments` gives and `result` the place for a wide result, and the code that writes the others
+    /// to its area.
+    private Fragment passTail(TailPassing passing, Callee callee, const string[] operands, string result, out string[] arguments)
+    {
+        if (passing.resultInPlace) arguments ~= "ptr " ~ result;
+        if (callee.env !is null) arguments ~= "ptr " ~ callee.env;
+        Fragment code;
+        assert(operands.length == passing.arguments.length, "a call passes what its signature says");
+        foreach (i, argument; passing.arguments)
+        {
+            if (argument.inRegister)
+            {
+                arguments ~= operands[i];
+                continue;
+            }
+            auto value = operands[i][argument.type.length + 1 .. $];
+            auto field = areaField(passing, argument.field);
+            code = code.then(field);
+            if (argument.wide !is null)
+            {
+                code = code.then(move(argument.wide, field.value, value));
+                continue;
+            }
+            auto held = toStored(argument.type, value);
+            code = code.then(held).then(Fragment.store(stored(argument.type), held.value, field.value));
+        }
+        return code.withValue(null);
+    }
+
+    /// A call of the tail function `callee` that it returns from as any other does. A wide result is left
+    /// at `into`, or given back from a slot of its own when that is null.
+    private Fragment callTail(Callee callee, const string[] operands, string into, Span span)
+    {
+        auto passing = passingOf(callee.signature, callee.env !is null, span);
+        auto layout = layoutOf(callee.signature.ret, span);
+        auto place = passing.resultInPlace && into is null ? _function.newUnplanned(layout.type) : into;
+        string[] arguments;
+        auto passed = passTail(passing, callee, operands, place, arguments);
+        if (!passing.resultInPlace) return passed.then(callFunction(callee.signature.ret, callee.name, arguments, span, "tailcc"));
+        auto called = passed.then(_function.call("void", callee.name, arguments, "tailcc"));
+        return into is null ? called.then(loadScalars(layout, place, 0, layout.width)) : called;
+    }
+
+    /// Leaves the function with the call in its place. The function's own slots are gone once it starts, and
+    /// nothing it's passed is in one: what would be is in its area.
+    private Fragment emit(const Expr e, const TailCall tail)
+    {
+        auto call = tail.call;
+        if (callsItself(_function.index, *call)) return emitAgain(*call).withValue(null);
+        assert(_function.index in _tails, "`planTails` finds every function that makes a `TailCall`");
+        auto callee = call.kind.match!(
+            (const Call direct) => calleeOf(direct),
+            (const CallClosure through) => calleeOf(through),
+            (_) => assert(0, "a `TailCall` is a call"),
+        );
+        assert(callee.tail, "`planTails` finds every function that a `TailCall` can reach");
+        auto passed = emitArguments(callee.args, callee.signature, e.span);
+        auto passing = passingOf(callee.signature, callee.env !is null, e.span);
+        string[] arguments;
+        auto code = callee.code.then(passed.code).then(keptOnReturn(e.span))
+            .then(passTail(passing, callee, passed.operands, FunctionState.resultSlot, arguments));
+        auto returned = passing.resultInPlace ? "void" : resultTypeOf(callee.signature.ret, e.span);
+        auto made = _function.call(returned, callee.name, arguments, "tailcc", "musttail ");
+        return code.then(made).then(Fragment.ret(returned, made.value))
+            .then(Fragment.label(_function.newLabel("after.tail"))).withValue(null);
+    }
+
+    /// Whether `e`, where function `index` ends with it, is a call of that function that can start it again
+    /// instead: of it by name, or for a nested one as the function value with what it captures itself. What
+    /// it changes has to be its own mutable params, each in its place, since those stay where they are.
+    private bool callsItself(size_t index, const Expr e)
+    {
+        auto func = _program.functions[index];
+
+        static bool isOf(const Expr e, const Local local)
+        {
+            return e.kind.match!(
+                (const LocalRef use) => use.local is local,
+                // Another holder of what the environment holds, which there's no need of without another one.
+                (const Dup dup) => dup.value.kind.match!((const LocalRef use) => use.local is local, _ => false),
+                _ => false,
+            );
+        }
+
+        bool stay(const Expr[] args)
+        {
+            foreach (i, param; func.params) if (param.mutable && !isOf(args[i], param)) return false;
+            return true;
+        }
+
+        return e.kind.match!(
+            (const Call call) => call.target == index && stay(call.args),
+            (const CallClosure call) => call.callee.kind.match!(
+                (const MakeClosure closure) {
+                    if (closure.target != index || !stay(call.args)) return false;
+                    foreach (i, ref capture; closure.captures) if (!isOf(capture, func.captures[i])) return false;
+                    return true;
+                },
+                _ => false,
+            ),
+            _ => false,
+        );
+    }
+
+    /// Calls `found` with the arguments of each call that starts `func`, which is function `index`, again:
+    /// every one it ends with, marked or not, if one is a `TailCall` or it's a tail function. Of any other
+    /// function a call of itself is a call like another, which LLVM makes a loop of optimized.
+    private void eachAgain(size_t index, const Function func, scope void delegate(const Expr[]) found)
+    {
+        if (index !in _loops && index !in _tails) return;
+        eachEnding(func, (const Expr e) { if (callsItself(index, e)) found(argumentsOf(e)); });
+    }
+
+    /// Calls `found` with each expression whose value is what `func` returns, other than an `If` or a
+    /// `Block`, whose own are found.
+    private static void eachEnding(const Function func, scope void delegate(const Expr) found)
+    {
+        void ending(const Expr e)
+        {
+            e.kind.match!(
+                (const If if_) {
+                    ending(*if_.trueBody);
+                    ending(*if_.falseBody);
+                },
+                (const Block block) {
+                    if (block.result !is null) ending(*block.result);
+                },
+                (_) => found(e),
+            );
+        }
+
+        ending(func.body);
+        walk(func.body, (const Expr e) {
+            e.kind.match!(
+                (const Return return_) => ending(*return_.value),
+                (const TailCall tail) => ending(*tail.call),
+                (_) {},
+            );
+        }, (const Stmt _) {});
+    }
+
+    private bool endsWithItself(size_t index, const Function func)
+    {
+        auto found = false;
+        eachAgain(index, func, (const Expr[] _) { found = true; });
+        return found;
+    }
+
+    private static const(Expr)[] argumentsOf(const Expr call)
+    {
+        return call.kind.match!(
+            (const Call direct) => direct.args,
+            (const CallClosure through) => through.args,
+            (_) => assert(0, "only a call has arguments"),
+        );
+    }
+
+    /// Starts the function again in place of `e`, a call of it that it ends with (`eachAgain`). Every argument
+    /// is worked out before any param is given its next value.
+    private Fragment emitAgain(const Expr e)
+    {
+        import std.range : repeat;
+
+        static struct Moved
+        {
+            Layout layout;
+            string from;
+            string to;
+        }
+
+        auto func = _program.functions[_function.index];
+        auto arguments = emitArguments(argumentsOf(e), signatureOf(func), e.span);
+        auto code = arguments.code.then(keptOnReturn(e.span));
+        auto operands = arguments.operands;
+        Moved[] moves;
+        foreach (param; func.params)
+        {
+            auto passed = paramTypes(param, e.span);
+            auto values = operands[0 .. passed.length].dup;
+            operands = operands[passed.length .. $];
+            if (param.mutable || passed.length == 0) continue;
+            foreach (i, ref value; values) value = value[passed[i].length + 1 .. $];
+            auto layout = layoutOf(param.type, e.span);
+            auto slot = _function.slots[param];
+            if (!isPassedByAddress(param.type, e.span)) code = code.then(storeScalars(layout, slot, 0, values));
+            else if (values[0] != slot) moves ~= Moved(layout, values[0], slot);
+        }
+        // One may be read from where another goes.
+        if (moves.length > 1)
+        {
+            foreach (ref moved; moves)
+            {
+                auto copy = _function.newUnplanned(moved.layout.type);
+                code = code.then(move(moved.layout, copy, moved.from));
+                moved.from = copy;
+            }
+        }
+        foreach (moved; moves) code = code.then(move(moved.layout, moved.to, moved.from));
+        return code.then(Fragment.jump(FunctionState.againBlock))
+            .then(Fragment.label(_function.newLabel("after.again")))
+            .withOperands("undef".repeat(scalarsOf(e.type, e.span).length).array);
     }
 
     /// A function value. A lambda's environment is a copy of its captures on the heap; any other
@@ -1886,7 +2446,8 @@ private final class Generator
         return closure.then(held).then(loadScalars(layout, held.value, 0, layout.width));
     }
 
-    /// The thunk for calling function `target` through a closure.
+    /// The thunk for calling function `target` through a closure. Where a `TailCall` can be of it, it
+    /// passes on all it's given to `target` with one of its own.
     private string thunk(size_t target, Span span)
     {
         if (auto existing = target in _thunks) return *existing;
@@ -1894,17 +2455,60 @@ private final class Generator
         _thunks[target] = name;
 
         auto func = _program.functions[target];
-        string[] declared;
-        foreach (param; func.params)
-        {
-            foreach (type; paramTypes(param, span)) declared ~= "%s %%.a%s".format(type, declared.length);
-        }
+        auto signature = signatureOf(func);
+        auto tail = isTailSignature(signature, span);
         auto returned = resultTypeOf(func.returnType, span);
-        auto body = returned == "void"
-            ? "  call void %s(%s)\n  ret void\n".format(mangled(target), declared.join(", "))
-            : "  %%.r = call %s %s(%s)\n  ret %s %%.r\n".format(returned, mangled(target), declared.join(", "), returned);
-        _thunkDefinitions ~= "define private %s %s(%s) #0 {\n.entry:\n%s}\n".format(returned, name,
-            (declared ~ "ptr %.env").join(", "), body);
+        string[] params;
+        string[] operands;
+        Fragment body;
+        if (tail)
+        {
+            auto passing = passingOf(signature, true, span);
+            auto callee = Callee(Fragment.init, mangled(target), null, true, signature);
+            auto onward = passingOf(signature, false, span);
+            if (passing.resultInPlace)
+            {
+                returned = "void";
+                params ~= "ptr " ~ FunctionState.resultSlot;
+            }
+            params ~= "ptr %.env";
+            foreach (i, argument; passing.arguments)
+            {
+                auto value = "%%.a%s".format(i);
+                if (argument.inRegister) params ~= argument.type ~ " " ~ value;
+                else
+                {
+                    auto field = areaField(passing, argument.field);
+                    body = body.then(field);
+                    if (argument.wide !is null) value = field.value;
+                    else
+                    {
+                        auto held = _function.load(stored(argument.type), field.value);
+                        auto loaded = fromStored(argument.type, held.value);
+                        body = body.then(held).then(loaded);
+                        value = loaded.value;
+                    }
+                }
+                operands ~= argument.type ~ " " ~ value;
+            }
+            string[] arguments;
+            // Two layouts that are the same have each value in the same place, which is then copied to itself.
+            body = body.then(passTail(onward, callee, operands, FunctionState.resultSlot, arguments));
+            auto called = _function.call(returned, callee.name, arguments, "tailcc", "musttail ");
+            body = body.then(called).then(Fragment.ret(returned, called.value));
+        }
+        else
+        {
+            foreach (param; func.params)
+            {
+                foreach (type; paramTypes(param, span)) params ~= "%s %%.a%s".format(type, params.length);
+            }
+            auto called = _function.call(returned, mangled(target), params);
+            body = called.then(Fragment.ret(returned, called.value));
+            params ~= "ptr %.env";
+        }
+        _thunkDefinitions ~= "define private %s%s %s(%s) #0 {\n.entry:\n%-(%s\n%)\n}\n".format(tail ? "tailcc " : "", returned, name,
+            params.join(", "), body.code);
         return name;
     }
 
@@ -2372,11 +2976,13 @@ private final class Generator
     /// The work runs through a guard nested in the running test's.
     private Fragment emitPanics(const Expr work, Span span)
     {
-        auto returned = resultTypeOf(functionData(work.type).ret, span);
+        auto signature = signatureOf(work.type);
+        auto returned = resultTypeOf(signature.ret, span);
         auto closure = emitExpr(work);
         auto parts = operandsOf(work, closure.operands, 2);
         auto code = _function.load("ptr", parts[0]);
-        auto panicked = _function.call("i1", panicsGuard(returned), ["ptr " ~ code.value, "ptr " ~ parts[1]]);
+        auto passing = isTailSignature(signature, span) ? [passingOf(signature, true, span)] : null;
+        auto panicked = _function.call("i1", panicsGuard(returned, passing), ["ptr " ~ code.value, "ptr " ~ parts[1]]);
 
         auto noneLabel = _function.newLabel("panics.none");
         auto caughtLabel = _function.newLabel("panics.caught");
@@ -2394,14 +3000,20 @@ private final class Generator
 
     /// The guard for a `panics` call whose work returns the LLVM type `returned`, which says whether
     /// the work panicked. The runtime keeps the guard it runs under and puts it back afterwards,
-    /// since nothing the guard computed before a jump back to it can be relied on after.
-    private string panicsGuard(string returned)
+    /// since nothing the guard computed before a jump back to it can be relied on after. Work that is called
+    /// as a tail function has its `passing`.
+    private string panicsGuard(string returned, const TailPassing[] passing)
     {
-        if (auto existing = returned in _panicsGuards) return *existing;
+        auto key = passing.length > 0 ? "tail " ~ returned : returned;
+        if (auto existing = key in _panicsGuards) return *existing;
         auto name = "@silver.panics.guard.%s".format(_panicsGuards.length);
-        _panicsGuards[returned] = name;
+        _panicsGuards[key] = name;
+        auto inPlace = passing.length > 0 && passing[0].resultInPlace;
+        auto call = (inPlace || returned == "void" ? "" : "%.r = ") ~ "call " ~ (passing.length > 0 ? "tailcc " : "")
+            ~ (inPlace ? "void" : returned) ~ " %code(" ~ (inPlace ? "ptr %.result, " : "") ~ "ptr %env)";
         foreach (used; ["silver_panics_enter", "silver_panics_leave"]) _usedRuntime[used] = true;
         _thunkDefinitions ~= "define private i1 %s(ptr %%code, ptr %%env) #0 noinline {\n.entry:\n".format(name)
+            ~ (inPlace ? "  %%.result = alloca %s\n".format(returned) : "")
             ~ "  call void @silver_panics_enter(ptr @silver.test.jump)\n"
             ~ "  %frame = call ptr @llvm.frameaddress.p0(i32 0)\n"
             ~ "  store ptr %frame, ptr @silver.test.jump\n"
@@ -2411,7 +3023,7 @@ private final class Generator
             ~ "  %jumped = call i32 @llvm.eh.sjlj.setjmp(ptr @silver.test.jump)\n"
             ~ "  %fresh = icmp eq i32 %jumped, 0\n"
             ~ "  br i1 %fresh, label %run, label %done\nrun:\n"
-            ~ (returned == "void" ? "  call void %code(ptr %env)\n" : "  %%.r = call %s %%code(ptr %%env)\n".format(returned))
+            ~ "  " ~ call ~ "\n"
             ~ "  br label %done\ndone:\n"
             ~ "  %panicked = phi i1 [ false, %run ], [ true, %.entry ]\n"
             ~ "  call void @silver_panics_leave(ptr @silver.test.jump)\n"
@@ -2834,7 +3446,8 @@ private final class Generator
     /// made, so it stays in tail position, which LLVM needs to make it a jump.
     private Fragment emitTail(const Expr e)
     {
-        if (_function.tailKept.length == 0 && _function.open.length == 0) return emitExpr(e);
+        if (_function.again && callsItself(_function.index, e)) return emitAgain(e);
+        if (_function.tailKept.length == 0 && _function.open.length == 0 && !_function.again) return emitExpr(e);
         return e.kind.match!(
             (const If if_) => emitIf(e, if_, &emitTail),
             (const Block block) {
@@ -2843,8 +3456,8 @@ private final class Generator
                 if (block.result is null) return statements.then(keptOnReturn(e.span)).withValue(null);
                 return statements.then(emitTail(*block.result));
             },
-            (const Call call) => emitCall(e, call, true),
-            (const CallClosure call) => emitCallClosure(e, call, true),
+            (const Call call) => emitCall(e, calleeOf(call), true),
+            (const CallClosure call) => emitCall(e, calleeOf(call), true),
             (_) => keepingOnReturn(e, emitExpr(e)),
         );
     }
@@ -2916,7 +3529,7 @@ private final class Generator
             if (at < 0) continue;
             auto rest = line[at + "call ".length .. $];
             if (rest.startsWith("asm ")) continue;
-            if (rest.startsWith("ccc ")) rest = rest["ccc ".length .. $];
+            foreach (convention; ["ccc ", "tailcc "]) if (rest.startsWith(convention)) rest = rest[convention.length .. $];
             auto typeEnd = rest.startsWith("{") ? rest.indexOf("} ") + 1 : rest.indexOf(" ");
             auto name = rest[typeEnd + 1 .. $];
             if (name.startsWith("%")) return true;
@@ -3240,6 +3853,7 @@ private final class Generator
             },
             (const Loop loop) => collectCalls(*loop.body, targets, made, opaque),
             (const Return return_) => collectCalls(*return_.value, targets, made, opaque),
+            (const TailCall tail) => collectCalls(*tail.call, targets, made, opaque),
             (const Construct construct) => all(construct.fields),
             (const Field field) => collectCalls(*field.object, targets, made, opaque),
             (const Update update) {
@@ -3298,7 +3912,7 @@ private final class Generator
         return graph;
     }
 
-    /// The functions on a cycle of calls, function values included (Tarjan's algorithm). LLVM can
+    /// The functions on a cycle of calls, function values included. LLVM can
     /// make a loop of any of them, by inlining around the cycle until a call in tail position is
     /// one of the function itself and making that a jump.
     private bool[size_t] recursiveFunctions()
@@ -3314,6 +3928,17 @@ private final class Generator
         }
 
         bool[size_t] recursive;
+        foreach (i, cycle; cyclesOf(callees)) if (cycle != size_t.max) recursive[i] = true;
+        return recursive;
+    }
+
+    /// Which cycle each of what calls `callees` is on, by a number those on it share, or `size_t.max` for one
+    /// on none (Tarjan's algorithm).
+    private static size_t[] cyclesOf(const size_t[][] callees)
+    {
+        auto count = callees.length;
+        auto cycles = new size_t[](count);
+        cycles[] = size_t.max;
         auto order = new size_t[](count);
         auto low = new size_t[](count);
         auto onStack = new bool[](count);
@@ -3348,12 +3973,12 @@ private final class Generator
             }
             if (component.length > 1 || callees[v].canFind(v))
             {
-                foreach (w; component) recursive[w] = true;
+                foreach (w; component) cycles[w] = v;
             }
         }
 
         foreach (v; 0 .. count) if (!seen[v]) visit(v);
-        return recursive;
+        return cycles;
     }
 
     /// Whether evaluating `e` can't assign a local: it's made only of reads and of building values.
@@ -4148,6 +4773,7 @@ private final class Generator
             (const Break _) => false,
             (const Continue _) => false,
             (const Return _) => false,
+            (const TailCall _) => false,
             (const Call call) => every(call.args),
             (const CallClosure call) => staysInside(*call.callee) && every(call.args),
             (const MakeClosure closure) => every(closure.captures),

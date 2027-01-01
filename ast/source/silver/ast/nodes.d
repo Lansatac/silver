@@ -722,7 +722,7 @@ string printExpr(const Expr e)
         (const NoneLiteral _) => "None",
         (const PropagateExpr p) => format("(? %s)", printExpr(*p.operand)),
         (const AssertExpr a) => format("(! %s)", printExpr(*a.operand)),
-        (const ReturnExpr r) => format("(return %s)", printExpr(*r.value)),
+        (const ReturnExpr r) => format("(%s %s)", r.tail ? "tail" : "return", printExpr(*r.value)),
         (const FailExpr f) => format("(fail %s)", printExpr(*f.error)),
         (const BreakExpr _) => "(break)",
         (const ContinueExpr _) => "(continue)",
@@ -1070,6 +1070,8 @@ struct ConstDecl
 struct ReturnExpr
 {
     Expr* value;
+    /// Written `tail value`, where `value` has to be a call, which reuses the function's stack space.
+    bool tail;
 }
 
 /// `fail error`, which leaves the function with `error`, of type Never.
