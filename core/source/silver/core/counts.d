@@ -14,18 +14,32 @@
 /// - A String and the `[UInt8]` that `bytes` or `uncheckedString` makes of it, or it of, are one
 ///   slice of one buffer, so the one is held as the other is, and its bytes are written in place
 ///   only once nothing else holds either.
-/// - A param or capture is borrowed from the caller or the closure and never dropped. A `Let` owns
-///   its value and is dropped where its scope ends and before a `Break`, `Continue` or `Return`
-///   that leaves it, unless it only names part of a local that can't change (below).
+/// - A param or capture is borrowed from the caller or the closure and never dropped, unless the
+///   param is one its function owns (below). A `Let` owns its value and is dropped where its scope
+///   ends and before a `Break`, `Continue` or `Return` that leaves it, unless it only names part of a
+///   local that can't change (below).
 /// - Whatever stores a value wants it owned, so a borrowed one is dupped there: a `Let`, an
 ///   assignment, an element or field of something built, a capture, a cell, a result.
 /// - A borrowed value is only good while what it was read from isn't written. A mutable local can be
 ///   written between the read and the use by whatever is evaluated after it in the same node, so
 ///   the read is dupped when that can happen (`protect`).
+/// - What a function still holds as it ends with a call is dropped before the call, once its arguments
+///   are worked out, except what they borrow from. When functions call each other that way in a cycle,
+///   nothing at all can follow the call, or each round would leave a frame behind: LLVM can only make a
+///   jump of a call that's the last thing a function does. So what such a call passes can't be borrowed
+///   from what the function holds, and its param is *owned* (`Local.owned`): the caller hands over what
+///   it holds, or a `Dup` of it, and the callee drops it as a local of its own. A param is owned too
+///   when its function hands it on as it ends, in what it returns or passes on, which then takes no
+///   `Dup`. Every other param is borrowed, so a call that only reads its argument changes no count.
+///   Which are owned is worked out over the whole program, since handing an owned param on can make the
+///   next one owned (`Ownership`).
+/// - A function value is called without knowing which function it is, so all of them take their
+///   params one way, `valuesOwn`. A lambda is only called as a value, so its own params are taken that
+///   way, and any other function with a param that isn't is called through an adapter.
 module silver.core.counts;
 
-import std.algorithm : any, canFind, map;
-import std.array : array;
+import std.algorithm : all, any, canFind, map;
+import std.array : array, join;
 import std.sumtype : match;
 
 import silver.ast : Span;
@@ -38,15 +52,224 @@ import silver.sema : FunctionData, Intrinsic, Type;
 /// locals, so it runs before they're numbered.
 void insertCounts(ref Program program)
 {
-    auto layout = new ValueLayout(program);
-    foreach (ref func; program.functions)
+    Ownership(&program, new ValueLayout(program)).settle();
+}
+
+/// Whether a function called as a value owns its params that hold counts, or borrows them. Owned, a
+/// call through a value can be the last thing a function does whatever it passes, at the cost of a
+/// `Dup` where the argument is only read. Borrowed, such a call has to be followed by the drop of what
+/// it was passed.
+private enum valuesOwn = true;
+
+/// Works out which params are owned, and puts the counts into every function to match. Putting them
+/// in is what finds the params that have to be owned, so a function is gone over again, from its body
+/// as lowered, when a param of its own or of a function it calls has become one. Params only ever
+/// become owned, so this ends.
+private struct Ownership
+{
+    Program* program;
+    ValueLayout layout;
+    /// Each function's body as lowered.
+    Expr[] bodies;
+    /// The functions that call each function.
+    size_t[][] callers;
+    /// The functions that make a function value of each function that isn't a lambda.
+    size_t[][] makers;
+    /// Which cycle of functions ending with calls of each other each function is on, by a number they
+    /// share, and last that of whatever a function value can be.
+    size_t[] cycles;
+    /// The function called in place of each one that isn't a lambda, where it's a function value.
+    size_t[size_t] adapters;
+    private size_t[] _waiting;
+    private bool[] _isWaiting;
+
+    void settle()
     {
-        auto counting = Counting(&program, layout);
-        foreach (param; func.params) if (param.mutable) counting.places[param] = true;
-        walk(func.body, (const Expr _) {}, (const Stmt s) {
-            s.kind.match!((const Assign assign) { counting.assigned[assign.local] = true; }, (_) {});
-        });
-        func.body = counting.result(func.body);
+        auto count = program.functions.length;
+        callers.length = count;
+        makers.length = count;
+        _isWaiting.length = count;
+        foreach (i, ref func; program.functions)
+        {
+            bodies ~= func.body;
+            if (func.origin == FunctionOrigin.lambda)
+            {
+                foreach (param; func.params) param.owned = valuesOwn && canOwn(param);
+            }
+            walk(func.body, (const Expr e) {
+                void note(ref size_t[] users)
+                {
+                    if (users.length == 0 || users[$ - 1] != i) users ~= i;
+                }
+
+                e.kind.match!(
+                    (const Call call) => note(callers[call.target]),
+                    (const MakeClosure closure) {
+                        if (program.functions[closure.target].origin != FunctionOrigin.lambda) note(makers[closure.target]);
+                    },
+                    (_) {},
+                );
+            }, (const Stmt _) {});
+        }
+        findCycles();
+        // An adapter that has something to drop is still there while the function it calls runs, so where
+        // that can go on to call it again there's to be nothing.
+        foreach (i, users; makers)
+        {
+            if (users.length == 0 || cycles[i] != cycles[$ - 1]) continue;
+            foreach (param; program.functions[i].params) param.owned = param.owned || valuesOwn && canOwn(param);
+        }
+        foreach_reverse (i; 0 .. count) wait(i);
+        run();
+        adaptValues();
+        run();
+    }
+
+    /// Sets `cycles`. A call through a function value can be of any function used as one.
+    private void findCycles()
+    {
+        auto values = program.functions.length;
+        auto next = new size_t[][values + 1];
+        auto before = new size_t[][values + 1];
+        void ends(size_t from, size_t to)
+        {
+            next[from] ~= to;
+            before[to] ~= from;
+        }
+
+        foreach (i, body; bodies)
+        {
+            void ending(const Expr e)
+            {
+                e.kind.match!(
+                    (const If if_) {
+                        ending(*if_.trueBody);
+                        ending(*if_.falseBody);
+                    },
+                    (const Block block) {
+                        if (block.result !is null) ending(*block.result);
+                    },
+                    (const Call call) => ends(i, call.target),
+                    (const CallClosure _) => ends(i, values),
+                    (_) {},
+                );
+            }
+
+            ending(body);
+            walk(body, (const Expr e) {
+                e.kind.match!((const Return return_) => ending(*return_.value), (_) {});
+            }, (const Stmt _) {});
+            if (makers[i].length > 0 || program.functions[i].origin == FunctionOrigin.lambda) ends(values, i);
+        }
+
+        // Kosaraju's: the functions in the order they're finished with, following calls, then each
+        // cycle is what can reach the last one left.
+        size_t[] order;
+        auto seen = new bool[values + 1];
+        static struct Step
+        {
+            size_t at;
+            size_t done;
+        }
+
+        foreach (root; 0 .. values + 1)
+        {
+            if (seen[root]) continue;
+            seen[root] = true;
+            auto path = [Step(root)];
+            while (path.length > 0)
+            {
+                auto step = &path[$ - 1];
+                if (step.done == next[step.at].length)
+                {
+                    order ~= step.at;
+                    path.length--;
+                    continue;
+                }
+                auto to = next[step.at][step.done++];
+                if (seen[to]) continue;
+                seen[to] = true;
+                path ~= Step(to);
+            }
+        }
+        cycles = new size_t[values + 1];
+        cycles[] = size_t.max;
+        foreach_reverse (root; order)
+        {
+            auto waiting = [root];
+            while (waiting.length > 0)
+            {
+                auto at = waiting[$ - 1];
+                waiting.length--;
+                if (cycles[at] != size_t.max) continue;
+                cycles[at] = root;
+                waiting ~= before[at];
+            }
+        }
+    }
+
+    private bool canOwn(const Local param)
+    {
+        return !param.mutable && layout.holdsCounted(param.type);
+    }
+
+    private void wait(size_t index)
+    {
+        if (_isWaiting[index]) return;
+        _isWaiting[index] = true;
+        _waiting ~= index;
+    }
+
+    private void run()
+    {
+        while (_waiting.length > 0)
+        {
+            auto index = _waiting[$ - 1];
+            _waiting.length--;
+            _isWaiting[index] = false;
+            // An adapter is on no cycle that its own call has to keep going (`settle`).
+            auto cycle = index < makers.length ? cycles[index] : size_t.max;
+            auto counting = Counting(program, layout, index, cycle, cycles, adapters);
+            program.functions[index].body = counting.result(bodies[index]);
+            foreach (changed; counting.changed) recount(changed);
+        }
+    }
+
+    /// Goes over `index` and everything that calls it again, now that one more of its params is owned.
+    private void recount(size_t index)
+    {
+        foreach (caller; callers[index]) wait(caller);
+        wait(index);
+    }
+
+    /// Gives each function used as a value whose params aren't taken as a value's are an adapter
+    /// that takes them so and calls it, and has what makes the values use it.
+    private void adaptValues()
+    {
+        foreach (i, users; makers)
+        {
+            auto func = program.functions[i];
+            if (users.length == 0 || func.params.all!(param => !canOwn(param) || param.owned == valuesOwn)) continue;
+            Local[] params;
+            Expr[] args;
+            foreach (param; func.params)
+            {
+                auto taken = new Local(param.name, param.type, param.mutable);
+                taken.owned = valuesOwn && canOwn(param);
+                params ~= taken;
+                args ~= Expr(param.type, func.body.span, ExprKind(LocalRef(taken)));
+            }
+            auto body = Expr(func.returnType, func.body.span, ExprKind(Call(i, args)));
+            // Only ever called as a value, so it's a lambda, one that captures nothing.
+            adapters[i] = program.functions.length;
+            program.functions ~= Function(func.name, func.moduleName, params, null, func.returnType, body,
+                FunctionOrigin.lambda, func.printedName);
+            bodies ~= body;
+            callers ~= null;
+            _isWaiting ~= false;
+            wait(program.functions.length - 1);
+            foreach (user; users) wait(user);
+        }
     }
 }
 
@@ -71,8 +294,7 @@ private struct Value
 
 /// What a value is for when it's the last thing worked out before control leaves some scopes: it
 /// has to be owned, and `drops` run once it has been worked out. With `tail`, it's what the
-/// function returns, and a call there is left as the last thing the function does, with the drops
-/// skipped: LLVM can only make a loop of a call nothing follows.
+/// function returns, and a call there has the drops before it where they can be (`ending`).
 private struct Leave
 {
     bool tail;
@@ -110,6 +332,16 @@ private struct Counting
 {
     Program* program;
     ValueLayout layout;
+    /// The function this is the body of.
+    size_t function_;
+    /// The cycle it's on, and `Ownership.cycles`.
+    size_t cycle;
+    const size_t[] cycles;
+    /// `Ownership.adapters`.
+    const size_t[size_t] adapters;
+    /// The functions with a param that this has made owned, so that what was put in where they're
+    /// called, or in this one itself, no longer matches.
+    size_t[] changed;
     Scope[] scopes;
     /// The locals that aren't mutable and name an uncounted value.
     bool[const(Local)] uncounted;
@@ -128,8 +360,30 @@ private struct Counting
     /// A function's body, giving back an owned result.
     Expr result(Expr body)
     {
-        auto leave = Leave(true, null);
+        foreach (param; program.functions[function_].params) if (param.mutable) places[param] = true;
+        walk(body, (const Expr _) {}, (const Stmt s) {
+            s.kind.match!((const Assign assign) { assigned[assign.local] = true; }, (_) {});
+        });
+        scopes = [Scope()];
+        foreach (param; program.functions[function_].params) if (param.owned) register(param);
+        auto leave = Leave(true, dropsLeaving(body.span));
         return visit(body, &leave).expr;
+    }
+
+    /// Makes param `index` of `target` owned.
+    private void demand(size_t target, size_t index)
+    {
+        program.functions[target].params[index].owned = true;
+        changed ~= target;
+    }
+
+    /// Makes `local` owned if it's a borrowed param of this function, which the function hands on as it
+    /// ends. A lambda's are as every function value's.
+    private void keep(const Local local)
+    {
+        auto func = &program.functions[function_];
+        if (func.origin == FunctionOrigin.lambda || local.mutable || !holds(local.type)) return;
+        foreach (i, param; func.params) if (param is local && !param.owned) demand(function_, i);
     }
 
     private bool holds(Type type)
@@ -391,7 +645,7 @@ private struct Counting
     {
         if (e.type == program.types.never) return Value(plain(e).expr, Held.flat);
         auto held = heldAs(e.type, Held.owned);
-        if (leave.tail && isCall(e)) return Value(plain(e, true).expr, held);
+        if (leave.tail && isCall(e)) return Value(ending(e, leave), held);
 
         auto value = plain(e);
         if (value.held == Held.uncounted) held = Held.uncounted;
@@ -401,8 +655,9 @@ private struct Counting
         if (auto local = localOf(value.expr))
         {
             if (takeDrop(drops, local)) return Value(after(drops, value.expr), held);
+            if (leave.tail) keep(local);
         }
-        auto owned = handingOn(own(value), drops);
+        auto owned = handingOn([own(value)], drops, leave.tail)[0];
         if (drops.length == 0) return Value(owned, held);
         if (isLiteral(owned)) return Value(after(drops, owned), held);
         if (e.type == program.types.unit)
@@ -413,39 +668,202 @@ private struct Counting
         return Value(Expr(e.type, e.span, ExprKind(Block(let(kept, owned) ~ drops, boxed(use(kept, e.span))))), held);
     }
 
-    /// `e`, the last value before `drops`, with each local it stores and `drops` then drops handing
-    /// on what it holds instead: no `Dup` where it's stored, and its drop taken out of `drops`. Only
-    /// where what's built stores it for certain, and only a local `e` names nowhere else, so
-    /// nothing reads or writes it once it has been handed on. A part of a local that can't change
-    /// is handed on the same way, and then the rest of the local is what's dropped.
-    private Expr handingOn(Expr e, ref Stmt[] drops)
+    /// `e`, a call a function ends with, with `leave`'s drops before it, except of what its arguments
+    /// borrow from or it's passed to write, which follow it. A call on a cycle of functions ending with
+    /// calls has nothing follow it: each param that would borrow from something this function holds is
+    /// made owned, and takes over the hold.
+    private Expr ending(Expr e, Leave* leave)
     {
-        if (drops.length == 0) return e;
+        Expr[] args;
+        Expr delegate(Expr[]) make;
+        bool delegate(size_t) isMutable;
+        bool delegate(size_t) isOwned;
+        // What makes param `i` owned, where nothing can follow the call.
+        void delegate(size_t) makeOwned;
+        Expr node(K)(K kind) => Expr(e.type, e.span, ExprKind(kind));
+        e.kind.match!(
+            (ref Call call) {
+                auto target = call.target;
+                args = call.args;
+                make = args => node(Call(target, args));
+                isMutable = i => program.functions[target].params[i].mutable;
+                isOwned = i => program.functions[target].params[i].owned;
+                if (cycle == cycles[target]) makeOwned = i => demand(target, i);
+            },
+            (ref CallClosure call) {
+                auto signature = functionData(call.callee.type);
+                args = *call.callee ~ call.args;
+                make = args => node(CallClosure(boxed(args[0]), args[1 .. $]));
+                isMutable = i => i > 0 && signature.isMutable(i - 1);
+                isOwned = i => i > 0 && valuesOwn;
+            },
+            (ref _) => assert(0, "only a call is one a function ends with"),
+        );
+
+        auto values = new Value[args.length];
+        const(Local)[] passed;
+        // The locals whose drops follow the call.
+        const(Local)[] lent;
+        foreach (i, ref arg; args)
+        {
+            values[i] = isMutable(i) ? Value(arg, Held.flat) : plain(arg);
+            if (!isMutable(i)) continue;
+            auto local = localOf(arg);
+            if (local is null) continue;
+            passed ~= local;
+            if (isRegistered(local)) lent ~= local;
+        }
+        protect(values, passed);
+        auto last = makeOwned !is null && lent.length == 0;
+        Local[] temporaries;
+        foreach (i, ref value; values)
+        {
+            if (value.held != Held.owned && value.held != Held.borrowed) continue;
+            auto from = value.held == Held.borrowed ? heldBy(value.expr) : null;
+            if (!isOwned(i) && last && (value.held == Held.owned || from.length > 0)) makeOwned(i);
+            if (isOwned(i)) value.expr = own(value);
+            else if (value.held == Held.borrowed) lent ~= from;
+            // As in `together`.
+            else if (!isNew(value.expr)) temporaries ~= new Local("kept", value.expr.type);
+        }
+
+        Stmt[] before, following;
+        foreach (ref dropped; stillOwed(leave.drops))
+        {
+            auto root = dropped.kind.match!((ref Drop d) => rootOf(d.value), (ref _) => cast(const(Local)) null);
+            if (lent.canFind!(local => local is root)) following ~= dropped;
+            else before ~= dropped;
+        }
+        auto taken = handingOn(values.map!(value => value.expr).array, before, true, true);
+        if (taken.any!(arg => arg.type == program.types.never)) return make(taken);
+
+        // A copy of what stays where it is only has its counts raised, and is read there: a wide value
+        // is passed as its address, which has to be good once this function is gone.
+        const(Expr)* lentBy(const Expr arg)
+        {
+            return arg.kind.match!((const Dup dup) => isConstantPart(*dup.value) ? dup.value : null, _ => null);
+        }
+
+        Stmt[] statements;
+        if (before.length > 0 || temporaries.length > 0 || taken.any!(arg => lentBy(arg) !is null || isInHeld(arg)))
+        {
+            foreach (i, ref arg; taken)
+            {
+                auto dropped = !isMutable(i) && values[i].held == Held.owned && !isOwned(i) && !isNew(arg);
+                if (isMutable(i) || !dropped && staysAs(arg, taken[i + 1 .. $], passed)) continue;
+                if (!dropped && lentBy(arg) !is null)
+                {
+                    statements ~= Stmt(arg.span, StmtKind(Eval(arg)));
+                    arg = arg.kind.match!((ref Dup dup) => *dup.value, (ref _) => arg);
+                    continue;
+                }
+                auto kept = new Local("kept", arg.type);
+                if (dropped)
+                {
+                    kept = temporaries[0];
+                    temporaries = temporaries[1 .. $];
+                    following ~= drop(kept, e.span);
+                }
+                statements ~= let(kept, arg);
+                arg = use(kept, arg.span);
+            }
+        }
+        auto call = make(taken);
+        statements ~= before;
+        if (following.length == 0) return after(statements, call);
+        if (e.type == program.types.unit) return node(Block(statements ~ Stmt(e.span, StmtKind(Eval(call))) ~ following, null));
+        auto result = new Local("value", e.type);
+        return node(Block(statements ~ let(result, call) ~ following, boxed(use(result, e.span))));
+    }
+
+    /// The locals this function holds that `e`, a borrowed value, may be read from, so that it's only
+    /// good until they're dropped.
+    private const(Local)[] heldBy(Expr e)
+    {
+        const(Local)[] both(Expr a, Expr b) => heldBy(a) ~ heldBy(b);
+        return e.kind.match!(
+            (ref LocalRef use) {
+                if (auto whole = use.local in partNamed) return heldBy(*whole);
+                return isRegistered(use.local) ? [cast(const(Local)) use.local] : null;
+            },
+            (ref Field field) => heldBy(*field.object),
+            (ref Payload payload) => heldBy(*payload.subject),
+            (ref Index index) => heldBy(*index.array),
+            (ref Slice slice) => heldBy(*slice.array),
+            (ref IntrinsicCall call) => isView(call) ? heldBy(call.args[0]) : null,
+            (ref Construct construct) => construct.fields.map!(field => heldBy(field)).join,
+            (ref Update update) => both(*update.object, *update.value),
+            (ref Inject inject) => inject.payload is null ? null : heldBy(*inject.payload),
+            (ref If if_) => both(*if_.trueBody, *if_.falseBody),
+            (ref Block block) => block.result is null ? null : heldBy(*block.result),
+            (ref Move move) => heldBy(*move.place),
+            (ref _) => null,
+        );
+    }
+
+    private bool isFromHeld(Expr e)
+    {
+        return heldBy(e).length > 0;
+    }
+
+    /// Whether operand `e`, or what it's a `Dup` of, is inside something this function holds through a
+    /// pointer, such as an array's element. A wide one can be passed as its address there, so it's
+    /// copied out before what it's in is given up.
+    private bool isInHeld(Expr e)
+    {
+        return e.kind.match!(
+            (ref Dup dup) => isInHeld(*dup.value),
+            (ref _) => localOf(e) is null && !isConstantPart(e) && isFromHeld(e),
+        );
+    }
+
+    /// `values`, the last ones worked out before `drops`, with each local they store and `drops` then
+    /// drops handing on what it holds instead: no `Dup` where it's stored, and its drop taken out of
+    /// `drops`. Only where what's built stores it for certain, and only a local they name nowhere
+    /// else, so nothing reads or writes it once it has been handed on. With `usedTogether`, they're
+    /// all worked out before anything takes them over, so a local can be read again, and only one that
+    /// can be written has to be left alone by the rest. A part of a local that can't change is handed on
+    /// the same way, and then the rest of the local is what's dropped. With `ends`, a borrowed param
+    /// that would be handed on were it owned is made so (`keep`).
+    private Expr[] handingOn(Expr[] values, ref Stmt[] drops, bool ends, bool usedTogether = false)
+    {
+        if (drops.length == 0 && !ends) return values;
         Step[][][const(Local)] handed;
         Local[] partlyHanded;
 
-        size_t named(const Local local)
+        bool isFree(const Local local)
         {
+            if (usedTogether) return !local.mutable || !values.any!(value => writes(value, [local]));
             size_t count;
-            walk(e, (const Expr inner) {
-                if (localOf(inner) is local) count++;
-            }, (const Stmt s) {
-                s.kind.match!(
-                    (const Assign assign) {
-                        if (assign.local is local) count++;
-                    },
-                    (const AssignElement assign) {
-                        if (assign.local is local) count++;
-                    },
-                    (_) {},
-                );
-            });
-            return count;
+            foreach (ref value; values)
+            {
+                walk(value, (const Expr inner) {
+                    if (localOf(inner) is local) count++;
+                }, (const Stmt s) {
+                    s.kind.match!(
+                        (const Assign assign) {
+                            if (assign.local is local) count++;
+                        },
+                        (const AssignElement assign) {
+                            if (assign.local is local) count++;
+                        },
+                        (_) {},
+                    );
+                });
+            }
+            return count == 1;
+        }
+
+        // Whether the args a call only borrows are good without what's handed on to it.
+        bool leavesHeld(Expr[] args)
+        {
+            return !args.any!(arg => isInHeld(arg) || arg.kind.match!((ref Dup _) => false, (ref _) => isFromHeld(arg)));
         }
 
         Expr stored(Expr part)
         {
             Expr node(K)(K kind) => Expr(part.type, part.span, ExprKind(kind));
+            Expr[] all(Expr[] parts) => parts.map!(inner => stored(inner)).array;
             return part.kind.match!(
                 (ref Dup dup) {
                     // A record that was only borrowed is owned field by field.
@@ -470,11 +888,17 @@ private struct Counting
                     }
                     if (auto local = localOf(*dup.value))
                     {
-                        if (named(local) == 1 && takeDrop(drops, local)) return *dup.value;
+                        if (isFree(local))
+                        {
+                            if (takeDrop(drops, local)) return *dup.value;
+                            if (ends) keep(local);
+                        }
                     }
                     Local whole;
                     Step[] path;
-                    if (!partOf(*dup.value, whole, path) || path.length == 0 || whole.mutable) return part;
+                    if (!partOf(*dup.value, whole, path)) return part;
+                    if (usedTogether && path.length == 0 && isFree(whole) && takeDrop(drops, whole)) return *dup.value;
+                    if (path.length == 0 || whole.mutable) return part;
                     if (auto before = whole in handed)
                     {
                         if (overlaps(*before, path)) return part;
@@ -486,17 +910,20 @@ private struct Counting
                     partlyHanded ~= whole;
                     return *dup.value;
                 },
-                (ref Construct construct) => node(Construct(construct.fields.map!(field => stored(field)).array)),
-                (ref ArrayLit literal) => node(ArrayLit(literal.elements.map!(element => stored(element)).array)),
+                (ref Construct construct) => node(Construct(all(construct.fields))),
+                (ref ArrayLit literal) => node(ArrayLit(all(literal.elements))),
                 (ref Inject inject) => inject.payload is null ? part : node(Inject(inject.member, boxed(stored(*inject.payload)))),
                 (ref Update update) => node(Update(boxed(stored(*update.object)), update.index, boxed(stored(*update.value)))),
+                (ref Call call) => leavesHeld(call.args) ? node(Call(call.target, all(call.args))) : part,
+                (ref CallClosure call) => leavesHeld(call.args) ? node(CallClosure(call.callee, all(call.args))) : part,
                 (ref _) => part,
             );
         }
 
-        auto result = stored(e);
-        foreach (whole; partlyHanded) drops ~= remaining(use(whole, e.span), handed[whole]);
-        return result;
+        auto span = values.length > 0 ? values[0].span : Span.init;
+        auto results = values.map!(value => stored(value)).array;
+        foreach (whole; partlyHanded) drops ~= remaining(use(whole, span), handed[whole]);
+        return results;
     }
 
     /// `value`, worked out once `statements` have run.
@@ -623,8 +1050,8 @@ private struct Counting
 
     /// The node `make` builds from `args`, which it evaluates in order and uses together, taking
     /// each as its `Mode` says. An owned operand that's only read is dropped once the node is done
-    /// with it, unless the node is the call a function ends with (`tailCall`).
-    private Value together(Expr e, Expr[] args, const Mode[] modes, Expr delegate(Expr[]) make, bool tailCall = false,
+    /// with it.
+    private Value together(Expr e, Expr[] args, const Mode[] modes, Expr delegate(Expr[]) make,
         Held delegate(Value[]) heldOf = null)
     {
         auto values = new Value[args.length];
@@ -653,22 +1080,15 @@ private struct Counting
         bool temporary(size_t i) => modes[i] == Mode.borrow && values[i].held == Held.owned && holds(values[i].expr.type)
             && !isNew(values[i].expr);
         ptrdiff_t last = -1;
-        if (!tailCall && e.type != program.types.never)
+        if (e.type != program.types.never)
         {
             foreach (i; 0 .. args.length) if (temporary(i)) last = i;
         }
         if (last < 0) return Value(make(values.map!(v => v.expr).array), held);
 
         // Everything up to the last one dropped is evaluated first, in order, so the drops can follow
-        // the node. What nothing evaluated after it can change stays where it is.
-        bool settled(size_t i)
-        {
-            if (isLiteral(values[i].expr)) return true;
-            auto local = localOf(values[i].expr);
-            if (local is null) return false;
-            if (!local.mutable) return true;
-            return !passed.canFind!(p => p is local) && !values[i + 1 .. $].any!(later => writes(later.expr, [local]));
-        }
+        // the node.
+        bool settled(size_t i) => staysAs(values[i].expr, values[i + 1 .. $].map!(v => v.expr).array, passed);
 
         Stmt[] statements;
         Stmt[] drops;
@@ -691,11 +1111,34 @@ private struct Counting
         return Value(Expr(e.type, e.span, ExprKind(Block(statements ~ drops, boxed(use(value, e.span))))), held);
     }
 
-    private Value reading(Expr e, Expr[] args, Expr delegate(Expr[]) make, bool tailCall = false)
+    /// Whether operand `e` can stay where it is when others are evaluated ahead of their node: it
+    /// does nothing, and nothing evaluated after it, `later`, or passed on to be written can change it.
+    private bool staysAs(Expr e, const Expr[] later, const(Local)[] passed)
+    {
+        if (isLiteral(e) || isConstantPart(e)) return true;
+        auto local = localOf(e);
+        return local !is null && !passed.canFind!(p => p is local) && !later.any!(other => writes(other, [local]));
+    }
+
+    /// Whether `e` reads a local that can't change, or a part of one held by value.
+    private bool isConstantPart(const Expr e)
+    {
+        return e.kind.match!(
+            (const LocalRef use) => !use.local.mutable,
+            (const Field field) => !layout.isBoxedField(field.object.type, field.index) && isConstantPart(*field.object),
+            (const Payload payload) {
+                auto type = payload.subject.type;
+                return (program.types.isOption(type) || program.types.isErrorUnion(type)) && isConstantPart(*payload.subject);
+            },
+            (_) => false,
+        );
+    }
+
+    private Value reading(Expr e, Expr[] args, Expr delegate(Expr[]) make)
     {
         import std.range : repeat;
 
-        return together(e, args, Mode.borrow.repeat(args.length).array, make, tailCall);
+        return together(e, args, Mode.borrow.repeat(args.length).array, make);
     }
 
     private Expr[] ownAll(Expr[] exprs)
@@ -705,8 +1148,8 @@ private struct Counting
         return owned;
     }
 
-    /// `e` where nothing is left after it. `tailCall` says it's the call a function ends with.
-    private Value plain(Expr e, bool tailCall = false)
+    /// `e` with nothing left after it to do.
+    private Value plain(Expr e)
     {
         Expr node(K)(K kind) => Expr(e.type, e.span, ExprKind(kind));
         Value flat(K)(K kind) => Value(node(kind), Held.flat);
@@ -720,17 +1163,20 @@ private struct Counting
             (ref LocalRef use) => Value(e, use.local in uncounted ? Held.uncounted : Held.borrowed),
             (ref Call call) {
                 auto target = call.target;
-                auto modes = program.functions[target].params.map!(p => p.mutable ? Mode.place : Mode.borrow).array;
-                return together(e, call.args, modes, args => node(Call(target, args)), tailCall);
+                auto modes = program.functions[target].params
+                    .map!(p => p.mutable ? Mode.place : p.owned ? Mode.consume : Mode.borrow).array;
+                return together(e, call.args, modes, args => node(Call(target, args)));
             },
             (ref CallClosure call) {
                 auto signature = functionData(call.callee.type);
                 auto modes = [Mode.borrow];
-                foreach (i; 0 .. call.args.length) modes ~= signature.isMutable(i) ? Mode.place : Mode.borrow;
-                return together(e, *call.callee ~ call.args, modes, args => node(CallClosure(boxed(args[0]), args[1 .. $])),
-                    tailCall);
+                foreach (i; 0 .. call.args.length)
+                {
+                    modes ~= signature.isMutable(i) ? Mode.place : valuesOwn ? Mode.consume : Mode.borrow;
+                }
+                return together(e, *call.callee ~ call.args, modes, args => node(CallClosure(boxed(args[0]), args[1 .. $])));
             },
-            (ref MakeClosure closure) => flat(MakeClosure(closure.target, ownAll(closure.captures))),
+            (ref MakeClosure closure) => flat(MakeClosure(adapters.get(closure.target, closure.target), ownAll(closure.captures))),
             (ref ForeignCall call) {
                 auto native = call.native;
                 return reading(e, call.args, args => node(ForeignCall(native, args)));
@@ -738,7 +1184,7 @@ private struct Counting
             (ref IntrinsicCall call) {
                 auto intrinsic = call.intrinsic;
                 Expr make(Expr[] args) => node(IntrinsicCall(intrinsic, args));
-                if (isView(call)) return together(e, call.args, [Mode.pass], &make, false, values => values[0].held);
+                if (isView(call)) return together(e, call.args, [Mode.pass], &make, values => values[0].held);
                 return reading(e, call.args, &make);
             },
             (ref Prim prim) {
@@ -808,7 +1254,7 @@ private struct Counting
                 auto args = [*slice.array, *slice.start, *slice.end];
                 // A slice is in its array's buffer, and held as the array is: one that's stored is
                 // dupped there, as anything borrowed is.
-                if (holds(e.type)) return together(e, args, [Mode.pass, Mode.borrow, Mode.borrow], &make, false, values => values[0].held);
+                if (holds(e.type)) return together(e, args, [Mode.pass, Mode.borrow, Mode.borrow], &make, values => values[0].held);
                 return reading(e, args, &make);
             },
             (ref Length length) => reading(e, [*length.array], args => node(Length(boxed(args[0])))),

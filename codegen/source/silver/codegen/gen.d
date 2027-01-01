@@ -1525,9 +1525,15 @@ private final class Generator
                     result.code = result.code.then(blockStatements(*value));
                     value = inner;
                 }
+                auto raised = dupped(*value);
+                if (raised !is null) value = raised;
                 auto place = placeOf(*value);
                 assert(place.pointer !is null, "`lentInPlace` reads what `placeOf` starts from");
                 result.code = result.code.then(place.code);
+                if (raised !is null)
+                {
+                    result.code = result.code.then(countStored(1, types[i], place.layout, place.pointer, place.offset, span));
+                }
                 auto address = addressOf(place, layout);
                 if (address.value is null)
                 {
@@ -1579,11 +1585,13 @@ private final class Generator
     /// lent only when nothing later writes anything, since a buffer another local holds alone can
     /// be written in place, and only from a local that isn't `mutable`. A copy is always right, so
     /// anything else is copied, what a `Ref` holds among them. A block's place is its result's once
-    /// its statements have run, as `emitArguments` takes it.
+    /// its statements have run, and a `Dup`'s is what it raises the counts of, as `emitArguments` takes
+    /// them: the callee then holds what's there, but only reads the place.
     private bool lentInPlace(const Expr[] args, size_t i, const bool[] mutables)
     {
         const(Expr)* value = &args[i];
         for (auto inner = blockResult(*value); inner !is null; inner = blockResult(*value)) value = inner;
+        if (auto raised = dupped(*value)) value = raised;
         auto where = whereabouts(*value);
         auto root = where.root;
         if (!where.exists || root is null) return false;
@@ -3046,9 +3054,15 @@ private final class Generator
         return s.kind.match!(kind => emit(s, kind)).withValue(null);
     }
 
-    /// A value that is only looked at where it already is isn't loaded.
+    /// A value that is only looked at where it already is isn't loaded, and one that only has its counts
+    /// raised there has no more than its headers loaded.
     private Fragment emit(const Stmt s, const Eval eval)
     {
+        if (auto raised = dupped(eval.expr))
+        {
+            auto at = placeOf(*raised);
+            if (at.pointer !is null) return at.code.then(countStored(1, raised.type, at.layout, at.pointer, at.offset, s.span));
+        }
         auto place = placeOf(eval.expr);
         return place.pointer is null ? emitExpr(eval.expr) : place.code;
     }
@@ -3102,6 +3116,15 @@ private final class Generator
     {
         return e.kind.match!(
             (const Block block) => block.result,
+            _ => null,
+        );
+    }
+
+    /// What `e` raises the counts of when it's a `Dup`, and otherwise nothing.
+    private static const(Expr)* dupped(const Expr e)
+    {
+        return e.kind.match!(
+            (const Dup dup) => dup.value,
             _ => null,
         );
     }

@@ -4039,6 +4039,58 @@ def f(): Unit {
     error.diagnostic.message.canFind("endlessly").should.equal(false);
 }
 
+@("a param is owned where its function hands it on as it ends, and where functions ending with calls of each other pass on what they hold")
+unittest
+{
+    import std.algorithm : canFind, filter, startsWith;
+    import std.string : lineSplitter;
+
+    /// Each function's first line up to its result, in the order they're printed.
+    static string[] heads(string source)
+    {
+        import std.string : indexOf;
+
+        return print(loweredFunction(source, "f").program).lineSplitter.filter!(line => line.startsWith("def "))
+            .map!(line => line[0 .. line.indexOf("): ") + 1]).array;
+    }
+
+    // Reading one, giving back a part of one and keeping a copy of one while it runs all borrow.
+    heads(`
+def size(xs: [Int]): Int => length(xs)
+def item(rows: [[Int]]): [Int] => rows[0]
+def changed(xs: [Int]): Int {
+    mutable val ys = xs
+    ys[0] = 1
+    ys[0] + xs[0]
+}
+def f(xs: [Int]): Int => size(xs) + length(item([xs])) + changed(xs)
+`).should.equal(["def f(xs: [Int])", "def size(xs: [Int])", "def item(rows: [[Int]])", "def changed(xs: [Int])"]);
+
+    // Returned, stored in what's returned, and handed on to a function that does.
+    heads(`
+def same(xs: [Int]): [Int] => xs
+def boxed(xs: [Int], n: Int): ([Int], Int)? => if n > 0 => (xs, n) else None
+def f(xs: [Int]): ([Int], Int)? => if length(xs) > 0 => boxed(xs, 1) else boxed(same(xs), 2)
+`).should.equal(["def f(owned xs: [Int])", "def boxed(owned xs: [Int], n: Int)", "def same(owned xs: [Int])"]);
+
+    // A loop that passes the same array on borrows it, and one that makes the next owns it.     // What only reads it at the end borrows it either way.
+    heads(`
+def size(xs: [Int]): Int => length(xs)
+def through(xs: [Int], n: Int): Int => if n == 0 => size(xs) else through(xs, n - 1)
+def grow(xs: [Int], n: Int): Int => if n == 0 => size(xs) else grow(xs ~ [n], n - 1)
+def f(xs: [Int]): Int => through(xs, 2) + grow(xs, 2)
+`).should.equal(["def f(xs: [Int])", "def through(xs: [Int], n: Int)", "def grow(owned xs: [Int], n: Int)", "def size(xs: [Int])"]);
+
+    // A lambda owns its params. A named function used as a value is called through an adapter that does.
+    heads(`
+def size(xs: [Int]): Int => length(xs)
+def f(xs: [Int], pick: Bool): Int {
+    val g: ([Int]) -> Int = if pick => size else ys => length(ys) + 1
+    g(xs) + size(xs)
+}
+`).should.equal(["def f(xs: [Int], pick: Bool)", "def lambda(owned ys: [Int])", "def size(xs: [Int])", "def size(owned xs: [Int])"]);
+}
+
 @("the test helper fails on a module that doesn't load, rather than resolving without it")
 unittest
 {

@@ -874,6 +874,39 @@ unittest
     run.output.should.contain("Stack overflow");
 }
 
+@("functions that end by calling each other run at any depth optimized, though each has an array to let go of, called by name or through a value")
+unittest
+{
+    // An array literal is made by the runtime, which writes where it is to slots of the function's: LLVM
+    // makes no later call a jump unless it knows the runtime doesn't keep them.
+    Run run;
+    if (!compileAndRun(`
+def make(n: Int, k: Int): [Int] => if k > 0 => make(n + 1, k - 1) else [n, n]
+def even(n: Int, xs: [Int]): Int {
+    if n == 0 { return length(xs) }
+    val next = make(n, 1)
+    odd(n - 1, next)
+}
+def odd(n: Int, xs: [Int]): Int {
+    if n == 0 { return -length(xs) }
+    val next = make(n, 1)
+    even(n - 1, next)
+}
+// A function that only reads what it's given, and a lambda. Each takes only an array: that and a closure's
+// environment fill the four registers Windows passes arguments in, and a call that needs more isn't a jump.
+def hop(xs: [Int]): Int => if xs[0] <= 0 => length(xs) else pick(xs[0])(make(xs[0] - 1, 0))
+def pick(n: Int): ([Int]) -> Int {
+    if n % 3 == 0 { return hop }
+    xs => hop([xs[0] - 1, 0, 0])
+}
+def main() {
+    print(even(50000000, [1, 2]))
+    print(hop([50000000]))
+}
+`, run, Optimization.full)) return;
+    run.should.equal(Run(0, "2\n3\n"));
+}
+
 @("a loop keeps up to six pointers alive with one asm, since one per pointer stopped LLVM inlining a range's steps")
 unittest
 {

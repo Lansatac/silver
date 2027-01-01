@@ -1,0 +1,160 @@
+// What a function still holds is given up before a call it ends with, so nothing is left holding an array
+// that only that function's locals shared, and the next assignment writes it in place. What the call is
+// given is good all the same. Each line ends with how many assignments have copied.
+import lang.internal
+
+type Pair(left: [Int], right: [Int])
+type Wide(name: String, rows: [[Int]], a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int,
+    l: Int, m: Int)
+
+def same(xs: [Int]): [Int] => xs
+def total(xs: [Int]): Int {
+    mutable val sum = 0
+    for x in xs { sum += x }
+    sum
+}
+def write(mutable grid: [Int], n: Int): Int {
+    grid[0] = n
+    n
+}
+
+// A local that only copies what the caller's place holds.
+def afterCopy(mutable grid: [Int], n: Int): Int {
+    val copy = grid
+    mutable val other = grid
+    write(&grid, n + length(copy) + length(other))
+}
+// Each of two functions calling each other holds a copy as it calls the other.
+def ping(mutable grid: [Int], n: Int): Int {
+    mutable val copy = grid
+    if n == 0 { return total(copy) }
+    grid[0] += 1
+    pong(&grid, n - 1)
+}
+def pong(mutable grid: [Int], n: Int): Int {
+    mutable val copy = grid
+    if n == 0 { return total(copy) }
+    grid[1] += 1
+    ping(&grid, n - 1)
+}
+// An early return, one out of a loop, and one from either arm.
+def early(mutable grid: [Int], n: Int): Int {
+    mutable val copy = grid
+    for x in copy {
+        mutable val inner = copy
+        if x == n { return write(&grid, x + length(inner)) }
+    }
+    if n > 100 => write(&grid, length(copy)) else { return write(&grid, length(copy) + n) }
+}
+// Something only made to be passed on.
+def sum(xs: [Int], ys: [Int]): Int => if length(xs) == 0 => total(ys) else sum(xs[1..length(xs)], [xs[0]] ~ ys)
+def passed(xs: [Int]): Int => total(same(xs))
+
+// Through function values: a lambda, a function that only reads, and one that keeps what it's given.
+def through(mutable grid: [Int], f: (mutable [Int], Int) -> Int): Int {
+    mutable val copy = grid
+    f(&grid, length(copy))
+}
+def reads(xs: [Int], f: ([Int]) -> Int): Int {
+    mutable val copy = xs
+    f(copy)
+}
+def keeps(xs: [Int], f: ([Int]) -> [Int]): [Int] {
+    mutable val copy = xs
+    f(copy)
+}
+
+// Part of a local, with the rest of it given up, and part of what one part holds.
+def ofPair(p: Pair): Int {
+    mutable val pair = p
+    total(pair.left)
+}
+def firstOf(first: [Int], n: Int): Int => if n == 0 => total(first) else firstOf(first, n - 1)
+def inRows(rows: [[Int]]): Int {
+    mutable val mine = rows
+    firstOf(mine[0], 2)
+}
+def rowAnd(rows: [[Int]], first: [Int]): Int {
+    mutable val mine = rows
+    mine[0][0] = 100
+    if length(rows) > 100 => rowAnd(mine, first) else total(first)
+}
+def rowsAndFirst(): Int {
+    val rows = [[1, 2], [3]]
+    val first = rows[0]
+    rowAnd(rows, first)
+}
+
+// A local of the function's own that the call writes.
+def ownPlace(xs: [Int]): Int {
+    mutable val mine = xs
+    write(&mine, 7)
+}
+
+// A value passed by address, handed on whole, in part, and through a function value.
+def wide(rows: [[Int]]): Wide => Wide("w", rows, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+def down(w: Wide, n: Int): Int => if n == 0 => total(w.rows[0]) + w.m else up(w with (a = w.a + 1), n - 1)
+def up(w: Wide, n: Int): Int {
+    val next = w with (b = w.b + 1)
+    if n == 0 => total(next.rows[0]) + next.b else down(next, n - 1)
+}
+def rowsOf(w: Wide): Int {
+    val next = w with (name = w.name ~ "!")
+    length(next.rows) + length(bytes(next.name))
+}
+def wideThrough(w: Wide, f: (Wide) -> Int): Int {
+    val next = w with (b = 5)
+    f(next)
+}
+
+def main(): Unit {
+    val start = elementCopies()
+
+    mutable val grid = [1, 2, 3]
+    print("{afterCopy(&grid, 1)} {grid} {elementCopies() - start}")
+    print("{afterCopy(&grid, 2)} {grid} {elementCopies() - start}")
+    grid[1] = 5
+    print("{grid} {elementCopies() - start}")
+
+    print("{early(&grid, 5)} {grid} {elementCopies() - start}")
+    print("{early(&grid, 50)} {grid} {elementCopies() - start}")
+    print("{early(&grid, 500)} {grid} {elementCopies() - start}")
+    grid[1] = 6
+    print("{grid} {elementCopies() - start}")
+
+    print("{sum(grid, [])} {passed(grid)} {elementCopies() - start}")
+    grid[1] = 7
+    print("{grid} {elementCopies() - start}")
+
+    print("{through(&grid, write)} {through(&grid, (mutable xs, n) => write(&xs, n + 1))} {grid} {elementCopies() - start}")
+    print("{reads(grid, total)} {reads(grid, xs => total(xs) + 1)} {length(keeps(grid, same))} {elementCopies() - start}")
+    grid[1] = 8
+    print("{grid} {elementCopies() - start}")
+
+    mutable val pair = Pair([1, 2], [3])
+    print("{ofPair(pair)} {elementCopies() - start}")
+    pair.left[0] = 4
+    pair.right[0] = 5
+    print("{pair} {elementCopies() - start}")
+    mutable val rows = [[1, 2], [3]]
+    print("{inRows(rows)} {elementCopies() - start}")
+    rows[0][0] = 4
+    print("{rows} {elementCopies() - start}")
+
+    mutable val row = [1, 2]
+    mutable val w = wide([row])
+    print("{down(w, 9)} {wideThrough(w, rowsOf)} {wideThrough(w, v => rowsOf(v) + v.b)} {elementCopies() - start}")
+    w = wide([])
+    row = [3, 4]
+    row[0] = 5
+    print("{row} {elementCopies() - start}")
+
+    // From here a function writes something its caller still holds, which copies.
+    print("{ownPlace(grid)} {grid} {elementCopies() - start}")
+    grid[2] = 9
+    print("{grid} {elementCopies() - start}")
+    print("{ping(&grid, 5)} {grid} {elementCopies() - start}")
+    grid[2] = 10
+    print("{grid} {elementCopies() - start}")
+    print("{rowsAndFirst()} {elementCopies() - start}")
+}
