@@ -1103,7 +1103,7 @@ private final class Generator
                 auto value = emitCall(e, callee, tail);
                 return value.then(write(Source(Fragment.init, null, value.operands), layout, pointer)).withValue(null);
             }
-            auto arguments = emitArguments(callee.args, callee.signature, e.span);
+            auto arguments = emitArguments(argumentsOf(e), callee.signature, e.span);
             auto kept = tail ? keptOnReturn(e.span) : Fragment.init;
             return callee.code.then(arguments.code).then(kept)
                 .then(callTail(callee, arguments.operands, pointer, e.span)).withValue(null);
@@ -1554,7 +1554,6 @@ private final class Generator
         /// Whether it's called as a tail function.
         bool tail;
         Signature signature;
-        const(Expr)[] args;
     }
 
     /// What decides how a call is passed.
@@ -1581,7 +1580,7 @@ private final class Generator
     private Callee calleeOf(const Call call)
     {
         auto func = _program.functions[call.target];
-        return Callee(Fragment.init, mangled(call.target), null, (call.target in _tails) !is null, signatureOf(func), call.args);
+        return Callee(Fragment.init, mangled(call.target), null, (call.target in _tails) !is null, signatureOf(func));
     }
 
     /// A function value's code takes the arguments, then its environment. The function value is worked out
@@ -1592,13 +1591,13 @@ private final class Generator
         auto closure = emitExpr(*call.callee);
         auto parts = operandsOf(*call.callee, closure.operands, 2);
         auto code = _function.load("ptr", parts[0]);
-        return Callee(closure.then(code), code.value, parts[1], isTailSignature(signature, call.callee.span), signature, call.args);
+        return Callee(closure.then(code), code.value, parts[1], isTailSignature(signature, call.callee.span), signature);
     }
 
     /// A call, which for one in tail position (`last`) is preceded by `keptOnReturn`.
     private Fragment emitCall(const Expr e, Callee callee, bool last)
     {
-        auto arguments = emitArguments(callee.args, callee.signature, e.span);
+        auto arguments = emitArguments(argumentsOf(e), callee.signature, e.span);
         auto kept = last ? keptOnReturn(e.span) : Fragment.init;
         auto env = callee.env is null ? null : ["ptr " ~ callee.env];
         auto called = callee.tail ? callTail(callee, arguments.operands, null, e.span)
@@ -2139,7 +2138,7 @@ private final class Generator
             (_) => assert(0, "a `TailCall` is a call"),
         );
         assert(callee.tail, "`planTails` finds every function that a `TailCall` can reach");
-        auto passed = emitArguments(callee.args, callee.signature, e.span);
+        auto passed = emitArguments(argumentsOf(*call), callee.signature, e.span);
         auto passing = passingOf(callee.signature, callee.env !is null, e.span);
         string[] arguments;
         auto code = callee.code.then(passed.code).then(keptOnReturn(e.span))

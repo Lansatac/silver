@@ -309,7 +309,7 @@ final class Evaluator
             {
                 if (!param.mutable) continue;
                 // Another name for a param of the function that's ending, and so for its caller's local.
-                auto passed = mutableLocal(next.args[i]);
+                auto passed = mutableLocal(argumentsOf(*next.call)[i]);
                 foreach (j, own; func.params)
                 {
                     if (own !is passed) continue;
@@ -335,8 +335,14 @@ final class Evaluator
     {
         size_t target;
         Value[] captures;
-        const(Expr)[] args;
+        /// The `Call` or `CallClosure`.
+        const(Expr)* call;
         Value[] values;
+    }
+
+    private static const(Expr)[] argumentsOf(ref const Expr call)
+    {
+        return call.kind.typeIndex == tagOf!(ExprKind, Call) ? call.kind.member!Call.args : call.kind.member!CallClosure.args;
     }
 
     private PendingCall _tail;
@@ -465,10 +471,10 @@ final class Evaluator
     {
         PendingCall next;
         auto call = tail.call;
+        next.call = call;
         if (call.kind.typeIndex == tagOf!(ExprKind, Call))
         {
             next.target = call.kind.member!Call.target;
-            next.args = call.kind.member!Call.args;
         }
         else
         {
@@ -477,11 +483,11 @@ final class Evaluator
             auto closure = callee.as!Closure;
             next.target = closure.target;
             next.captures = closure.captures;
-            next.args = call.kind.member!CallClosure.args;
         }
         auto params = _program.functions[next.target].params;
-        next.values = new Value[next.args.length];
-        foreach (i, ref arg; next.args)
+        auto args = argumentsOf(*call);
+        next.values = new Value[args.length];
+        foreach (i, ref arg; args)
         {
             if (params[i].mutable) continue;
             next.values[i] = evaluate(arg, frame);
